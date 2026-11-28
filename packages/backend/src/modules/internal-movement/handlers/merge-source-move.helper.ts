@@ -10,6 +10,7 @@ import { readLedgerBalance, type LedgerBalance } from '../../inventory/ledger-ba
 import { resolveSourceRentObligation, type MergeSourceGrn, type SourceRentResolution } from './merge-grn.helper.js';
 import { validateMergeRepackedCounts } from './merge-grn-validation.helper.js';
 import { formatMergeSourceAuditNote, formatMergeSourceSummary } from './merge-grn-remarks.helper.js';
+import { createMergeSourceSettlementBill } from './merge-source-settlement-bill.helper.js';
 
 export interface CloseSourceGrnParams {
   facilityId: string; sourceGrn: MergeSourceGrn; targetGrnNumber: string; targetGrnId: string;
@@ -44,6 +45,11 @@ export async function closeSourceGrnOnMerge(params: CloseSourceGrnParams): Promi
     ],
     { session, ordered: true },
   );
+
+  await createMergeSourceSettlementBill({
+    facilityId, sourceGrn, targetGrnNumber, movementDate, ledgerBalance,
+    rentResolution, resolvedBagType, userId, session,
+  });
 
   const sourceNote = formatMergeSourceAuditNote({
     targetGrnNumber,

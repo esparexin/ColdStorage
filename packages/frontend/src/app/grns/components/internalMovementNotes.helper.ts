@@ -21,20 +21,19 @@ export interface MergeTableRow {
 export function parseMergedGrnNotes(remarks?: string | null): MergedGrnNote[] {
   if (!remarks) return [];
   const mergeRx =
-    /\[MERGE RECEIVED on ([^:]+):\s*\+?(\d+)\s*bags(.*?)\s+from\s+([\s\S]*?)(?:\.\s*Reason:|\s*Reason:)\s*([^\]\n]+)\]?/gi;
+    /\[MERGE RECEIVED on ([^:]+):\s*\+?(\d+)\s*bags(.*?)\s+from\s+((?:GRN|Lot)\b[\s\S]*?)(?:\.\s*Reason:|\s*Reason:)\s*([^\]\n]+)\]?/gi;
   const notes: MergedGrnNote[] = [];
   let match: RegExpExecArray | null;
   while ((match = mergeRx.exec(remarks)) !== null) {
     const [, date, bagsStr, qualifiers, sourceAndNotes, reason] = match;
     const repackedMatch = qualifiers ? qualifiers.match(/Repacked:[^)]+/i) : null;
     const carriedMatch = sourceAndNotes.match(/(?:Carried pending rent|Additional rent):\s*₹?(\d+)/i);
-    const separateMatch = sourceAndNotes.match(
-      /Source pending rent:\s*₹?(\d+)\s*kept as separate pending bills/i,
-    );
+    const separateMatch = sourceAndNotes.match(/Source pending rent:\s*₹?(\d+)\s*kept as separate pending bills/i);
     const cleanSource = sourceAndNotes
       .replace(/\.?\s*(?:Carried pending rent|Additional rent):\s*₹?\d+/i, '')
       .replace(/\.?\s*Source pending rent:\s*₹?\d+\s*kept as separate pending bills/i, '')
-      .trim();
+      .replace(/\.?\s*Active subscription continued for consolidated stock/i, '')
+      .replace(/\.?\s*Consolidated stock new inward date:[^\n.]+/i, '').trim();
 
     notes.push({
       id: `merge-${date.trim()}-${cleanSource.slice(0, 30).replace(/\s+/g, '-')}`,
