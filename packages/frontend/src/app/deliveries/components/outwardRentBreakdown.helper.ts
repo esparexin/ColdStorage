@@ -1,5 +1,5 @@
 import React from 'react';
-import { calculateHamaliAmount } from '@cold-storage/contracts';
+import { calculateHamaliAmount, resolveActiveSubscriptionPeriodKey } from '@cold-storage/contracts';
 import type { DataTableColumn } from '@/components/ui';
 
 export interface RentBreakdownItem {
@@ -8,6 +8,23 @@ export interface RentBreakdownItem {
   periodMeta: string;
   details: string;
   amount: number;
+}
+
+export function deriveLivePeriodLabel(
+  asOfDate: Date | string | null | undefined,
+  excludePeriodKeys?: string[],
+): string | undefined {
+  if (!asOfDate) return undefined;
+  const activeKey = resolveActiveSubscriptionPeriodKey(asOfDate);
+  if (activeKey && (!excludePeriodKeys || excludePeriodKeys.includes(activeKey))) {
+    const yr = new Date(asOfDate).getFullYear();
+    return activeKey.startsWith('SEASON')
+      ? `(${yr}) Mar - Dec`
+      : activeKey.startsWith('JANUARY')
+        ? `(${yr}) January`
+        : `(${yr}) February`;
+  }
+  return undefined;
 }
 
 export function getPeriodMeta(periodType: string) {

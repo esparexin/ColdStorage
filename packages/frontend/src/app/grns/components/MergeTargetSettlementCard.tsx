@@ -5,6 +5,7 @@ import { resolveEffectiveGrnRentType, type Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { formatDisplayDate } from '@/lib/date-format';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
+import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import type { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
@@ -143,6 +144,7 @@ export function MergeTargetSettlementCard({
           hamaliRate={commodityHamaliRate}
           excludePeriodKeys={targetCalc.excludePeriodKeys}
           grnNumber={targetGrn.grnNumber}
+          livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
         />
       )}
 

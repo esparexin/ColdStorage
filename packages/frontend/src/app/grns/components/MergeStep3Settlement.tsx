@@ -11,6 +11,7 @@ import {
 import { Badge } from '@/components/ui';
 import { formatDisplayDate } from '@/lib/date-format';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
+import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
@@ -122,6 +123,7 @@ export function MergeStep3Settlement({
 
           const paid = summary?.totalPaid ?? 0;
           const isSettled = rentCalc.totalAmountToPay === 0 || (paid >= rentCalc.totalAmountToPay && rentCalc.totalAmountToPay > 0);
+          const livePeriodLabel = deriveLivePeriodLabel(movementDate, rentCalc.excludePeriodKeys);
 
           return (
             <div key={source.id} className={styles.compactCard} style={{ background: 'var(--color-surface-1)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: 'var(--space-2)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
@@ -161,6 +163,7 @@ export function MergeStep3Settlement({
                 hamaliRate={commodityHamaliRate}
                 excludePeriodKeys={rentCalc.excludePeriodKeys}
                 grnNumber={source.grnNumber}
+                livePeriodLabel={livePeriodLabel}
               />
             </div>
           );

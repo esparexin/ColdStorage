@@ -4,13 +4,13 @@ import React, { useMemo } from 'react';
 import {
   calculateHamaliAmount,
   isHybridBagCategory,
-  resolveActiveSubscriptionPeriodKey,
   resolveUncompletedPeriodKeys,
   type Grn,
   type OutwardBagCategory,
 } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
+import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import { computeOutwardRentCharge } from '@/app/deliveries/hooks/deliveryRent.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
 import styles from './InternalMovementModal.module.css';
@@ -75,19 +75,10 @@ export function TransferRentAssessment({
     [currentGrn.date, movementDate],
   );
 
-  const livePeriodLabel = useMemo(() => {
-    if (!movementDate) return undefined;
-    const activeKey = resolveActiveSubscriptionPeriodKey(movementDate);
-    if (activeKey && excludePeriodKeys.includes(activeKey)) {
-      const yr = new Date(movementDate).getFullYear();
-      return activeKey.startsWith('SEASON')
-        ? `(${yr}) Mar - Dec`
-        : activeKey.startsWith('JANUARY')
-        ? `Jan ${yr}`
-        : `Feb ${yr}`;
-    }
-    return undefined;
-  }, [movementDate, excludePeriodKeys]);
+  const livePeriodLabel = useMemo(
+    () => deriveLivePeriodLabel(movementDate, excludePeriodKeys),
+    [movementDate, excludePeriodKeys],
+  );
 
   const calculatedRent = useMemo(() => {
     if (propAssessedRent !== undefined) return propAssessedRent;
