@@ -34,12 +34,6 @@ export interface UseInternalMovementTransferTabProps {
       repackedQuantity?: number; referenceWeight?: number;
       partyMark?: string;
     },
-    fee?: {
-      transferFeePerBag?: number;
-      totalTransferFee?: number;
-      feePaymentMode?: import('@cold-storage/contracts').PaymentMode;
-      feePaidBy?: 'BUYER' | 'SELLER';
-    },
   ) => Promise<void>;
 }
 
@@ -55,8 +49,6 @@ export function useInternalMovementTransferTab({
   const [decision, setDecision] = useState<TransferPaymentDecision>('AGREED_PENDING');
   const [settleAmount, setSettleAmount] = useState<number>(0);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
-  const [transferFeePerBag, setTransferFeePerBag] = useState<number | ''>('');
-  const [feePaidBy, setFeePaidBy] = useState<'BUYER' | 'SELLER'>('BUYER');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const remainingBags = currentGrn.closingBags ?? currentGrn.bags;
@@ -160,8 +152,6 @@ export function useInternalMovementTransferTab({
 
   const handleProceedToStep3 = () => {
     setValidationError(null);
-    const payErr = validateTransferPayment(decision, settleAmount, effectiveDue);
-    if (payErr) return setValidationError(payErr);
     const confirmErr = validateTransferConfirmation({
       isUnverified, remainingBags, confirmedSmallBags, confirmedBigBags,
       sourceBagCategory, sourceQuantity: isHybrid ? remainingBags : undefined,
@@ -173,11 +163,8 @@ export function useInternalMovementTransferTab({
 
   const handleProceedToStep4 = () => {
     setValidationError(null);
-    const repackErr = validateTransferRepack({
-      resultingBagType, destinationChamber, totalBags: remainingBags,
-      repackedSmallBags, repackedBigBags, repackedQuantity, referenceWeight,
-    });
-    if (repackErr) return setValidationError(repackErr);
+    const payErr = validateTransferPayment(decision, settleAmount, effectiveDue);
+    if (payErr) return setValidationError(payErr);
     setStep(4);
   };
 
@@ -189,9 +176,6 @@ export function useInternalMovementTransferTab({
     if (reason.trim().length < 5) return setValidationError('Audit reason must be at least 5 characters.');
     setShowConfirm(true);
   };
-
-  const transferFeeCharged = typeof transferFeePerBag === 'number' && transferFeePerBag > 0
-    ? transferFeePerBag * remainingBags : 0;
 
   const isExplicitRepack = Boolean(
     resultingBagType === 'Hybrid'
@@ -205,20 +189,20 @@ export function useInternalMovementTransferTab({
     ? repackedCount * effectiveHamaliRate : 0;
 
   const doExecuteTransfer = async () => {
-    const { conf, repack, fee } = buildTransferExecutionArgs({
+    const { conf, repack } = buildTransferExecutionArgs({
       isHybrid, sourceBagCategory, remainingBags,
       sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
       confirmedSmallBags, confirmedBigBags, destinationChamber,
       resultingBagType, repackedSmallBags, repackedBigBags, repackedQuantity,
-      referenceWeight, partyMark, transferFeePerBag, transferFeeCharged,
-      paymentMode, feePaidBy,
+      referenceWeight, partyMark,
+      paymentMode,
     });
 
     await onExecuteTransfer(
       newCustomerId, movementDate, reason.trim(), remarks.trim() || undefined,
       effectiveDue > 0 ? decision : undefined,
-      effectiveDue > 0 && decision === 'SETTLE_NOW' ? { amountPaid: settleAmount, paymentMode } : undefined,
-      conf, repack, fee,
+      undefined,
+      conf, repack,
     );
   };
 
@@ -226,7 +210,6 @@ export function useInternalMovementTransferTab({
     step, setStep, showConfirm, setShowConfirm, newCustomerId, setNewCustomerId,
     setCreatedCustomers, movementDate, reason, setReason, remarks, setRemarks,
     decision, setDecision, settleAmount, setSettleAmount, paymentMode, setPaymentMode,
-    transferFeePerBag, setTransferFeePerBag, feePaidBy, setFeePaidBy, transferFeeCharged,
     validationError, remainingBags,
     confirmedSmallBags, setConfirmedSmallBags: handleConfirmedSmallChange,
     confirmedBigBags, setConfirmedBigBags: handleConfirmedBigChange,

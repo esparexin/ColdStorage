@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import {
   calculateHamaliAmount,
   isHybridBagCategory,
+  resolveActiveSubscriptionPeriodKey,
   resolveUncompletedPeriodKeys,
   type Grn,
   type OutwardBagCategory,
@@ -74,6 +75,20 @@ export function TransferRentAssessment({
     [currentGrn.date, movementDate],
   );
 
+  const livePeriodLabel = useMemo(() => {
+    if (!movementDate) return undefined;
+    const activeKey = resolveActiveSubscriptionPeriodKey(movementDate);
+    if (activeKey && excludePeriodKeys.includes(activeKey)) {
+      const yr = new Date(movementDate).getFullYear();
+      return activeKey.startsWith('SEASON')
+        ? `(${yr}) Mar - Dec`
+        : activeKey.startsWith('JANUARY')
+        ? `Jan ${yr}`
+        : `Feb ${yr}`;
+    }
+    return undefined;
+  }, [movementDate, excludePeriodKeys]);
+
   const calculatedRent = useMemo(() => {
     if (propAssessedRent !== undefined) return propAssessedRent;
     return computeOutwardRentCharge({
@@ -113,7 +128,7 @@ export function TransferRentAssessment({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
       <div className={styles.compactCard}>
         <div className={styles.cardHeader}>
-          <span>Ownership Transfer Rent Statement</span>
+          <span>Previous Owner Pending Rent Bill</span>
           <Badge variant={balance <= 0 ? 'success' : 'warning'}>
             {balance <= 0 ? 'Settled (₹0 Due)' : `Pending Due: ₹${balance.toLocaleString('en-IN')}`}
           </Badge>
@@ -171,7 +186,8 @@ export function TransferRentAssessment({
         totalRent={totalRent}
         hamaliRate={hamaliRate}
         excludePeriodKeys={excludePeriodKeys}
-        caption="Transfer Dues Breakdown"
+        caption="Rent Breakdown"
+        livePeriodLabel={livePeriodLabel}
       />
     </div>
   );

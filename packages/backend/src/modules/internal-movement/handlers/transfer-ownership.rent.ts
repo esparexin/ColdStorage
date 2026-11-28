@@ -9,6 +9,7 @@ import { rentExtensionRepository } from '../../rent/rent-extension.repository.js
 import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
 import { computeExpectedDeliveryRent } from '../../delivery/handlers/delivery-rent.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
+import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
 
@@ -95,7 +96,14 @@ export interface SettleTransferRentParams {
   grnNumber: string;
   sourceCustomerId: string;
   sourceCustomerName: string;
+  newCustomerId: string;
   newCustomerName: string;
+  commodityId: string;
+  commodityName?: string;
+  chamber: string;
+  resultingBagType: string;
+  confSmall: number;
+  confBig: number;
   movementDate: Date;
   totalDue: number;
   totalPaid: number;
@@ -108,6 +116,7 @@ export interface SettleTransferRentParams {
 export async function settleTransferRent(params: SettleTransferRentParams): Promise<{
   paymentRecord: RentPayment | undefined;
   effectiveRentBal: RentBalance;
+  settlementChallanNumber?: string | null;
 }> {
   const {
     facilityId,
@@ -115,7 +124,14 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
     grnNumber,
     sourceCustomerId,
     sourceCustomerName,
+    newCustomerId,
     newCustomerName,
+    commodityId,
+    commodityName,
+    chamber,
+    resultingBagType,
+    confSmall,
+    confBig,
     movementDate,
     totalDue,
     totalPaid,
@@ -127,59 +143,93 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
 
   let effectiveRentBal = rentBal;
   let paymentRecord: RentPayment | undefined;
+  let settlementChallanNumber: string | null = null;
 
   if (rentBal.remainingBalance > 0) {
-    if (input.paymentDecision === 'AGREED_PENDING') {
-      return {
-        paymentRecord: undefined,
-        effectiveRentBal: rentBal,
-      };
-    }
+    const isPayLater = input.paymentDecision === 'AGREED_PENDING' || !input.paymentDecision;
+    const billedCustomerId = isPayLater ? newCustomerId : sourceCustomerId;
+    const billedCustomerName = isPayLater ? newCustomerName : sourceCustomerName;
+    const roleLabel = isPayLater ? `Transferee: ${newCustomerName}` : `Transferor: ${sourceCustomerName}`;
+    const remarks = `Ownership Transfer Settlement (Assigned to ${roleLabel}) for GRN ${grnNumber}`;
 
-    if (
-      input.paymentDecision !== 'SETTLE_NOW' ||
-      !input.settlementDetails ||
-      input.settlementDetails.amountPaid < rentBal.remainingBalance
-    ) {
-      throw new Error(
-        `Cannot transfer ownership: Outstanding rent of ₹${rentBal.remainingBalance.toLocaleString('en-IN')} must be fully settled before transfer under SETTLE_NOW, or choose AGREED_PENDING to carry forward.`,
-      );
-    }
-
-    const { amountPaid, paymentMode, paymentNotes } = input.settlementDetails;
-    if (amountPaid > rentBal.remainingBalance) {
-      throw new Error(
-        `Requested settlement ₹${amountPaid} exceeds remaining rent balance of ₹${rentBal.remainingBalance}`,
-      );
-    }
-
-    const receiptNumber = await counterService.generateRentReceiptNumber(
+    const challanNumber = await counterService.generateDeliveryChallanNumber(
       facilityId,
       movementDate,
       session,
     );
-    const paymentDoc = await rentRepository.createPayment(
-      {
-        id: `rp-${randomUUID()}`,
-        facilityId,
-        grnId,
-        grnNumber,
-        customerId: sourceCustomerId,
-        customerName: sourceCustomerName,
-        receiptNumber,
-        amountPaid,
-        paymentMode,
-        paymentDate: movementDate,
-        notes: paymentNotes?.trim() || `Settled upon ownership transfer to ${newCustomerName}`,
-        createdBy: userId,
-      },
-      session,
-    );
-    paymentRecord = toPaymentEntity(paymentDoc);
+    const deliveryId = `del-trf-${randomUUID()}`;
+    settlementChallanNumber = challanNumber;
 
-    const updatedTotalPaid = totalPaid + amountPaid;
-    effectiveRentBal = computeRentBalance(totalDue, updatedTotalPaid);
+    await DeliveryChallanModel.create(
+      [
+        {
+          id: deliveryId,
+          facilityId,
+          challanNumber,
+          date: movementDate,
+          grnId,
+          grnNumber,
+          customerId: billedCustomerId,
+          customerName: billedCustomerName,
+          commodityId,
+          commodityName: commodityName || 'Commodity',
+          chamber: chamber || 'N/A',
+          bagType: resultingBagType,
+          smallBags: confSmall,
+          bigBags: confBig,
+          marks: null,
+          gpNumber: null,
+          rentCharge: rentBal.remainingBalance,
+          status: 'ISSUED',
+          issuedBy: userId,
+          remarks,
+        },
+      ],
+      { session, ordered: true },
+    );
+
+    if (
+      input.paymentDecision === 'SETTLE_NOW' &&
+      input.settlementDetails &&
+      input.settlementDetails.amountPaid > 0
+    ) {
+      const { amountPaid, paymentMode, paymentNotes } = input.settlementDetails;
+      if (amountPaid > rentBal.remainingBalance) {
+        throw new Error(
+          `Requested settlement ₹${amountPaid} exceeds remaining rent balance of ₹${rentBal.remainingBalance}`,
+        );
+      }
+
+      const receiptNumber = await counterService.generateRentReceiptNumber(
+        facilityId,
+        movementDate,
+        session,
+      );
+      const paymentDoc = await rentRepository.createPayment(
+        {
+          id: `rp-${randomUUID()}`,
+          facilityId,
+          grnId,
+          grnNumber,
+          customerId: billedCustomerId,
+          customerName: billedCustomerName,
+          deliveryId,
+          challanNumber,
+          receiptNumber,
+          amountPaid,
+          paymentMode,
+          paymentDate: movementDate,
+          notes: paymentNotes?.trim() || `Settled upon ownership transfer to ${newCustomerName}`,
+          createdBy: userId,
+        },
+        session,
+      );
+      paymentRecord = toPaymentEntity(paymentDoc);
+
+      const updatedTotalPaid = totalPaid + amountPaid;
+      effectiveRentBal = computeRentBalance(totalDue, updatedTotalPaid);
+    }
   }
 
-  return { paymentRecord, effectiveRentBal };
+  return { paymentRecord, effectiveRentBal, settlementChallanNumber };
 }

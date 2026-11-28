@@ -70,15 +70,15 @@ describe('transferStep3Summary.helper', () => {
       ).toBe('Fully Settled (₹0 due)');
     });
 
-    it('formats Pay Now with settled amount', () => {
+    it('formats Settle Now with bill generated against old customer', () => {
       expect(
         formatTransferSettlement({
           effectiveDue: 6460,
           decision: 'SETTLE_NOW',
-          settleAmount: 6460,
+          settleAmount: 0,
           newCustomerName: 'Kalyan',
         }),
-      ).toBe('Pay Now (₹6,460 settled)');
+      ).toBe('Settle Now (Rent bill generated against old customer)');
     });
 
     it('formats Pay Later carry forward with new owner name', () => {
@@ -89,7 +89,7 @@ describe('transferStep3Summary.helper', () => {
           settleAmount: 0,
           newCustomerName: 'Kalyan',
         }),
-      ).toBe('Pay Later (Liability carried to Kalyan)');
+      ).toBe('Pay Later (Rent bill generated against Kalyan)');
     });
 
     it('formats Pay Later carry forward without new customer name cleanly', () => {
@@ -99,7 +99,7 @@ describe('transferStep3Summary.helper', () => {
           decision: 'AGREED_PENDING',
           settleAmount: 0,
         }),
-      ).toBe('Pay Later (Liability carried forward)');
+      ).toBe('Pay Later (Rent bill generated against new customer)');
     });
   });
 
@@ -116,10 +116,7 @@ describe('transferStep3Summary.helper', () => {
         repackedBigBags: 30,
         referenceWeight: 5000,
         partyMark: 'KSN-99',
-        transferFeePerBag: 5,
-        transferFeeCharged: 500,
         paymentMode: 'Cash',
-        feePaidBy: 'BUYER',
       });
 
       expect(args.conf).toEqual({ confirmedSmallBags: 60, confirmedBigBags: 40 });
@@ -132,12 +129,6 @@ describe('transferStep3Summary.helper', () => {
         referenceWeight: 5000,
         partyMark: 'KSN-99',
       });
-      expect(args.fee).toEqual({
-        transferFeePerBag: 5,
-        totalTransferFee: 500,
-        feePaymentMode: 'Cash',
-        feePaidBy: 'BUYER',
-      });
     });
 
     it('builds Hybrid repack execution arguments omitting S/B counts', () => {
@@ -149,15 +140,12 @@ describe('transferStep3Summary.helper', () => {
         resultingBagType: 'Hybrid',
         repackedQuantity: 50,
         partyMark: '',
-        transferFeePerBag: '',
-        transferFeeCharged: 0,
         paymentMode: 'Cash',
       });
 
       expect(args.conf?.sourceQuantity).toBe(50);
       expect(args.repack.repackedQuantity).toBe(50);
       expect(args.repack.repackedSmallBags).toBeUndefined();
-      expect(args.fee).toBeUndefined();
     });
   });
 });

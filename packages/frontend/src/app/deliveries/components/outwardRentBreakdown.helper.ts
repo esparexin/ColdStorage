@@ -35,6 +35,7 @@ export function formatSeasonalBreakdownRows(params: {
   isHybrid: boolean;
   totalWithdrawing: number;
   hamaliRate?: number | null;
+  livePeriodLabel?: string;
 }): RentBreakdownItem[] {
   const { periods, isHybrid, totalWithdrawing, hamaliRate } = params;
   const rows: RentBreakdownItem[] = [];
@@ -108,6 +109,16 @@ export function formatSeasonalBreakdownRows(params: {
         amount: p.amount,
       });
     }
+  }
+
+  if (params.livePeriodLabel) {
+    rows.push({
+      id: 'live-subscription-info',
+      title: params.livePeriodLabel,
+      periodMeta: '',
+      details: 'Live / Running Subscription (Carried Forward)',
+      amount: 0,
+    });
   }
 
   return appendHamaliRowIfNeeded(rows, totalWithdrawing, hamaliRate);

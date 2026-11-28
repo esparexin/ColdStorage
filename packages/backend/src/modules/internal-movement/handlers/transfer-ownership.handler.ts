@@ -79,14 +79,6 @@ export async function transferOwnership(
           facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, session,
         });
 
-      // 2. Settlement gate: Settles dues under SETTLE_NOW or carries forward under AGREED_PENDING
-      const { paymentRecord, effectiveRentBal } = await settleTransferRent({
-        facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
-        sourceCustomerId: grn.customerId, sourceCustomerName: grn.customerName,
-        newCustomerName: newCustomer.name, movementDate, totalDue, totalPaid,
-        rentBal, input, userId, session,
-      });
-
       const movementId = `mov-${randomUUID()}`;
       // Repacking / Rebagging during Ownership Transfer:
       // If the buyer/seller agreed on physical rebagging as part of the ownership transfer,
@@ -113,6 +105,19 @@ export async function transferOwnership(
         : (finalSmall + finalBig);
       const repackHamaliCharge =
         isExplicitRepack && repackHamaliRate > 0 ? calculateHamaliAmount(repackedCount, repackHamaliRate) : 0;
+
+      // 2. Settlement gate: Settles dues under SETTLE_NOW or carries forward under AGREED_PENDING
+      const { paymentRecord, effectiveRentBal } = await settleTransferRent({
+        facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+        sourceCustomerId: grn.customerId, sourceCustomerName: grn.customerName,
+        newCustomerId: newCustomer.id, newCustomerName: newCustomer.name,
+        commodityId: grn.commodityId,
+        commodityName: (transferCommodity as { name?: string } | null)?.name || 'Commodity',
+        chamber: finalChamber, resultingBagType,
+        confSmall: finalSmall, confBig: finalBig,
+        movementDate, totalDue, totalPaid,
+        rentBal, input, userId, session,
+      });
 
       // Align inventory ledger: atomically decants original stock and puts away confirmed/repacked stock
       await alignTransferLedger({

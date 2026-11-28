@@ -30,6 +30,7 @@ interface Props {
   rentType?: RentType;
   inwardDate?: Date | string;
   movementDate?: string;
+  chamber?: string;
   disabled?: boolean;
 }
 
@@ -55,6 +56,17 @@ export function TransferOwnershipConfirmation(p: Props) {
           disabled={p.disabled}
           aria-label="Total Bags (read-only)"
           title="Authoritative remaining stock"
+        />
+
+        <Input
+          id="transfer-inward-chamber"
+          label="Chamber"
+          type="text"
+          value={p.chamber || 'Chamber 2'}
+          readOnly
+          disabled={p.disabled}
+          aria-label="Chamber (read-only)"
+          title="Inward Chamber (SSOT)"
         />
 
         <Select
@@ -119,6 +131,29 @@ export function TransferOwnershipConfirmation(p: Props) {
                 disabled={p.disabled}
               />
             )}
+          </>
+        ) : !p.isUnverified ? (
+          <>
+            <Input
+              id="transfer-verified-small"
+              label="Small Bags"
+              type="number"
+              value={p.confirmedSmallBags}
+              readOnly
+              disabled={p.disabled}
+              aria-label="Small Bags (Verified)"
+              title="Verified Small Bags"
+            />
+            <Input
+              id="transfer-verified-big"
+              label="Big Bags"
+              type="number"
+              value={p.confirmedBigBags}
+              readOnly
+              disabled={p.disabled}
+              aria-label="Big Bags (Verified)"
+              title="Verified Big Bags"
+            />
           </>
         ) : (
           <TransferBagConfirmationFields

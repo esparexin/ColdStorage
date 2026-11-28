@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
 import { createGrn } from '../modules/grn/handlers/create-grn.handler.js';
 import { rentService } from '../modules/rent/rent.service.js';
@@ -30,33 +31,22 @@ describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeo
   });
 
   afterAll(async () => {
-    if (originalEnv !== undefined) {
-      process.env.ALLOW_HISTORICAL_TESTING_DATES = originalEnv;
-    } else {
-      delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
-    }
+    if (originalEnv !== undefined) process.env.ALLOW_HISTORICAL_TESTING_DATES = originalEnv;
+    else delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
     await disconnectTestDatabase();
   });
 
   beforeEach(async () => {
     await resetStockCollections();
     await seedOrganizationSettings();
-    await FacilityModel.create({
-      id: facilityId,
-      name: 'Transfer Billing Test Facility',
-      code: 'TBF',
-      isActive: true,
-    });
+    await FacilityModel.create({ id: facilityId, name: 'Transfer Billing Test Facility', code: 'TBF', isActive: true });
     await CustomerModel.create([
       { id: customerA, name: 'Farmer Amar', facilityIds: [facilityId], isActive: true },
       { id: customerB, name: 'Trader Bhaskar', facilityIds: [facilityId], isActive: true },
     ]);
     await CommodityModel.create({
-      id: commodityId,
-      name: 'Jyoti Potato',
-      normalizedName: 'jyoti potato',
-      seasonDuration: 'Seasonal',
-      isHamaliApplicable: false,
+      id: commodityId, name: 'Jyoti Potato', normalizedName: 'jyoti potato',
+      seasonDuration: 'Seasonal', isHamaliApplicable: false,
       isActive: true,
     });
   });
@@ -120,6 +110,13 @@ describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeo
     const receiptHtml = await rentService.renderReceipt(facilityId, payment!.receiptNumber, userId);
     expect(receiptHtml).toContain('Farmer Amar');
     expect(receiptHtml).not.toContain('Trader Bhaskar');
+
+    // 4. Authoritative Rent Bill (DeliveryChallan) generated against source customer (Farmer Amar)
+    const challan = await DeliveryChallanModel.findOne({ grnId: grn.id, status: 'ISSUED' }).lean();
+    expect(challan).toBeDefined();
+    expect(challan?.customerId).toBe(customerA);
+    expect(challan?.customerName).toBe('Farmer Amar');
+    expect(challan?.rentCharge).toBe(2500);
   });
 
   it('Pay Later (AGREED_PENDING): carries dues to destination customer, subsequent payment displays destination customer', async () => {
@@ -143,7 +140,14 @@ describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeo
     expect(transferredGrn.customerId).toBe(customerB);
     expect(payment).toBeUndefined();
 
-    // 2. Transferee settles the outstanding dues later
+    // 2. Authoritative Rent Bill (DeliveryChallan) generated against destination customer (Trader Bhaskar)
+    const challan = await DeliveryChallanModel.findOne({ grnId: grn.id, status: 'ISSUED' }).lean();
+    expect(challan).toBeDefined();
+    expect(challan?.customerId).toBe(customerB);
+    expect(challan?.customerName).toBe('Trader Bhaskar');
+    expect(challan?.rentCharge).toBe(2500);
+
+    // 3. Transferee settles the outstanding dues later
     const collectResult = await rentService.recordPayment(
       facilityId,
       {
@@ -194,5 +198,51 @@ describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeo
 
     const receiptHtml = await rentService.renderReceipt(facilityId, payments[0].receiptNumber, userId);
     expect(receiptHtml).toContain('Farmer Amar');
+  });
+
+  it('Settle Now without payment details completes transfer unblocked and generates bill for old customer', async () => {
+    const grn = await seedGrn(100, 2500);
+
+    const { grn: transferredGrn, payment } = await internalMovementService.transferOwnership(
+      facilityId,
+      {
+        grnId: grn.id,
+        newCustomerId: customerB,
+        movementDate: new Date('2026-06-15'),
+        confirmedSmallBags: 100,
+        confirmedBigBags: 0,
+        remarks: 'Ownership transfer Settle Now without payment',
+        paymentDecision: 'SETTLE_NOW',
+      },
+      userId,
+    );
+
+    // 1. Transfer completes successfully and unblocked
+    expect(transferredGrn.customerId).toBe(customerB);
+    expect(payment).toBeUndefined();
+
+    // 2. Rent bill generated against old customer (Farmer Amar)
+    const challan = await DeliveryChallanModel.findOne({ grnId: grn.id, status: 'ISSUED' }).lean();
+    expect(challan).toBeDefined();
+    expect(challan?.customerId).toBe(customerA);
+    expect(challan?.customerName).toBe('Farmer Amar');
+    expect(challan?.rentCharge).toBe(2500);
+
+    // 3. Operator collects rent from old customer post-transfer
+    const collectResult = await rentService.recordPayment(
+      facilityId,
+      {
+        grnId: grn.id,
+        deliveryId: challan!.id,
+        amountPaid: 2500,
+        paymentMode: 'Cash',
+        paymentDate: new Date('2026-06-20'),
+        notes: 'Farmer Amar settled post-transfer',
+      },
+      userId,
+    );
+
+    expect(collectResult.payment.customerId).toBe(customerA);
+    expect(collectResult.payment.customerName).toBe('Farmer Amar');
   });
 });

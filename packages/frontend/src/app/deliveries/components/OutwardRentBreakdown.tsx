@@ -45,6 +45,7 @@ export interface OutwardRentBreakdownProps {
   hideHeader?: boolean;
   isRatesInclusiveOfHamali?: boolean;
   caption?: string;
+  livePeriodLabel?: string;
 }
 
 export function OutwardRentBreakdown({
@@ -52,6 +53,7 @@ export function OutwardRentBreakdown({
   bagType, bagCategory, bagPrice, seasonalBagPrice, monthlyBagPrice,
   seasonalRates, monthlyRates, rentMonths, totalRent, hamaliRate,
   excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
+  livePeriodLabel,
 }: OutwardRentBreakdownProps) {
   const isSeasonalTransitioned = shouldEvaluateSeasonalBreakdown({
     rentType,
@@ -121,12 +123,13 @@ export function OutwardRentBreakdown({
   }
 
   const rows = useMemo<RentBreakdownItem[]>(() => {
-    if (isSeasonal && seasonalBreakdown && (seasonalBreakdown.periods.length > 0 || (typeof hamaliRate === 'number' && hamaliRate > 0))) {
+    if (isSeasonal && seasonalBreakdown && (seasonalBreakdown.periods.length > 0 || (typeof hamaliRate === 'number' && hamaliRate > 0) || Boolean(livePeriodLabel))) {
       return formatSeasonalBreakdownRows({
         periods: seasonalBreakdown.periods,
         isHybrid,
         totalWithdrawing,
         hamaliRate,
+        livePeriodLabel,
       });
     }
 

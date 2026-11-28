@@ -67,18 +67,18 @@ export function MovementSettlementDecisionSection({
                   <input
                     type="radio"
                     name="settlement-decision"
-                    aria-label={isTransfer ? 'Pay Later' : 'Separate Pending Bills'}
+                    aria-label={isTransfer ? 'Pay Later (Bill New Customer)' : 'Separate Pending Bills'}
                     checked={decision === 'AGREED_PENDING'}
                     onChange={() => onDecisionChange('AGREED_PENDING')}
                     disabled={disabled}
                   />
                   {isTransfer ? 'Pay Later' : 'Separate Pending Bills'}
                 </span>
-                <Badge variant="neutral">{isTransfer ? 'Carry Forward' : 'Separate Bills'}</Badge>
+                <Badge variant="neutral">{isTransfer ? 'Bill New Customer' : 'Separate Bills'}</Badge>
               </div>
               <div className={styles.decisionDesc}>
                 {isTransfer
-                  ? `Transferee ${carryForwardTarget} assumes the unpaid balance. Dues carry forward and must be cleared prior to delivery.`
+                  ? `Rent bill is generated against the new customer ${carryForwardTarget}. Payment is collected from the new customer after the transfer.`
                   : `Source GRN unpaid balance remains as a separate pending bill under Pending Dues. It will not reflect on target GRN ${carryForwardTarget}.`}
               </div>
             </div>
@@ -96,22 +96,24 @@ export function MovementSettlementDecisionSection({
                   <input
                     type="radio"
                     name="settlement-decision"
-                    aria-label="Pay Now"
+                    aria-label={isTransfer ? 'Settle Now (Bill Old Customer)' : 'Pay Now'}
                     checked={decision === 'SETTLE_NOW'}
                     onChange={() => onDecisionChange('SETTLE_NOW')}
                     disabled={isSettleDisabled}
                   />
-                  Pay Now
+                  {isTransfer ? 'Settle Now' : 'Pay Now'}
                 </span>
-                <Badge variant="primary">Settle Now</Badge>
+                <Badge variant="primary">{isTransfer ? 'Bill Old Customer' : 'Settle Now'}</Badge>
               </div>
               <div className={styles.decisionDesc}>
-                Clear the outstanding rent balance now. Official payment receipt(s) will be generated immediately.
+                {isTransfer
+                  ? 'Rent bill is generated against the old customer. Payment is collected from the old customer after the transfer.'
+                  : 'Clear the outstanding rent balance now. Official payment receipt(s) will be generated immediately.'}
               </div>
             </div>
           </div>
 
-          {decision === 'SETTLE_NOW' && (
+          {!isTransfer && decision === 'SETTLE_NOW' && (
             <div className={styles.paymentBox}>
               <div style={{ fontWeight: 'var(--font-bold)', fontSize: 'var(--text-xs)', color: 'var(--color-text-primary)' }}>
                 Inline Rent Collection Details

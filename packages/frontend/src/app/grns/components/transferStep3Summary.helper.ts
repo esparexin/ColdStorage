@@ -29,16 +29,16 @@ export function formatTransferHamali(params: {
 export function formatTransferSettlement(params: {
   effectiveDue: number;
   decision: TransferPaymentDecision;
-  settleAmount: number;
+  settleAmount?: number;
   newCustomerName?: string;
 }): string {
   if (params.effectiveDue <= 0) {
     return 'Fully Settled (₹0 due)';
   }
   if (params.decision === 'SETTLE_NOW') {
-    return `Pay Now (₹${params.settleAmount.toLocaleString('en-IN')} settled)`;
+    return 'Settle Now (Rent bill generated against old customer)';
   }
-  const target = params.newCustomerName ? `to ${params.newCustomerName}` : 'forward';
-  return `Pay Later (Liability carried ${target})`;
+  const target = params.newCustomerName ? `against ${params.newCustomerName}` : 'against new customer';
+  return `Pay Later (Rent bill generated ${target})`;
 }
 
