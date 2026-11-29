@@ -203,6 +203,22 @@ describe('grnSorting.helper', () => {
       const valid = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 100, remarks: 'Repack hybrid' }, 100);
       expect(valid).toBeNull();
     });
+
+    it('rejects composition alteration and bag type mutation when confirmed composition is provided', () => {
+      const errType = validateRepackOperation(
+        { resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 100, remarks: 'Repacked lot' },
+        100,
+        { bagType: 'S/B', smallBags: 60, bigBags: 40 },
+      );
+      expect(errType).toContain('match confirmed stock');
+
+      const errComp = validateRepackOperation(
+        { resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 70, repackedBigBags: 30, remarks: 'Altered split' },
+        100,
+        { bagType: 'S/B', smallBags: 60, bigBags: 40 },
+      );
+      expect(errComp).toContain('Composition alteration is not permitted');
+    });
   });
 
   describe('computeHamaliCharge', () => {

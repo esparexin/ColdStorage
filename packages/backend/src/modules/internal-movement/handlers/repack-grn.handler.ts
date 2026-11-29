@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
   isHybridBagCategory,
+  toOperationalBagType,
   type Grn,
   type InternalMovementRecord,
   type RepackGrnInput,
@@ -65,11 +66,23 @@ export async function executeRepackGrn(
         if (bal.total <= 0) throw new Error(`Cannot repack GRN '${grn.grnNumber}': No stock remaining`);
         previousStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
-        const isHybrid = input.resultingBagType === 'Hybrid';
-        const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? 0) : (input.repackedSmallBags ?? 0) + (input.repackedBigBags ?? 0);
+        const expectedBagType = toOperationalBagType(grn.bagType);
+        if (input.resultingBagType && toOperationalBagType(input.resultingBagType) !== expectedBagType) {
+          throw new Error(`EXACT_PRESERVATION_REQUIRED: Resulting bag type (${input.resultingBagType}) must match confirmed stock (${grn.bagType}). Bag type mutation is not permitted.`);
+        }
+
+        const isHybrid = expectedBagType === 'Hybrid';
+        const splitOk = grn.smallBags != null && grn.bigBags != null && grn.smallBags + grn.bigBags === bal.total;
+        const targetSmall = splitOk ? grn.smallBags! : bal.smallBags, targetBig = splitOk ? grn.bigBags! : bal.bigBags;
+        const inSmall = isHybrid ? bal.total : (input.repackedSmallBags ?? targetSmall);
+        const inBig = isHybrid ? 0 : (input.repackedBigBags ?? targetBig);
+        const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? bal.total) : inSmall + inBig;
         if (actualRepackedBags <= 0) throw new Error('Repacked bag count must be greater than zero');
         if (actualRepackedBags !== bal.total) {
           throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked total bags (${actualRepackedBags}) must equal available stock (${bal.total}). Exact 1:1 bag quantity preservation is required.`);
+        }
+        if (!isHybrid && (inSmall !== targetSmall || inBig !== targetBig)) {
+          throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked bag composition (Small: ${inSmall}, Big: ${inBig}) must match confirmed stock (Small: ${targetSmall}, Big: ${targetBig}). Composition alteration is not permitted.`);
         }
         repackVariance = 0;
 
@@ -91,12 +104,10 @@ export async function executeRepackGrn(
         if (typeof input.referenceWeight === 'number' && input.referenceWeight > 0) {
           grn.totalBagsWeight = input.referenceWeight;
         } else if (grn.smallBagWeight != null && grn.bigBagWeight != null && !isHybrid) {
-          grn.totalBagsWeight = (input.repackedSmallBags ?? 0) * grn.smallBagWeight + (input.repackedBigBags ?? 0) * grn.bigBagWeight;
+          grn.totalBagsWeight = inSmall * grn.smallBagWeight + inBig * grn.bigBagWeight;
         }
 
         const outSmall = bal.smallBags, outBig = bal.bigBags;
-        const inSmall = isHybrid ? actualRepackedBags : (input.repackedSmallBags ?? 0);
-        const inBig = isHybrid ? 0 : (input.repackedBigBags ?? 0);
         const movementId = `mov-${randomUUID()}`;
         const destinationChamber = input.destinationChamber?.trim() || grn.chamber;
         if (!destinationChamber) throw new Error('Destination chamber is required for repacking putaway');

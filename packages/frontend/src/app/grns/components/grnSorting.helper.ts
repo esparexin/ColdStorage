@@ -88,9 +88,17 @@ export interface RepackFields {
 export function validateRepackOperation(
   fields: Partial<RepackFields>,
   originalBags?: number,
+  confirmedComposition?: {
+    bagType?: OperationalBagType;
+    smallBags?: number;
+    bigBags?: number;
+  },
 ): string | null {
   if (!fields.resultingBagType) {
     return 'Please select the resulting bag type.';
+  }
+  if (confirmedComposition?.bagType && fields.resultingBagType !== confirmedComposition.bagType) {
+    return 'Resulting bag type must match confirmed stock.';
   }
   if (!fields.destinationChamber || !fields.destinationChamber.trim()) {
     return 'Chamber is required';
@@ -128,6 +136,12 @@ export function validateRepackOperation(
       fields.repackedBigBags < 0
     ) {
       return 'Repacked small and big bags must be non-negative whole numbers.';
+    }
+    if (confirmedComposition?.smallBags != null && fields.repackedSmallBags !== confirmedComposition.smallBags) {
+      return 'Repacked small bags must equal confirmed small bags. Composition alteration is not permitted.';
+    }
+    if (confirmedComposition?.bigBags != null && fields.repackedBigBags !== confirmedComposition.bigBags) {
+      return 'Repacked big bags must equal confirmed big bags. Composition alteration is not permitted.';
     }
   }
 

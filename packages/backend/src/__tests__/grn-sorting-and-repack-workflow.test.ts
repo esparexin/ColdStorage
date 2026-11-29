@@ -58,19 +58,10 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
 
   it('rejects repacking if GRN has not completed sorting confirmation', async () => {
     const grnId = await createTestGrn('GRN-26-27-0101');
-
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        resultingBagType: 'S/B',
-        destinationChamber: 'CH-09',
-        repackedSmallBags: 60,
-        repackedBigBags: 40,
-        remarks: 'Attempt repacking before sorting',
-      });
-
+      .send({ grnId, resultingBagType: 'S/B', destinationChamber: 'CH-09', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Attempt repacking before sorting' });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('PRECONDITION_FAILED');
   });
@@ -82,12 +73,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     const resCount = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'S/B',
-        confirmedBags: 80, // Actual is 100
-      });
-
+      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 80 });
     expect(resCount.status).toBe(400);
     expect(resCount.body.error).toContain('CONFIRMATION_MISMATCH');
 
@@ -95,12 +81,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     const resType = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'Hybrid', // Actual is S/B
-        confirmedBags: 100,
-      });
-
+      .send({ grnId, confirmedBagType: 'Hybrid', confirmedBags: 100 });
     expect(resType.status).toBe(400);
     expect(resType.body.error).toContain('CONFIRMATION_MISMATCH');
 
@@ -108,29 +89,17 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     const resObsolete = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'S',
-        confirmedBags: 100,
-      });
-
+      .send({ grnId, confirmedBagType: 'S', confirmedBags: 100 });
     expect(resObsolete.status).toBe(400);
     expect(resObsolete.body.error).toContain('Validation failed');
   });
 
   it('sorting generates rent bill, verifies lot, and preserves bag composition', async () => {
     const grnId = await createTestGrn('GRN-26-27-0103');
-
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'S/B',
-        confirmedBags: 100,
-        totalBagsWeight: 5000,
-      });
-
+      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 100, totalBagsWeight: 5000 });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.isSortingComplete).toBe(true);
@@ -146,7 +115,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(updated?.bagType).toBe('S/B');
   });
 
-  it('completes full workflow: sorting confirms, repacking converts bags, and recalculates prospective rent', async () => {
+  it('completes full workflow: sorting confirms, repacking preserves bags 1:1, and recalculates prospective rent', async () => {
     const grnId = await createTestGrn('GRN-26-27-0104', 3000);
 
     // Step 1: Sorting confirms lot (active season debt excluded from Step 1)
@@ -157,6 +126,8 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
         grnId,
         confirmedBagType: 'S/B',
         confirmedBags: 100,
+        confirmedSmallBags: 60,
+        confirmedBigBags: 40,
         totalBagsWeight: 5200,
       });
 
@@ -179,6 +150,35 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
       });
     expect(failRepackRes.status).toBe(400);
     expect(failRepackRes.body.error).toContain('EXACT_PRESERVATION_REQUIRED');
+
+    // Step 2: Repacking fails if bag type is mutated (S/B -> Hybrid)
+    const failTypeRes = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        grnId,
+        resultingBagType: 'Hybrid',
+        destinationChamber: 'CH-09',
+        repackedQuantity: 100,
+        remarks: 'Attempt bag type mutation',
+      });
+    expect(failTypeRes.status).toBe(400);
+    expect(failTypeRes.body.error).toContain('EXACT_PRESERVATION_REQUIRED');
+
+    // Step 2: Repacking fails if composition is altered (70S + 30B vs confirmed 60S + 40B)
+    const failCompRes = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        grnId,
+        resultingBagType: 'S/B',
+        destinationChamber: 'CH-09',
+        repackedSmallBags: 70,
+        repackedBigBags: 30,
+        remarks: 'Attempt composition alteration',
+      });
+    expect(failCompRes.status).toBe(400);
+    expect(failCompRes.body.error).toContain('EXACT_PRESERVATION_REQUIRED');
 
     // Step 2: Repacking into S/B with exact 1:1 preservation (60 small + 40 big = 100 bags)
     const repackRes = await request(app)

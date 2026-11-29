@@ -2,13 +2,14 @@
 
 import React, { useState } from 'react';
 import {
+  formatConfirmedBagComposition,
   toOperationalBagType,
   type Commodity,
   type Grn,
   type OperationalBagType,
   type RepackGrnInput,
 } from '@cold-storage/contracts';
-import { Button, Input, Select } from '@/components/ui';
+import { Button, Input } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { validateRepackOperation } from './grnSorting.helper';
 import styles from './GrnSortingModal.module.css';
@@ -29,12 +30,15 @@ export function GrnSortingStep2Repack({
   onBack,
 }: GrnSortingStep2RepackProps) {
   const originalBags = grn.closingBags ?? grn.bags;
-  const [resultingBagType, setResultingBagType] = useState<OperationalBagType>(toOperationalBagType(grn.bagType));
+  const resultingBagType: OperationalBagType = toOperationalBagType(grn.bagType);
+  const isHybrid = resultingBagType === 'Hybrid';
+  const repackedSmallBags = isHybrid ? undefined : (grn.smallBags ?? originalBags);
+  const repackedBigBags = isHybrid ? undefined : (grn.bigBags ?? 0);
+  const repackedQuantity = isHybrid ? originalBags : undefined;
+  const totalRepacked = originalBags;
+
   const [destinationChamber, setDestinationChamber] = useState<string>(grn.chamber || '');
   const [partyMark, setPartyMark] = useState<string>(grn.partyMark || '');
-  const [repackedSmallBags, setRepackedSmallBags] = useState<string>('');
-  const [repackedBigBags, setRepackedBigBags] = useState<string>('');
-  const [repackedQuantity, setRepackedQuantity] = useState<string>('');
   const [referenceWeight, setReferenceWeight] = useState<string>(grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '');
   const [remarks, setRemarks] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -42,11 +46,6 @@ export function GrnSortingStep2Repack({
   const defaultLaborRate = (commodity?.isHamaliApplicable || (commodity?.hamaliRate ?? 0) > 0)
     ? (commodity?.hamaliRate ?? 0) : 0;
   const [laborRate, setLaborRate] = useState<string>(defaultLaborRate > 0 ? String(defaultLaborRate) : '');
-
-  const isHybrid = resultingBagType === 'Hybrid';
-  const totalRepacked = isHybrid
-    ? Number(repackedQuantity) || 0
-    : (Number(repackedSmallBags) || 0) + (Number(repackedBigBags) || 0);
 
   const parsedLaborRate = Number(laborRate) || 0;
   const sortingLaborCharge = parsedLaborRate > 0 ? totalRepacked * parsedLaborRate : 0;
@@ -60,12 +59,17 @@ export function GrnSortingStep2Repack({
       {
         resultingBagType,
         destinationChamber: destinationChamber.trim(),
-        repackedSmallBags: isHybrid ? null : (repackedSmallBags.trim() === '' ? null : Number(repackedSmallBags)),
-        repackedBigBags: isHybrid ? null : (repackedBigBags.trim() === '' ? null : Number(repackedBigBags)),
-        repackedQuantity: isHybrid ? (repackedQuantity.trim() === '' ? null : Number(repackedQuantity)) : null,
+        repackedSmallBags: isHybrid ? null : (repackedSmallBags ?? null),
+        repackedBigBags: isHybrid ? null : (repackedBigBags ?? null),
+        repackedQuantity: isHybrid ? (repackedQuantity ?? null) : null,
         remarks: remarks.trim(),
       },
       originalBags,
+      {
+        bagType: resultingBagType,
+        smallBags: repackedSmallBags,
+        bigBags: repackedBigBags,
+      },
     );
 
     if (error) {
@@ -78,9 +82,9 @@ export function GrnSortingStep2Repack({
       resultingBagType,
       destinationChamber: destinationChamber.trim(),
       partyMark: partyMark.trim() || undefined,
-      repackedSmallBags: isHybrid ? undefined : Number(repackedSmallBags),
-      repackedBigBags: isHybrid ? undefined : Number(repackedBigBags),
-      repackedQuantity: isHybrid ? Number(repackedQuantity) : undefined,
+      repackedSmallBags,
+      repackedBigBags,
+      repackedQuantity,
       referenceWeight: referenceWeight.trim() ? Number(referenceWeight) : undefined,
       remarks: remarks.trim(),
       sortingLaborRatePerBag: parsedLaborRate > 0 ? parsedLaborRate : undefined,
@@ -95,15 +99,25 @@ export function GrnSortingStep2Repack({
 
       <div className={styles.formCardTitle}>Step 2: Repacking &amp; Service Invoicing</div>
       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-        Specify resulting bag composition, destination chamber, and sorting labor rate.
+        Confirmed bag composition is preserved 1:1. Specify destination chamber, marks, and sorting labor rate.
       </p>
 
       <div className={styles.formGrid}>
         <div className={styles.fieldGroup}>
-          <Select id="resulting-bag-type" label="Resulting Bag Type *" value={resultingBagType} onChange={(e) => setResultingBagType(e.target.value as OperationalBagType)} required>
-            <option value="S/B">S/B (Small / Big)</option>
-            <option value="Hybrid">Hybrid</option>
-          </Select>
+          <Input
+            id="confirmed-bag-composition"
+            label="Confirmed Bag Composition (1:1 Preserved)"
+            type="text"
+            readOnly
+            tabIndex={-1}
+            value={formatConfirmedBagComposition({
+              bagType: grn.bagType,
+              smallBags: grn.smallBags,
+              bigBags: grn.bigBags,
+              remainingBags: originalBags,
+            })}
+            aria-label="Confirmed Bag Composition (Read-only, 1:1 preserved)"
+          />
         </div>
 
         <div className={styles.fieldGroup}>
@@ -134,21 +148,6 @@ export function GrnSortingStep2Repack({
             disabled={submitting}
           />
         </div>
-
-        {isHybrid ? (
-          <div className={styles.fieldGroup}>
-            <Input id="repack-quantity" label="Repacked Quantity *" type="number" min={1} step={1} value={repackedQuantity} onChange={(e) => setRepackedQuantity(e.target.value)} required />
-          </div>
-        ) : (
-          <>
-            <div className={styles.fieldGroup}>
-              <Input id="repack-small-bags" label="Repacked Small Bags *" type="number" min={0} step={1} value={repackedSmallBags} onChange={(e) => setRepackedSmallBags(e.target.value)} required />
-            </div>
-            <div className={styles.fieldGroup}>
-              <Input id="repack-big-bags" label="Repacked Big Bags *" type="number" min={0} step={1} value={repackedBigBags} onChange={(e) => setRepackedBigBags(e.target.value)} required />
-            </div>
-          </>
-        )}
 
         <div className={styles.fieldGroup}>
           <Input id="repack-reference-weight" label="Resulting Weight (kg, optional)" type="number" min={0.1} step={0.1} value={referenceWeight} onChange={(e) => setReferenceWeight(e.target.value)} placeholder="e.g. 4950" />

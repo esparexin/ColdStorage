@@ -93,7 +93,7 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     expect(rentSummary.remainingBalance).toBe(0);
     expect(rentSummary.paymentStatus).toBe('Settled');
 
-    // 2. Repacking Step: repack into 90 bags (50 small + 40 big)
+    // 2. Repacking Step: repack into 100 bags with 1:1 preservation (60 small + 40 big)
     const repackRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -101,24 +101,23 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
         grnId,
         resultingBagType: 'S/B',
         destinationChamber: 'CH-01',
-        repackedSmallBags: 50,
+        repackedSmallBags: 60,
         repackedBigBags: 40,
-        repackVarianceReason: 'Culling damaged produce during rebagging',
-        referenceWeight: 4500,
-        remarks: 'Repacked previous-season stock',
+        referenceWeight: 5000,
+        remarks: 'Repacked previous-season stock with 1:1 preservation',
       });
 
     expect(repackRes.status).toBe(200);
     expect(repackRes.body.success).toBe(true);
-    expect(repackRes.body.repackVariance).toBe(-10);
-    // New Hamali charges calculated for current repacking activity: 90 repacked bags * 4 = 360
-    expect(repackRes.body.hamaliCharge).toBe(360);
+    expect(repackRes.body.repackVariance).toBe(0);
+    // New Hamali charges calculated for current repacking activity: 100 repacked bags * 4 = 400
+    expect(repackRes.body.hamaliCharge).toBe(400);
 
     // Verify movement financialSnapshot captures truthful settled balance
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
     expect(movement?.financialSnapshot.remainingBalance).toBe(0);
     expect(movement?.financialSnapshot.totalPaid).toBe(13900);
     expect(movement?.financialSnapshot.paymentStatus).toBe('Settled');
-    expect(movement?.financialSnapshot.hamaliAmount).toBe(360);
+    expect(movement?.financialSnapshot.hamaliAmount).toBe(400);
   });
 });
