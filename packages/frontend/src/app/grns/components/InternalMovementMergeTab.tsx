@@ -60,6 +60,7 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
     targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget,
     selectedSources, totalSourceBags, targetCurrentRemaining,
     totalSourcePendingRent, isTargetDiff, commodityHamaliRate, actualRepackedBags,
+    isEligibleForRepackAgreement,
     repackHamaliCharge, resultingBagType,
     handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,
   } = useInternalMovementMergeTab(props);
@@ -183,6 +184,7 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
           submitting={submitting}
           onBack={() => setStep(3)}
           commodities={props.commodities}
+          isEligibleForRepackAgreement={isEligibleForRepackAgreement}
         />
       )}
       {showConfirm && (

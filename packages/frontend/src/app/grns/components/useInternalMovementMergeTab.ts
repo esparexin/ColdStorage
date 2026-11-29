@@ -14,6 +14,7 @@ import {
   resolveInitialMergeState, resolveNextSelectedSources,
 } from './mergeEligibility.helper';
 import {
+  canEligibleMergeRepackAgreement,
   deriveMovedAndTargetBags,
   deriveRepackCompositionStatus,
 } from './mergeRepackComposition.helper';
@@ -126,6 +127,11 @@ export function useInternalMovementMergeTab({
   const { isTargetDiff, isRepackRequired, isRepackFilled, actualRepackedBags } =
     deriveRepackCompositionStatus({ targetGrn, selectedSources, repackMode, repackBagType, repackQuantity, repackSmall, repackBig });
 
+  const isEligibleForRepackAgreement = useMemo(
+    () => canEligibleMergeRepackAgreement({ targetGrn, selectedSources, isTargetLoanHold }),
+    [targetGrn, selectedSources, isTargetLoanHold],
+  );
+
   const repackHamaliCharge = useMemo(() => {
     if (!repackMode || actualRepackedBags <= 0 || commodityHamaliRate <= 0) return 0;
     return calculateHamaliAmount(actualRepackedBags, commodityHamaliRate);
@@ -223,6 +229,7 @@ export function useInternalMovementMergeTab({
     eligibleSources, futureSeasonCount, recommendedSwitchGrn, targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget: handleTargetChange,
     selectedSources, totalSourceBags, targetCurrentRemaining, isTargetLoanHold,
     totalSourcePendingRent: 0, isTargetDiff, isRepackFilled, commodityHamaliRate, actualRepackedBags,
+    isEligibleForRepackAgreement,
     repackHamaliCharge, movedSmall, movedBig, addedBagsToTarget, targetNewRemaining,
     resultingBagType, handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,
   };
