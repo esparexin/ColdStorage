@@ -19,7 +19,7 @@ import { withMongoRetry } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { createMergePutawayTransaction, createMergeMovementRecord, resolveMergeTargetRentAmount } from './merge-grn-movement.helper.js';
 import { buildMergeTargetUpdates } from './merge-grn-remarks.helper.js';
-import { resolveMergeRepackHamali, generateMergeHamaliCashMemo } from './merge-repack-hamali.helper.js';
+import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 
 export async function mergeGrn(
@@ -93,6 +93,9 @@ export async function mergeGrn(
         totalMovedSmall += step.movedSmall;
         totalMovedBig += step.movedBig;
         sourceSummaries.push(step.summary);
+        if (step.paymentDoc && !resultPaymentDoc) {
+          resultPaymentDoc = step.paymentDoc;
+        }
       }
       previousStock.totalSourceBags = totalMovedBags;
       if (remainingPaymentPool > 0.01) {
@@ -186,15 +189,6 @@ export async function mergeGrn(
       ).lean().exec();
 
       resultTargetDoc = updatedTarget;
-
-      const hamaliPayment = await generateMergeHamaliCashMemo({
-        facilityId, targetGrn, repackHamali, moveDate,
-        sourceGrnNumbers: sourceGrns.map((s) => s.grnNumber),
-        paymentMode: input.sourcePaymentMode ?? 'Cash',
-        paymentAmount: input.sourcePaymentAmount,
-        userId, session,
-      });
-      if (hamaliPayment) resultPaymentDoc = hamaliPayment;
 
       const targetPaid = (await rentRepository.findPaymentsByGrnId(facilityId, targetGrn.id, session))
         .reduce((sum, p) => sum + p.amountPaid, 0);

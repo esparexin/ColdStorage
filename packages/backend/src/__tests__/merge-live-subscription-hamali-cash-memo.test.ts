@@ -132,7 +132,7 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect(res.body.payment).toBeDefined();
     expect(res.body.payment.receiptNumber).toMatch(/^RRCPT-\d{2}-\d{2}-\d{4}$/);
     expect(res.body.payment.amountPaid).toBe(240);
-    expect(res.body.payment.notes).toContain('Consignment Merge Hamali Labor: 40 bags @ ₹6/bag');
+    expect(res.body.payment.notes).toContain('Pre-merge settlement: GRN GRN-23-24-0304');
   });
 
   it('generates hamali cash memo for 2026 August inward target GRN merged in November 2026', async () => {

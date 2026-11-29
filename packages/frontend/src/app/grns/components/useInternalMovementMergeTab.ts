@@ -18,6 +18,7 @@ import {
   deriveMovedAndTargetBags,
   deriveRepackCompositionStatus,
 } from './mergeRepackComposition.helper';
+import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { buildMergeExecutionPayload } from './mergeExecutionPayload.helper';
 import {
   validateMergeSubmit,
@@ -53,12 +54,9 @@ export function useInternalMovementMergeTab({
   const [confirmation, setConfirmation] = useState<BagConfirmationValue>(DEFAULT_BAG_CONFIRMATION);
   const [targetConfirmation, setTargetConfirmation] = useState<BagConfirmationValue>(DEFAULT_BAG_CONFIRMATION);
   const [sourceConfirmations, setSourceConfirmations] = useState<Record<string, BagConfirmationValue>>({});
-  const updateTargetConfirmation = (patch: Partial<BagConfirmationValue>) => {
-    setTargetConfirmation((prev) => ({ ...prev, ...patch }));
-  };
-  const updateSourceConfirmation = (grnId: string, patch: Partial<BagConfirmationValue>) => {
+  const updateTargetConfirmation = (patch: Partial<BagConfirmationValue>) => setTargetConfirmation((prev) => ({ ...prev, ...patch }));
+  const updateSourceConfirmation = (grnId: string, patch: Partial<BagConfirmationValue>) =>
     setSourceConfirmations((prev) => ({ ...prev, [grnId]: { ...(prev[grnId] ?? DEFAULT_BAG_CONFIRMATION), ...patch } }));
-  };
   const settlementDecision: TransferPaymentDecision = 'AGREED_PENDING';
   const settleAmount = 0;
   const paymentMode: PaymentMode = 'Cash';
@@ -147,6 +145,14 @@ export function useInternalMovementMergeTab({
     newBigBags: repackMode ? movedBig : (targetGrn.bigBags ?? 0) + movedBig,
   }), [targetGrn.bagType, targetGrn.smallBags, targetGrn.bigBags, selectedSources, movedSmall, movedBig, effectiveIsHybrid, repackMode]);
 
+  const totalSourceAmountToPay = useMemo(() => selectedSources.reduce((sum, s) => {
+    const calc = calculateMergeSourceRentSummary({
+      source: s, confirmation: sourceConfirmations[s.id], movementDate, commodityHamaliRate,
+      targetGrnDate: targetGrn.date, summary: sourceRentSummaries?.[s.id], commodity: commodities?.find((c) => c.id === s.commodityId),
+    });
+    return sum + Math.max(0, calc.totalAmountToPay - (sourceRentSummaries?.[s.id]?.totalPaid ?? 0));
+  }, 0), [selectedSources, sourceConfirmations, sourceRentSummaries, commodities, movementDate, commodityHamaliRate, targetGrn.date]);
+
   const handleProceedToStep2 = () => {
     setValidationError(null);
     const err = validateStep2Proceed({ targetGrnId, isTargetLoanHold, targetGrnNumber: targetGrn.grnNumber, targetCurrentRemaining, selectedSourceIds });
@@ -210,7 +216,9 @@ export function useInternalMovementMergeTab({
     await onExecuteMerge(
       targetGrnId, selectedSourceIds, reason.trim(), remarks.trim() || undefined, movementDate, 0, effSmall, effBig,
       typeof referenceWeight === 'number' && referenceWeight > 0 ? referenceWeight : undefined,
-      undefined, undefined, resolvedCategory,
+      totalSourceAmountToPay > 0 ? totalSourceAmountToPay : undefined,
+      totalSourceAmountToPay > 0 ? ('Cash' as const) : undefined,
+      resolvedCategory,
       effQuantity, effBagPrice, effSeasonalPrice, effMonthlyPrice, repackMode, effRepackedBagCount,
       effectiveChamber, tSmall, tBig, tCat, tQty, tPrice, tSeasonalPrice, tMonthlyPrice,
       repack.partyMark.trim() || undefined, (targetGrn.storageMark || targetGrn.grnNumber || '').trim() || undefined,
@@ -228,7 +236,7 @@ export function useInternalMovementMergeTab({
     ...repack, storageMark: targetStorageMark, validationError, setValidationError, openGrns, targetGrn, targetSeason,
     eligibleSources, futureSeasonCount, recommendedSwitchGrn, targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget: handleTargetChange,
     selectedSources, totalSourceBags, targetCurrentRemaining, isTargetLoanHold,
-    totalSourcePendingRent: 0, isTargetDiff, isRepackFilled, commodityHamaliRate, actualRepackedBags,
+    totalSourcePendingRent: totalSourceAmountToPay, isTargetDiff, isRepackFilled, commodityHamaliRate, actualRepackedBags,
     isEligibleForRepackAgreement,
     repackHamaliCharge, movedSmall, movedBig, addedBagsToTarget, targetNewRemaining,
     resultingBagType, handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,

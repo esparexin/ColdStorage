@@ -49,39 +49,19 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         </span>
       </div>
 
-      {isEligibleForRepackAgreement && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', margin: 'var(--space-1) 0' }}>
-          <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>
-            Repacking Agreement *
-          </span>
-          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-            <Button
-              type="button"
-              size="sm"
-              variant={repackMode ? 'primary' : 'outline'}
-              onClick={() => onRepackModeChange?.(true)}
-              disabled={submitting}
-            >
-              Repacking (New Bags)
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={!repackMode ? 'primary' : 'outline'}
-              onClick={() => onRepackModeChange?.(false)}
-              disabled={submitting}
-            >
-              No Repacking
-            </Button>
-          </div>
-          {!repackMode && (
-            <Banner
-              message="No Repacking selected: Hamali charges are not applicable (₹0.00). Existing confirmed stock continues under target subscription without re-bagging variance."
-              id="no-merge-repack-banner"
-            />
-          )}
-        </div>
-      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)', padding: '6px 8px', background: 'var(--color-surface-1)', borderRadius: 'var(--radius-sm)', borderLeft: '3px solid var(--color-primary)' }}>
+        <input
+          type="checkbox"
+          id="repack-mode-step4"
+          checked={repackMode}
+          readOnly
+          disabled
+          aria-label="Physical Repacking &amp; Bag Confirmation (Chamber Exit Verification)"
+        />
+        <span style={{ fontWeight: 'var(--font-semibold)', color: 'var(--color-primary-text)' }}>
+          Physical Repack &amp; Bag Confirmation (Mandatory on Chamber Exit)
+        </span>
+      </div>
 
       {repackMode && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1-5)', marginTop: '4px' }}>

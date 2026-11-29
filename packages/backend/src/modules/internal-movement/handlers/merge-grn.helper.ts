@@ -9,8 +9,9 @@ import { counterService } from '../../common/counter.service.js';
 import {
   canCalculateAuthoritativeRent, isHybridBagCategory, resolveEffectiveGrnRentType, resolveMergeExcludedPeriodKeys,
   resolveStoredCompositionVerified, seasonYearForInwardDate, toExcludedPeriodKeys,
-  type BagType, type PaymentMode, type RentType,
+  type BagType, type PaymentMode, type RentPayment, type RentType,
 } from '@cold-storage/contracts';
+import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
 import { computeExpectedDeliveryRent } from '../../delivery/handlers/delivery-rent.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
@@ -28,7 +29,7 @@ export interface MergeSourceGrn {
 export interface SourceRentResolution {
   effectiveRentAmount: number; totalPaid: number; sourceTotalDue: number; rentBal: RentBalance;
   isSameSeason: boolean; isPendingVerification: boolean; verificationReason?: string | null;
-  paidAmount: number;
+  paidAmount: number; paymentDoc?: RentPayment;
 }
 
 export interface ResolveSourceRentParams {
@@ -158,6 +159,7 @@ export async function resolveSourceRentObligation(
   const remainingSourceBalance = Math.max(0, Number((sourceTotalDue - totalPaid).toFixed(2)));
 
   let paidAmount = 0;
+  let paymentDoc: RentPayment | undefined;
   // If source inline payment was provided (Scenario B: Previous season merge settlement)
   if (sourcePaymentAmount != null && sourcePaymentAmount > 0) {
     if (params.isSingleSource && sourcePaymentAmount > remainingSourceBalance) {
@@ -168,7 +170,7 @@ export async function resolveSourceRentObligation(
     const payThisSource = Math.min(sourcePaymentAmount, remainingSourceBalance);
     if (payThisSource > 0) {
       const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, movementDate, session);
-      await rentRepository.createPayment({
+      const createdRecord = await rentRepository.createPayment({
         id: `rent-pay-${randomUUID()}`, facilityId, grnId: sourceGrn.id, grnNumber: sourceGrn.grnNumber,
         customerId: sourceGrn.customerId, customerName: sourceGrn.customerName,
         receiptNumber, amountPaid: payThisSource, paymentMode: (sourcePaymentMode ?? 'Cash') as 'Cash' | 'UPI',
@@ -176,6 +178,7 @@ export async function resolveSourceRentObligation(
       }, session);
       totalPaid += payThisSource;
       paidAmount = payThisSource;
+      paymentDoc = toPaymentEntity(createdRecord);
     }
   }
 
@@ -196,6 +199,7 @@ export async function resolveSourceRentObligation(
     isPendingVerification,
     verificationReason,
     paidAmount,
+    paymentDoc,
   };
 }
 

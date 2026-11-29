@@ -169,7 +169,7 @@ export function MergeStep3Settlement({
         onBack={onBack}
         backLabel="Back to Bag Type"
         onNext={onNext}
-        nextLabel="Next: Repacking & Final Preview"
+        nextLabel="Generate Cash Memo & Next"
         submitting={submitting}
       />
     </div>

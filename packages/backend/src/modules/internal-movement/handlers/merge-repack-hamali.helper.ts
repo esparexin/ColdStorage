@@ -1,14 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
   calculateHamaliAmount,
   isEligibleCurrentLiveSubscriptionGrn,
-  type RentPayment,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { counterService } from '../../common/counter.service.js';
-import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
-import { rentRepository } from '../../rent/rent.repository.js';
 
 export interface RepackHamaliResolution {
   isRepackingSelected: boolean;
@@ -29,55 +24,6 @@ export function isLiveSubscriptionTarget(
     asOfDate: moveDate,
     rentType: targetGrn.rentType,
   });
-}
-
-/**
- * Generates an authoritative Cash Memo for Hamali charges only when merging into an active subscription lot.
- */
-export async function generateMergeHamaliCashMemo(params: {
-  facilityId: string;
-  targetGrn: {
-    id: string;
-    grnNumber: string;
-    customerId?: string | null;
-    customerName?: string | null;
-    date: Date;
-    rentType: string;
-  };
-  sourceGrnNumbers?: string[];
-  repackHamali: RepackHamaliResolution;
-  moveDate: Date;
-  paymentMode?: string | null;
-  paymentAmount?: number | null;
-  userId: string;
-  session: mongoose.ClientSession;
-}): Promise<RentPayment | null> {
-  const { facilityId, targetGrn, sourceGrnNumbers = [], repackHamali, moveDate, paymentMode, paymentAmount, userId, session } = params;
-  if (repackHamali.repackHamaliCharge <= 0) return null;
-  if (!isLiveSubscriptionTarget(targetGrn, moveDate)) return null;
-  if (typeof paymentAmount !== 'number' || paymentAmount <= 0) return null;
-
-  const sourceStr = sourceGrnNumbers.length > 0 ? `, Source GRN(s) ${sourceGrnNumbers.map((s) => `#${s}`).join(', ')}` : '';
-  const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, moveDate, session);
-  const paymentDoc = await rentRepository.createPayment(
-    {
-      id: `rp-${randomUUID()}`,
-      facilityId,
-      grnId: targetGrn.id,
-      grnNumber: targetGrn.grnNumber,
-      customerId: targetGrn.customerId,
-      customerName: targetGrn.customerName,
-      receiptNumber,
-      amountPaid: repackHamali.repackHamaliCharge,
-      paymentMode: (paymentMode ?? 'Cash') as 'Cash' | 'UPI',
-      paymentDate: moveDate,
-      notes: `Consignment Merge Hamali Labor: ${repackHamali.repackHamaliBags} bags @ ₹${repackHamali.repackHamaliRate}/bag (Target GRN #${targetGrn.grnNumber}${sourceStr})`,
-      createdBy: userId,
-    },
-    session,
-  );
-
-  return toPaymentEntity(paymentDoc);
 }
 
 /**
