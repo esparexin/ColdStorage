@@ -141,7 +141,7 @@ export async function getGrnMovementHistory(
         runningBig += t.bigQuantity;
       }
 
-      const mov = movRefMap.get(t.referenceId);
+      const mov = movRefMap.get(t.referenceId) ?? movRefMap.get(getMovId(t.referenceId));
       const isMergeIn = mov?.movementType === 'MERGE' || Boolean(t.notes?.startsWith('Merged'));
       const isTransferIn = mov?.movementType === 'TRANSFER_OWNERSHIP' ||
         (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().includes('ownership transfer')));
@@ -163,12 +163,12 @@ export async function getGrnMovementHistory(
       });
     } else if (t.transactionType === 'OUTWARD_DELIVERY') {
       const mov = movRefMap.get(getMovId(t.referenceId));
-      const isRepack = !challanMap.has(t.referenceId) &&
-        (mov?.movementType === 'REPACK' || Boolean(t.notes?.toLowerCase().includes('repack')));
-      const isTransferOut = !isRepack && (mov?.movementType === 'TRANSFER_OWNERSHIP' ||
-        (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().includes('ownership transfer'))));
-      const isMergeOut = !isRepack && !isTransferOut &&
+      const isMergeOut = !challanMap.has(t.referenceId) &&
         (mov?.movementType === 'MERGE' || Boolean(t.notes?.toLowerCase().startsWith('merged into')));
+      const isTransferOut = !isMergeOut && (mov?.movementType === 'TRANSFER_OWNERSHIP' ||
+        (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().includes('ownership transfer'))));
+      const isRepack = !isMergeOut && !isTransferOut && !challanMap.has(t.referenceId) &&
+        (mov?.movementType === 'REPACK' || Boolean(t.notes?.toLowerCase().includes('repack')));
       const closing = Math.max(0, runningBalance - deltaTotal);
       let closingSmall: number | null = null;
       let closingBig: number | null = null;
