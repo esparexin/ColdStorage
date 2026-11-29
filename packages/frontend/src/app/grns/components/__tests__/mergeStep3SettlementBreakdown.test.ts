@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Grn, RentSummaryDto } from '@cold-storage/contracts';
 import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
+import { deriveLivePeriodLabel } from '../../../deliveries/components/outwardRentBreakdown.helper';
 
 describe('Merge Step 3 Settlement - Outward Rent Calculation Breakdown & Destination Subscription', () => {
   const targetGrn0013: Grn = {
@@ -213,5 +214,24 @@ describe('Merge Step 3 Settlement - Outward Rent Calculation Breakdown & Destina
     expect(targetWithExistingRent.rentAmount).toBe(1000);
     // Target Hamali for 8 bags @ 25 = 200
     expect(targetCalc.hamaliAmount).toBe(200);
+  });
+
+  it('retains uncompleted period keys for live subscription target GRN to render live period label', () => {
+    const movementDate = '2026-10-31';
+    const targetGrnLive: Grn = {
+      ...targetGrn0013,
+      date: new Date('2026-03-15'),
+    };
+    const targetCalc = calculateMergeSourceRentSummary({
+      source: targetGrnLive,
+      movementDate,
+      commodityHamaliRate: 25,
+      isTargetGrn: true,
+    });
+
+    expect(targetCalc.totalRent).toBe(0);
+    expect(targetCalc.hamaliAmount).toBe(0);
+    expect(targetCalc.excludePeriodKeys).toContain('SEASON_2026');
+    expect(deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)).toBe('(2026) Mar - Dec');
   });
 });

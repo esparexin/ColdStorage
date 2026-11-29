@@ -57,8 +57,8 @@ export function MergeTargetSettlementCard({
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: '8px',
-          paddingBottom: hasTargetHistoricalRent ? 'var(--space-1-5)' : undefined,
-          borderBottom: hasTargetHistoricalRent ? '1px solid var(--color-border)' : undefined,
+          paddingBottom: 'var(--space-1-5)',
+          borderBottom: '1px solid var(--color-border)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -108,45 +108,43 @@ export function MergeTargetSettlementCard({
         </div>
       </div>
 
-      {hasTargetHistoricalRent && (
-        <OutwardRentBreakdown
-          hideHeader
-          rentType={targetGrn.rentType}
-          inwardDate={targetGrn.date}
-          deliveryDate={movementDate}
-          smallBags={targetCalc.smallBags}
-          bigBags={targetCalc.bigBags}
-          bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
-          bagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                ? targetConfirmation.bagPrice
-                : targetGrn.bagPrice
-              : undefined
-          }
-          seasonalBagPrice={
-            targetCalc.isHybrid &&
-            typeof targetConfirmation?.seasonalBagPrice === 'number' &&
-            targetConfirmation.seasonalBagPrice > 0
-              ? targetConfirmation.seasonalBagPrice
-              : undefined
-          }
-          monthlyBagPrice={
-            targetCalc.isHybrid &&
-            typeof targetConfirmation?.monthlyBagPrice === 'number' &&
-            targetConfirmation.monthlyBagPrice > 0
-              ? targetConfirmation.monthlyBagPrice
-              : undefined
-          }
-          seasonalRates={targetSeasonalRates}
-          monthlyRates={targetMonthlyRates}
-          totalRent={targetCalc.totalRent}
-          hamaliRate={commodityHamaliRate}
-          excludePeriodKeys={targetCalc.excludePeriodKeys}
-          grnNumber={targetGrn.grnNumber}
-          livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
-        />
-      )}
+      <OutwardRentBreakdown
+        hideHeader
+        rentType={targetGrn.rentType}
+        inwardDate={targetGrn.date}
+        deliveryDate={movementDate}
+        smallBags={targetCalc.smallBags}
+        bigBags={targetCalc.bigBags}
+        bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
+        bagPrice={
+          targetCalc.isHybrid
+            ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
+              ? targetConfirmation.bagPrice
+              : targetGrn.bagPrice
+            : undefined
+        }
+        seasonalBagPrice={
+          targetCalc.isHybrid &&
+          typeof targetConfirmation?.seasonalBagPrice === 'number' &&
+          targetConfirmation.seasonalBagPrice > 0
+            ? targetConfirmation.seasonalBagPrice
+            : undefined
+        }
+        monthlyBagPrice={
+          targetCalc.isHybrid &&
+          typeof targetConfirmation?.monthlyBagPrice === 'number' &&
+          targetConfirmation.monthlyBagPrice > 0
+            ? targetConfirmation.monthlyBagPrice
+            : undefined
+        }
+        seasonalRates={targetSeasonalRates}
+        monthlyRates={targetMonthlyRates}
+        totalRent={targetCalc.totalRent}
+        hamaliRate={0}
+        excludePeriodKeys={targetCalc.excludePeriodKeys}
+        grnNumber={targetGrn.grnNumber}
+        livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
+      />
 
       <div
         style={{

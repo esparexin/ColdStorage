@@ -65,6 +65,14 @@ export function calculateMergeSourceRentSummary(params: {
   const bigBags = isHybrid ? 0 : confirmedBig;
   const bagCategory = (isHybrid ? 'Hybrid' : (confirmation?.category || 'S/B')) as OutwardBagCategory;
 
+  const excludePeriodKeys = source.date
+    ? (isTargetGrn || isTransfer
+        ? resolveUncompletedPeriodKeys(source.date, movementDate)
+        : (targetGrnDate
+            ? resolveMergeExcludedPeriodKeys({ inwardDate: source.date, movementDate, targetGrnDate })
+            : []))
+    : [];
+
   const isLiveSubTarget = isTargetGrn && isEligibleCurrentLiveSubscriptionGrn({
     inwardDate: source.date,
     asOfDate: movementDate,
@@ -75,17 +83,9 @@ export function calculateMergeSourceRentSummary(params: {
       isHybrid, bagTypeLabel: isHybrid ? 'Hybrid' : 'S/B',
       smallBags, bigBags, totalBags: sourceBags,
       totalRent: 0, hamaliAmount: 0, totalAmountToPay: 0,
-      isConfirmed: true, bagCountLabel: `${sourceBags} Bags`, excludePeriodKeys: [],
+      isConfirmed: true, bagCountLabel: `${sourceBags} Bags`, excludePeriodKeys,
     };
   }
-
-  const excludePeriodKeys = source.date
-    ? (isTargetGrn || isTransfer
-        ? resolveUncompletedPeriodKeys(source.date, movementDate)
-        : (targetGrnDate
-            ? resolveMergeExcludedPeriodKeys({ inwardDate: source.date, movementDate, targetGrnDate })
-            : []))
-    : [];
 
   const elapsed = source.date ? resolveSeasonalElapsedPeriods(source.date, movementDate) : [];
   const completedPeriods = elapsed.filter((p) => !excludePeriodKeys.includes(p.key));
