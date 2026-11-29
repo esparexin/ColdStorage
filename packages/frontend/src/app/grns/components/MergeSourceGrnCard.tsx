@@ -187,6 +187,7 @@ export function MergeSourceGrnCard({
                   submitting={submitting}
                   rates={rates}
                   sourceBagType={source.bagType}
+                  isConfirmed={Boolean(source.isCompositionVerified)}
                 />
               </div>
             )}

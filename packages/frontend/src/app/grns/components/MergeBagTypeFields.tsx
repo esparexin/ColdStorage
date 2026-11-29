@@ -23,6 +23,7 @@ interface MergeBagTypeFieldsProps {
   rates: { small: number; big: number };
   sourceBagType?: BagType;
   disabled?: boolean;
+  isConfirmed?: boolean;
 }
 
 export function MergeBagTypeFields({
@@ -36,6 +37,7 @@ export function MergeBagTypeFields({
   rates,
   sourceBagType,
   disabled = false,
+  isConfirmed = false,
 }: MergeBagTypeFieldsProps) {
   const isHybrid = value.category === 'Hybrid' || (value.category !== 'S/B' && (isHybridBagCategory(sourceBagType) || isHybridBagCategory(value.category)));
   const visibility = deriveHybridRateVisibility({ rentType, inwardDate, deliveryDate: movementDate });
@@ -116,12 +118,13 @@ export function MergeBagTypeFields({
   };
 
   const isDisabled = submitting || disabled;
+  const isBagTypeLocked = isDisabled || Boolean(isConfirmed);
 
   if (isHybrid) {
     const isMultiRate = visibility.showSeasonalRate && visibility.showMonthlyRate;
     return (
       <div className={isMultiRate ? styles.rowLayout5 : styles.rowLayout4}>
-        <Select id="merge-bag-type-hybrid-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isDisabled}>
+        <Select id="merge-bag-type-hybrid-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
           <option value="S/B">S/B (Small &amp; Big)</option>
           <option value="Hybrid">Hybrid</option>
         </Select>
@@ -196,7 +199,7 @@ export function MergeBagTypeFields({
 
   return (
     <div className={styles.rowLayout4}>
-      <Select id="merge-bag-type-sb-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isDisabled}>
+      <Select id="merge-bag-type-sb-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
         <option value="S/B">S/B (Small &amp; Big)</option>
         <option value="Hybrid">Hybrid</option>
       </Select>
