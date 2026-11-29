@@ -59,7 +59,7 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
     openGrns, targetGrn, targetSeason, eligibleSources, futureSeasonCount, recommendedSwitchGrn,
     targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget,
     selectedSources, totalSourceBags, targetCurrentRemaining,
-    totalSourcePendingRent, isTargetDiff, commodityHamaliRate, actualRepackedBags,
+    totalSourcePendingRent, commodityHamaliRate, actualRepackedBags,
     isEligibleForRepackAgreement,
     repackHamaliCharge, resultingBagType,
     handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,
@@ -88,7 +88,7 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
       {step === 1 && (
         <MergeStep1Batches
           openGrns={openGrns} targetOptions={targetOptions} targetGrnId={targetGrnId} onTargetGrnChange={handleTargetChange}
-          targetGrn={targetGrn} targetSeason={targetSeason} targetCurrentRemaining={targetCurrentRemaining} isTargetHybrid={(!isTargetDiff && targetGrn.bagPrice != null) || isHybridBagCategory(targetGrn.bagType)}
+          targetGrn={targetGrn} targetSeason={targetSeason} targetCurrentRemaining={targetCurrentRemaining} isTargetHybrid={targetGrn.bagType === 'Hybrid' || isHybridBagCategory(targetGrn.bagType)}
           eligibleSources={eligibleSources} selectedSourceIds={selectedSourceIds} selectedSources={selectedSources} totalSourceBags={totalSourceBags}
           futureSeasonCount={futureSeasonCount} recommendedSwitchGrn={recommendedSwitchGrn} onSwitchTarget={handleSwitchTarget}
           submitting={submitting} onToggleSource={handleToggleSource} onNext={handleProceedToStep2} initiatingGrnId={initiatingGrnId}
@@ -108,7 +108,7 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
           targetGrn={targetGrn}
           targetSeason={targetSeason}
           targetCurrentRemaining={targetCurrentRemaining}
-          isTargetHybrid={(!isTargetDiff && targetGrn.bagPrice != null) || isHybridBagCategory(targetGrn.bagType)}
+          isTargetHybrid={targetGrn.bagType === 'Hybrid' || isHybridBagCategory(targetGrn.bagType)}
           targetGrnDate={targetGrn.date}
           commodities={props.commodities}
           submitting={submitting}

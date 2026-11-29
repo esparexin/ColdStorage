@@ -43,7 +43,7 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
       inwardDate: targetGrn.date, asOfDate: movementDate, rentType: targetGrn.rentType,
     }),
   );
-  if (!isTargetLiveSub && targetGrn && !targetGrn.isCompositionVerified && targetConfirmation && targetCurrentRemaining !== undefined) {
+  if (targetGrn && !targetGrn.isCompositionVerified && targetConfirmation && targetCurrentRemaining !== undefined) {
     if (!isHybridBagCategory(targetConfirmation.category)) {
       const tSm = typeof targetConfirmation.smallBags === 'number' ? targetConfirmation.smallBags : 0;
       const tBg = typeof targetConfirmation.bigBags === 'number' ? targetConfirmation.bigBags : 0;
@@ -54,19 +54,21 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
       if ((typeof targetConfirmation.quantity === 'number' ? targetConfirmation.quantity : 0) !== targetCurrentRemaining) {
         return `Target GRN '${targetGrn.grnNumber}': Hybrid bags must match ${targetCurrentRemaining} bags.`;
       }
-      const vis = deriveHybridRateVisibility({
-        rentType: targetGrn.rentType,
-        inwardDate: targetGrn.date,
-        deliveryDate: movementDate,
-      });
-      if (vis.showSeasonalRate && (typeof targetConfirmation.seasonalBagPrice !== 'number' || targetConfirmation.seasonalBagPrice <= 0)) {
-        return `Target GRN '${targetGrn.grnNumber}': Seasonal Rate is required and must be greater than 0.`;
-      }
-      if (vis.showMonthlyRate && (typeof targetConfirmation.monthlyBagPrice !== 'number' || targetConfirmation.monthlyBagPrice <= 0)) {
-        return `Target GRN '${targetGrn.grnNumber}': Monthly Rate is required and must be greater than 0.`;
-      }
-      if (!vis.showSeasonalRate && !vis.showMonthlyRate && (typeof targetConfirmation.bagPrice !== 'number' || targetConfirmation.bagPrice <= 0)) {
-        return `Target GRN '${targetGrn.grnNumber}': Bag Price is required and must be greater than 0.`;
+      if (!isTargetLiveSub) {
+        const vis = deriveHybridRateVisibility({
+          rentType: targetGrn.rentType,
+          inwardDate: targetGrn.date,
+          deliveryDate: movementDate,
+        });
+        if (vis.showSeasonalRate && (typeof targetConfirmation.seasonalBagPrice !== 'number' || targetConfirmation.seasonalBagPrice <= 0)) {
+          return `Target GRN '${targetGrn.grnNumber}': Seasonal Rate is required and must be greater than 0.`;
+        }
+        if (vis.showMonthlyRate && (typeof targetConfirmation.monthlyBagPrice !== 'number' || targetConfirmation.monthlyBagPrice <= 0)) {
+          return `Target GRN '${targetGrn.grnNumber}': Monthly Rate is required and must be greater than 0.`;
+        }
+        if (!vis.showSeasonalRate && !vis.showMonthlyRate && (typeof targetConfirmation.bagPrice !== 'number' || targetConfirmation.bagPrice <= 0)) {
+          return `Target GRN '${targetGrn.grnNumber}': Bag Price is required and must be greater than 0.`;
+        }
       }
     }
   }

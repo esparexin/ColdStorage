@@ -74,9 +74,6 @@ export function MergeStep3Settlement({
     [targetGrn, targetConfirmation, movementDate, commodityHamaliRate, targetSummary, targetCommodity],
   );
 
-  const isTargetSettled = true;
-  const hasTargetHistoricalRent = false;
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
       {/* Header and Terms Overview */}
@@ -95,8 +92,6 @@ export function MergeStep3Settlement({
         <MergeTargetSettlementCard
           targetGrn={targetGrn}
           targetSeason={targetSeason}
-          hasTargetHistoricalRent={hasTargetHistoricalRent}
-          isTargetSettled={isTargetSettled}
           targetCalc={targetCalc}
           targetConfirmation={targetConfirmation}
           targetSeasonalRates={targetSeasonalRates}

@@ -1,4 +1,5 @@
 import {
+  CANONICAL_BAG_RATES,
   isHybridBagCategory,
   resolveStoredCompositionVerified,
   type Grn,
@@ -114,8 +115,8 @@ export function deriveAutoInheritedBagComposition(
   const first = selectedSources[0];
   const isAllBig = bigBags === totalSourceBags && smallBags === 0;
   const rate = isAllBig
-    ? (first?.bigBagPrice ?? first?.bagPrice ?? 15)
-    : (first?.smallBagPrice ?? first?.bagPrice ?? 10);
+    ? (first?.bigBagPrice ?? first?.bagPrice ?? CANONICAL_BAG_RATES.Seasonal.big)
+    : (first?.smallBagPrice ?? first?.bagPrice ?? CANONICAL_BAG_RATES.Seasonal.small);
 
   return {
     category: 'S/B',

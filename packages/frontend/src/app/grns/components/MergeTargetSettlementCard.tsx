@@ -13,8 +13,6 @@ import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
 export interface MergeTargetSettlementCardProps {
   targetGrn: Grn;
   targetSeason: number;
-  hasTargetHistoricalRent: boolean;
-  isTargetSettled: boolean;
   targetCalc: ReturnType<typeof calculateMergeSourceRentSummary>;
   targetConfirmation?: BagConfirmationValue;
   targetSeasonalRates: { small: number; big: number };
@@ -26,8 +24,6 @@ export interface MergeTargetSettlementCardProps {
 export function MergeTargetSettlementCard({
   targetGrn,
   targetSeason,
-  hasTargetHistoricalRent,
-  isTargetSettled,
   targetCalc,
   targetConfirmation,
   targetSeasonalRates,
@@ -98,13 +94,7 @@ export function MergeTargetSettlementCard({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Badge variant="neutral">Season {targetSeason}</Badge>
-          {hasTargetHistoricalRent ? (
-            <Badge variant={isTargetSettled ? 'success' : 'neutral'}>
-              {isTargetSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}
-            </Badge>
-          ) : (
-            <Badge variant="success">Preserved Active Subscription (₹0 Merge Dues)</Badge>
-          )}
+          <Badge variant="success">Preserved Active Subscription (₹0 Merge Dues)</Badge>
         </div>
       </div>
 
@@ -161,9 +151,7 @@ export function MergeTargetSettlementCard({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>Existing Target Stock ({targetGrn.closingBags ?? targetGrn.bags} bags):</span>
           <span style={{ fontWeight: 'var(--font-semibold)' }}>
-            {hasTargetHistoricalRent
-              ? `Active Season (${formatGrnSeasonLabel(movementDate)}) Preserved`
-              : `Preserved under active ${effectiveRentType} subscription (₹0 Merge Dues)`}
+            Preserved under active {effectiveRentType} subscription (₹0 Merge Dues)
           </span>
         </div>
       </div>
