@@ -124,7 +124,6 @@ export function GrnMergedDetailsTable({ currentGrn, allGrns = [], movements: pro
         columns={columns}
         rows={rows}
         rowKey={(row) => row.id}
-        caption="Internal Move & Merged Lot History"
       />
     </div>
   );

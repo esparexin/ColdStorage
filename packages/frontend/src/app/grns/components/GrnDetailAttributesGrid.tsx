@@ -79,12 +79,12 @@ export function GrnDetailAttributesGrid({ grn, allGrns = [], movements }: GrnDet
         <span className={styles.detailValue}>
           {grn.status === 'CLOSED' ? (
             grn.mergedIntoGrnNumber || grn.mergedIntoGrnId ? (
-              <Badge variant="neutral">Merged → {grn.mergedIntoGrnNumber || 'Destination'}</Badge>
+              <Badge variant="danger">Merged → {grn.mergedIntoGrnNumber || 'Destination'}</Badge>
             ) : (
-              <Badge variant="neutral">Outward (Fully Delivered)</Badge>
+              <Badge variant="danger">Outward (Fully Delivered)</Badge>
             )
           ) : (
-            <Badge variant={grn.status === 'OPEN' ? 'warning' : 'neutral'}>{grn.status}</Badge>
+            <Badge variant={grn.status === 'OPEN' ? 'success' : 'neutral'}>{grn.status}</Badge>
           )}
         </span>
       </div>
@@ -225,7 +225,7 @@ export function GrnDetailAttributesGrid({ grn, allGrns = [], movements }: GrnDet
         <span className={styles.detailValue}>{grn.vehicleNumber || 'None'}</span>
       </div>
 
-      <div className={`${styles.detailItem} ${styles.span2}`}>
+      <div className={`${styles.detailItem} ${styles.spanFull}`}>
         <span className={styles.detailLabel}>Operator Remarks</span>
         <span className={styles.detailValue}>{cleanedRemarks || 'None'}</span>
       </div>
