@@ -68,8 +68,10 @@ export async function executeRepackGrn(
         const isHybrid = input.resultingBagType === 'Hybrid';
         const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? 0) : (input.repackedSmallBags ?? 0) + (input.repackedBigBags ?? 0);
         if (actualRepackedBags <= 0) throw new Error('Repacked bag count must be greater than zero');
-
-        repackVariance = actualRepackedBags - bal.total;
+        if (actualRepackedBags !== bal.total) {
+          throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked total bags (${actualRepackedBags}) must equal available stock (${bal.total}). Exact 1:1 bag quantity preservation is required.`);
+        }
+        repackVariance = 0;
 
         // Service Invoicing: Labor & Bardana calculation
         const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();

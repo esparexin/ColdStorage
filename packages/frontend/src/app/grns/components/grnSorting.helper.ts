@@ -87,7 +87,7 @@ export interface RepackFields {
 
 export function validateRepackOperation(
   fields: Partial<RepackFields>,
-  _originalBags?: number,
+  originalBags?: number,
 ): string | null {
   if (!fields.resultingBagType) {
     return 'Please select the resulting bag type.';
@@ -108,6 +108,10 @@ export function validateRepackOperation(
     return 'Repacked bag count must be greater than zero.';
   }
 
+  if (typeof originalBags === 'number' && totalRepacked !== originalBags) {
+    return `Repacked total bags (${totalRepacked}) must equal original stock (${originalBags}). Exact 1:1 bag quantity preservation is required.`;
+  }
+
   if (isHybrid) {
     if (fields.repackedQuantity == null || isNaN(fields.repackedQuantity) || !Number.isInteger(fields.repackedQuantity) || fields.repackedQuantity <= 0) {
       return 'Repacked hybrid quantity must be a positive whole number greater than zero.';
@@ -125,10 +129,6 @@ export function validateRepackOperation(
     ) {
       return 'Repacked small and big bags must be non-negative whole numbers.';
     }
-  }
-
-  if (fields.repackVarianceReason && fields.repackVarianceReason.trim().length > 0 && fields.repackVarianceReason.trim().length < 3) {
-    return 'Variance reason (if provided) must be at least 3 characters.';
   }
 
   if (!fields.remarks || fields.remarks.trim().length < 3) {
