@@ -28,13 +28,8 @@ export async function executeRepackGrn(
   userId: string,
 ): Promise<RepackGrnResult> {
   const session = await mongoose.startSession();
-  let resultGrn!: Grn;
-  let resultMovement!: InternalMovementRecord;
-  let repackVariance = 0;
-  let sortingLaborCharge = 0;
-  let bardanaCharge = 0;
-  let totalServiceCharge = 0;
-  let sortingInvoiceNumber = '';
+  let resultGrn!: Grn, resultMovement!: InternalMovementRecord;
+  let repackVariance = 0, sortingLaborCharge = 0, bardanaCharge = 0, totalServiceCharge = 0, sortingInvoiceNumber = '';
   let previousStock = { total: 0, smallBags: 0, bigBags: 0 };
 
   try {
@@ -67,7 +62,10 @@ export async function executeRepackGrn(
         previousStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
         const expectedBagType = toOperationalBagType(grn.bagType);
-        if (input.resultingBagType && toOperationalBagType(input.resultingBagType) !== expectedBagType) {
+        const isCustomerAgreed = input.isCustomerAgreed !== false;
+        const isConfirmed = grn.isCompositionVerified === true;
+
+        if (isConfirmed && isCustomerAgreed && input.resultingBagType && toOperationalBagType(input.resultingBagType) !== expectedBagType) {
           throw new Error(`EXACT_PRESERVATION_REQUIRED: Resulting bag type (${input.resultingBagType}) must match confirmed stock (${grn.bagType}). Bag type mutation is not permitted.`);
         }
 
@@ -78,24 +76,34 @@ export async function executeRepackGrn(
         const inBig = isHybrid ? 0 : (input.repackedBigBags ?? targetBig);
         const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? bal.total) : inSmall + inBig;
         if (actualRepackedBags <= 0) throw new Error('Repacked bag count must be greater than zero');
-        if (actualRepackedBags !== bal.total) {
-          throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked total bags (${actualRepackedBags}) must equal available stock (${bal.total}). Exact 1:1 bag quantity preservation is required.`);
+        if (isConfirmed && isCustomerAgreed) {
+          if (actualRepackedBags !== bal.total) {
+            throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked total bags (${actualRepackedBags}) must equal available stock (${bal.total}). Exact 1:1 bag quantity preservation is required.`);
+          }
+          if (!isHybrid && (inSmall !== targetSmall || inBig !== targetBig)) {
+            throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked bag composition (Small: ${inSmall}, Big: ${inBig}) must match confirmed stock (Small: ${targetSmall}, Big: ${targetBig}). Composition alteration is not permitted.`);
+          }
         }
-        if (!isHybrid && (inSmall !== targetSmall || inBig !== targetBig)) {
-          throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked bag composition (Small: ${inSmall}, Big: ${inBig}) must match confirmed stock (Small: ${targetSmall}, Big: ${targetBig}). Composition alteration is not permitted.`);
-        }
-        repackVariance = 0;
+        repackVariance = actualRepackedBags - bal.total;
 
         // Service Invoicing: Labor & Bardana calculation
         const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
         const isApplicable = commodity?.isHamaliApplicable ?? ((commodity?.hamaliRate ?? 0) > 0);
-        const sortingLaborRate = input.sortingLaborRatePerBag ?? (isApplicable ? (commodity?.hamaliRate ?? 0) : 0);
-        sortingLaborCharge = input.totalSortingLaborCharge ?? (sortingLaborRate > 0 ? calculateHamaliAmount(actualRepackedBags, sortingLaborRate) : 0);
-
-        const newBagsSupplied = input.newBagsSupplied ?? 0;
-        const newBagRate = input.newBagRate ?? 0;
-        bardanaCharge = input.totalBardanaCharge ?? (newBagsSupplied * newBagRate);
-        totalServiceCharge = input.totalServiceCharge ?? (sortingLaborCharge + bardanaCharge);
+        let sortingLaborRate = 0;
+        let newBagsSupplied = 0;
+        let newBagRate = 0;
+        if (isCustomerAgreed) {
+          sortingLaborRate = input.sortingLaborRatePerBag ?? (isApplicable ? (commodity?.hamaliRate ?? 0) : 0);
+          sortingLaborCharge = input.totalSortingLaborCharge ?? (sortingLaborRate > 0 ? calculateHamaliAmount(actualRepackedBags, sortingLaborRate) : 0);
+          newBagsSupplied = input.newBagsSupplied ?? 0;
+          newBagRate = input.newBagRate ?? 0;
+          bardanaCharge = input.totalBardanaCharge ?? (newBagsSupplied * newBagRate);
+          totalServiceCharge = input.totalServiceCharge ?? (sortingLaborCharge + bardanaCharge);
+        } else {
+          sortingLaborCharge = 0;
+          bardanaCharge = 0;
+          totalServiceCharge = 0;
+        }
 
         const movementDate = new Date();
         sortingInvoiceNumber = await counterService.generateSortingInvoiceNumber(facilityId, movementDate, session);
@@ -222,29 +230,12 @@ export async function executeRepackGrn(
     resource: 'grn', resourceId: resultGrn.id,
     details: {
       grnNumber: resultGrn.grnNumber, transactionType: 'REPACK', previousStock,
-      confirmedBagComposition: {
-        resultingBagType: input.resultingBagType,
-        repackedSmallBags: input.repackedSmallBags ?? null,
-        repackedBigBags: input.repackedBigBags ?? null,
-        repackedQuantity: input.repackedQuantity ?? null,
-      },
-      newStockComposition: {
-        totalBags: resultGrn.bags, smallBags: resultMovement.smallBagsMoved,
-        bigBags: resultMovement.bigBagsMoved, bagType: input.resultingBagType,
-      },
+      confirmedBagComposition: { resultingBagType: input.resultingBagType, repackedSmallBags: input.repackedSmallBags ?? null, repackedBigBags: input.repackedBigBags ?? null, repackedQuantity: input.repackedQuantity ?? null },
+      newStockComposition: { totalBags: resultGrn.bags, smallBags: resultMovement.smallBagsMoved, bigBags: resultMovement.bigBagsMoved, bagType: input.resultingBagType },
       billReferences: { sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, bardanaCharge, movementId: resultMovement.id },
-      destinationChamber: resultGrn.chamber, resultingBagType: input.resultingBagType,
-      repackedBags: resultGrn.bags, repackVariance, repackVarianceReason: input.repackVarianceReason,
-      totalBagsWeight: resultGrn.totalBagsWeight,
+      destinationChamber: resultGrn.chamber, resultingBagType: input.resultingBagType, repackedBags: resultGrn.bags, repackVariance, repackVarianceReason: input.repackVarianceReason, totalBagsWeight: resultGrn.totalBagsWeight,
     },
   });
 
-  return {
-    grn: resultGrn,
-    movement: resultMovement,
-    repackVariance,
-    hamaliCharge: sortingLaborCharge,
-    sortingInvoiceNumber,
-    totalServiceCharge,
-  };
+  return { grn: resultGrn, movement: resultMovement, repackVariance, hamaliCharge: sortingLaborCharge, sortingInvoiceNumber, totalServiceCharge };
 }

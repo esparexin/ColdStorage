@@ -58,6 +58,7 @@ export type SortGrnResult = z.infer<typeof sortGrnResultSchema>;
  */
 export const repackGrnInputSchema = z.object({
   grnId: z.string().trim().min(1, 'GRN ID is required'),
+  isCustomerAgreed: z.boolean().default(true),
   resultingBagType: operationalBagTypeSchema,
   destinationChamber: chamberTextSchema.nullish(),
   partyMark: z.string().trim().max(20, 'Party mark cannot exceed 20 characters').nullish(),

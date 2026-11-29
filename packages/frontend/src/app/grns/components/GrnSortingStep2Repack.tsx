@@ -42,13 +42,15 @@ export function GrnSortingStep2Repack({
   const [referenceWeight, setReferenceWeight] = useState<string>(grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '');
   const [remarks, setRemarks] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const isConfirmed = grn.isCompositionVerified === true;
+  const [isCustomerAgreed, setIsCustomerAgreed] = useState<boolean>(true);
 
   const defaultLaborRate = (commodity?.isHamaliApplicable || (commodity?.hamaliRate ?? 0) > 0)
     ? (commodity?.hamaliRate ?? 0) : 0;
   const [laborRate, setLaborRate] = useState<string>(defaultLaborRate > 0 ? String(defaultLaborRate) : '');
 
-  const parsedLaborRate = Number(laborRate) || 0;
-  const sortingLaborCharge = parsedLaborRate > 0 ? totalRepacked * parsedLaborRate : 0;
+  const parsedLaborRate = isCustomerAgreed ? (Number(laborRate) || 0) : 0;
+  const sortingLaborCharge = isCustomerAgreed && parsedLaborRate > 0 ? totalRepacked * parsedLaborRate : 0;
   const totalServiceCharge = sortingLaborCharge;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -79,6 +81,7 @@ export function GrnSortingStep2Repack({
 
     await onExecuteRepack({
       grnId: grn.id,
+      isCustomerAgreed,
       resultingBagType,
       destinationChamber: destinationChamber.trim(),
       partyMark: partyMark.trim() || undefined,
@@ -87,9 +90,9 @@ export function GrnSortingStep2Repack({
       repackedQuantity,
       referenceWeight: referenceWeight.trim() ? Number(referenceWeight) : undefined,
       remarks: remarks.trim(),
-      sortingLaborRatePerBag: parsedLaborRate > 0 ? parsedLaborRate : undefined,
-      totalSortingLaborCharge: sortingLaborCharge > 0 ? sortingLaborCharge : undefined,
-      totalServiceCharge: totalServiceCharge > 0 ? totalServiceCharge : undefined,
+      sortingLaborRatePerBag: isCustomerAgreed && parsedLaborRate > 0 ? parsedLaborRate : 0,
+      totalSortingLaborCharge: isCustomerAgreed && sortingLaborCharge > 0 ? sortingLaborCharge : 0,
+      totalServiceCharge: isCustomerAgreed && totalServiceCharge > 0 ? totalServiceCharge : 0,
     });
   };
 
@@ -101,6 +104,37 @@ export function GrnSortingStep2Repack({
       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
         Confirmed bag composition is preserved 1:1. Specify destination chamber, marks, and sorting labor rate.
       </p>
+
+      {isConfirmed && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', margin: 'var(--space-2) 0' }}>
+          <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>
+            Repacking Agreement *
+          </span>
+          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <Button
+              type="button"
+              size="sm"
+              variant={isCustomerAgreed ? 'primary' : 'outline'}
+              onClick={() => setIsCustomerAgreed(true)}
+              disabled={submitting}
+            >
+              Repacking (New Bags)
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={!isCustomerAgreed ? 'primary' : 'outline'}
+              onClick={() => setIsCustomerAgreed(false)}
+              disabled={submitting}
+            >
+              No Repacking
+            </Button>
+          </div>
+          {!isCustomerAgreed && (
+            <Banner message="No Repacking selected: Hamali charges are not applicable (₹0.00). Existing confirmed stock continues under live subscription." id="no-repack-banner" />
+          )}
+        </div>
+      )}
 
       <div className={styles.formGrid}>
         <div className={styles.fieldGroup}>
@@ -154,7 +188,7 @@ export function GrnSortingStep2Repack({
         </div>
 
         <div className={styles.fieldGroup}>
-          <Input id="repack-labor-rate" label="Sorting Labor Rate (₹/bag)" type="number" min={0} step={0.5} value={laborRate} onChange={(e) => setLaborRate(e.target.value)} placeholder="e.g. 5" />
+          <Input id="repack-labor-rate" label="Sorting Labor Rate (₹/bag)" type="number" min={0} step={0.5} value={isCustomerAgreed ? laborRate : '0'} onChange={(e) => setLaborRate(e.target.value)} placeholder="e.g. 5" disabled={!isCustomerAgreed || submitting} />
         </div>
       </div>
 
@@ -173,11 +207,11 @@ export function GrnSortingStep2Repack({
             <span className={styles.summaryValue}>{totalRepacked} bags</span>
           </div>
           <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Labor Charge</span>
-            <span className={styles.summaryValue}>₹{sortingLaborCharge.toFixed(2)}{parsedLaborRate > 0 ? ` (@ ₹${parsedLaborRate}/bag)` : ''}</span>
+            <span className={styles.summaryLabel}>Labor / Hamali Charge</span>
+            <span className={styles.summaryValue}>{isCustomerAgreed ? `₹${sortingLaborCharge.toFixed(2)}${parsedLaborRate > 0 ? ` (@ ₹${parsedLaborRate}/bag)` : ''}` : 'Not Repacked (₹0.00)'}</span>
           </div>
           <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Total Service Invoice</span>
+            <span className={styles.summaryLabel}>Total Service Charges</span>
             <span className={styles.summaryValue} style={{ color: 'var(--color-primary-text)', fontWeight: 'bold' }}>₹{totalServiceCharge.toFixed(2)}</span>
           </div>
         </div>
@@ -185,7 +219,7 @@ export function GrnSortingStep2Repack({
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)' }}>
         <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>
-        <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting}>Execute Repack &amp; Generate Invoice</Button>
+        <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting}>{isCustomerAgreed ? 'Execute Repack & Complete' : 'Confirm No Repacking & Complete'}</Button>
       </div>
     </form>
   );
