@@ -9,6 +9,7 @@
   z-index: 1000;
   padding: var(--space-4);
   animation: fadeIn var(--transition-fast) ease-out;
+  overscroll-behavior: contain;
 }
 
 .modal {
@@ -24,6 +25,7 @@
   outline: none;
   overflow: hidden;
   box-sizing: border-box;
+  overscroll-behavior: contain;
 }
 
 /* Modal sizes */
@@ -40,7 +42,7 @@
 }
 
 .xl {
-  max-width: 800px;
+  max-width: 1080px;
 }
 
 .header {
@@ -115,6 +117,7 @@
   padding: var(--space-5);
   overflow-y: auto;
   flex: 1;
+  overscroll-behavior: contain;
 }
 
 .footer {

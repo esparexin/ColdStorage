@@ -18,6 +18,7 @@ export interface ModalProps {
   className?: string;
 }
 
+let originalBodyOverflow: string | null = null;
 const activeModalStack: string[] = [];
 
 export function Modal({
@@ -36,13 +37,23 @@ export function Modal({
   const subtitleId = React.useId();
   const instanceId = React.useId();
 
-  // Track active modal in stack
+  // Track active modal in stack and lock background scrolling
   useEffect(() => {
     if (!isOpen) return;
+
+    if (activeModalStack.length === 0) {
+      originalBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
     activeModalStack.push(instanceId);
+
     return () => {
       const idx = activeModalStack.lastIndexOf(instanceId);
       if (idx !== -1) activeModalStack.splice(idx, 1);
+      if (activeModalStack.length === 0) {
+        document.body.style.overflow = originalBodyOverflow ?? '';
+        originalBodyOverflow = null;
+      }
     };
   }, [isOpen, instanceId]);
 
@@ -88,7 +99,7 @@ export function Modal({
     const firstElement = focusableElements[0];
     const lastElement = focusableElements[focusableElements.length - 1];
 
-    firstElement?.focus();
+    modalRef.current?.focus();
 
     const handleTabKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
