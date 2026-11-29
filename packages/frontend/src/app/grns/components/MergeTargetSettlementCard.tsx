@@ -63,7 +63,7 @@ export function MergeTargetSettlementCard({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-            Target GRN #{targetGrn.grnNumber} (Surviving Lot)
+            Target GRN #{targetGrn.grnNumber}
           </span>
           {targetGrn.customerName && (
             <>

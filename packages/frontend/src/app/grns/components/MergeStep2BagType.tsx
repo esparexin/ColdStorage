@@ -140,7 +140,7 @@ export function MergeStep2BagType({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <ShieldCheck size={16} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-              <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>Target GRN #{targetGrn.grnNumber} (Merge Destination)</span>
+              <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>Target GRN #{targetGrn.grnNumber}</span>
               {targetGrn.customerName && (
                 <>
                   <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
