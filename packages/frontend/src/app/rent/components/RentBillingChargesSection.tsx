@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
   toExcludedPeriodKeys,
   type DeliveryChallan,
   type RentExtension,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
-import { Button, DataTable, FeedbackStates, type DataTableColumn } from '@/components/ui';
+import { Badge, Button, DataTable, FeedbackStates, type DataTableColumn } from '@/components/ui';
 import { useCommodityRates } from '@/app/commodities/hooks/useCommodityRates';
 import { deriveHamaliChargeFromSummary } from '../hooks/rentDisplay.helper';
 import { useGrnDeliveries } from '../hooks/useGrnDeliveries';
@@ -67,6 +68,7 @@ export function RentBillingChargesSection({
   onPrintReceipt,
 }: RentBillingChargesSectionProps) {
   const { deliveries, loading } = useGrnDeliveries(account.facilityId, account.grnId);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(true);
   const activeDeliveries = useMemo(() => {
     const valid = deliveries
       .filter((d) => d.status !== 'REVERSED')
@@ -122,7 +124,11 @@ export function RentBillingChargesSection({
   );
   const outwardCharges = account.outwardRentCharges ?? 0;
   const isBilledAtOutward =
-    outwardCharges > 0 || activeDeliveries.length > 0;
+    Boolean(selectedDeliveryId) ||
+    outwardCharges > 0 ||
+    (account.deliveredBags ?? 0) > 0 ||
+    Boolean(account.deliveryBills && account.deliveryBills.length > 0) ||
+    activeDeliveries.length > 0;
   const effectiveStorageAmount = isBilledAtOutward ? outwardCharges : account.rentAmount;
 
   const storageRentTotal =
@@ -199,16 +205,30 @@ export function RentBillingChargesSection({
       ) : (
         <div className={styles.billingSection}>
           <div className={styles.billingHeader}>
-            <span className={styles.billingTitle}>Rent Calculation Breakdown</span>
-            <span className={styles.billingStructureBadge}>{account.rentType}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+              <span className={styles.billingTitle}>Rent Calculation Breakdown</span>
+              <Badge variant="neutral">{account.rentType}</Badge>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsBreakdownOpen((prev) => !prev)}
+              aria-expanded={isBreakdownOpen}
+              leftIcon={isBreakdownOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+            >
+              {isBreakdownOpen ? 'Hide Breakdown' : 'View Breakdown'}
+            </Button>
           </div>
 
-          <DataTable<RentCalculationRow>
-            columns={calculationColumns}
-            rows={rows}
-            rowKey={(r) => r.id}
-            caption="Itemized storage rent and extensions calculation"
-          />
+          {isBreakdownOpen && (
+            <DataTable<RentCalculationRow>
+              columns={calculationColumns}
+              rows={rows}
+              rowKey={(r) => r.id}
+              caption="Itemized storage rent and extensions calculation"
+            />
+          )}
 
           <div className={styles.billingTotalRow}>
             <span className={styles.billingTotalLabel}>Total Rent Payable</span>

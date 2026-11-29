@@ -42,8 +42,28 @@ export function RentHistoryModal({
   const selectedDelivery = useMemo(() => {
     if (!selectedDeliveryId) return undefined;
     const valid = deliveries.filter((d) => d.status !== 'REVERSED');
-    return valid.find((d) => d.id === selectedDeliveryId);
-  }, [deliveries, selectedDeliveryId]);
+    const match = valid.find((d) => d.id === selectedDeliveryId);
+    if (match) return match;
+    const bill = account.deliveryBills?.find((b) => b.deliveryId === selectedDeliveryId);
+    if (bill) {
+      return {
+        id: bill.deliveryId,
+        challanNumber: bill.challanNumber,
+        gpNumber: bill.gpNumber,
+        date: bill.date,
+        totalBags: bill.totalBags,
+        smallBags: bill.smallBags,
+        bigBags: bill.bigBags,
+        rentCharge: bill.rentCharge,
+        rentTotalPaid: bill.rentTotalPaid,
+        rentRemainingBalance: bill.rentRemainingBalance,
+        status: 'ISSUED',
+        customerName: account.customerName,
+        commodityName: account.commodityName,
+      } as unknown as DeliveryChallan;
+    }
+    return undefined;
+  }, [deliveries, selectedDeliveryId, account.deliveryBills, account.customerName, account.commodityName]);
 
   const originSeason = seasonYearForInwardDate(new Date(account.inwardDate));
   const isOutwardAssessed =
@@ -190,8 +210,11 @@ export function RentHistoryModal({
         {activeTab === 'cash-memos' ? (
           <RentCashMemosTab
             account={account}
-            selectedDeliveryId={selectedDelivery?.id}
-            selectedDeliveryChallanNumber={selectedDelivery?.challanNumber}
+            selectedDeliveryId={selectedDeliveryId}
+            selectedDeliveryChallanNumber={
+              selectedDelivery?.challanNumber ??
+              account.deliveryBills?.find((b) => b.deliveryId === selectedDeliveryId)?.challanNumber
+            }
             originSeason={originSeason}
             canPrint={canPrint}
             canCollect={canCollect}

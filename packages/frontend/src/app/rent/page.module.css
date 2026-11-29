@@ -212,3 +212,10 @@
 .gatePassReceiptActions { display: flex; align-items: center; gap: var(--space-2); }
 .receiptAmountBlock { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
 .receiptTotalMeta { font-size: var(--text-xs); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+
+.billingSection { display: flex; flex-direction: column; gap: var(--space-3); }
+.billingHeader { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.billingTitle { font-size: var(--text-sm); font-weight: var(--font-semibold); color: var(--color-text-primary); }
+.billingTotalRow { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-3); background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.billingTotalLabel { font-size: var(--text-xs); font-weight: var(--font-medium); color: var(--color-text-secondary); }
+.billingTotalAmount { font-size: var(--text-sm); font-weight: var(--font-bold); color: var(--color-primary-text); font-variant-numeric: tabular-nums; }
