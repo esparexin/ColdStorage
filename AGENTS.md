@@ -49,3 +49,5 @@ All agents must strictly follow the rules declared in `.agents/rules/`:
 - `anti-overengineering-and-form-integrity.md`: Anti-overengineering (YAGNI/KISS), minimal blast radius, HTML form & DOM integrity.
 - `shared-component-reuse.md`: Shared component reuse, no duplicate implementations, contracts SSOT.
 - `ui-ssot.md`: UI SSOT, canonical UI primitives from `packages/frontend/src/components/ui/`, design tokens from `tokens.css`.
+- `seasonal-hamali-accounting-lock.md`: Permanent lock on single-season Hamali deduction in seasonal-periods.ts; requires confirmation code CONFIRM_UNLOCK_HAMALI_2026.
+- `cold-storage-ground-reality-and-anti-speculation.md`: Strict cold storage ground reality mandate; zero tolerance for flawed developer assumptions (no merchandise/bardana sales, no inward bag-type classification, no synthetic carry-forward rent, in-situ ownership transfer, storage mark vs party mark SSOT).

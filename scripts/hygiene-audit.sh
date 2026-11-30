@@ -8,7 +8,7 @@ fail() { echo "HYGIENE-FAIL: $1"; EXIT=1; }
 echo "== hygiene audit: $ROOT =="
 
 # 1. Forbidden filename patterns (case-insensitive)
-if find "$ROOT" -path "$ROOT/node_modules" -prune -o -path "$ROOT/packages/*/node_modules" -prune -o -path "$ROOT/.git" -prune -o -type f \( -iname "*final2*" -o -iname "*old-*" -o -iname "*-old.*" -o -iname "*copy-*" -o -iname "*bak-*" \) -print | grep -q .; then
+if find "$ROOT" -path "$ROOT/node_modules" -prune -o -path "$ROOT/packages/*/node_modules" -prune -o -path "$ROOT/.git" -prune -o -type f \( -iname "*final2*" -o -iname "old-*" -o -iname "*-old.*" -o -iname "*-old-*" -o -iname "*copy-*" -o -iname "*bak-*" \) -print | grep -q .; then
   fail "legacy/duplicate filename pattern found"
 fi
 
@@ -95,7 +95,9 @@ for gate in \
   check-endpoint-wiring.sh \
   check-numeric-hygiene.sh \
   check-dead-css.sh \
-  check-spacing-tokens.sh ; do
+  check-spacing-tokens.sh \
+  check-seasonal-hamali-lock.sh \
+  check-anti-speculation.sh ; do
   if ! bash "$ROOT/scripts/$gate"; then
     fail "$gate failed"
   fi
