@@ -8,6 +8,7 @@ import {
   type Grn,
   type OutwardBagCategory,
   type PaymentMode,
+  type SourceBagConfirmation,
 } from '@cold-storage/contracts';
 import { ConfirmDialog } from '@/components/ui';
 import { WizardStepper } from './WizardStepper';
@@ -38,6 +39,7 @@ interface InternalMovementMergeTabProps {
     targetQuantity?: number, targetBagPrice?: number, targetSeasonalBagPrice?: number,
     targetMonthlyBagPrice?: number,
     partyMark?: string, storageMark?: string,
+    sourceConfirmations?: Record<string, SourceBagConfirmation>,
   ) => Promise<void>;
 }
 

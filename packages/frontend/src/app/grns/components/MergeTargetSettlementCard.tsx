@@ -19,6 +19,7 @@ export interface MergeTargetSettlementCardProps {
   targetMonthlyRates: { small: number; big: number };
   commodityHamaliRate: number;
   movementDate: string;
+  targetSummary?: { totalPaid?: number };
 }
 
 export function MergeTargetSettlementCard({
@@ -30,10 +31,17 @@ export function MergeTargetSettlementCard({
   targetMonthlyRates,
   commodityHamaliRate,
   movementDate,
+  targetSummary,
 }: MergeTargetSettlementCardProps) {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
+  const targetPaid = targetSummary?.totalPaid ?? 0;
+  const hasTargetDues = targetCalc.totalAmountToPay > 0;
+  const isTargetSettled =
+    targetCalc.totalAmountToPay === 0 ||
+    (targetPaid >= targetCalc.totalAmountToPay && targetCalc.totalAmountToPay > 0);
+
   return (
     <div
       style={{
@@ -94,7 +102,13 @@ export function MergeTargetSettlementCard({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Badge variant="neutral">Season {targetSeason}</Badge>
-          <Badge variant="success">Preserved Active Subscription (₹0 Merge Dues)</Badge>
+          {hasTargetDues ? (
+            <Badge variant={isTargetSettled ? 'success' : 'neutral'}>
+              {isTargetSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}
+            </Badge>
+          ) : (
+            <Badge variant="success">Preserved Active Subscription (₹0 Merge Dues)</Badge>
+          )}
         </div>
       </div>
 
@@ -130,7 +144,7 @@ export function MergeTargetSettlementCard({
         seasonalRates={targetSeasonalRates}
         monthlyRates={targetMonthlyRates}
         totalRent={targetCalc.totalRent}
-        hamaliRate={0}
+        hamaliRate={commodityHamaliRate}
         excludePeriodKeys={targetCalc.excludePeriodKeys}
         grnNumber={targetGrn.grnNumber}
         livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
@@ -151,7 +165,9 @@ export function MergeTargetSettlementCard({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>Existing Target Stock ({targetGrn.closingBags ?? targetGrn.bags} bags):</span>
           <span style={{ fontWeight: 'var(--font-semibold)' }}>
-            Preserved under active {effectiveRentType} subscription (₹0 Merge Dues)
+            {hasTargetDues
+              ? `Active Season (${formatGrnSeasonLabel(movementDate)}) Preserved (Billed at Outward)`
+              : `Preserved under active ${effectiveRentType} subscription (₹0 Merge Dues)`}
           </span>
         </div>
       </div>

@@ -5,7 +5,7 @@ import {
   calculateHamaliAmount, isEligibleCurrentLiveSubscriptionGrn, resolveMergedBagType,
   seasonYearForInwardDate,
   type Commodity, type Grn, type OutwardBagCategory, type PaymentMode,
-  type RentSummaryDto, type TransferPaymentDecision,
+  type RentSummaryDto, type SourceBagConfirmation, type TransferPaymentDecision,
 } from '@cold-storage/contracts';
 import { requestWithAuth } from '@/lib/api-client';
 import { DEFAULT_BAG_CONFIRMATION, deriveAutoInheritedBagComposition, type BagConfirmationValue } from './bagConfirmation.helper';
@@ -19,7 +19,7 @@ import {
   deriveRepackCompositionStatus,
 } from './mergeRepackComposition.helper';
 import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
-import { buildMergeExecutionPayload } from './mergeExecutionPayload.helper';
+import { buildMergeExecutionPayload, formatSourceConfirmations } from './mergeExecutionPayload.helper';
 import {
   validateMergeSubmit,
   validateStep2Proceed,
@@ -39,6 +39,7 @@ export interface UseInternalMovementMergeTabProps {
     targetQuantity?: number, targetBagPrice?: number, targetSeasonalBagPrice?: number,
     targetMonthlyBagPrice?: number,
     partyMark?: string, storageMark?: string,
+    sourceConfirmations?: Record<string, SourceBagConfirmation>,
   ) => Promise<void>;
 }
 
@@ -213,15 +214,18 @@ export function useInternalMovementMergeTab({
     const tSeasonalPrice = !skipTargetComposition && typeof targetConfirmation.seasonalBagPrice === 'number' ? targetConfirmation.seasonalBagPrice : undefined;
     const tMonthlyPrice = !skipTargetComposition && typeof targetConfirmation.monthlyBagPrice === 'number' ? targetConfirmation.monthlyBagPrice : undefined;
 
+    const formattedSourceConfirmations = formatSourceConfirmations(sourceConfirmations);
+
     await onExecuteMerge(
       targetGrnId, selectedSourceIds, reason.trim(), remarks.trim() || undefined, movementDate, 0, effSmall, effBig,
       typeof referenceWeight === 'number' && referenceWeight > 0 ? referenceWeight : undefined,
-      totalSourceAmountToPay > 0 ? totalSourceAmountToPay : undefined,
-      totalSourceAmountToPay > 0 ? ('Cash' as const) : undefined,
+      repackMode && repackHamaliCharge > 0 ? repackHamaliCharge : undefined,
+      repackMode && repackHamaliCharge > 0 ? paymentMode : undefined,
       resolvedCategory,
       effQuantity, effBagPrice, effSeasonalPrice, effMonthlyPrice, repackMode, effRepackedBagCount,
       effectiveChamber, tSmall, tBig, tCat, tQty, tPrice, tSeasonalPrice, tMonthlyPrice,
       repack.partyMark.trim() || undefined, (targetGrn.storageMark || targetGrn.grnNumber || '').trim() || undefined,
+      formattedSourceConfirmations,
     );
   };
 

@@ -98,6 +98,7 @@ export function MergeStep3Settlement({
           targetMonthlyRates={targetMonthlyRates}
           commodityHamaliRate={commodityHamaliRate}
           movementDate={movementDate}
+          targetSummary={targetSummary}
         />
 
         {/* Source Closing GRN Profiles */}
@@ -169,7 +170,7 @@ export function MergeStep3Settlement({
         onBack={onBack}
         backLabel="Back to Bag Type"
         onNext={onNext}
-        nextLabel="Generate Cash Memo & Next"
+        nextLabel="Next: Repack & Confirm"
         submitting={submitting}
       />
     </div>

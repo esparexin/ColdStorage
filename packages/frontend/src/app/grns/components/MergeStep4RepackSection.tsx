@@ -25,6 +25,7 @@ export interface MergeStep4RepackSectionProps {
   targetGrnRentType: RentType; targetGrnDate: Date | string;
   totalConsolidatedBags?: number;
   isEligibleForRepackAgreement?: boolean;
+  targetGrnNumber?: string;
 }
 
 export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
@@ -38,6 +39,7 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     referenceWeight, onReferenceWeightChange, repackHamaliCharge,
     actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
     targetBigRate, submitting, targetGrnRentType, isEligibleForRepackAgreement = false,
+    targetGrnNumber,
   } = props;
 
   return (
@@ -49,34 +51,51 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         </span>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)', padding: '6px 8px', background: 'var(--color-surface-1)', borderRadius: 'var(--radius-sm)', borderLeft: '3px solid var(--color-primary)' }}>
-        <input
-          type="checkbox"
-          id="repack-mode-step4"
-          checked={repackMode}
-          readOnly
-          disabled
-          aria-label="Physical Repacking &amp; Bag Confirmation (Chamber Exit Verification)"
-        />
-        <span style={{ fontWeight: 'var(--font-semibold)', color: 'var(--color-primary-text)' }}>
-          Physical Repack &amp; Bag Confirmation (Mandatory on Chamber Exit)
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', margin: 'var(--space-1) 0' }}>
+        <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>
+          Hamali Charge Generation *
         </span>
+        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+          <Button
+            type="button"
+            size="sm"
+            variant={repackMode ? 'primary' : 'outline'}
+            onClick={() => onRepackModeChange?.(true)}
+            disabled={submitting}
+          >
+            Generate Hamali Charge
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={!repackMode ? 'primary' : 'outline'}
+            onClick={() => onRepackModeChange?.(false)}
+            disabled={submitting}
+          >
+            Do Not Generate Now
+          </Button>
+        </div>
+        {repackMode && (
+          <Banner
+            message="Hamali charge will be generated now. Once billed, it will not be charged again during Outward Delivery, Merge, Sorting, or Ownership Transfer."
+            id="generate-merge-hamali-banner"
+          />
+        )}
       </div>
 
-      {repackMode && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1-5)', marginTop: '4px' }}>
-          <div>
-            <Select
-              id="repack-bag-type-select"
-              label="Bag Type"
-              value={toOperationalBagType(repackBagType)}
-              onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
-              disabled={submitting}
-            >
-              <option value="S/B">S/B (Small &amp; Big)</option>
-              <option value="Hybrid">Hybrid</option>
-            </Select>
-          </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1-5)', marginTop: '4px' }}>
+        <div>
+          <Select
+            id="repack-bag-type-select"
+            label="Bag Type"
+            value={toOperationalBagType(repackBagType)}
+            onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
+            disabled={submitting}
+          >
+            <option value="S/B">S/B (Small &amp; Big)</option>
+            <option value="Hybrid">Hybrid</option>
+          </Select>
+        </div>
 
           {repackBagType === 'S/B' ? (
             <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
@@ -106,18 +125,49 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
             </>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-xs)', background: 'var(--color-surface-1)', padding: 'var(--space-1) var(--space-2)', borderRadius: 'var(--radius-sm)' }}>
-            <span>Physical Repacked Total:</span>
-            <strong style={{ color: 'var(--color-primary-text)' }}>{actualRepackedBags} Bags</strong>
-          </div>
-
-          {repackHamaliCharge > 0 && (
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', background: 'var(--color-surface-1)', padding: 'var(--space-1) var(--space-2)', borderRadius: 'var(--radius-sm)' }}>
-              Repacking Hamali Labor: <strong>₹{repackHamaliCharge}</strong> ({actualRepackedBags} bags @ ₹{commodityHamaliRate}/bag)
+          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 'var(--text-xs)',
+                background: 'var(--color-surface-1)',
+                padding: 'var(--space-1) var(--space-2)',
+                borderRadius: 'var(--radius-sm)',
+              }}
+            >
+              <span>New Bags On GRN #{targetGrnNumber || storageMark}:</span>
+              <strong style={{ color: 'var(--color-primary-text)' }}>
+                {actualRepackedBags} Bags{repackBagType === 'S/B' && typeof repackSmall === 'number' && typeof repackBig === 'number' ? ` (${repackSmall} Small, ${repackBig} Big)` : ''}, {repackBagType}
+              </strong>
             </div>
-          )}
+
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 'var(--text-xs)',
+                color: 'var(--color-text-secondary)',
+                background: 'var(--color-surface-1)',
+                padding: 'var(--space-1) var(--space-2)',
+                borderRadius: 'var(--radius-sm)',
+              }}
+            >
+              <span>Hamali charges:</span>
+              {repackMode && repackHamaliCharge > 0 ? (
+                <span>
+                  <strong style={{ color: 'var(--color-text-primary)' }}>₹{repackHamaliCharge}</strong> ({actualRepackedBags} bags @ ₹{commodityHamaliRate}/bag)
+                </span>
+              ) : (
+                <span style={{ color: 'var(--color-text-muted)' }}>₹0 (Deferred)</span>
+              )}
+            </div>
+          </div>
         </div>
-      )}
 
       <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-1)' }}>
         <div style={{ flex: 1 }}>

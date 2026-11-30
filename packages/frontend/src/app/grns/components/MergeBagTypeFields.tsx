@@ -214,7 +214,8 @@ export function MergeBagTypeFields({
         placeholder="0"
         value={value.smallBags !== '' && value.smallBags !== undefined ? value.smallBags : ''}
         onChange={handleSplitChange('small')}
-        disabled={isDisabled}
+        disabled={isBagTypeLocked}
+        readOnly={Boolean(isConfirmed)}
         required
       />
 
@@ -228,7 +229,8 @@ export function MergeBagTypeFields({
         placeholder="0"
         value={value.bigBags !== '' && value.bigBags !== undefined ? value.bigBags : ''}
         onChange={handleSplitChange('big')}
-        disabled={isDisabled}
+        disabled={isBagTypeLocked}
+        readOnly={Boolean(isConfirmed)}
         required
       />
 

@@ -73,12 +73,16 @@ export function calculateMergeSourceRentSummary(params: {
             : []))
     : [];
 
+  const elapsed = source.date ? resolveSeasonalElapsedPeriods(source.date, movementDate) : [];
+  const completedPeriods = elapsed.filter((p) => !excludePeriodKeys.includes(p.key));
+  const hasCompletedPeriods = completedPeriods.length > 0;
+
   const isLiveSubTarget = isTargetGrn && isEligibleCurrentLiveSubscriptionGrn({
     inwardDate: source.date,
     asOfDate: movementDate,
     rentType: source.rentType,
   });
-  if (isLiveSubTarget) {
+  if (isLiveSubTarget && !hasCompletedPeriods) {
     return {
       isHybrid, bagTypeLabel: isHybrid ? 'Hybrid' : 'S/B',
       smallBags, bigBags, totalBags: sourceBags,
@@ -86,10 +90,6 @@ export function calculateMergeSourceRentSummary(params: {
       isConfirmed: true, bagCountLabel: `${sourceBags} Bags`, excludePeriodKeys,
     };
   }
-
-  const elapsed = source.date ? resolveSeasonalElapsedPeriods(source.date, movementDate) : [];
-  const completedPeriods = elapsed.filter((p) => !excludePeriodKeys.includes(p.key));
-  const hasCompletedPeriods = completedPeriods.length > 0;
 
   const manualBagPrice = typeof confirmation?.bagPrice === 'number' && confirmation.bagPrice > 0 ? confirmation.bagPrice : source.bagPrice;
   const seasonalBagPrice = typeof confirmation?.seasonalBagPrice === 'number' && confirmation.seasonalBagPrice > 0 ? confirmation.seasonalBagPrice : undefined;

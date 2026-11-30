@@ -188,7 +188,7 @@ export function RentHistoryModal({
                   ? 'Total Outward Rent'
                   : account.mergedIntoGrnNumber
                   ? 'Total Billed (Merge Out)'
-                  : account.rentType === 'Monthly' && account.rentAmount === 0
+                  : (account.rentAmount === 0 && (account.outwardRentCharges ?? 0) === 0 && (!account.deliveryBills || account.deliveryBills.length === 0))
                   ? 'Rent Status'
                   : 'Total Billed'
               }

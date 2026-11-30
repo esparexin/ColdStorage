@@ -12,6 +12,7 @@ describe('canEligibleMergeRepackAgreement - Strict 1:1 Stock Preservation & Repa
     customerId: 'cust-1',
     customerName: 'Kalyan',
     commodityId: 'cmd-mirchi',
+    commodityName: 'Mirchi',
     chamber: 'CH-01',
     bags: 100,
     closingBags: 100,
@@ -37,6 +38,7 @@ describe('canEligibleMergeRepackAgreement - Strict 1:1 Stock Preservation & Repa
     customerId: 'cust-1',
     customerName: 'Kalyan',
     commodityId: 'cmd-mirchi',
+    commodityName: 'Mirchi',
     chamber: 'CH-02',
     bags: 50,
     closingBags: 50,
@@ -76,7 +78,7 @@ describe('canEligibleMergeRepackAgreement - Strict 1:1 Stock Preservation & Repa
   it('fails agreement eligibility when any source GRN has unverified composition', () => {
     const unverifiedSource: Grn = {
       ...verifiedSource,
-      isCompositionVerified: null,
+      isCompositionVerified: false,
     };
     const result = canEligibleMergeRepackAgreement({
       targetGrn: verifiedTarget,

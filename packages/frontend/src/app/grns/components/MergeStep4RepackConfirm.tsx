@@ -69,6 +69,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           onPartyMarkChange={onPartyMarkChange}
           storageMark={storageMark}
           onStorageMarkChange={onStorageMarkChange}
+          targetGrnNumber={targetGrn.grnNumber}
           repackMode={repackMode}
           onRepackModeChange={onRepackModeChange}
           repackBagType={repackBagType}

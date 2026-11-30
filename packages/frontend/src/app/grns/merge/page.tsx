@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import type { Commodity, Grn, InternalMovementRecord, OutwardBagCategory, PaymentMode, RentPayment } from '@cold-storage/contracts';
+import type { Commodity, Grn, InternalMovementRecord, OutwardBagCategory, PaymentMode, RentPayment, SourceBagConfirmation } from '@cold-storage/contracts';
 import { Banner, Button, FeedbackStates } from '@/components/ui';
 import { ACCESS_MESSAGES, EMPTY_MESSAGES, ERROR_TITLES, LOADING_LABELS } from '@/components/ui/stateCopy';
 import { useFacility } from '@/context/FacilityContext';
@@ -91,6 +91,7 @@ function MergeScreenContent() {
     targetQuantity?: number, targetBagPrice?: number, targetSeasonalBagPrice?: number,
     targetMonthlyBagPrice?: number,
     partyMark?: string, storageMark?: string,
+    sourceConfirmations?: Record<string, SourceBagConfirmation>,
   ) => {
     if (!selectedFacilityId || submitting) return;
     setSubmitting(true);
@@ -109,7 +110,7 @@ function MergeScreenContent() {
               isRepackSelected, repackedBagCount,
               destinationChamber,
               targetSmallBags, targetBigBags, targetBagCategory, targetQuantity, targetBagPrice, targetSeasonalBagPrice, targetMonthlyBagPrice,
-              partyMark, storageMark,
+              partyMark, storageMark, sourceConfirmations,
             ),
           ),
         },

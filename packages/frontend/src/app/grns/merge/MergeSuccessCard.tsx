@@ -24,6 +24,10 @@ export function MergeSuccessCard({
   onViewInward,
   onReset,
 }: MergeSuccessCardProps) {
+  const isHamaliPayment = Boolean(
+    mergedPayment?.notes?.includes('Hamali') || (mergedMovement?.hamaliCharge ?? 0) > 0,
+  );
+
   return (
     <div className={styles.successCard}>
       <div className={styles.successHeader}>
@@ -42,7 +46,7 @@ export function MergeSuccessCard({
         )}
         {mergedPayment?.receiptNumber ? (
           <div>
-            <span>Cash Memo (Settlement): </span>
+            <span>{isHamaliPayment ? 'Cash Memo (Hamali Charges): ' : 'Cash Memo (Settlement): '}</span>
             <strong style={{ color: '#166534' }}>
               #{mergedPayment.receiptNumber} (₹{mergedPayment.amountPaid.toFixed(2)})
             </strong>
@@ -84,7 +88,7 @@ export function MergeSuccessCard({
               popupBlockedMessage: PRINT_MESSAGES.popupBlocked, failureMessage: PRINT_MESSAGES.grnFailed,
             })}
           >
-            Print Settlement Cash Memo
+            {isHamaliPayment ? 'Print Hamali Cash Memo' : 'Print Settlement Cash Memo'}
           </Button>
         )}
         <Button variant="outline" onClick={onReset}>Perform Another Merge</Button>
