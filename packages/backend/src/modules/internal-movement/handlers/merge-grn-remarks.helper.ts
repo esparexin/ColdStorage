@@ -110,14 +110,17 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     updatedAt: new Date(),
   };
 
+  if (input.isRepackSelected) {
+    targetUpdateFields.date = moveDate;
+  }
   if (input.partyMark?.trim()) targetUpdateFields.partyMark = input.partyMark.trim();
   if (input.storageMark?.trim()) targetUpdateFields.storageMark = input.storageMark.trim();
   if (repackHamaliCharge > 0) {
     targetUpdateFields.hamaliRate = repackHamaliRate;
-    const baseHamali = targetGrn.hamaliAmount != null
-      ? targetGrn.hamaliAmount
-      : (targetGrn.bags ?? 0) * repackHamaliRate;
-    targetUpdateFields.hamaliAmount = Number((baseHamali + repackHamaliCharge).toFixed(2));
+    const isRepackMode = Boolean(input.isRepackSelected);
+    targetUpdateFields.hamaliAmount = isRepackMode
+      ? Number((newBags * repackHamaliRate).toFixed(2))
+      : Number(((targetGrn.hamaliAmount ?? (targetGrn.bags ?? 0) * repackHamaliRate) + repackHamaliCharge).toFixed(2));
   }
   const combinedMarks = [input.storageMark?.trim() || targetGrn.storageMark, input.partyMark?.trim() || targetGrn.partyMark]
     .filter(Boolean)

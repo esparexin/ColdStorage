@@ -16,6 +16,8 @@ export interface CreateMergeSourceSettlementBillParams {
   resolvedBagType: string;
   userId: string;
   session: mongoose.ClientSession;
+  confirmedSmallBags?: number;
+  confirmedBigBags?: number;
 }
 
 /**
@@ -42,8 +44,8 @@ export async function createMergeSourceSettlementBill(
   if (ledgerBalance.total <= 0) return null;
 
   const isHybrid = resolvedBagType === 'Hybrid' || isHybridBagCategory(resolvedBagType);
-  const smallBags = isHybrid ? ledgerBalance.total : ledgerBalance.smallBags;
-  const bigBags = isHybrid ? 0 : ledgerBalance.bigBags;
+  const smallBags = isHybrid ? ledgerBalance.total : (params.confirmedSmallBags ?? ledgerBalance.smallBags);
+  const bigBags = isHybrid ? 0 : (params.confirmedBigBags ?? ledgerBalance.bigBags);
 
   if (smallBags + bigBags <= 0) return null;
 

@@ -19,7 +19,7 @@ import { withMongoRetry } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { createMergePutawayTransaction, createMergeMovementRecord, resolveMergeTargetRentAmount } from './merge-grn-movement.helper.js';
 import { buildMergeTargetUpdates } from './merge-grn-remarks.helper.js';
-import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
+import { resolveMergeRepackHamali, createMergeRepackHamaliPayment } from './merge-repack-hamali.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 
 export async function mergeGrn(
@@ -31,13 +31,8 @@ export async function mergeGrn(
   if (new Set(input.sourceGrnIds).size !== input.sourceGrnIds.length) throw new Error('Duplicate source GRN IDs are not allowed');
 
   const session = await mongoose.startSession();
-  let resultTargetDoc!: unknown;
-  let resultMovementDoc!: unknown;
-  let resultPaymentDoc: RentPayment | undefined;
-  let finalCarriedRent = 0;
-  let repackHamaliCharge = 0;
-  let totalSourcePendingRent = 0;
-  let idempotentHit = false;
+  let resultTargetDoc!: unknown, resultMovementDoc!: unknown, resultPaymentDoc: RentPayment | undefined;
+  let finalCarriedRent = 0, repackHamaliCharge = 0, totalSourcePendingRent = 0, idempotentHit = false;
   let previousStock = { targetStock: 0, targetSmallBags: 0, targetBigBags: 0, totalSourceBags: 0 };
 
   try {
@@ -82,6 +77,29 @@ export async function mergeGrn(
         facilityId, targetGrn, sourceGrns, input, moveDate, session,
       });
       let remainingPaymentPool = input.sourcePaymentAmount ?? 0;
+      const { smallMoved, bigMoved, actualMovedBags, repackVariance, explicitConfirmation } = confirmed;
+      totalMovedSmall = smallMoved; totalMovedBig = bigMoved;
+
+      const repackHamali = await resolveMergeRepackHamali({
+        commodityId: targetGrn.commodityId, targetHamaliRate: targetGrn.hamaliRate,
+        isRepackSelected: input.isRepackSelected, repackedSmallBags: input.repackedSmallBags,
+        repackedBigBags: input.repackedBigBags, repackedBagCount: input.repackedBagCount,
+        totalMovedBags: actualMovedBags, session,
+      });
+      repackHamaliCharge = repackHamali.repackHamaliCharge;
+
+      if (remainingPaymentPool > 0.01 && input.isRepackSelected && repackHamaliCharge > 0) {
+        const payAmount = Math.min(remainingPaymentPool, repackHamaliCharge);
+        const hamaliPayDoc = await createMergeRepackHamaliPayment({
+          facilityId, targetGrn, moveDate, repackHamali: { ...repackHamali, repackHamaliCharge: payAmount },
+          paymentMode: input.sourcePaymentMode, userId, session,
+        });
+        if (hamaliPayDoc) {
+          resultPaymentDoc = hamaliPayDoc;
+          remainingPaymentPool = Math.max(0, Number((remainingPaymentPool - payAmount).toFixed(2)));
+        }
+      }
+
       for (const s of sourceGrns) {
         const step = await processMergeSource({
           facilityId, sourceGrn: s, targetGrn, input, movementId, moveDate, userId, session,
@@ -93,26 +111,23 @@ export async function mergeGrn(
         totalMovedSmall += step.movedSmall;
         totalMovedBig += step.movedBig;
         sourceSummaries.push(step.summary);
-        if (step.paymentDoc && !resultPaymentDoc) {
-          resultPaymentDoc = step.paymentDoc;
-        }
+        if (step.paymentDoc && !resultPaymentDoc) resultPaymentDoc = step.paymentDoc;
       }
       previousStock.totalSourceBags = totalMovedBags;
+
       if (remainingPaymentPool > 0.01) {
         const targetSettlement = await settleTargetHamaliPayment({
           facilityId, targetGrn, moveDate, allocatedPayment: remainingPaymentPool,
           paymentMode: input.sourcePaymentMode, userId, session,
         });
         remainingPaymentPool = Math.max(0, Number((remainingPaymentPool - targetSettlement.paidAmount).toFixed(2)));
+        if (!resultPaymentDoc && targetSettlement.paymentDoc) resultPaymentDoc = targetSettlement.paymentDoc;
       }
+
       if (remainingPaymentPool > 0.01) {
-        throw new Error(
-          `Requested payment ₹${input.sourcePaymentAmount} exceeds total remaining rent balance across source GRNs`,
-        );
+        throw new Error(`Requested payment ₹${input.sourcePaymentAmount} exceeds total remaining rent balance across source GRNs`);
       }
-      const { smallMoved, bigMoved, actualMovedBags, repackVariance, explicitConfirmation } = confirmed;
-      totalMovedSmall = smallMoved;
-      totalMovedBig = bigMoved;
+
       const targetWasVerified = resolveStoredCompositionVerified({
         isCompositionVerified: (targetGrn as unknown as Record<string, unknown>).isCompositionVerified as boolean | null ?? null,
         bagType: targetGrn.bagType, bags: targetGrn.bags, smallBags: targetGrn.smallBags, bigBags: targetGrn.bigBags,
@@ -132,18 +147,9 @@ export async function mergeGrn(
       // Never carried forward to the surviving target GRN.
       finalCarriedRent = 0;
 
-      const repackHamali = await resolveMergeRepackHamali({
-        commodityId: targetGrn.commodityId, targetHamaliRate: targetGrn.hamaliRate,
-        isRepackSelected: input.isRepackSelected,
-        repackedSmallBags: input.repackedSmallBags, repackedBigBags: input.repackedBigBags,
-        repackedBagCount: input.repackedBagCount, totalMovedBags: actualMovedBags, session,
-      });
-      repackHamaliCharge = repackHamali.repackHamaliCharge;
-
       const baseTSmall = input.targetSmallBags != null ? input.targetSmallBags : (targetWasVerified ? targetGrn.smallBags : targetGrn.bags);
       const baseTBig = input.targetBigBags != null ? input.targetBigBags : (targetWasVerified ? targetGrn.bigBags : 0);
-      const hasExplicitRepackCounts = input.isRepackSelected &&
-        (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null);
+      const hasExplicitRepackCounts = input.isRepackSelected && (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null);
       const newBags = hasExplicitRepackCounts ? actualMovedBags : targetGrn.bags + actualMovedBags;
       const newSmall = hasExplicitRepackCounts ? totalMovedSmall : baseTSmall + totalMovedSmall;
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;

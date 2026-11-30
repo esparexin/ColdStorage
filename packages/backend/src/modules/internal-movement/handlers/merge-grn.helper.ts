@@ -37,7 +37,7 @@ export interface ResolveSourceRentParams {
   sourcePaymentAmount?: number | null; sourcePaymentMode?: PaymentMode | null; userId: string; session: mongoose.ClientSession;
   sourceBagType?: BagType | null; sourceBagCategory?: string | null; sourceQuantity?: number | null;
   sourceBagPrice?: number | null; sourceSeasonalBagPrice?: number | null; sourceMonthlyBagPrice?: number | null;
-  confirmedSmallBags?: number | null; confirmedBigBags?: number | null; isSingleSource?: boolean;
+  confirmedSmallBags?: number | null; confirmedBigBags?: number | null; isSingleSource?: boolean; isRepackSelected?: boolean;
 }
 
 export async function resolveSourceRentObligation(
@@ -162,7 +162,7 @@ export async function resolveSourceRentObligation(
   let paymentDoc: RentPayment | undefined;
   // If source inline payment was provided (Scenario B: Previous season merge settlement)
   if (sourcePaymentAmount != null && sourcePaymentAmount > 0) {
-    if (params.isSingleSource && sourcePaymentAmount > remainingSourceBalance) {
+    if (params.isSingleSource && !params.isRepackSelected && sourcePaymentAmount > remainingSourceBalance) {
       throw new Error(
         `Requested payment ₹${sourcePaymentAmount} exceeds remaining rent balance of ₹${remainingSourceBalance} for source GRN '${sourceGrn.grnNumber}'`,
       );

@@ -1,9 +1,14 @@
 import type mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
   isEligibleCurrentLiveSubscriptionGrn,
+  type RentPayment,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
+import { counterService } from '../../common/counter.service.js';
+import { rentRepository } from '../../rent/rent.repository.js';
+import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
 
 export interface RepackHamaliResolution {
   isRepackingSelected: boolean;
@@ -76,4 +81,36 @@ export async function resolveMergeRepackHamali(params: {
     repackHamaliRate: rate,
     repackHamaliCharge: charge,
   };
+}
+
+/** Generates Cash Memo / RentPayment for Repacking Hamali charges on surviving target GRN. */
+export async function createMergeRepackHamaliPayment(params: {
+  facilityId: string;
+  targetGrn: { id: string; grnNumber: string; customerId?: string; customerName: string };
+  moveDate: Date;
+  repackHamali: RepackHamaliResolution;
+  paymentMode?: string | null;
+  userId: string;
+  session: mongoose.ClientSession;
+}): Promise<RentPayment | undefined> {
+  const { facilityId, targetGrn, moveDate, repackHamali, paymentMode, userId, session } = params;
+  if (!repackHamali.isRepackingSelected || repackHamali.repackHamaliCharge <= 0) {
+    return undefined;
+  }
+  const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, moveDate, session);
+  const payDoc = await rentRepository.createPayment({
+    id: `rent-pay-${randomUUID()}`,
+    facilityId,
+    grnId: targetGrn.id,
+    grnNumber: targetGrn.grnNumber,
+    customerId: targetGrn.customerId,
+    customerName: targetGrn.customerName,
+    receiptNumber,
+    amountPaid: repackHamali.repackHamaliCharge,
+    paymentMode: (paymentMode ?? 'Cash') as 'Cash' | 'UPI',
+    paymentDate: moveDate,
+    notes: `Consignment Merge Hamali Labor Charges (${repackHamali.repackHamaliBags} bags @ ₹${repackHamali.repackHamaliRate}/bag)`,
+    createdBy: userId,
+  }, session);
+  return toPaymentEntity(payDoc);
 }
