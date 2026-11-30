@@ -38,7 +38,7 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, repackHamaliCharge,
     actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
-    targetBigRate, submitting, targetGrnRentType, isEligibleForRepackAgreement = false,
+    targetBigRate, submitting, targetGrnRentType,
     targetGrnNumber,
   } = props;
 

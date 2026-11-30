@@ -11,7 +11,7 @@ import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { deriveAutoInheritedBagComposition, type BagConfirmationValue } from './bagConfirmation.helper';
 import { validateTransferPayment } from './internalMovementPayload.helper';
 import { buildTransferExecutionArgs } from './transferPayload.helper';
-import { validateTransferConfirmation, validateTransferRepack } from './transferTabValidation.helper';
+import { validateTransferConfirmation } from './transferTabValidation.helper';
 import { resolveCandidateTransferees } from './transferCandidateCustomer.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
 
