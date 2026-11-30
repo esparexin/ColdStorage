@@ -25,7 +25,7 @@ describe('Outward Rent Breakdown - Audit Reproduction Cases', () => {
       hamaliRate: 25,
     });
 
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(5);
     expect(rows[0]).toEqual({
       id: 'SEASON_2024',
       title: '(2024) Mar - Dec',
@@ -61,21 +61,14 @@ describe('Outward Rent Breakdown - Audit Reproduction Cases', () => {
       details: '10 Small × ₹110 (₹1,100) + 8 Big × ₹185 (₹1,480)',
       amount: 2580,
     });
-    expect(rows[5]).toEqual({
-      id: 'hamali-charges',
-      title: 'Hamali Charges',
-      periodMeta: '',
-      details: '18 bags × ₹25.00 / bag',
-      amount: 450,
-    });
 
     // Storage rent rows must equal 7,740 (3 seasons) + 2,480 (4 months) = 10,220
     const storageRentTotal = rows.filter((r) => r.id !== 'hamali-charges').reduce((sum, r) => sum + r.amount, 0);
     expect(storageRentTotal).toBe(10220);
 
-    // Total payable must equal 10,220 + 450 = 10,670
+    // Total payable equals 10,220 (first season is full agreed rate, hamali is inclusive)
     const totalPayable = rows.reduce((sum, r) => sum + r.amount, 0);
-    expect(totalPayable).toBe(10670);
+    expect(totalPayable).toBe(10220);
   });
 
   it('calculates audit scenario (10 Small + 8 Big) multi-year seasonal rent exactly to ₹10,220', () => {
@@ -147,7 +140,7 @@ describe('Outward Rent Breakdown - Audit Reproduction Cases', () => {
     expect(storageSum).toBe(8980);
 
     const totalPayable = rows.reduce((sum, r) => sum + r.amount, 0);
-    expect(totalPayable).toBe(8980 + 450); // 9,430
+    expect(totalPayable).toBe(8980); // First season is full rate, hamali is inclusive
   });
 
   it('renders Hamali Charges row when active subscription periods are excluded', () => {

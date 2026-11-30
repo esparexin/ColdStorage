@@ -146,7 +146,8 @@ export function appendHamaliRowIfNeeded(
   totalWithdrawing: number,
   hamaliRate?: number | null,
 ): RentBreakdownItem[] {
-  if (typeof hamaliRate === 'number' && hamaliRate > 0 && totalWithdrawing > 0) {
+  const hasSeason = rows.some((r) => r.id.startsWith('SEASON_'));
+  if (!hasSeason && typeof hamaliRate === 'number' && hamaliRate > 0 && totalWithdrawing > 0) {
     return [
       ...rows,
       {

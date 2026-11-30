@@ -197,8 +197,8 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
     bagType: 'S+B',
     smallBags: effectiveSmall,
     bigBags: effectiveBig,
-    smallBagPrice: deriveNetStorageRate(smallRate, params.hamaliRate),
-    bigBagPrice: deriveNetStorageRate(bigRate, params.hamaliRate),
+    smallBagPrice: smallRate,
+    bigBagPrice: bigRate,
     rentMonths: billableMonths,
   });
 }
