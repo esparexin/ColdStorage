@@ -8,6 +8,18 @@ import { chamberTextSchema } from './common.js';
 export const internalMovementTypeSchema = z.enum(['MERGE', 'TRANSFER_OWNERSHIP', 'REPACK']);
 export type InternalMovementType = z.infer<typeof internalMovementTypeSchema>;
 
+export const sourceBagConfirmationSchema = z.object({
+  category: outwardBagCategorySchema.nullish(),
+  bagType: bagTypeSchema.nullish(),
+  smallBags: z.number().int().min(0).nullish(),
+  bigBags: z.number().int().min(0).nullish(),
+  quantity: z.number().int().min(0).max(100000).nullish(),
+  bagPrice: bagPriceSchema.nullish(),
+  seasonalBagPrice: bagPriceSchema.nullish(),
+  monthlyBagPrice: bagPriceSchema.nullish(),
+});
+export type SourceBagConfirmation = z.infer<typeof sourceBagConfirmationSchema>;
+
 export const mergeGrnInputSchema = z.object({
   targetGrnId: z.string().trim().min(1, 'Target GRN ID is required'),
   sourceGrnIds: z.array(z.string().trim().min(1)).min(1, 'At least one source GRN is required'),
@@ -34,6 +46,8 @@ export const mergeGrnInputSchema = z.object({
   targetBagPrice: bagPriceSchema.nullish(),
   targetSeasonalBagPrice: bagPriceSchema.nullish(),
   targetMonthlyBagPrice: bagPriceSchema.nullish(),
+  // Per-source bag type / category confirmations for multi-source merges:
+  sourceConfirmations: z.record(z.string(), sourceBagConfirmationSchema).nullish(),
   // Source bag type / category confirmation: canonical bagType ('S', 'B', 'S+B', 'S/B', 'Hybrid')
   // or legacy category. Informational for rent — backend recomputes obligations.
   sourceBagType: bagTypeSchema.nullish(),
