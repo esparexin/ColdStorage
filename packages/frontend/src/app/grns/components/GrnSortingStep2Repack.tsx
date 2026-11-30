@@ -108,7 +108,7 @@ export function GrnSortingStep2Repack({
       {isConfirmed && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', margin: 'var(--space-2) 0' }}>
           <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>
-            Repacking Agreement *
+            Hamali Charge Generation *
           </span>
           <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
             <Button
@@ -118,7 +118,7 @@ export function GrnSortingStep2Repack({
               onClick={() => setIsCustomerAgreed(true)}
               disabled={submitting}
             >
-              Repacking (New Bags)
+              Generate Hamali Charge
             </Button>
             <Button
               type="button"
@@ -127,11 +127,11 @@ export function GrnSortingStep2Repack({
               onClick={() => setIsCustomerAgreed(false)}
               disabled={submitting}
             >
-              No Repacking
+              Do Not Generate Now
             </Button>
           </div>
-          {!isCustomerAgreed && (
-            <Banner message="No Repacking selected: Hamali charges are not applicable (₹0.00). Existing confirmed stock continues under live subscription." id="no-repack-banner" />
+          {isCustomerAgreed && (
+            <Banner message="Hamali charge will be generated now. Once billed, it will not be charged again during Outward Delivery, Merge, Sorting, or Ownership Transfer." id="generate-hamali-banner" />
           )}
         </div>
       )}
@@ -208,7 +208,7 @@ export function GrnSortingStep2Repack({
           </div>
           <div className={styles.summaryItem}>
             <span className={styles.summaryLabel}>Labor / Hamali Charge</span>
-            <span className={styles.summaryValue}>{isCustomerAgreed ? `₹${sortingLaborCharge.toFixed(2)}${parsedLaborRate > 0 ? ` (@ ₹${parsedLaborRate}/bag)` : ''}` : 'Not Repacked (₹0.00)'}</span>
+            <span className={styles.summaryValue}>{isCustomerAgreed ? `₹${sortingLaborCharge.toFixed(2)}${parsedLaborRate > 0 ? ` (@ ₹${parsedLaborRate}/bag)` : ''}` : 'Deferred to Next Movement (₹0.00)'}</span>
           </div>
           <div className={styles.summaryItem}>
             <span className={styles.summaryLabel}>Total Service Charges</span>
@@ -219,7 +219,7 @@ export function GrnSortingStep2Repack({
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)' }}>
         <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>
-        <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting}>{isCustomerAgreed ? 'Execute Repack & Complete' : 'Confirm No Repacking & Complete'}</Button>
+        <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting}>{isCustomerAgreed ? 'Execute & Generate Hamali Bill' : 'Confirm Without Hamali Charge'}</Button>
       </div>
     </form>
   );

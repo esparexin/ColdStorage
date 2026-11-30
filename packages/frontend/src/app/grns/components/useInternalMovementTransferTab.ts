@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  clampBagAllocation, isHybridBagCategory, resolveTotalRentObligation, toOperationalBagType,
+  clampBagAllocation, isHybridBagCategory, resolveStoredCompositionVerified, resolveTotalRentObligation, toOperationalBagType,
   type Commodity, type Customer, type Grn, type OperationalBagType, type OutwardBagCategory, type PaymentMode,
   type TransferPaymentDecision, type TransferSettlementDetails,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
-import type { BagConfirmationValue } from './bagConfirmation.helper';
+import { deriveAutoInheritedBagComposition, type BagConfirmationValue } from './bagConfirmation.helper';
 import { validateTransferPayment } from './internalMovementPayload.helper';
 import { buildTransferExecutionArgs } from './transferPayload.helper';
 import { validateTransferConfirmation, validateTransferRepack } from './transferTabValidation.helper';
@@ -52,11 +52,17 @@ export function useInternalMovementTransferTab({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const remainingBags = currentGrn.closingBags ?? currentGrn.bags;
-  const initialSb = currentGrn.isCompositionVerified === true &&
-    !isHybridBagCategory(currentGrn.bagType) &&
-    ((currentGrn.smallBags ?? 0) + (currentGrn.bigBags ?? 0) === remainingBags);
-  const [confirmedSmallBags, setConfirmedSmallBags] = useState<number | ''>(initialSb ? (currentGrn.smallBags ?? 0) : '');
-  const [confirmedBigBags, setConfirmedBigBags] = useState<number | ''>(initialSb ? (currentGrn.bigBags ?? 0) : '');
+  const isVerified = resolveStoredCompositionVerified(currentGrn);
+  const autoComp = useMemo(
+    () => deriveAutoInheritedBagComposition([currentGrn], remainingBags),
+    [currentGrn, remainingBags],
+  );
+  const [confirmedSmallBags, setConfirmedSmallBags] = useState<number | ''>(
+    isVerified && typeof autoComp.smallBags === 'number' ? autoComp.smallBags : '',
+  );
+  const [confirmedBigBags, setConfirmedBigBags] = useState<number | ''>(
+    isVerified && typeof autoComp.bigBags === 'number' ? autoComp.bigBags : '',
+  );
 
   const handleConfirmedSmallChange = (val: number | '') => {
     if (val === '') { setConfirmedSmallBags(''); return; }
@@ -91,7 +97,7 @@ export function useInternalMovementTransferTab({
   );
   const selectedNewCustomer = useMemo(() => candidateCustomers.find((c) => c.id === newCustomerId), [candidateCustomers, newCustomerId]);
 
-  const isUnverified = currentGrn.isCompositionVerified === false;
+  const isUnverified = !isVerified;
   const isHybrid = isHybridBagCategory(sourceBagCategory);
 
   const commodity = useMemo(() => commodities?.find((c) => c.id === currentGrn.commodityId), [commodities, currentGrn.commodityId]);
