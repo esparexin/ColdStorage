@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { FileText, History } from 'lucide-react';
-import { seasonYearForInwardDate, type DeliveryChallan, type RentExtension, type RentSummaryDto } from '@cold-storage/contracts';
+import { seasonYearForInwardDate, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { Button, Modal, StatCard, StatGrid } from '@/components/ui';
 import { PRINT_MESSAGES } from '@/components/ui/stateCopy';
 import { printHtmlDocument } from '@/lib/print-document';
@@ -68,11 +68,6 @@ export function RentHistoryModal({
   const originSeason = seasonYearForInwardDate(new Date(account.inwardDate));
   const isOutwardAssessed =
     (account.outwardRentCharges ?? 0) > 0 || (account.deliveredBags ?? 0) > 0;
-
-  function periodLabel(ext: RentExtension): string {
-    if (ext.period === 'SEASON') return `Season ${ext.seasonYear} renewal`;
-    return `${ext.period === 'JANUARY' ? 'January' : 'February'} ${ext.seasonYear + 1}`;
-  }
 
   const handlePrintReceipt = async (receiptNumber: string) => {
     if (!selectedFacilityId) return;
@@ -232,7 +227,6 @@ export function RentHistoryModal({
               onClose();
               onOpenCollect?.(account, delivery);
             }}
-            periodLabel={periodLabel}
           />
         ) : (
           <RentOutwardHistoryTab

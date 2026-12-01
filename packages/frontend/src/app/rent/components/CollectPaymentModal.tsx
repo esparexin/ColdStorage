@@ -18,7 +18,6 @@ interface CollectPaymentModalProps {
   account: RentSummaryDto;
   delivery?: DeliveryChallan | null;
   selectedFacilityId: string;
-  canPrint: boolean;
   onClose: () => void;
   onPaymentSuccess: (summary?: RentSummaryDto) => void;
 }
@@ -27,7 +26,6 @@ export function CollectPaymentModal({
   account,
   delivery: initialDelivery,
   selectedFacilityId,
-  canPrint: _canPrint,
   onClose,
   onPaymentSuccess,
 }: CollectPaymentModalProps) {

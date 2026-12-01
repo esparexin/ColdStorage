@@ -103,7 +103,6 @@ export function DeliveryPageModals({
           account={rentPayAccount}
           delivery={rentPayDelivery}
           selectedFacilityId={selectedFacilityId}
-          canPrint={canPrint}
           onClose={onCloseRentPay}
           onPaymentSuccess={onRentPaid}
         />

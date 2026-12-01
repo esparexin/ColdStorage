@@ -1,4 +1,4 @@
-import type { RentSummaryDto } from '@cold-storage/contracts';
+import type { RentSummaryDto, RentType } from '@cold-storage/contracts';
 
 export type RentStatusFilter =
   | ''
@@ -9,7 +9,7 @@ export type RentStatusFilter =
   | 'NO_DUES'
   | 'MERGED'
   | 'CLOSED_WITH_DUES';
-export type RentTypeFilter = '' | 'Seasonal' | 'Monthly' | 'Seasonal_3M';
+export type RentTypeFilter = '' | RentType;
 
 export interface RentFilterOptions {
   searchTerm: string;

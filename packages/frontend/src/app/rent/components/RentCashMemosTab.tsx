@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { Printer } from 'lucide-react';
-import { type DeliveryChallan, type RentExtension, type RentSummaryDto } from '@cold-storage/contracts';
+import { type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, FeedbackStates } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { formatReceivedBy } from '../hooks/rentDisplay.helper';
@@ -19,8 +19,7 @@ export interface RentCashMemosTabProps {
   printingReceiptNum: string | null;
   error: string | null;
   onPrintReceipt: (receiptNumber: string) => void;
-  onCollectDelivery?: (delivery: DeliveryChallan) => void;
-  periodLabel: (ext: RentExtension) => string;
+  onCollectDelivery?: (delivery?: DeliveryChallan) => void;
 }
 
 export function RentCashMemosTab({
@@ -34,7 +33,6 @@ export function RentCashMemosTab({
   error,
   onPrintReceipt,
   onCollectDelivery,
-  periodLabel,
 }: RentCashMemosTabProps) {
   const relevantPayments = useMemo(() => {
     if (!selectedDeliveryId) return account.payments;
@@ -65,7 +63,6 @@ export function RentCashMemosTab({
         account={account}
         selectedDeliveryId={selectedDeliveryId}
         originSeason={originSeason}
-        periodLabel={periodLabel}
         canCollect={canCollect}
         onCollectDelivery={onCollectDelivery}
         canPrint={canPrint}
