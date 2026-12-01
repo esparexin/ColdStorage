@@ -1,15 +1,15 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Package } from 'lucide-react';
-import type {
-  Commodity,
-  Grn,
-  RentSummaryDto,
+import {
+  resolveEffectiveGrnRentType,
+  type Commodity,
+  type Grn,
+  type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { Badge, Button } from '@/components/ui';
 import { formatDisplayDate } from '@/lib/date-format';
-import { requestWithAuth } from '@/lib/api-client';
 import { MergeBagTypeFields } from './MergeBagTypeFields';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
@@ -22,7 +22,6 @@ export interface MergeSourceGrnCardProps {
   confirmation: BagConfirmationValue;
   onConfirmationChange: (patch: Partial<BagConfirmationValue>) => void;
   movementDate: string;
-  facilityId?: string;
   submitting: boolean;
   commodityHamaliRate: number;
   targetGrnDate?: Date | string | null;
@@ -35,37 +34,24 @@ export function MergeSourceGrnCard({
   confirmation,
   onConfirmationChange,
   movementDate,
-  facilityId,
   submitting,
   commodityHamaliRate,
   targetGrnDate,
-  summary: propSummary,
+  summary,
   commodity,
 }: MergeSourceGrnCardProps) {
   const [isCardExpanded, setIsCardExpanded] = useState(true);
   const [isBagTypeExpanded, setIsBagTypeExpanded] = useState(true);
-  const [fetchedSummary, setFetchedSummary] = useState<RentSummaryDto | null>(null);
-
-  useEffect(() => {
-    if (propSummary || !facilityId || !source.id) return;
-    let isMounted = true;
-    requestWithAuth(`/api/facilities/${encodeURIComponent(facilityId)}/rent/grn/${encodeURIComponent(source.id)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((dto: RentSummaryDto | null) => {
-        if (isMounted && dto) setFetchedSummary(dto);
-      })
-      .catch(() => {});
-    return () => {
-      isMounted = false;
-    };
-  }, [facilityId, source.id, propSummary]);
-
-  const summary = propSummary ?? fetchedSummary;
   const sourceBags = source.closingBags ?? source.bags;
-  const { seasonalRates: rates } = useMemo(
+  const effectiveSourceRentType = useMemo(
+    () => resolveEffectiveGrnRentType({ rentType: source.rentType, inwardDate: source.date, asOfDate: movementDate }),
+    [source.rentType, source.date, movementDate],
+  );
+  const { seasonalRates, monthlyRates } = useMemo(
     () => resolveTransferRates(source, commodity),
     [source, commodity],
   );
+  const effectiveRates = effectiveSourceRentType === 'Monthly' ? monthlyRates : seasonalRates;
 
   const rentCalc = useMemo(
     () =>
@@ -76,15 +62,16 @@ export function MergeSourceGrnCard({
   );
 
   const isConfirmed = rentCalc.isConfirmed;
+  const isDbCompositionLocked = Boolean(source.isCompositionVerified);
 
   return (
     <div className={styles.compactCard} id={`source-card-${source.id}`}>
       <div
         className={styles.cardHeader}
-        style={{ cursor: 'pointer', userSelect: 'none', flexWrap: 'wrap', gap: '8px' }}
+        style={{ cursor: 'pointer', userSelect: 'none', flexWrap: 'wrap', gap: 'var(--space-2)' }}
         onClick={() => setIsCardExpanded((prev) => !prev)}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           <Button
             type="button"
             variant="ghost"
@@ -110,7 +97,7 @@ export function MergeSourceGrnCard({
             {source.customerName || 'CUSTOMER'}
           </span>
           <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)' }}>
             <span>Inward:</span>
             <strong style={{ color: 'var(--color-text-primary)' }}>{formatDisplayDate(source.date)}</strong>
           </span>
@@ -118,9 +105,8 @@ export function MergeSourceGrnCard({
           <Badge variant="primary">{sourceBags} Bags</Badge>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
           <Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>
-          {!isConfirmed && <Badge variant="warning">Awaiting Bag Confirmation</Badge>}
         </div>
       </div>
 
@@ -133,7 +119,7 @@ export function MergeSourceGrnCard({
             </div>
             <div>
               <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Bag Classification</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)', marginTop: 'var(--space-0-5)' }}>
                 <Badge variant={isConfirmed ? 'success' : 'warning'}>
                   {isConfirmed ? `Confirmed: ${rentCalc.bagCountLabel}` : 'Awaiting Bag Confirmation'}
                 </Badge>
@@ -141,7 +127,7 @@ export function MergeSourceGrnCard({
             </div>
             <div>
               <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Active Subscription</span>
-              <span style={{ fontWeight: 'var(--font-medium)' }}>{source.rentType}</span>
+              <span style={{ fontWeight: 'var(--font-medium)' }}>{effectiveSourceRentType}</span>
             </div>
             <div>
               <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Hamali Rate</span>
@@ -149,7 +135,7 @@ export function MergeSourceGrnCard({
             </div>
           </div>
 
-          {!isConfirmed && (
+          {(!isDbCompositionLocked || rentCalc.isHybrid) && (
             <div
               style={{
                 background: 'var(--color-surface-1)',
@@ -170,7 +156,7 @@ export function MergeSourceGrnCard({
                 }}
                 onClick={() => setIsBagTypeExpanded((prev) => !prev)}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
                   <Button
                     type="button"
                     variant="ghost"
@@ -201,16 +187,17 @@ export function MergeSourceGrnCard({
               {isBagTypeExpanded && (
                 <div style={{ marginTop: 'var(--space-1-5)' }}>
                   <MergeBagTypeFields
+                    idPrefix={`source-${source.id}`}
                     value={confirmation}
                     onChange={onConfirmationChange}
                     totalMovedBags={sourceBags}
-                    rentType={source.rentType}
+                    rentType={effectiveSourceRentType}
                     inwardDate={source.date}
                     movementDate={movementDate}
                     submitting={submitting}
-                    rates={rates}
+                    rates={effectiveRates}
                     sourceBagType={source.bagType}
-                    isConfirmed={false}
+                    isConfirmed={isDbCompositionLocked}
                   />
                 </div>
               )}

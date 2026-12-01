@@ -13,6 +13,7 @@ import type { BagConfirmationValue } from './bagConfirmation.helper';
 import styles from './MergeBagTypeFields.module.css';
 
 interface MergeBagTypeFieldsProps {
+  idPrefix?: string;
   value: BagConfirmationValue;
   onChange: (patch: Partial<BagConfirmationValue>) => void;
   totalMovedBags: number;
@@ -27,6 +28,7 @@ interface MergeBagTypeFieldsProps {
 }
 
 export function MergeBagTypeFields({
+  idPrefix = 'merge',
   value,
   onChange,
   totalMovedBags,
@@ -61,8 +63,9 @@ export function MergeBagTypeFields({
       bigBags: isNextHybrid ? 0 : '',
       confirmedSmallBags: isNextHybrid ? totalMovedBags : '',
       confirmedBigBags: isNextHybrid ? 0 : '',
-      seasonalBagPrice: isNextHybrid ? value.seasonalBagPrice : smallRate,
-      bagPrice: isNextHybrid ? value.bagPrice : smallRate,
+      seasonalBagPrice: isNextHybrid && isHybrid ? value.seasonalBagPrice : '',
+      monthlyBagPrice: isNextHybrid && isHybrid ? value.monthlyBagPrice : '',
+      bagPrice: isNextHybrid && isHybrid ? value.bagPrice : '',
     });
   };
 
@@ -81,27 +84,19 @@ export function MergeBagTypeFields({
         const remaining = totalMovedBags - clamped;
         const autoBig = clamped === totalMovedBags ? 0 : (typeof value.bigBags === 'number' ? Math.min(value.bigBags, remaining) : '');
         onChange({
-          category: 'S/B',
-          quantity: totalMovedBags,
-          smallBags: clamped,
-          confirmedSmallBags: clamped,
-          bigBags: autoBig,
-          confirmedBigBags: autoBig,
-          seasonalBagPrice: smallRate,
-          bagPrice: smallRate,
+          category: 'S/B', quantity: totalMovedBags,
+          smallBags: clamped, confirmedSmallBags: clamped,
+          bigBags: autoBig, confirmedBigBags: autoBig,
+          seasonalBagPrice: '', monthlyBagPrice: '', bagPrice: '',
         });
       } else {
         const remaining = totalMovedBags - clamped;
         const autoSmall = clamped === totalMovedBags ? 0 : (typeof value.smallBags === 'number' ? Math.min(value.smallBags, remaining) : '');
         onChange({
-          category: 'S/B',
-          quantity: totalMovedBags,
-          bigBags: clamped,
-          confirmedBigBags: clamped,
-          smallBags: autoSmall,
-          confirmedSmallBags: autoSmall,
-          seasonalBagPrice: bigRate,
-          bagPrice: bigRate,
+          category: 'S/B', quantity: totalMovedBags,
+          bigBags: clamped, confirmedBigBags: clamped,
+          smallBags: autoSmall, confirmedSmallBags: autoSmall,
+          seasonalBagPrice: '', monthlyBagPrice: '', bagPrice: '',
         });
       }
     }
@@ -124,13 +119,13 @@ export function MergeBagTypeFields({
     const isMultiRate = visibility.showSeasonalRate && visibility.showMonthlyRate;
     return (
       <div className={isMultiRate ? styles.rowLayout5 : styles.rowLayout4}>
-        <Select id="merge-bag-type-hybrid-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
+        <Select id={`${idPrefix}-bag-type-hybrid-select`} label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
           <option value="S/B">S/B (Small &amp; Big)</option>
           <option value="Hybrid">Hybrid</option>
         </Select>
 
         <Input
-          id="merge-hybrid-quantity-bags"
+          id={`${idPrefix}-hybrid-quantity-bags`}
           label="Hybrid Bags"
           rightAction={<span className={styles.rateText}>Total: {totalMovedBags}</span>}
           type="number"
@@ -142,7 +137,7 @@ export function MergeBagTypeFields({
 
         {visibility.showSeasonalRate && (
           <Input
-            id="merge-seasonal-rate"
+            id={`${idPrefix}-seasonal-rate`}
             label="Seasonal Rate"
             rightAction={<span className={styles.rateText}>₹/bag</span>}
             type="number"
@@ -157,7 +152,7 @@ export function MergeBagTypeFields({
 
         {visibility.showMonthlyRate && (
           <Input
-            id="merge-monthly-rate"
+            id={`${idPrefix}-monthly-rate`}
             label="Monthly Rate"
             rightAction={<span className={styles.rateText}>₹/bag</span>}
             type="number"
@@ -172,7 +167,7 @@ export function MergeBagTypeFields({
 
         {!visibility.showSeasonalRate && !visibility.showMonthlyRate && (
           <Input
-            id="merge-bag-price"
+            id={`${idPrefix}-bag-price`}
             label="Each Bag Price"
             rightAction={<span className={styles.rateText}>₹/bag</span>}
             type="number"
@@ -189,7 +184,7 @@ export function MergeBagTypeFields({
           <div className={styles.labelRow}>
             <span className={styles.labelTitle}>Bal. Bags</span>
           </div>
-          <div className={styles.balanceDisplay} id="merge-balance-hybrid-display">
+          <div className={styles.balanceDisplay} id={`${idPrefix}-balance-hybrid-display`}>
             <span className={styles.balanceText}>0 / {totalMovedBags}</span>
           </div>
         </div>
@@ -199,13 +194,13 @@ export function MergeBagTypeFields({
 
   return (
     <div className={styles.rowLayout4}>
-      <Select id="merge-bag-type-sb-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
+      <Select id={`${idPrefix}-bag-type-sb-select`} label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
         <option value="S/B">S/B (Small &amp; Big)</option>
         <option value="Hybrid">Hybrid</option>
       </Select>
 
       <Input
-        id="merge-small-bags"
+        id={`${idPrefix}-small-bags`}
         label="Small Bags"
         rightAction={<span className={styles.rateText}>₹{smallRate}/bag</span>}
         type="number"
@@ -220,7 +215,7 @@ export function MergeBagTypeFields({
       />
 
       <Input
-        id="merge-big-bags"
+        id={`${idPrefix}-big-bags`}
         label="Big Bags"
         rightAction={<span className={styles.rateText}>₹{bigRate}/bag</span>}
         type="number"
@@ -238,7 +233,7 @@ export function MergeBagTypeFields({
         <div className={styles.labelRow}>
           <span className={styles.labelTitle}>Bal. Bags</span>
         </div>
-        <div className={styles.balanceDisplay} id="merge-balance-sb-display">
+        <div className={styles.balanceDisplay} id={`${idPrefix}-balance-sb-display`}>
           <span className={styles.balanceText}>
             {remainingStock} / {totalMovedBags}
           </span>

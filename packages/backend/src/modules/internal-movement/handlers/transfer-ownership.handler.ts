@@ -179,7 +179,6 @@ export async function transferOwnership(
       resultMovementDoc = await createTransferMovement({
         movementId, facilityId, input, grn, newCustomer, bal,
         finalSmall, finalBig, finalChamber, resultingBagType,
-        isRepackedHybrid, transferCommodity,
         transferInvoiceNumber, transferFeeCharged, feePayer,
         effectiveRentBal,
         repackHamaliCharge, repackHamaliRate, repackedCount, isExplicitRepack,

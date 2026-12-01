@@ -64,7 +64,7 @@ export function TransferOwnershipConfirmation(p: Props) {
           id="transfer-inward-chamber"
           label="Chamber"
           type="text"
-          value={p.chamber || 'Chamber 2'}
+          value={p.chamber || '—'}
           readOnly
           disabled={p.disabled}
           aria-label="Chamber (read-only)"

@@ -63,7 +63,6 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             currentGrn={currentGrn} remainingBags={tab.remainingBags} totalPaid={tab.totalPaid} pendingAmount={tab.pendingAmount}
             isUnbilled={tab.isUnbilled} rentLoading={tab.rentLoading} newCustomerId={tab.newCustomerId} onNewCustomerIdChange={tab.setNewCustomerId}
             candidateCustomers={tab.candidateCustomers} selectedNewCustomer={tab.selectedNewCustomer} submitting={submitting} onNext={tab.handleProceedToStep2}
-            facilityId={facilityId}
             onOpenAddCustomer={() => setIsAddingCustomer(true)}
           />
         )}
@@ -87,8 +86,6 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             assessedRent={tab.assessedRent} effectiveDue={tab.effectiveDue} hamaliRate={tab.effectiveHamaliRate}
             seasonalRates={tab.seasonalRates} monthlyRates={tab.monthlyRates}
             decision={tab.decision} onDecisionChange={tab.setDecision}
-            settleAmount={tab.settleAmount} onSettleAmountChange={tab.setSettleAmount}
-            paymentMode={tab.paymentMode} onPaymentModeChange={tab.setPaymentMode}
             submitting={submitting} onBack={() => tab.setStep(2)} onNext={tab.handleProceedToStep4}
           />
         )}
@@ -98,13 +95,9 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             confirmedSmallBags={tab.sourceBagCategory === 'Hybrid' ? undefined : tab.confirmedSmallBags}
             confirmedBigBags={tab.sourceBagCategory === 'Hybrid' ? undefined : tab.confirmedBigBags}
             sourceBagCategory={tab.sourceBagCategory}
-            destinationChamber={tab.destinationChamber}
-            partyMark={tab.partyMark}
-            referenceWeight={tab.referenceWeight}
             hamaliRate={tab.effectiveHamaliRate} hamaliAmount={tab.hamaliAmount}
-            repackHamaliCharge={tab.repackHamaliCharge} repackHamaliRate={tab.effectiveHamaliRate} repackedBags={tab.repackedCount}
             assessedRent={tab.assessedRent} totalPaid={tab.totalPaid} effectiveDue={tab.effectiveDue}
-            decision={tab.decision} settleAmount={tab.settleAmount}
+            decision={tab.decision}
             movementDate={tab.movementDate}
             reason={tab.reason} onReasonChange={tab.setReason} remarks={tab.remarks} onRemarksChange={tab.setRemarks}
             submitting={submitting} onBack={() => tab.setStep(3)}

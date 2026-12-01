@@ -70,6 +70,7 @@ export function InternalMovementModal({
       repackedBigBags?: number;
       repackedQuantity?: number;
       referenceWeight?: number;
+      partyMark?: string;
     },
   ) => {
     setSubmitting(true);

@@ -2,7 +2,6 @@ import type mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
-  isEligibleCurrentLiveSubscriptionGrn,
   type RentPayment,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
@@ -15,20 +14,6 @@ export interface RepackHamaliResolution {
   repackHamaliBags: number;
   repackHamaliRate: number;
   repackHamaliCharge: number;
-}
-
-/**
- * Checks whether the target GRN is under an active/running/live subscription as of movementDate.
- */
-export function isLiveSubscriptionTarget(
-  targetGrn: { date: Date | string; rentType: string },
-  moveDate: Date | string,
-): boolean {
-  return isEligibleCurrentLiveSubscriptionGrn({
-    inwardDate: targetGrn.date,
-    asOfDate: moveDate,
-    rentType: targetGrn.rentType,
-  });
 }
 
 /**

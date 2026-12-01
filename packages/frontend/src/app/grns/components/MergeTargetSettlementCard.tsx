@@ -60,12 +60,12 @@ export function MergeTargetSettlementCard({
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '8px',
+          gap: 'var(--space-2)',
           paddingBottom: 'var(--space-1-5)',
           borderBottom: '1px solid var(--color-border)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
             Target GRN #{targetGrn.grnNumber}
           </span>
@@ -91,7 +91,7 @@ export function MergeTargetSettlementCard({
               color: 'var(--color-text-secondary)',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '4px',
+              gap: 'var(--space-1)',
             }}
           >
             <span>Inward:</span>
@@ -100,7 +100,7 @@ export function MergeTargetSettlementCard({
           <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
           <Badge variant="primary">{targetGrn.closingBags ?? targetGrn.bags} Bags</Badge>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
           <Badge variant="neutral">Season {targetSeason}</Badge>
           {hasTargetDues ? (
             <Badge variant={isTargetSettled ? 'success' : 'neutral'}>
@@ -128,17 +128,21 @@ export function MergeTargetSettlementCard({
             : undefined
         }
         seasonalBagPrice={
-          targetCalc.isHybrid &&
-          typeof targetConfirmation?.seasonalBagPrice === 'number' &&
-          targetConfirmation.seasonalBagPrice > 0
-            ? targetConfirmation.seasonalBagPrice
+          targetCalc.isHybrid
+            ? typeof targetConfirmation?.seasonalBagPrice === 'number' && targetConfirmation.seasonalBagPrice > 0
+              ? targetConfirmation.seasonalBagPrice
+              : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
+                ? targetConfirmation.bagPrice
+                : targetGrn.bagPrice ?? targetGrn.smallBagPrice ?? (targetSeasonalRates.small > 0 ? targetSeasonalRates.small : undefined)
             : undefined
         }
         monthlyBagPrice={
-          targetCalc.isHybrid &&
-          typeof targetConfirmation?.monthlyBagPrice === 'number' &&
-          targetConfirmation.monthlyBagPrice > 0
-            ? targetConfirmation.monthlyBagPrice
+          targetCalc.isHybrid
+            ? typeof targetConfirmation?.monthlyBagPrice === 'number' && targetConfirmation.monthlyBagPrice > 0
+              ? targetConfirmation.monthlyBagPrice
+              : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
+                ? targetConfirmation.bagPrice
+                : targetGrn.bagPrice ?? (targetMonthlyRates.small > 0 ? targetMonthlyRates.small : undefined)
             : undefined
         }
         seasonalRates={targetSeasonalRates}
@@ -156,7 +160,7 @@ export function MergeTargetSettlementCard({
           color: 'var(--color-text-secondary)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '2px',
+          gap: 'var(--space-0-5)',
           background: 'var(--color-surface-1)',
           padding: 'var(--space-1-5)',
           borderRadius: 'var(--radius-sm)',

@@ -26,7 +26,6 @@ interface MergeStep2BagTypeProps {
   onTargetConfirmationChange?: (patch: Partial<BagConfirmationValue>) => void;
   totalSourceBags: number;
   movementDate: string;
-  facilityId: string;
   selectedSources: Grn[];
   commodityHamaliRate: number;
   targetGrn: Grn;
@@ -48,7 +47,6 @@ export function MergeStep2BagType({
   onTargetConfirmationChange,
   totalSourceBags,
   movementDate,
-  facilityId,
   selectedSources,
   commodityHamaliRate,
   targetGrn,
@@ -67,10 +65,11 @@ export function MergeStep2BagType({
   const effectiveTargetRentType = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
-  const { seasonalRates: targetRates } = useMemo(
+  const { seasonalRates: targetSeasonalRates, monthlyRates: targetMonthlyRates } = useMemo(
     () => resolveTransferRates(targetGrn, targetCommodity),
     [targetGrn, targetCommodity],
   );
+  const targetRates = effectiveTargetRentType === 'Monthly' ? targetMonthlyRates : targetSeasonalRates;
   const isTargetLiveSubscription = useMemo(
     () => isEligibleCurrentLiveSubscriptionGrn({
       inwardDate: targetGrn.date,
@@ -89,6 +88,7 @@ export function MergeStep2BagType({
   });
 
   const isTargetConfirmed =
+    isTargetLiveSubscription ||
     isTargetHybrid ||
     Boolean(targetGrn.isCompositionVerified) ||
     (typeof targetConfirmation?.smallBags === 'number' && typeof targetConfirmation?.bigBags === 'number') ||
@@ -115,27 +115,24 @@ export function MergeStep2BagType({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
       <div className={styles.compactCard}>
-        <div className={styles.cardHeader} style={{ flexWrap: 'wrap', gap: '8px' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div className={styles.cardHeader} style={{ flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
             <Package size={14} aria-hidden="true" />
             <span>Step 2: Bag Type & History</span>
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
             <Badge variant="neutral">
               {totalConsolidatedBags} Consolidated Bags
             </Badge>
           </div>
-        </div>
-        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', fontStyle: 'italic' }}>
-          Target Lot #{targetGrn.grnNumber} ({targetCurrentRemaining} bags) + {selectedSources.length} Source Lot{selectedSources.length === 1 ? '' : 's'} ({totalSourceBags} bags). Consolidated stock is {totalConsolidatedBags} bags.
         </div>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
         {/* Destination GRN Profile Card (Surviving / Receiving) */}
         <div className={styles.compactCard} id={`destination-card-${targetGrn.id}`} style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: 'var(--space-2)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
               <ShieldCheck size={16} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
               <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>Target GRN #{targetGrn.grnNumber}</span>
               {targetGrn.customerName && (
@@ -147,21 +144,17 @@ export function MergeStep2BagType({
                 </>
               )}
               <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)' }}>
                 <span>Inward:</span>
                 <strong style={{ color: 'var(--color-text-primary)' }}>{formatDisplayDate(targetGrn.date)}</strong>
               </span>
               <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
               <Badge variant="primary">{targetCurrentRemaining} Bags</Badge>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Badge variant="primary">Receiving Lot (Surviving)</Badge>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
               <Badge variant="neutral">Season {targetSeason}</Badge>
               {isTargetLiveSubscription ? (
                 <Badge variant="success">Active Subscription (₹0 Merge Dues)</Badge>
-              ) : null}
-              {!isTargetConfirmed ? (
-                <Badge variant="warning">Awaiting Bag Confirmation</Badge>
               ) : null}
             </div>
           </div>
@@ -171,17 +164,19 @@ export function MergeStep2BagType({
               <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Commodity / Chamber</span>
               <span style={{ fontWeight: 'var(--font-medium)' }}>{targetGrn.commodityName} (Ch. {targetGrn.chamber})</span>
             </div>
-            <div>
-              <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Bag Classification</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                <Badge variant={isTargetConfirmed ? 'success' : 'warning'}>
-                  {confirmedClassificationLabel}
-                </Badge>
-              </span>
-            </div>
+            {(targetGrn.isCompositionVerified || isTargetHybrid || !isTargetLiveSubscription) && (
+              <div>
+                <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Bag Classification</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)', marginTop: 'var(--space-0-5)' }}>
+                  <Badge variant={isTargetConfirmed ? 'success' : 'warning'}>
+                    {confirmedClassificationLabel}
+                  </Badge>
+                </span>
+              </div>
+            )}
             <div>
               <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Active Subscription</span>
-              <span style={{ fontWeight: 'var(--font-medium)' }}>{effectiveTargetRentType} (Preserved)</span>
+              <span style={{ fontWeight: 'var(--font-medium)' }}>{effectiveTargetRentType}</span>
             </div>
             <div>
               <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Hamali Rate</span>
@@ -189,23 +184,19 @@ export function MergeStep2BagType({
             </div>
           </div>
 
-          {!isTargetHybrid && !targetGrn.isCompositionVerified && targetConfirmation && onTargetConfirmationChange && (
+          {!isTargetLiveSubscription && !isTargetHybrid && !targetGrn.isCompositionVerified && targetConfirmation && onTargetConfirmationChange && (
             <div style={{ marginTop: 'var(--space-1-5)', borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-1-5)' }}>
               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-bold)', marginBottom: 'var(--space-1)', color: 'var(--color-primary-text)' }}>
                 Bag Type Configuration
               </div>
-              <MergeBagTypeFields value={targetConfirmation} onChange={onTargetConfirmationChange} totalMovedBags={targetCurrentRemaining} rentType={effectiveTargetRentType} inwardDate={targetGrn.date} movementDate={movementDate} submitting={submitting} rates={targetRates} sourceBagType={targetGrn.bagType} />
+              <MergeBagTypeFields idPrefix={`target-${targetGrn.id}`} value={targetConfirmation} onChange={onTargetConfirmationChange} totalMovedBags={targetCurrentRemaining} rentType={effectiveTargetRentType} inwardDate={targetGrn.date} movementDate={movementDate} submitting={submitting} rates={targetRates} sourceBagType={targetGrn.bagType} />
             </div>
           )}
-
-          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
-            Destination GRN profile and active subscription are preserved. Incoming stock ({totalSourceBags} bags) will be consolidated into this lot under the existing active subscription.
-          </div>
         </div>
 
         {/* Source GRNs Cards (Closing Lots) */}
         {selectedSources.map((source) => (
-          <MergeSourceGrnCard key={source.id} source={source} confirmation={sourceConfirmations[source.id]} onConfirmationChange={(patch) => onSourceConfirmationChange(source.id, patch)} movementDate={movementDate} facilityId={facilityId} submitting={submitting} commodityHamaliRate={commodityHamaliRate} targetGrnDate={targetGrnDate} summary={sourceRentSummaries?.[source.id]} commodity={commodities?.find((c) => c.id === source.commodityId)} />
+          <MergeSourceGrnCard key={source.id} source={source} confirmation={sourceConfirmations[source.id]} onConfirmationChange={(patch) => onSourceConfirmationChange(source.id, patch)} movementDate={movementDate} submitting={submitting} commodityHamaliRate={commodityHamaliRate} targetGrnDate={targetGrnDate} summary={sourceRentSummaries?.[source.id]} commodity={commodities?.find((c) => c.id === source.commodityId)} />
         ))}
       </div>
 

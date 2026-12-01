@@ -23,8 +23,6 @@ interface TransferStep1CustomerProps {
   selectedNewCustomer?: Customer;
   submitting: boolean;
   onNext: () => void;
-  facilityId?: string;
-  onCustomerAdded?: (customer?: Customer) => void;
   onOpenAddCustomer?: () => void;
 }
 
@@ -64,7 +62,7 @@ export function TransferStep1Customer({
 
       <div className={styles.compactCard}>
         <div className={styles.cardHeader}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
             <Users size={14} aria-hidden="true" />
             <span>1. New Owner Assignment</span>
           </span>

@@ -10,7 +10,7 @@ import styles from './InternalMovementModal.module.css';
 export interface MergeStep4RepackSectionProps {
   destinationChamber: string; onDestinationChamberChange: (val: string) => void;
   partyMark: string; onPartyMarkChange: (val: string) => void;
-  storageMark: string; onStorageMarkChange?: (val: string) => void;
+  storageMark: string;
   repackMode: boolean; onRepackModeChange?: (active: boolean) => void;
   repackBagType: OperationalBagType; onRepackBagTypeChange: (type: OperationalBagType) => void;
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
@@ -18,13 +18,11 @@ export interface MergeStep4RepackSectionProps {
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
   repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
   repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
-  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   repackHamaliCharge: number; actualRepackedBags: number; commodityHamaliRate: number;
   movementDate: string; onMovementDateChange?: (val: string) => void; targetSmallRate: number; targetBigRate: number; submitting: boolean;
-  targetGrnRentType: RentType; targetGrnDate: Date | string;
+  targetGrnRentType: RentType;
   totalConsolidatedBags?: number;
-  isEligibleForRepackAgreement?: boolean;
   targetGrnNumber?: string;
 }
 
@@ -39,13 +37,14 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     referenceWeight, onReferenceWeightChange, repackHamaliCharge,
     actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
     targetBigRate, submitting, targetGrnRentType,
+    totalConsolidatedBags,
     targetGrnNumber,
   } = props;
 
   return (
     <div className={styles.compactCard}>
       <div className={styles.cardHeader}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
           <Layers size={14} aria-hidden="true" />
           <span>Physical Repacking — Re-Bagging</span>
         </span>
@@ -83,47 +82,51 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         )}
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1-5)', marginTop: '4px' }}>
-        <div>
-          <Select
-            id="repack-bag-type-select"
-            label="Bag Type"
-            value={toOperationalBagType(repackBagType)}
-            onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
-            disabled={submitting}
-          >
-            <option value="S/B">S/B (Small &amp; Big)</option>
-            <option value="Hybrid">Hybrid</option>
-          </Select>
-        </div>
-
-          {repackBagType === 'S/B' ? (
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-              <div style={{ flex: 1 }}>
-                <Input id="repack-small-step4" label={`Repacked Small Bags * (₹${targetSmallRate}/bag)`} type="number" min={0} placeholder="Small Bags" value={repackSmall} onChange={(e) => onRepackSmallChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
-              </div>
-              <div style={{ flex: 1 }}>
-                <Input id="repack-big-step4" label={`Repacked Big Bags * (₹${targetBigRate}/bag)`} type="number" min={0} placeholder="Big Bags" value={repackBig} onChange={(e) => onRepackBigChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
-              </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1-5)', marginTop: 'var(--space-1)' }}>
+        {repackMode && (
+          <>
+            <div>
+              <Select
+                id="repack-bag-type-select"
+                label="Bag Type"
+                value={toOperationalBagType(repackBagType)}
+                onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
+                disabled={submitting}
+              >
+                <option value="S/B">S/B (Small &amp; Big)</option>
+                <option value="Hybrid">Hybrid</option>
+              </Select>
             </div>
-          ) : (
-            <>
-              <div>
-                <Input id="repack-hybrid-quantity-step4" label="Repacked Hybrid Bags *" type="number" min={1} placeholder="e.g. 35" value={repackQuantity} onChange={(e) => onRepackQuantityChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
-              </div>
 
+            {repackBagType === 'S/B' ? (
               <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                {targetGrnRentType !== 'Monthly' && (
-                  <div style={{ flex: 1 }}>
-                    <Input id="repack-seasonal-rate-step4" label="Seasonal Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackSeasonalBagPrice} onChange={(e) => onRepackSeasonalBagPriceChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
-                  </div>
-                )}
                 <div style={{ flex: 1 }}>
-                  <Input id="repack-monthly-rate-step4" label="Monthly Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackMonthlyBagPrice} onChange={(e) => onRepackMonthlyBagPriceChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
+                  <Input id="repack-small-step4" label={`Repacked Small Bags * (₹${targetSmallRate}/bag)`} type="number" min={0} placeholder="Small Bags" value={repackSmall} onChange={(e) => onRepackSmallChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <Input id="repack-big-step4" label={`Repacked Big Bags * (₹${targetBigRate}/bag)`} type="number" min={0} placeholder="Big Bags" value={repackBig} onChange={(e) => onRepackBigChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
                 </div>
               </div>
-            </>
-          )}
+            ) : (
+              <>
+                <div>
+                  <Input id="repack-hybrid-quantity-step4" label="Repacked Hybrid Bags *" type="number" min={1} placeholder="e.g. 35" value={repackQuantity} onChange={(e) => onRepackQuantityChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
+                </div>
+
+                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                  {targetGrnRentType !== 'Monthly' && (
+                    <div style={{ flex: 1 }}>
+                      <Input id="repack-seasonal-rate-step4" label="Seasonal Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackSeasonalBagPrice} onChange={(e) => onRepackSeasonalBagPriceChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
+                    </div>
+                  )}
+                  <div style={{ flex: 1 }}>
+                    <Input id="repack-monthly-rate-step4" label="Monthly Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackMonthlyBagPrice} onChange={(e) => onRepackMonthlyBagPriceChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
 
           <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
             <div
@@ -140,7 +143,9 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
             >
               <span>New Bags On GRN #{targetGrnNumber || storageMark}:</span>
               <strong style={{ color: 'var(--color-primary-text)' }}>
-                {actualRepackedBags} Bags{repackBagType === 'S/B' && typeof repackSmall === 'number' && typeof repackBig === 'number' ? ` (${repackSmall} Small, ${repackBig} Big)` : ''}, {repackBagType}
+                {repackMode
+                  ? `${actualRepackedBags} Bags${repackBagType === 'S/B' && typeof repackSmall === 'number' && typeof repackBig === 'number' ? ` (${repackSmall} Small, ${repackBig} Big)` : ''}, ${repackBagType}`
+                  : `${totalConsolidatedBags ?? props.totalSourceBags} Bags`}
               </strong>
             </div>
 

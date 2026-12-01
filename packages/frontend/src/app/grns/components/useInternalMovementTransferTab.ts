@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   clampBagAllocation, isHybridBagCategory, resolveStoredCompositionVerified, resolveTotalRentObligation, toOperationalBagType,
-  type Commodity, type Customer, type Grn, type OperationalBagType, type OutwardBagCategory, type PaymentMode,
+  type Commodity, type Customer, type Grn, type OutwardBagCategory,
   type TransferPaymentDecision, type TransferSettlementDetails,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
@@ -13,7 +13,7 @@ import { validateTransferPayment } from './internalMovementPayload.helper';
 import { buildTransferExecutionArgs } from './transferPayload.helper';
 import { validateTransferConfirmation } from './transferTabValidation.helper';
 import { resolveCandidateTransferees } from './transferCandidateCustomer.helper';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { resolveInitialHybridTransferRates, resolveTransferRates } from './transferRentRates.helper';
 
 export interface UseInternalMovementTransferTabProps {
   currentGrn: Grn;
@@ -47,8 +47,6 @@ export function useInternalMovementTransferTab({
   const [movementDate] = useState(new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState(''); const [remarks, setRemarks] = useState('');
   const [decision, setDecision] = useState<TransferPaymentDecision>('AGREED_PENDING');
-  const [settleAmount, setSettleAmount] = useState<number>(0);
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const remainingBags = currentGrn.closingBags ?? currentGrn.bags;
@@ -79,14 +77,28 @@ export function useInternalMovementTransferTab({
     setConfirmedBigBags(clamped);
     if (clamped === remainingBags) setConfirmedSmallBags(0);
   };
+  const commodity = useMemo(() => commodities?.find((c) => c.id === currentGrn.commodityId), [commodities, currentGrn.commodityId]);
+  const initialHybridRates = resolveInitialHybridTransferRates(currentGrn, commodity);
   const [sourceBagCategory, setSourceBagCategory] = useState<OutwardBagCategory>(
     toOperationalBagType(currentGrn.bagType),
   );
-  const [sourceBagPrice, setSourceBagPrice] = useState<number | ''>(''); const [sourceSeasonalBagPrice, setSourceSeasonalBagPrice] = useState<number | ''>(''); const [sourceMonthlyBagPrice, setSourceMonthlyBagPrice] = useState<number | ''>('');
-  const [destinationChamber, setDestinationChamber] = useState<string>(currentGrn.chamber || ''); const [partyMark, setPartyMark] = useState<string>(currentGrn.partyMark || '');
-  const [resultingBagType, setResultingBagType] = useState<OperationalBagType>(toOperationalBagType(currentGrn.bagType));
-  const [repackedSmallBags, setRepackedSmallBags] = useState<number | ''>(''); const [repackedBigBags, setRepackedBigBags] = useState<number | ''>(''); const [repackedQuantity, setRepackedQuantity] = useState<number | ''>('');
-  const [referenceWeight, setReferenceWeight] = useState<number | ''>(currentGrn.totalBagsWeight != null ? currentGrn.totalBagsWeight : '');
+  const [sourceBagPrice, setSourceBagPrice] = useState<number | ''>(initialHybridRates.bagPrice);
+  const [sourceSeasonalBagPrice, setSourceSeasonalBagPrice] = useState<number | ''>(initialHybridRates.seasonalBagPrice);
+  const [sourceMonthlyBagPrice, setSourceMonthlyBagPrice] = useState<number | ''>(initialHybridRates.monthlyBagPrice);
+
+  const handleSourceBagCategoryChange = (nextCategory: OutwardBagCategory) => {
+    setSourceBagCategory(nextCategory);
+    if (!isHybridBagCategory(nextCategory)) {
+      setSourceBagPrice('');
+      setSourceSeasonalBagPrice('');
+      setSourceMonthlyBagPrice('');
+    }
+  };
+
+  const handleSourceSeasonalPriceChange = (val: number | '') => {
+    setSourceSeasonalBagPrice(val);
+    setSourceBagPrice(val);
+  };
 
   const { rentSummary, rentLoading, refreshRentGate } = useRentGate();
   useEffect(() => { void refreshRentGate(facilityId, currentGrn.id); }, [facilityId, currentGrn.id, refreshRentGate]);
@@ -100,7 +112,6 @@ export function useInternalMovementTransferTab({
   const isUnverified = !isVerified;
   const isHybrid = isHybridBagCategory(sourceBagCategory);
 
-  const commodity = useMemo(() => commodities?.find((c) => c.id === currentGrn.commodityId), [commodities, currentGrn.commodityId]);
   const { seasonalRates, monthlyRates } = useMemo(() => resolveTransferRates(currentGrn, commodity), [currentGrn, commodity]);
 
   const effectiveHamaliRate = useMemo(() => {
@@ -145,10 +156,6 @@ export function useInternalMovementTransferTab({
   const effectiveDue = Math.max(0, effectiveObligation - totalPaid);
   const isUnbilled = totalPaid === 0 && effectiveDue === 0 && (rentSummary?.rentAmount ?? 0) === 0;
 
-  useEffect(() => {
-    if (effectiveDue > 0 && settleAmount === 0) setSettleAmount(effectiveDue);
-  }, [effectiveDue, settleAmount]);
-
   const handleProceedToStep2 = () => {
     setValidationError(null);
     if (!newCustomerId) return setValidationError('Please select the new customer to transfer ownership to.');
@@ -159,7 +166,7 @@ export function useInternalMovementTransferTab({
   const handleProceedToStep3 = () => {
     setValidationError(null);
     const confirmErr = validateTransferConfirmation({
-      isUnverified, remainingBags, confirmedSmallBags, confirmedBigBags,
+      remainingBags, confirmedSmallBags, confirmedBigBags,
       sourceBagCategory, sourceQuantity: isHybrid ? remainingBags : undefined,
       sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
     });
@@ -169,7 +176,7 @@ export function useInternalMovementTransferTab({
 
   const handleProceedToStep4 = () => {
     setValidationError(null);
-    const payErr = validateTransferPayment(decision, settleAmount, effectiveDue);
+    const payErr = validateTransferPayment(decision);
     if (payErr) return setValidationError(payErr);
     setStep(4);
   };
@@ -183,25 +190,15 @@ export function useInternalMovementTransferTab({
     setShowConfirm(true);
   };
 
-  const isExplicitRepack = Boolean(
-    resultingBagType === 'Hybrid'
-      ? typeof repackedQuantity === 'number' && repackedQuantity > 0
-      : (typeof repackedSmallBags === 'number' || typeof repackedBigBags === 'number'),
-  );
-  const repackedCount = resultingBagType === 'Hybrid'
-    ? (typeof repackedQuantity === 'number' ? repackedQuantity : 0)
-    : ((typeof repackedSmallBags === 'number' ? repackedSmallBags : 0) + (typeof repackedBigBags === 'number' ? repackedBigBags : 0));
-  const repackHamaliCharge = isExplicitRepack && effectiveHamaliRate > 0
-    ? repackedCount * effectiveHamaliRate : 0;
-
   const doExecuteTransfer = async () => {
     const { conf, repack } = buildTransferExecutionArgs({
       isHybrid, sourceBagCategory, remainingBags,
       sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
-      confirmedSmallBags, confirmedBigBags, destinationChamber,
-      resultingBagType, repackedSmallBags, repackedBigBags, repackedQuantity,
-      referenceWeight, partyMark,
-      paymentMode,
+      confirmedSmallBags, confirmedBigBags,
+      destinationChamber: currentGrn.chamber || '',
+      resultingBagType: isHybrid ? 'Hybrid' : 'S/B',
+      referenceWeight: currentGrn.totalBagsWeight ?? undefined,
+      partyMark: currentGrn.partyMark || '',
     });
 
     await onExecuteTransfer(
@@ -215,18 +212,14 @@ export function useInternalMovementTransferTab({
   return {
     step, setStep, showConfirm, setShowConfirm, newCustomerId, setNewCustomerId,
     setCreatedCustomers, movementDate, reason, setReason, remarks, setRemarks,
-    decision, setDecision, settleAmount, setSettleAmount, paymentMode, setPaymentMode,
+    decision, setDecision,
     validationError, remainingBags,
     confirmedSmallBags, setConfirmedSmallBags: handleConfirmedSmallChange,
     confirmedBigBags, setConfirmedBigBags: handleConfirmedBigChange,
-    sourceBagCategory, setSourceBagCategory, sourceBagPrice, setSourceBagPrice,
-    sourceSeasonalBagPrice, setSourceSeasonalBagPrice, sourceMonthlyBagPrice, setSourceMonthlyBagPrice,
-    destinationChamber, setDestinationChamber, partyMark, setPartyMark,
-    resultingBagType, setResultingBagType, repackedSmallBags, setRepackedSmallBags,
-    repackedBigBags, setRepackedBigBags, repackedQuantity, setRepackedQuantity,
-    referenceWeight, setReferenceWeight, rentLoading, candidateCustomers, selectedNewCustomer,
+    sourceBagCategory, setSourceBagCategory: handleSourceBagCategoryChange, sourceBagPrice, setSourceBagPrice,
+    sourceSeasonalBagPrice, setSourceSeasonalBagPrice: handleSourceSeasonalPriceChange, sourceMonthlyBagPrice, setSourceMonthlyBagPrice,
+    rentLoading, candidateCustomers, selectedNewCustomer,
     isUnverified, seasonalRates, monthlyRates, assessedRent, effectiveHamaliRate, hamaliAmount,
-    repackHamaliCharge, repackedCount, isExplicitRepack,
     totalPaid, pendingAmount, isUnbilled, effectiveDue,
     handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleTransferSubmit, doExecuteTransfer,
   };

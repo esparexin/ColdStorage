@@ -5,7 +5,6 @@ import type {
   Customer,
   Grn,
   OutwardBagCategory,
-  PaymentMode,
   TransferPaymentDecision,
 } from '@cold-storage/contracts';
 import { TransferRentAssessment } from './TransferRentAssessment';
@@ -38,10 +37,6 @@ export interface TransferStep3RepackProps {
   monthlyRates?: { small: number; big: number };
   decision: TransferPaymentDecision;
   onDecisionChange: (d: TransferPaymentDecision) => void;
-  settleAmount: number;
-  onSettleAmountChange: (a: number) => void;
-  paymentMode: PaymentMode;
-  onPaymentModeChange: (m: PaymentMode) => void;
   submitting: boolean;
   onBack: () => void;
   onNext: () => void;
@@ -68,10 +63,6 @@ export function TransferStep3Repack(props: TransferStep3RepackProps) {
     monthlyRates,
     decision,
     onDecisionChange,
-    settleAmount,
-    onSettleAmountChange,
-    paymentMode,
-    onPaymentModeChange,
     submitting,
     onBack,
     onNext,
@@ -103,10 +94,6 @@ export function TransferStep3Repack(props: TransferStep3RepackProps) {
         pendingAmount={effectiveDue}
         decision={decision}
         onDecisionChange={onDecisionChange}
-        settleAmount={settleAmount}
-        onSettleAmountChange={onSettleAmountChange}
-        paymentMode={paymentMode}
-        onPaymentModeChange={onPaymentModeChange}
         disabled={submitting}
         transfereeOrTargetName={selectedNewCustomer?.name}
         isTransfer

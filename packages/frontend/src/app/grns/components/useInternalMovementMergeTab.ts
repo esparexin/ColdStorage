@@ -14,11 +14,9 @@ import {
   resolveInitialMergeState, resolveNextSelectedSources,
 } from './mergeEligibility.helper';
 import {
-  canEligibleMergeRepackAgreement,
   deriveMovedAndTargetBags,
   deriveRepackCompositionStatus,
 } from './mergeRepackComposition.helper';
-import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { buildMergeExecutionPayload, formatSourceConfirmations } from './mergeExecutionPayload.helper';
 import {
   validateMergeSubmit,
@@ -120,20 +118,15 @@ export function useInternalMovementMergeTab({
     return (targetCommodity.isHamaliApplicable ?? (targetCommodity.hamaliRate ?? 0) > 0) ? (targetCommodity.hamaliRate ?? 0) : 0;
   }, [targetCommodity]);
 
-  const { isTargetDiff, isRepackRequired, isRepackFilled, actualRepackedBags } =
+  const { isRepackRequired, isRepackFilled, actualRepackedBags } =
     deriveRepackCompositionStatus({ targetGrn, selectedSources, repackMode, repackBagType, repackQuantity, repackSmall, repackBig });
-
-  const isEligibleForRepackAgreement = useMemo(
-    () => canEligibleMergeRepackAgreement({ targetGrn, selectedSources, isTargetLoanHold }),
-    [targetGrn, selectedSources, isTargetLoanHold],
-  );
 
   const repackHamaliCharge = useMemo(() => {
     if (!repackMode || actualRepackedBags <= 0 || commodityHamaliRate <= 0) return 0;
     return calculateHamaliAmount(actualRepackedBags, commodityHamaliRate);
   }, [repackMode, actualRepackedBags, commodityHamaliRate]);
 
-  const { movedSmall, movedBig, addedBagsToTarget, targetNewRemaining, effectiveIsHybrid } =
+  const { movedSmall, movedBig, effectiveIsHybrid } =
     deriveMovedAndTargetBags({ selectedSources, sourceConfirmations, repackMode, repackBagType, isRepackFilled, repackSmall, repackBig, repackQuantity, totalSourceBags, targetCurrentRemaining, targetBagType: targetGrn.bagType, actualRepackedBags });
 
   const resultingBagType = useMemo(() => resolveMergedBagType({
@@ -142,14 +135,6 @@ export function useInternalMovementMergeTab({
     newSmallBags: repackMode ? movedSmall : (targetGrn.smallBags ?? 0) + movedSmall,
     newBigBags: repackMode ? movedBig : (targetGrn.bigBags ?? 0) + movedBig,
   }), [targetGrn.bagType, targetGrn.smallBags, targetGrn.bigBags, selectedSources, movedSmall, movedBig, effectiveIsHybrid, repackMode]);
-
-  const totalSourceAmountToPay = useMemo(() => selectedSources.reduce((sum, s) => {
-    const calc = calculateMergeSourceRentSummary({
-      source: s, confirmation: sourceConfirmations[s.id], movementDate, commodityHamaliRate,
-      targetGrnDate: targetGrn.date, summary: sourceRentSummaries?.[s.id], commodity: commodities?.find((c) => c.id === s.commodityId),
-    });
-    return sum + Math.max(0, calc.totalAmountToPay - (sourceRentSummaries?.[s.id]?.totalPaid ?? 0));
-  }, 0), [selectedSources, sourceConfirmations, sourceRentSummaries, commodities, movementDate, commodityHamaliRate, targetGrn.date]);
 
   const handleProceedToStep2 = () => {
     setValidationError(null);
@@ -236,9 +221,8 @@ export function useInternalMovementMergeTab({
     ...repack, storageMark: targetStorageMark, validationError, setValidationError, openGrns, targetGrn, targetSeason,
     eligibleSources, futureSeasonCount, recommendedSwitchGrn, targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget: handleTargetChange,
     selectedSources, totalSourceBags, targetCurrentRemaining, isTargetLoanHold,
-    totalSourcePendingRent: totalSourceAmountToPay, isTargetDiff, isRepackFilled, commodityHamaliRate, actualRepackedBags,
-    isEligibleForRepackAgreement,
-    repackHamaliCharge, movedSmall, movedBig, addedBagsToTarget, targetNewRemaining,
+    isRepackFilled, commodityHamaliRate, actualRepackedBags,
+    repackHamaliCharge, movedSmall, movedBig,
     resultingBagType, handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,
   };
 }

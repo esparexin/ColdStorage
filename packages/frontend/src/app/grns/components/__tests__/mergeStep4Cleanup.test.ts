@@ -129,5 +129,8 @@ describe('Merge Step 4 Cleanup & Chamber Validation', () => {
     expect(source).toContain('id="merge-date"');
     expect(source).toContain('onChange={(e) => onMovementDateChange?.(e.target.value)}');
     expect(source).not.toContain('aria-label="Merge Date (read-only)"');
+
+    // Repacking bag inputs are rendered only when repackMode is true
+    expect(source).toContain('{repackMode && (');
   });
 });

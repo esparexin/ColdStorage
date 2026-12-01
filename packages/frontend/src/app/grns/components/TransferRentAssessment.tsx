@@ -5,6 +5,7 @@ import {
   calculateHamaliAmount,
   isHybridBagCategory,
   resolveUncompletedPeriodKeys,
+  type Commodity,
   type Grn,
   type OutwardBagCategory,
 } from '@cold-storage/contracts';
@@ -33,6 +34,7 @@ export interface TransferRentAssessmentProps {
   hamaliRate?: number | null;
   seasonalRates?: { small: number; big: number };
   monthlyRates?: { small: number; big: number };
+  commodity?: Commodity | null;
 }
 
 export function TransferRentAssessment({
@@ -53,8 +55,9 @@ export function TransferRentAssessment({
   hamaliRate,
   seasonalRates: propSeasonalRates,
   monthlyRates: propMonthlyRates,
+  commodity,
 }: TransferRentAssessmentProps) {
-  const isHybrid = isHybridBagCategory(sourceBagCategory);
+  const isHybrid = isHybridBagCategory(sourceBagCategory) || (!sourceBagCategory && isHybridBagCategory(currentGrn.bagType));
   const smallBags = isHybrid
     ? (typeof sourceQuantity === 'number' ? sourceQuantity : remainingBags)
     : (typeof confirmedSmallBags === 'number' ? confirmedSmallBags : currentGrn.smallBags ?? 0);
@@ -65,9 +68,9 @@ export function TransferRentAssessment({
       if (propSeasonalRates && propMonthlyRates) {
         return { seasonalRates: propSeasonalRates, monthlyRates: propMonthlyRates };
       }
-      return resolveTransferRates(currentGrn);
+      return resolveTransferRates(currentGrn, commodity);
     },
-    [currentGrn, propSeasonalRates, propMonthlyRates],
+    [currentGrn, commodity, propSeasonalRates, propMonthlyRates],
   );
 
   const excludePeriodKeys = useMemo(
@@ -88,9 +91,9 @@ export function TransferRentAssessment({
       smallBags,
       bigBags,
       quantity: isHybrid ? smallBags : undefined,
-      manualBagPrice: typeof sourceBagPrice === 'number' ? sourceBagPrice : undefined,
-      seasonalBagPrice: typeof sourceSeasonalBagPrice === 'number' ? sourceSeasonalBagPrice : undefined,
-      monthlyBagPrice: typeof sourceMonthlyBagPrice === 'number' ? sourceMonthlyBagPrice : undefined,
+      manualBagPrice: typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : undefined,
+      seasonalBagPrice: typeof sourceSeasonalBagPrice === 'number' && sourceSeasonalBagPrice > 0 ? sourceSeasonalBagPrice : undefined,
+      monthlyBagPrice: typeof sourceMonthlyBagPrice === 'number' && sourceMonthlyBagPrice > 0 ? sourceMonthlyBagPrice : undefined,
       inwardDate: currentGrn.date,
       deliveryDate: movementDate,
       smallBagPrice: currentGrn.smallBagPrice ?? resolvedRates.seasonalRates.small,
@@ -168,10 +171,11 @@ export function TransferRentAssessment({
         deliveryDate={movementDate}
         smallBags={smallBags}
         bigBags={bigBags}
-        bagCategory={(sourceBagCategory || 'S/B') as OutwardBagCategory}
-        bagPrice={isHybrid ? (typeof sourceBagPrice === 'number' ? sourceBagPrice : currentGrn.bagPrice) : undefined}
-        seasonalBagPrice={isHybrid && typeof sourceSeasonalBagPrice === 'number' ? sourceSeasonalBagPrice : undefined}
-        monthlyBagPrice={isHybrid && typeof sourceMonthlyBagPrice === 'number' ? sourceMonthlyBagPrice : undefined}
+        bagType={isHybrid ? 'Hybrid' : 'S/B'}
+        bagCategory={(sourceBagCategory || (isHybrid ? 'Hybrid' : 'S/B')) as OutwardBagCategory}
+        bagPrice={isHybrid ? (typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : currentGrn.bagPrice) : undefined}
+        seasonalBagPrice={isHybrid ? (typeof sourceSeasonalBagPrice === 'number' && sourceSeasonalBagPrice > 0 ? sourceSeasonalBagPrice : (typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : (currentGrn.bagPrice ?? currentGrn.smallBagPrice ?? (resolvedRates.seasonalRates.small > 0 ? resolvedRates.seasonalRates.small : undefined)))) : undefined}
+        monthlyBagPrice={isHybrid ? (typeof sourceMonthlyBagPrice === 'number' && sourceMonthlyBagPrice > 0 ? sourceMonthlyBagPrice : (typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : (currentGrn.bagPrice ?? (resolvedRates.monthlyRates.small > 0 ? resolvedRates.monthlyRates.small : undefined)))) : undefined}
         seasonalRates={resolvedRates.seasonalRates}
         monthlyRates={resolvedRates.monthlyRates}
         totalRent={totalRent}

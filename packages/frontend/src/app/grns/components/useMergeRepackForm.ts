@@ -7,7 +7,6 @@ import type { BagConfirmationValue } from './bagConfirmation.helper';
 export function useMergeRepackForm() {
   const [destinationChamber, setDestinationChamber] = useState<string>('');
   const [partyMark, setPartyMark] = useState<string>('');
-  const [storageMark, setStorageMark] = useState<string>('');
   const [repackMode, setRepackMode] = useState(true);
   const [repackBagType, setRepackBagType] = useState<OperationalBagType>('S/B');
   const [repackSmall, setRepackSmall] = useState<number | ''>('');
@@ -33,8 +32,6 @@ export function useMergeRepackForm() {
     setDestinationChamber,
     partyMark,
     setPartyMark,
-    storageMark,
-    setStorageMark,
     repackMode,
     setRepackMode,
     repackBagType,
@@ -52,7 +49,6 @@ export function useMergeRepackForm() {
     repackMonthlyBagPrice,
     setRepackMonthlyBagPrice,
     repackBagPrice,
-    setRepackBagPrice,
     applyDerivedRepackDefaults,
   };
 }

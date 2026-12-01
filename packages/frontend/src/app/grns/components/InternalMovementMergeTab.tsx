@@ -45,23 +45,22 @@ interface InternalMovementMergeTabProps {
 
 export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
   const [showConfirm, setShowConfirm] = useState(false);
-  const { currentGrn, facilityId, submitting, initiatingGrnId } = props;
+  const { submitting, initiatingGrnId } = props;
   const {
     step, setStep, targetGrnId, selectedSourceIds,
     movementDate, setMovementDate, reason, setReason, remarks, setRemarks,
     targetConfirmation, updateTargetConfirmation,
     sourceConfirmations, updateSourceConfirmation, sourceRentSummaries,
     destinationChamber, setDestinationChamber,
-    partyMark, setPartyMark, storageMark, setStorageMark,
+    partyMark, setPartyMark, storageMark,
     repackMode, setRepackMode, repackBagType, setRepackBagType,
     repackSmall, setRepackSmall, repackBig, setRepackBig, repackQuantity, setRepackQuantity,
     repackSeasonalBagPrice, setRepackSeasonalBagPrice, repackMonthlyBagPrice, setRepackMonthlyBagPrice,
-    repackBagPrice, setRepackBagPrice, referenceWeight, setReferenceWeight, validationError, setValidationError,
+    referenceWeight, setReferenceWeight, validationError, setValidationError,
     openGrns, targetGrn, targetSeason, eligibleSources, futureSeasonCount, recommendedSwitchGrn,
     targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget,
     selectedSources, totalSourceBags, targetCurrentRemaining,
-    totalSourcePendingRent, commodityHamaliRate, actualRepackedBags,
-    isEligibleForRepackAgreement,
+    commodityHamaliRate, actualRepackedBags,
     repackHamaliCharge, resultingBagType,
     handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,
   } = useInternalMovementMergeTab(props);
@@ -78,7 +77,8 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
   };
 
   return (
-    <form id="merge-grn-form" onSubmit={onFormSubmit} className={styles.modalContent}>
+    <>
+      <form id="merge-grn-form" onSubmit={onFormSubmit} className={styles.modalContent}>
       {validationError && (
         <div role="alert" className={styles.noticeBox} style={{ color: 'var(--color-danger-text)', borderColor: 'var(--color-danger)' }}>
           {validationError}
@@ -103,7 +103,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
           onTargetConfirmationChange={updateTargetConfirmation}
           totalSourceBags={totalSourceBags}
           movementDate={movementDate}
-          facilityId={facilityId ?? currentGrn.facilityId}
           selectedSources={selectedSources}
           commodityHamaliRate={commodityHamaliRate}
           targetGrn={targetGrn}
@@ -120,7 +119,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
       )}
       {step === 3 && (
         <MergeStep3Settlement
-          totalSourcePendingRent={totalSourcePendingRent}
           targetGrn={targetGrn}
           targetConfirmation={targetConfirmation}
           selectedSources={selectedSources}
@@ -141,7 +139,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
           partyMark={partyMark}
           onPartyMarkChange={setPartyMark}
           storageMark={storageMark}
-          onStorageMarkChange={setStorageMark}
           repackMode={repackMode}
           onRepackModeChange={(act) => {
             setValidationError(null);
@@ -165,8 +162,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
           onRepackSeasonalBagPriceChange={setRepackSeasonalBagPrice}
           repackMonthlyBagPrice={repackMonthlyBagPrice}
           onRepackMonthlyBagPriceChange={setRepackMonthlyBagPrice}
-          repackBagPrice={repackBagPrice}
-          onRepackBagPriceChange={setRepackBagPrice}
           totalSourceBags={totalSourceBags}
           totalConsolidatedBags={targetCurrentRemaining + totalSourceBags}
           referenceWeight={referenceWeight}
@@ -185,9 +180,9 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
           submitting={submitting}
           onBack={() => setStep(3)}
           commodities={props.commodities}
-          isEligibleForRepackAgreement={isEligibleForRepackAgreement}
         />
       )}
+      </form>
       {showConfirm && (
         <ConfirmDialog
           isOpen={showConfirm}
@@ -207,7 +202,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
               repackBagType={repackBagType}
               commodityHamaliRate={commodityHamaliRate}
               repackHamaliCharge={repackHamaliCharge}
-              totalSourcePendingRent={totalSourcePendingRent}
               totalConsolidatedBags={targetCurrentRemaining + totalSourceBags}
             />
           }
@@ -221,6 +215,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
           }}
         />
       )}
-    </form>
+    </>
   );
 }

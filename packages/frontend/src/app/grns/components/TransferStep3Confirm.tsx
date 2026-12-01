@@ -21,18 +21,12 @@ interface TransferStep3ConfirmProps {
   confirmedBigBags?: number | '';
   sourceBagCategory: OutwardBagCategory | '';
   destinationChamber?: string;
-  partyMark?: string;
-  referenceWeight?: number | '';
   hamaliRate?: number | null;
   hamaliAmount?: number;
-  repackHamaliCharge?: number;
-  repackHamaliRate?: number;
-  repackedBags?: number;
   assessedRent: number;
   totalPaid: number;
   effectiveDue: number;
   decision: TransferPaymentDecision;
-  settleAmount: number;
   movementDate: string;
   reason: string;
   onReasonChange: (r: string) => void;
@@ -50,18 +44,12 @@ export function TransferStep3Confirm({
   confirmedBigBags,
   sourceBagCategory,
   destinationChamber,
-  partyMark,
-  referenceWeight,
   hamaliRate,
   hamaliAmount,
-  repackHamaliCharge,
-  repackHamaliRate,
-  repackedBags,
   assessedRent,
   totalPaid,
   effectiveDue,
   decision,
-  settleAmount,
   movementDate,
   reason,
   onReasonChange,
@@ -79,7 +67,7 @@ export function TransferStep3Confirm({
       <div className={styles.reviewGrid}>
         <div className={styles.compactCard}>
           <div className={styles.cardHeader}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
               <UserCheck size={14} aria-hidden="true" />
               <span>Transfer Overview</span>
             </span>
@@ -116,12 +104,12 @@ export function TransferStep3Confirm({
           </div>
           <div className={styles.detailRow}>
             <span className={styles.detailLabel}>Party Mark:</span>
-            <span className={styles.detailValue}>{partyMark || currentGrn.partyMark || 'None'}</span>
+            <span className={styles.detailValue}>{currentGrn.partyMark || 'None'}</span>
           </div>
-          {typeof referenceWeight === 'number' && referenceWeight > 0 && (
+          {typeof currentGrn.totalBagsWeight === 'number' && currentGrn.totalBagsWeight > 0 && (
             <div className={styles.detailRow}>
               <span className={styles.detailLabel}>Total Weight:</span>
-              <span className={styles.detailValue}>{referenceWeight} kg</span>
+              <span className={styles.detailValue}>{currentGrn.totalBagsWeight} kg</span>
             </div>
           )}
           <div className={styles.detailRow}>
@@ -146,14 +134,6 @@ export function TransferStep3Confirm({
               {formatTransferHamali({ hamaliRate, hamaliAmount: totalLabor })}
             </span>
           </div>
-          {typeof repackHamaliCharge === 'number' && repackHamaliCharge > 0 ? (
-            <div className={styles.detailRow}>
-              <span className={styles.detailLabel}>Repacking Hamali Labor:</span>
-              <span className={styles.detailValue} style={{ color: 'var(--color-primary-text)', fontWeight: 'var(--font-semibold)' }}>
-                ₹{repackHamaliCharge.toLocaleString('en-IN')}{repackHamaliRate ? ` (${repackedBags ?? remainingBags} bags @ ₹${repackHamaliRate}/bag)` : ''}
-              </span>
-            </div>
-          ) : null}
           <div className={styles.detailRow} style={{ borderTop: '1px dashed var(--color-border)', paddingTop: 'var(--space-1)' }}>
             <span className={styles.detailLabel}>Total Rent Assessed:</span>
             <span className={styles.detailValue}>₹{totalApplicableRent.toLocaleString('en-IN')}</span>
@@ -171,7 +151,7 @@ export function TransferStep3Confirm({
           <div className={styles.detailRow} style={{ borderTop: '1px dashed var(--color-border)', paddingTop: 'var(--space-1)' }}>
             <span className={styles.detailLabel}>Settlement Decision:</span>
             <span className={styles.detailValue}>
-              {formatTransferSettlement({ effectiveDue, decision, settleAmount, newCustomerName: selectedNewCustomer?.name })}
+              {formatTransferSettlement({ effectiveDue, decision, newCustomerName: selectedNewCustomer?.name })}
             </span>
           </div>
         </div>

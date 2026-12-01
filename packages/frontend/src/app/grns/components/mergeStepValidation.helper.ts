@@ -43,7 +43,7 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
       inwardDate: targetGrn.date, asOfDate: movementDate, rentType: targetGrn.rentType,
     }),
   );
-  if (targetGrn && !targetGrn.isCompositionVerified && targetConfirmation && targetCurrentRemaining !== undefined) {
+  if (!isTargetLiveSub && targetGrn && !targetGrn.isCompositionVerified && targetConfirmation && targetCurrentRemaining !== undefined) {
     if (!isHybridBagCategory(targetConfirmation.category)) {
       const tSm = typeof targetConfirmation.smallBags === 'number' ? targetConfirmation.smallBags : 0;
       const tBg = typeof targetConfirmation.bigBags === 'number' ? targetConfirmation.bigBags : 0;

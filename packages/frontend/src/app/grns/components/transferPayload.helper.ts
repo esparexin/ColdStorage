@@ -1,28 +1,15 @@
-import type { BagType, OutwardBagCategory, PaymentMode, TransferPaymentDecision, TransferSettlementDetails } from '@cold-storage/contracts';
+import type {
+  BagType,
+  OutwardBagCategory,
+  TransferOwnershipInput,
+  TransferPaymentDecision,
+  TransferSettlementDetails,
+} from '@cold-storage/contracts';
 
-export interface TransferPayload {
-  grnId: string;
-  newCustomerId: string;
+export type TransferPayload = Omit<TransferOwnershipInput, 'movementDate' | 'sourceBagCategory'> & {
   movementDate: string;
-  remarks: string;
-  paymentDecision?: TransferPaymentDecision;
-  settlementDetails?: TransferSettlementDetails;
-  confirmedSmallBags?: number;
-  confirmedBigBags?: number;
-  sourceBagType?: BagType;
   sourceBagCategory?: OutwardBagCategory | BagType;
-  sourceQuantity?: number;
-  sourceBagPrice?: number;
-  sourceSeasonalBagPrice?: number;
-  sourceMonthlyBagPrice?: number;
-  destinationChamber?: string;
-  partyMark?: string;
-  resultingBagType?: BagType;
-  repackedSmallBags?: number;
-  repackedBigBags?: number;
-  repackedQuantity?: number;
-  referenceWeight?: number;
-}
+};
 
 function composeTransferRemarks(reason: string, remarks?: string): string {
   const parts: string[] = [];
@@ -98,7 +85,6 @@ export function buildTransferExecutionArgs(params: {
   repackedQuantity?: number | '';
   referenceWeight?: number | '';
   partyMark: string;
-  paymentMode?: PaymentMode;
 }) {
   const conf = params.isHybrid ? {
     sourceBagCategory: params.sourceBagCategory || undefined,
