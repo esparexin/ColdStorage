@@ -16,6 +16,7 @@ interface CommodityTableProps {
   ratesMap?: Record<string, CommodityRate[]>;
   ratesLoading?: boolean;
   canManage: boolean;
+  togglingId?: string | null;
   page: number;
   pageSize: number;
   totalPages: number;
@@ -32,6 +33,7 @@ export function CommodityTable({
   ratesMap,
   ratesLoading,
   canManage,
+  togglingId,
   page,
   pageSize,
   totalPages,
@@ -178,6 +180,7 @@ export function CommodityTable({
                 <Button
                   variant={row.isActive ? 'dangerOutline' : 'outline'}
                   size="sm"
+                  disabled={togglingId === row.id}
                   onClick={() => {
                     if (row.isActive && onRequestDeactivate) {
                       onRequestDeactivate(row);
@@ -211,7 +214,7 @@ export function CommodityTable({
       groups={groups}
       rows={commodities}
       rowKey={(row) => row.id}
-      onRowClick={onManageRates}
+      onRowClick={canManage ? onManageRates : undefined}
       pagination={{
         page,
         pageSize,

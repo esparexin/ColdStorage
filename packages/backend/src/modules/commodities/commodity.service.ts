@@ -9,6 +9,23 @@ import { CommodityRateModel, type CommodityRateDoc } from '../../database/models
 import { commodityRateService } from './commodity-rate.service.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 
+/**
+ * Enforces the rent-vs-hamali invariant when updating a commodity's Hamali settings:
+ * active Seasonal per-bag rent rates must strictly exceed positive Hamali rates.
+ */
+export function assertHamaliBelowSeasonal(
+  commodityName: string,
+  hamaliRate: number,
+  seasonalRate: Pick<CommodityRate, 'smallRate' | 'bigRate'> | null | undefined,
+): void {
+  if (!(hamaliRate > 0) || !seasonalRate) return;
+  if (seasonalRate.smallRate <= hamaliRate || seasonalRate.bigRate <= hamaliRate) {
+    throw new Error(
+      `Hamali rate ₹${hamaliRate}/bag must be strictly less than active Seasonal rates (Small ₹${seasonalRate.smallRate}, Big ₹${seasonalRate.bigRate}) for commodity '${commodityName}'`,
+    );
+  }
+}
+
 export class CommodityService {
   public async createCommodity(input: CreateCommodityInput): Promise<Commodity> {
     const name = input.name.trim();
@@ -95,6 +112,20 @@ export class CommodityService {
 
     if (input.hamaliRate !== undefined && existing.isHamaliApplicable !== false) {
       existing.hamaliRate = input.hamaliRate;
+    }
+
+    if (input.isHamaliApplicable !== undefined || input.hamaliRate !== undefined) {
+      const effectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
+      if (effectiveHamali > 0) {
+        const seasonalRate = await CommodityRateModel.findOne({
+          commodityId: id,
+          rentType: 'Seasonal',
+          isActive: true,
+        })
+          .lean()
+          .exec();
+        assertHamaliBelowSeasonal(existing.name, effectiveHamali, seasonalRate);
+      }
     }
 
     if (input.isActive !== undefined) {

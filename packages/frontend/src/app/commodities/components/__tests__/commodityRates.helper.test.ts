@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildRatePayloads,
   EMPTY_RATES_FORM,
+  hydrateRatesDraft,
   hydrateRatesForm,
   parseRateInput,
+  sanitizeRateDraftInput,
+  toRatesFormState,
   validateRatesForm,
 } from '../commodityRates.helper';
 
@@ -73,5 +76,34 @@ describe('commodityRates.helper', () => {
       { rentType: 'Seasonal', smallRate: 12, bigRate: 18 },
       { rentType: 'Monthly', smallRate: 10, bigRate: 15 },
     ]);
+  });
+
+  it('preserves trailing decimal point and fractional zeros mid-typing', () => {
+    expect(sanitizeRateDraftInput('10.', '10')).toBe('10.');
+    expect(sanitizeRateDraftInput('10.0', '10.')).toBe('10.0');
+    expect(sanitizeRateDraftInput('10.05', '10.0')).toBe('10.05');
+    expect(sanitizeRateDraftInput('10..', '10.')).toBe('10.');
+    expect(sanitizeRateDraftInput('10a', '10')).toBe('10');
+
+    expect(
+      toRatesFormState({
+        seasonalSmall: '10.05',
+        seasonalBig: '12.',
+        monthlySmall: '8.5',
+        monthlyBig: '',
+      }),
+    ).toEqual({
+      seasonalSmall: 10.05,
+      seasonalBig: 12,
+      monthlySmall: 8.5,
+      monthlyBig: '',
+    });
+
+    expect(hydrateRatesDraft([{ rentType: 'Seasonal', smallRate: 12.5, bigRate: 18 }])).toEqual({
+      seasonalSmall: '12.5',
+      seasonalBig: '18',
+      monthlySmall: '',
+      monthlyBig: '',
+    });
   });
 });
