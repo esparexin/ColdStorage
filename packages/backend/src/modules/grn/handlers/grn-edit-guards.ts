@@ -15,6 +15,7 @@ export function isStructuralEdit(input: CorrectGrnInput, bagsChanged = wantsBags
     bagsChanged ||
     input.smallBagWeight !== undefined ||
     input.bigBagWeight !== undefined ||
+    input.totalBagsWeight !== undefined ||
     wantsRentChange(input, bagsChanged)
   );
 }

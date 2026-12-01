@@ -166,12 +166,14 @@ export async function resolveRentEdit(
     rentAmount: finalRentAmount,
     bagPrice:
       finalBagPrice ??
-      deriveBagPrice({
-        rentType: finalRentType,
-        bags: finalBags,
-        rentMonths: finalRentMonths,
-        rentAmount: finalRentAmount,
-      }),
+      (finalRentAmount > 0
+        ? deriveBagPrice({
+            rentType: finalRentType,
+            bags: finalBags,
+            rentMonths: finalRentMonths,
+            rentAmount: finalRentAmount,
+          })
+        : null),
     smallBagPrice: finalSmallBagPrice,
     bigBagPrice: finalBigBagPrice,
   };

@@ -192,7 +192,7 @@ async function main() {
     }
     logger.info('===========================================================================');
     logger.info('DRY RUN completed. No changes written to database.');
-    logger.info('To apply these changes, run with: npm run reconcile:historical-bags');
+    logger.info('To apply these changes, run with: npm run reconcile:historical-bags -- --apply');
     await mongoose.disconnect();
     process.exit(0);
   }

@@ -131,5 +131,7 @@ describe('grn-edit-bags (resolveBagEdit & wantsBagsChange)', () => {
     expect(res.finalBags).toBe(200);
     expect(res.finalIsCompositionVerified).toBe(true);
     expect(res.inwardUpdate.bagType).toBe('Hybrid');
+    expect(res.inwardUpdate.smallQuantity).toBe(200);
+    expect(res.inwardUpdate.bigQuantity).toBe(0);
   });
 });

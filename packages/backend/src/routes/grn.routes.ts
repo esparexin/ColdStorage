@@ -201,19 +201,15 @@ grnRouter.patch(
       res.status(404).json({ error: `GRN '${grnId}' not found in facility '${facilityId}'` });
       return;
     }
-
     const parseResult = updateGrnLoanStatusSchema.safeParse(req.body);
     if (!parseResult.success) {
       res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
       return;
     }
-
     try {
       const grn = await grnService.updateLoanStatus(facilityId, grnId, parseResult.data, req.user!.userId);
       res.status(200).json({ grn });
-    } catch (err: unknown) {
-      sendServiceError(res, err, 'Updating GRN loan status failed');
-    }
+    } catch (err: unknown) { sendServiceError(res, err, 'Updating GRN loan status failed'); }
   },
 );
 
@@ -231,19 +227,19 @@ grnRouter.delete(
       res.status(404).json({ error: `GRN '${grnId}' not found in facility '${facilityId}'` });
       return;
     }
-
     const parseResult = deleteGrnInputSchema.safeParse(req.body);
     if (!parseResult.success) {
       res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
       return;
     }
-
+    if (parseResult.data.grnId !== grnId) {
+      res.status(400).json({ error: `GRN ID mismatch between URL '${grnId}' and request body '${parseResult.data.grnId}'` });
+      return;
+    }
     try {
       const result = await grnService.deleteGrn(facilityId, parseResult.data, req.user!.userId);
       res.status(200).json(result);
-    } catch (err: unknown) {
-      handleGrnDeleteError(res, err);
-    }
+    } catch (err: unknown) { handleGrnDeleteError(res, err); }
   },
 );
 
