@@ -73,7 +73,6 @@ function deriveHamaliComponent(
   totalBags: number,
 ): number {
   if (!Number.isFinite(hamaliShare) || hamaliShare <= 0) return 0;
-  if (rentAmount === 0 && outwardRentCharges === 0) return 0;
   if (baseRent === rentAmount && rentAmount > 0) return hamaliShare;
   if (remainingBags != null && totalBags > 0 && remainingBags > 0) {
     const ratio = Math.min(1, Math.max(0, remainingBags / totalBags));
