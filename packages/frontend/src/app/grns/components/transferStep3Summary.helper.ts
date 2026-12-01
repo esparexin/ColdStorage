@@ -29,7 +29,6 @@ export function formatTransferHamali(params: {
 export function formatTransferSettlement(params: {
   effectiveDue: number;
   decision: TransferPaymentDecision;
-  settleAmount?: number;
   newCustomerName?: string;
 }): string {
   if (params.effectiveDue <= 0) {

@@ -81,7 +81,6 @@ export interface RepackFields {
   repackedBigBags?: number | null;
   repackedQuantity?: number | null;
   referenceWeight?: number | null;
-  repackVarianceReason?: string;
   remarks: string;
 }
 

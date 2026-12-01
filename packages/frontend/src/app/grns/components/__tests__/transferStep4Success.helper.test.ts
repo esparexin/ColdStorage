@@ -38,8 +38,8 @@ describe('transferStep4Success.helper', () => {
       expect(formatTransferStockSummary(200, null, 'S+B')).toBe('200 bags (S+B)');
     });
 
-    it('falls back to Standard when both are missing', () => {
-      expect(formatTransferStockSummary(100, null, null)).toBe('100 bags (Standard)');
+    it('falls back to S/B when both are missing', () => {
+      expect(formatTransferStockSummary(100, null, null)).toBe('100 bags (S/B)');
     });
   });
 });

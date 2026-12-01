@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
-  calculateHamaliAmount,
   isHybridBagCategory,
   type TransferOwnershipInput,
   type RentPayment,
@@ -112,8 +111,7 @@ export interface CreateTransferMovementParams {
   grn: { id: string; grnNumber: string; customerId: string; customerName: string };
   newCustomer: { id: string; name: string };
   bal: { total: number }; finalSmall: number; finalBig: number;
-  finalChamber: string; resultingBagType: string; isRepackedHybrid: boolean;
-  transferCommodity?: { isHamaliApplicable?: boolean; hamaliRate?: number } | null;
+  finalChamber: string; resultingBagType: string;
   transferInvoiceNumber?: string | null;
   transferFeeCharged?: number;
   feePayer?: 'BUYER' | 'SELLER' | null;
@@ -127,27 +125,14 @@ export async function createTransferMovement(
   const {
     movementId, facilityId, input, grn, newCustomer, bal,
     finalSmall, finalBig, finalChamber, resultingBagType,
-    isRepackedHybrid, transferCommodity, transferInvoiceNumber,
+    transferInvoiceNumber,
     transferFeeCharged, feePayer, effectiveRentBal,
+    repackHamaliCharge = 0,
+    repackHamaliRate = 0,
+    repackedCount = finalSmall + finalBig,
+    isExplicitRepack = false,
     userId, session,
   } = params;
-
-  const isExplicitRepack = params.isExplicitRepack ?? (
-    typeof input.repackedSmallBags === 'number' ||
-    typeof input.repackedBigBags === 'number' ||
-    typeof input.repackedQuantity === 'number'
-  );
-  const repackHamaliRate = params.repackHamaliRate ?? (
-    (transferCommodity?.isHamaliApplicable ?? ((transferCommodity?.hamaliRate ?? 0) > 0))
-      ? (transferCommodity?.hamaliRate ?? 0)
-      : 0
-  );
-  const repackedCount = params.repackedCount ?? (
-    isRepackedHybrid ? (input.repackedQuantity ?? (finalSmall + finalBig)) : (finalSmall + finalBig)
-  );
-  const repackHamaliCharge = params.repackHamaliCharge ?? (
-    isExplicitRepack && repackHamaliRate > 0 ? calculateHamaliAmount(repackedCount, repackHamaliRate) : 0
-  );
 
   const docs = await InternalMovementModel.create(
     [

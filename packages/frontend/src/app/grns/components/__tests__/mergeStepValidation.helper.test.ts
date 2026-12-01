@@ -86,7 +86,10 @@ describe('mergeStepValidation.helper', () => {
       const res = validateStep3Proceed({
         selectedSources: [sampleSource],
         sourceConfirmations: { 'src-1': { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: 25, bigBags: 25 } },
-        targetGrn: liveTarget, targetCurrentRemaining: 100, movementDate: '2026-08-01',
+        targetGrn: liveTarget,
+        targetConfirmation: { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: '', bigBags: '' },
+        targetCurrentRemaining: 100,
+        movementDate: '2026-08-01',
       });
       expect(res).toBeNull();
     });

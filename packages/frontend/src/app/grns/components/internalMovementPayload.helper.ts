@@ -11,40 +11,19 @@
  * without importing React/CSS.
  */
 
-import type { BagType, OutwardBagCategory, PaymentMode, SourceBagConfirmation } from '@cold-storage/contracts';
+import type {
+  BagType,
+  MergeGrnInput,
+  OutwardBagCategory,
+  PaymentMode,
+  SourceBagConfirmation,
+} from '@cold-storage/contracts';
 
-export interface MergePayload {
-  targetGrnId: string;
-  sourceGrnIds: string[];
+export type MergePayload = Omit<MergeGrnInput, 'movementDate' | 'targetBagCategory' | 'sourceBagCategory'> & {
   movementDate: string;
-  remarks: string;
-  destinationChamber?: string;
-  partyMark?: string;
-  storageMark?: string;
-  additionalRentAmount: number;
-  isRepackSelected?: boolean;
-  repackedSmallBags?: number;
-  repackedBigBags?: number;
-  repackedBagCount?: number;
-  targetSmallBags?: number;
-  targetBigBags?: number;
   targetBagCategory?: OutwardBagCategory | BagType;
-  targetQuantity?: number;
-  targetBagPrice?: number;
-  targetSeasonalBagPrice?: number;
-  targetMonthlyBagPrice?: number;
-  // Per-source bag type confirmation for multi-source merges
-  sourceConfirmations?: Record<string, SourceBagConfirmation>;
-  // Source bag-type confirmation (outward vocabulary, informational for rent).
   sourceBagCategory?: OutwardBagCategory | BagType;
-  sourceQuantity?: number;
-  sourceBagPrice?: number;
-  sourceSeasonalBagPrice?: number;
-  sourceMonthlyBagPrice?: number;
-  referenceWeight?: number;
-  sourcePaymentAmount?: number;
-  sourcePaymentMode?: PaymentMode;
-}
+};
 
 export {
   type TransferPayload,
@@ -118,27 +97,5 @@ export function buildMergePayload(
     sourcePaymentAmount,
     sourcePaymentMode,
   };
-}
-
-export function validateMergePaymentDecision(params: {
-  decision: string;
-  sourceCount?: number;
-  amount: number;
-  pending: number;
-  paymentMode?: string;
-}): string | null {
-  const { decision, amount, pending, paymentMode } = params;
-  if (pending <= 0 || decision === 'AGREED_PENDING') return null;
-  if (decision !== 'SETTLE_NOW') return 'Invalid payment decision.';
-  if (typeof amount !== 'number' || amount <= 0) {
-    return 'Enter a settlement amount greater than zero.';
-  }
-  if (amount > pending) {
-    return `Settlement amount cannot exceed outstanding rent of ₹${pending.toLocaleString('en-IN')}.`;
-  }
-  if (!paymentMode) {
-    return 'Please select a payment mode.';
-  }
-  return null;
 }
 

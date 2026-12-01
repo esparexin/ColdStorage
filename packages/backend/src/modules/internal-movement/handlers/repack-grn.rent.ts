@@ -100,5 +100,6 @@ export function formatRepackAuditRemarks(params: FormatRepackAuditRemarksParams)
     ? ` (Variance: ${repackVariance > 0 ? `+${repackVariance}` : repackVariance} bags${repackVarianceReason ? ` - ${repackVarianceReason}` : ''})`
     : '';
 
-  return `[SORTED & REPACKED on ${dateStr}: ${outCompStr} ➔ ${inCompStr}${variancePart} | Inv #${sortingInvoiceNumber} | Service: ₹${totalServiceCharge} (Labor: ₹${sortingLaborCharge}, Bardana: ₹${bardanaCharge}) | ${customRemarks.trim()}]`;
+  const bardanaPart = bardanaCharge > 0 ? `, Bardana: ₹${bardanaCharge}` : '';
+  return `[SORTED & REPACKED on ${dateStr}: ${outCompStr} ➔ ${inCompStr}${variancePart} | Inv #${sortingInvoiceNumber} | Service: ₹${totalServiceCharge} (Labor: ₹${sortingLaborCharge}${bardanaPart}) | ${customRemarks.trim()}]`;
 }

@@ -15,6 +15,6 @@ export function formatTransferStockSummary(
   resultingBagType?: string | null,
   grnBagType?: string | null,
 ): string {
-  const type = resultingBagType || grnBagType || 'Standard';
+  const type = resultingBagType || grnBagType || 'S/B';
   return `${totalBags.toLocaleString('en-IN')} bags (${type})`;
 }

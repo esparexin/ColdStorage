@@ -49,7 +49,7 @@ export function MergeSuccessCard({
         {mergedPayment?.receiptNumber ? (
           <div>
             <span>{isRepackingPayment ? 'Cash Memo (Repacking): ' : 'Cash Memo (Settlement): '}</span>
-            <strong style={{ color: '#166534' }}>
+            <strong style={{ color: 'var(--color-success-text)' }}>
               #{mergedPayment.receiptNumber} (₹{mergedPayment.amountPaid.toFixed(2)})
             </strong>
           </div>

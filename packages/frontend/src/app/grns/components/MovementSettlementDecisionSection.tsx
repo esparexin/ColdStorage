@@ -10,10 +10,10 @@ export interface MovementSettlementProps {
   pendingAmount: number;
   decision: TransferPaymentDecision;
   onDecisionChange: (d: TransferPaymentDecision) => void;
-  settleAmount: number;
-  onSettleAmountChange: (amount: number) => void;
-  paymentMode: PaymentMode;
-  onPaymentModeChange: (mode: PaymentMode) => void;
+  settleAmount?: number;
+  onSettleAmountChange?: (amount: number) => void;
+  paymentMode?: PaymentMode;
+  onPaymentModeChange?: (mode: PaymentMode) => void;
   disabled?: boolean;
   transfereeOrTargetName?: string;
   isTransfer?: boolean;
@@ -24,9 +24,9 @@ export function MovementSettlementDecisionSection({
   pendingAmount,
   decision,
   onDecisionChange,
-  settleAmount,
+  settleAmount = 0,
   onSettleAmountChange,
-  paymentMode,
+  paymentMode = 'Cash',
   onPaymentModeChange,
   disabled = false,
   transfereeOrTargetName,
@@ -127,7 +127,7 @@ export function MovementSettlementDecisionSection({
                     min={1}
                     max={pendingAmount}
                     value={settleAmount}
-                    onChange={(e) => onSettleAmountChange(e.target.value !== '' ? parseFloat(e.target.value) : 0)}
+                    onChange={(e) => onSettleAmountChange?.(e.target.value !== '' ? parseFloat(e.target.value) : 0)}
                     disabled={disabled}
                     required
                   />
@@ -137,7 +137,7 @@ export function MovementSettlementDecisionSection({
                   <Select
                     id="settle-payment-mode"
                     value={paymentMode}
-                    onChange={(e) => onPaymentModeChange(e.target.value as PaymentMode)}
+                    onChange={(e) => onPaymentModeChange?.(e.target.value as PaymentMode)}
                     disabled={disabled}
                   >
                     <option value="Cash">Cash</option>

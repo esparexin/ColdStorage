@@ -12,7 +12,9 @@ export function renderTransferDeedTemplate(dto: TransferDeedDocumentDto): string
     : '₹0.00 (Exempted)';
 
   const rentSettlementStr = dto.paymentDecision === 'SETTLE_NOW'
-    ? `Fully Settled at Transfer: ₹${dto.settledAmount.toFixed(2)}${dto.rentReceiptNumber ? ` (Receipt #${escapeHtml(dto.rentReceiptNumber)})` : ''}`
+    ? (dto.carriedRentAmount > 0 && dto.settledAmount === 0
+        ? `Bill Generated Against Seller: ₹${dto.carriedRentAmount.toFixed(2)}${dto.rentReceiptNumber ? ` (Bill #${escapeHtml(dto.rentReceiptNumber)})` : ''}`
+        : `Fully Settled at Transfer: ₹${dto.settledAmount.toFixed(2)}${dto.rentReceiptNumber ? ` (Receipt #${escapeHtml(dto.rentReceiptNumber)})` : ''}`)
     : `Agreed Pending: ₹${dto.carriedRentAmount.toFixed(2)} carried forward to Buyer`;
 
   const bodyContent = `

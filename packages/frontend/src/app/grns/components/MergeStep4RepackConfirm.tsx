@@ -16,7 +16,7 @@ import styles from './InternalMovementModal.module.css';
 interface MergeStep4RepackConfirmProps {
   destinationChamber: string; onDestinationChamberChange: (val: string) => void;
   partyMark: string; onPartyMarkChange: (val: string) => void;
-  storageMark: string; onStorageMarkChange: (val: string) => void;
+  storageMark: string;
   repackMode: boolean; onRepackModeChange: (active: boolean) => void;
   repackBagType: OperationalBagType; onRepackBagTypeChange: (type: OperationalBagType) => void;
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
@@ -24,7 +24,6 @@ interface MergeStep4RepackConfirmProps {
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
   repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
   repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
-  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   totalConsolidatedBags?: number;
   repackHamaliCharge: number; actualRepackedBags: number; commodityHamaliRate: number;
@@ -32,22 +31,20 @@ interface MergeStep4RepackConfirmProps {
   reason: string; onReasonChange: (r: string) => void; remarks: string; onRemarksChange: (r: string) => void;
   selectedSourcesCount: number; submitting: boolean; onBack: () => void;
   commodities?: Commodity[];
-  isEligibleForRepackAgreement?: boolean;
 }
 
 export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
   const {
     destinationChamber, onDestinationChamberChange,
-    partyMark, onPartyMarkChange, storageMark, onStorageMarkChange,
+    partyMark, onPartyMarkChange, storageMark,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
-    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange, repackBagPrice, onRepackBagPriceChange,
+    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     totalSourceBags, referenceWeight, onReferenceWeightChange, repackHamaliCharge,
     actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetGrn,
     reason, onReasonChange, remarks, onRemarksChange, selectedSourcesCount,
     submitting, onBack, totalConsolidatedBags, commodities,
-    isEligibleForRepackAgreement,
   } = props;
 
   const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
@@ -68,7 +65,6 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           partyMark={partyMark}
           onPartyMarkChange={onPartyMarkChange}
           storageMark={storageMark}
-          onStorageMarkChange={onStorageMarkChange}
           targetGrnNumber={targetGrn.grnNumber}
           repackMode={repackMode}
           onRepackModeChange={onRepackModeChange}
@@ -84,8 +80,6 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
           repackMonthlyBagPrice={repackMonthlyBagPrice}
           onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
-          repackBagPrice={repackBagPrice}
-          onRepackBagPriceChange={onRepackBagPriceChange}
           totalSourceBags={totalSourceBags}
           totalConsolidatedBags={totalConsolidatedBags}
           referenceWeight={referenceWeight}
@@ -99,8 +93,6 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           targetBigRate={targetBigRate}
           submitting={submitting}
           targetGrnRentType={effectiveTargetRentType}
-          targetGrnDate={targetGrn.date}
-          isEligibleForRepackAgreement={isEligibleForRepackAgreement}
         />
 
         <div className={styles.compactCard}>

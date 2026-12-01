@@ -66,12 +66,16 @@ export const repackGrnInputSchema = z.object({
   repackedBigBags: z.number().int().min(0).nullish(),
   repackedQuantity: z.number().int().min(0).nullish(),
   referenceWeight: z.number().positive('Reference weight must be greater than zero').nullish(),
+  /** @deprecated Legacy field retained for schema compatibility; ignored on write. */
   repackVarianceReason: z.string().trim().max(500).nullish(),
   remarks: z.string().trim().min(3, 'Remarks must be at least 3 characters').max(500),
   sortingLaborRatePerBag: z.number().min(0).nullish(),
   totalSortingLaborCharge: z.number().min(0).nullish(),
+  /** @deprecated Legacy bardana field retained for schema compatibility; ignored on write (always 0). */
   newBagsSupplied: z.number().int().min(0).nullish(),
+  /** @deprecated Legacy bardana field retained for schema compatibility; ignored on write (always 0). */
   newBagRate: z.number().min(0).nullish(),
+  /** @deprecated Legacy bardana field retained for schema compatibility; ignored on write (always 0). */
   totalBardanaCharge: z.number().min(0).nullish(),
   totalServiceCharge: z.number().min(0).nullish(),
   idempotencyKey: z.string().trim().min(1).max(100).nullish(),

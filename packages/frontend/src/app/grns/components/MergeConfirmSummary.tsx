@@ -21,7 +21,6 @@ export interface MergeConfirmSummaryProps {
   repackBagType: OperationalBagType;
   commodityHamaliRate: number;
   repackHamaliCharge: number;
-  totalSourcePendingRent: number;
   totalConsolidatedBags?: number;
 }
 
@@ -38,7 +37,6 @@ export function MergeConfirmSummary({
   repackBagType,
   commodityHamaliRate,
   repackHamaliCharge,
-  totalSourcePendingRent: _totalSourcePendingRent,
   totalConsolidatedBags,
 }: MergeConfirmSummaryProps) {
   const composition = formatRepackComposition(

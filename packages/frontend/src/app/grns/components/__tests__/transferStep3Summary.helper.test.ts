@@ -65,7 +65,6 @@ describe('transferStep3Summary.helper', () => {
         formatTransferSettlement({
           effectiveDue: 0,
           decision: 'AGREED_PENDING',
-          settleAmount: 0,
         }),
       ).toBe('Fully Settled (₹0 due)');
     });
@@ -75,7 +74,6 @@ describe('transferStep3Summary.helper', () => {
         formatTransferSettlement({
           effectiveDue: 6460,
           decision: 'SETTLE_NOW',
-          settleAmount: 0,
           newCustomerName: 'Kalyan',
         }),
       ).toBe('Settle Now (Rent bill generated against old customer)');
@@ -86,7 +84,6 @@ describe('transferStep3Summary.helper', () => {
         formatTransferSettlement({
           effectiveDue: 6460,
           decision: 'AGREED_PENDING',
-          settleAmount: 0,
           newCustomerName: 'Kalyan',
         }),
       ).toBe('Pay Later (Rent bill generated against Kalyan)');
@@ -97,7 +94,6 @@ describe('transferStep3Summary.helper', () => {
         formatTransferSettlement({
           effectiveDue: 6460,
           decision: 'AGREED_PENDING',
-          settleAmount: 0,
         }),
       ).toBe('Pay Later (Rent bill generated against new customer)');
     });
@@ -116,7 +112,6 @@ describe('transferStep3Summary.helper', () => {
         repackedBigBags: 30,
         referenceWeight: 5000,
         partyMark: 'KSN-99',
-        paymentMode: 'Cash',
       });
 
       expect(args.conf).toEqual({ confirmedSmallBags: 60, confirmedBigBags: 40 });
@@ -140,7 +135,6 @@ describe('transferStep3Summary.helper', () => {
         resultingBagType: 'Hybrid',
         repackedQuantity: 50,
         partyMark: '',
-        paymentMode: 'Cash',
       });
 
       expect(args.conf?.sourceQuantity).toBe(50);
