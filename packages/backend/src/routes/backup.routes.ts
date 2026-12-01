@@ -129,9 +129,12 @@ backupRouter.get(
       res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(backupId)}.enc"`);
       res.status(200).send(buffer);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Download failed';
-      const status = message.includes('BACKUP_NOT_FOUND') ? 404 : 500;
-      res.status(status).json({ error: message });
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('BACKUP_NOT_FOUND')) {
+        res.status(404).json({ error: 'Backup archive not found' });
+        return;
+      }
+      sendInternalError(res, err, 'Backup download failed');
     }
   },
 );
@@ -155,9 +158,12 @@ backupRouter.get(
       const result = await inspectBackup(backupId);
       res.status(200).json(result);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Inspect failed';
-      const status = message.includes('BACKUP_NOT_FOUND') ? 404 : 500;
-      res.status(status).json({ error: message });
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('BACKUP_NOT_FOUND')) {
+        res.status(404).json({ error: 'Backup archive not found' });
+        return;
+      }
+      sendInternalError(res, err, 'Backup inspection failed');
     }
   },
 );
@@ -184,12 +190,20 @@ backupRouter.post(
       const result = await restoreBackup(req.user!.userId, parseResult.data);
       res.status(200).json({ message: result.dryRun ? 'Restore dry-run complete' : 'Restore complete', result });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Restore failed';
-      let status = 500;
-      if (message.includes('BACKUP_NOT_FOUND')) status = 404;
-      else if (message.includes('RESTORE_CONFIRM_MISMATCH')) status = 400;
-      else if (message.includes('RESTORE_LIVE_BLOCKED') || message.includes('RESTORE_TARGET_MISMATCH')) status = 403;
-      res.status(status).json({ error: message });
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('BACKUP_NOT_FOUND')) {
+        res.status(404).json({ error: 'Backup archive not found' });
+        return;
+      }
+      if (message.includes('RESTORE_CONFIRM_MISMATCH')) {
+        res.status(400).json({ error: message });
+        return;
+      }
+      if (message.includes('RESTORE_LIVE_BLOCKED') || message.includes('RESTORE_TARGET_MISMATCH')) {
+        res.status(403).json({ error: message });
+        return;
+      }
+      sendInternalError(res, err, 'Backup restore failed');
     }
   },
 );

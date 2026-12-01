@@ -51,8 +51,3 @@ export async function tryOffsiteUpload(
   lastOffsiteError = `OFFSITE_UPLOAD_DEFERRED: provider ${provider} has no SDK credentials in this build`;
   return { attempted: true, uploaded: false, provider, error: lastOffsiteError };
 }
-
-export function markOffsiteUploaded(): void {
-  lastUploadedAt = new Date();
-  lastOffsiteError = null;
-}
