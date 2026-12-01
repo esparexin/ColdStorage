@@ -90,6 +90,9 @@ export function RentHistoryModal({
     }
   };
 
+  const isRepackingSelection = Boolean(
+    selectedDelivery?.id?.startsWith('del-rpk-') || selectedDelivery?.remarks?.startsWith('Repacking'),
+  );
   const statTotalRent = selectedDelivery
     ? `₹${(selectedDelivery.rentCharge ?? 0).toLocaleString('en-IN')}`
     : formatRentStructure(account);
@@ -111,7 +114,9 @@ export function RentHistoryModal({
       onClose={onClose}
       title={
         selectedDelivery
-          ? `Cash Memos & Rent Bill: Gate Pass ${selectedDelivery.challanNumber}${selectedDelivery.gpNumber ? ` (${selectedDelivery.gpNumber})` : ''}`
+          ? isRepackingSelection
+            ? `Cash Memos & Rent Bill: Repacking (${selectedDelivery.challanNumber})`
+            : `Cash Memos & Rent Bill: Gate Pass ${selectedDelivery.challanNumber}${selectedDelivery.gpNumber ? ` (${selectedDelivery.gpNumber})` : ''}`
           : account.mergedIntoGrnNumber
           ? `Cash Memos & Rent Bill: GRN merge out - Into #${account.mergedIntoGrnNumber}`
           : `Cash Memos & Rent History: ${account.grnNumber}`
@@ -183,7 +188,9 @@ export function RentHistoryModal({
             <StatCard
               label={
                 selectedDelivery
-                  ? 'Total Outward Rent'
+                  ? isRepackingSelection
+                    ? 'Repacking Bill'
+                    : 'Total Outward Rent'
                   : isOutwardAssessed
                   ? 'Total Outward Rent'
                   : account.mergedIntoGrnNumber

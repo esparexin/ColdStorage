@@ -227,6 +227,11 @@ describe('resolveTotalRentObligation (rent-obligation SSOT)', () => {
     ).toBe(totalRentDue(20000, [5000, 2500]));
   });
 
+  it('adds Repacking charges additively without double-counting inward Hamali', () => {
+    expect(resolveTotalRentObligation({ rentType: 'Seasonal', rentAmount: 0, outwardRentCharges: 0, repackCharges: 500, hamaliShare: 1775 })).toBe(500);
+    expect(resolveTotalRentObligation({ rentType: 'Seasonal', rentAmount: 3000, outwardRentCharges: 0, repackCharges: 300, hamaliShare: 600 })).toBe(3900);
+  });
+
   it('matches the schema it ships with', () => {
     expect(
       rentObligationInputSchema.safeParse({ rentType: 'Monthly', rentAmount: null }).success,

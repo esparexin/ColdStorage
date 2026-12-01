@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { IndianRupee, Printer } from 'lucide-react';
 import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
-import { Badge, Button } from '@/components/ui';
+import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { formatReceivedBy } from '../hooks/rentDisplay.helper';
 import styles from '../page.module.css';
@@ -60,18 +60,27 @@ export function GatePassRentBillCard({
     return [];
   }, [account.payments, d.id, d.challanNumber, d.gpNumber, totalPaid]);
 
+  const isRepackingBill = Boolean(d.id.startsWith('del-rpk-') || d.remarks?.startsWith('Repacking'));
   const isTransferSettlement = Boolean(d.remarks?.includes('Transfer Settlement'));
   const isMergeSettlement = Boolean(d.remarks?.includes('Merge Settlement'));
   const isRepackSettlement = Boolean(
     d.remarks?.includes('Repack Settlement') || d.remarks?.includes('Sorting & Repack'),
   );
-  const billLabel = isTransferSettlement
+  const billLabel = isRepackingBill
+    ? `Repacking · ${d.challanNumber}`
+    : isTransferSettlement
     ? `Transfer Settlement ${d.challanNumber}`
     : isMergeSettlement
     ? `Merge Settlement ${d.challanNumber}`
     : isRepackSettlement
     ? `Repack Settlement ${d.challanNumber}`
     : `Gate Pass ${d.challanNumber}${d.gpNumber ? ` (${d.gpNumber})` : ''}`;
+
+  const repackingColumns: DataTableColumn<{ id: string; item: string; details: string; amount: number }>[] = [
+    { key: 'item', header: 'Description', render: (r) => <span>{r.item}</span> },
+    { key: 'details', header: 'Details', render: (r) => <span style={{ color: 'var(--color-text-secondary)' }}>{r.details}</span> },
+    { key: 'amount', header: 'Amount', align: 'right', render: (r) => <strong>₹{r.amount.toLocaleString('en-IN')}</strong> },
+  ];
 
   return (
     <div className={styles.gatePassBillCard}>
@@ -106,25 +115,34 @@ export function GatePassRentBillCard({
         )}
       </div>
 
-      <OutwardRentBreakdown
-        hideHeader={true}
-        rentType={account.rentType}
-        inwardDate={account.inwardDate}
-        deliveryDate={d.date}
-        smallBags={d.smallBags}
-        bigBags={d.bigBags}
-        bagType={d.bagType}
-        bagCategory={d.bagCategory}
-        bagPrice={d.bagPrice}
-        seasonalBagPrice={d.seasonalBagPrice}
-        monthlyBagPrice={d.monthlyBagPrice}
-        seasonalRates={agreedRates}
-        monthlyRates={monthlyRates ?? agreedRates}
-        totalRent={d.rentCharge ?? 0}
-        hamaliRate={hamaliRate}
-        excludePeriodKeys={excludePeriodKeys}
-        grnNumber={account.grnNumber}
-      />
+      {isRepackingBill ? (
+        <DataTable
+          columns={repackingColumns}
+          rows={[{ id: d.id, item: 'Repacking', details: d.remarks || `${d.totalBags} bags (${d.smallBags} Small / ${d.bigBags} Big)`, amount: deliveryCharge }]}
+          rowKey={(r) => r.id}
+          caption="Repacking bill breakdown"
+        />
+      ) : (
+        <OutwardRentBreakdown
+          hideHeader={true}
+          rentType={account.rentType}
+          inwardDate={account.inwardDate}
+          deliveryDate={d.date}
+          smallBags={d.smallBags}
+          bigBags={d.bigBags}
+          bagType={d.bagType}
+          bagCategory={d.bagCategory}
+          bagPrice={d.bagPrice}
+          seasonalBagPrice={d.seasonalBagPrice}
+          monthlyBagPrice={d.monthlyBagPrice}
+          seasonalRates={agreedRates}
+          monthlyRates={monthlyRates ?? agreedRates}
+          totalRent={d.rentCharge ?? 0}
+          hamaliRate={hamaliRate}
+          excludePeriodKeys={excludePeriodKeys}
+          grnNumber={account.grnNumber}
+        />
+      )}
 
       <div className={styles.gatePassBillFooterSummary}>
         <div className={styles.gatePassBillStat}>

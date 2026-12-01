@@ -93,20 +93,22 @@ export async function listDeliveries(
     else challansByGrn.set(c.grnId, [c]);
   }
 
-  const reconciliationMap = new Map<string, ReconciledDeliveryPayment>();
-  for (const grnId of grnIds) {
-    const grnChallans = challansByGrn.get(grnId) ?? [];
-    const grnPayments = paymentsByGrn.get(grnId) ?? [];
-    const recon = reconcileDeliveriesWithPayments(grnChallans, grnPayments);
-    for (const [delId, val] of recon.entries()) {
-      reconciliationMap.set(delId, val);
-    }
-  }
-
   const grnMap = new Map(grnDocs.map((g) => [g.id, g]));
   const rentMap = new Map(
     (allRentSummaries ?? []).filter((r) => wanted.has(r.grnId)).map((r) => [r.grnId, r]),
   );
+
+  const reconciliationMap = new Map<string, ReconciledDeliveryPayment>();
+  for (const grnId of grnIds) {
+    const grnChallans = challansByGrn.get(grnId) ?? [];
+    const grnPayments = paymentsByGrn.get(grnId) ?? [];
+    const r = rentMap.get(grnId);
+    const prior = r && r.rentAmount > 0 ? r.rentAmount + (r.hamaliShare ?? 0) : 0;
+    const recon = reconcileDeliveriesWithPayments(grnChallans, grnPayments, { priorNonChallanObligation: prior });
+    for (const [delId, val] of recon.entries()) {
+      reconciliationMap.set(delId, val);
+    }
+  }
 
   return {
     items: docs.map((d) => {
@@ -159,7 +161,10 @@ export async function listDeliveriesForGrn(
       .exec(),
   ]);
 
-  const reconciliationMap = reconcileDeliveriesWithPayments(docs, paymentDocs);
+  const hasRepack = docs.some((d) => d.id.startsWith('del-rpk-'));
+  const grnDoc = hasRepack ? await GrnModel.findOne({ id: grnId, facilityId }).select('rentAmount hamaliAmount').lean().exec() : null;
+  const prior = grnDoc && (grnDoc.rentAmount ?? 0) > 0 ? (grnDoc.rentAmount ?? 0) + (grnDoc.hamaliAmount ?? 0) : 0;
+  const reconciliationMap = reconcileDeliveriesWithPayments(docs, paymentDocs, { priorNonChallanObligation: prior });
 
   return docs.map((d) => {
     const entity = toChallanEntity(d);

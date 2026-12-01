@@ -51,7 +51,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
     movementDate, setMovementDate, reason, setReason, remarks, setRemarks,
     targetConfirmation, updateTargetConfirmation,
     sourceConfirmations, updateSourceConfirmation, sourceRentSummaries,
-    settlementDecision, settleAmount,
     destinationChamber, setDestinationChamber,
     partyMark, setPartyMark, storageMark, setStorageMark,
     repackMode, setRepackMode, repackBagType, setRepackBagType,
@@ -208,8 +207,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
               repackBagType={repackBagType}
               commodityHamaliRate={commodityHamaliRate}
               repackHamaliCharge={repackHamaliCharge}
-              settlementDecision={settlementDecision}
-              settleAmount={settleAmount}
               totalSourcePendingRent={totalSourcePendingRent}
               totalConsolidatedBags={targetCurrentRemaining + totalSourceBags}
             />

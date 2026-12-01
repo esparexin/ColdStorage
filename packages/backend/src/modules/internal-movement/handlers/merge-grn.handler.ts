@@ -19,7 +19,8 @@ import { withMongoRetry } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { createMergePutawayTransaction, createMergeMovementRecord, resolveMergeTargetRentAmount } from './merge-grn-movement.helper.js';
 import { buildMergeTargetUpdates } from './merge-grn-remarks.helper.js';
-import { resolveMergeRepackHamali, createMergeRepackHamaliPayment } from './merge-repack-hamali.helper.js';
+import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
+import { issueTargetRepackingBillWithOptionalPayment } from './merge-source-settlement-bill.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 
 export async function mergeGrn(
@@ -88,17 +89,15 @@ export async function mergeGrn(
       });
       repackHamaliCharge = repackHamali.repackHamaliCharge;
 
-      if (remainingPaymentPool > 0.01 && input.isRepackSelected && repackHamaliCharge > 0) {
-        const payAmount = Math.min(remainingPaymentPool, repackHamaliCharge);
-        const hamaliPayDoc = await createMergeRepackHamaliPayment({
-          facilityId, targetGrn, moveDate, repackHamali: { ...repackHamali, repackHamaliCharge: payAmount },
-          paymentMode: input.sourcePaymentMode, userId, session,
-        });
-        if (hamaliPayDoc) {
-          resultPaymentDoc = hamaliPayDoc;
-          remainingPaymentPool = Math.max(0, Number((remainingPaymentPool - payAmount).toFixed(2)));
-        }
-      }
+      const destinationChamber = input.destinationChamber?.trim() || targetGrn.chamber;
+      const repackOutcome = await issueTargetRepackingBillWithOptionalPayment({
+        facilityId, targetGrn, sourceGrns, input, destinationChamber,
+        totalMovedSmall, totalMovedBig, moveDate, repackHamali,
+        remainingPaymentPool, userId, session,
+      });
+      const isRepackedHybrid = repackOutcome.isRepackedHybrid;
+      remainingPaymentPool = repackOutcome.remainingPaymentPool;
+      if (repackOutcome.paymentDoc) resultPaymentDoc = repackOutcome.paymentDoc;
 
       for (const s of sourceGrns) {
         const step = await processMergeSource({
@@ -151,10 +150,9 @@ export async function mergeGrn(
       const newBags = hasExplicitRepackCounts ? actualMovedBags : targetGrn.bags + actualMovedBags;
       const newSmall = hasExplicitRepackCounts ? totalMovedSmall : baseTSmall + totalMovedSmall;
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;
-      const isRepackedHybrid = Boolean(input.isRepackSelected &&
-        (input.sourceBagCategory === 'Hybrid' || input.sourceBagType === 'Hybrid' || input.targetBagCategory === 'Hybrid' || input.targetBagType === 'Hybrid'));
-      const effectiveSourceBagTypes = isRepackedHybrid ? ['Hybrid' as const] : sourceGrns.map((s) => s.bagType);
-      const resultingBagType = isRepackedHybrid ? 'Hybrid' : resolveMergedBagType({
+      const isRepacked = Boolean(isRepackedHybrid);
+      const effectiveSourceBagTypes = isRepacked ? ['Hybrid' as const] : sourceGrns.map((s) => s.bagType);
+      const resultingBagType = isRepacked ? 'Hybrid' : resolveMergedBagType({
         targetBagType: targetGrn.bagType, sourceBagTypes: effectiveSourceBagTypes,
         newSmallBags: newSmall, newBigBags: newBig,
       });
@@ -162,8 +160,6 @@ export async function mergeGrn(
         isRepackSelected: input.isRepackSelected, actualMovedBags, resultingBagType,
         newSmall, newBig, targetGrn, finalCarriedRent,
       });
-
-      const destinationChamber = input.destinationChamber?.trim() || targetGrn.chamber;
 
       await createMergePutawayTransaction({
         facilityId, movementId, moveDate, targetGrn: { ...targetGrn, chamber: destinationChamber },
@@ -199,7 +195,7 @@ export async function mergeGrn(
       const effectiveTargetRentType = resolveEffectiveGrnRentType({ rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: moveDate });
       const target = {
         id: targetGrn.id, rentAmount: newRentAmount, rentType: effectiveTargetRentType,
-        hamaliShare: (targetUpdateFields.hamaliAmount as number | undefined) ?? repackHamali.repackHamaliCharge,
+        hamaliShare: targetGrn.hamaliAmount ?? 0,
       };
       const targetTotalDue = await resolveMovementObligation(facilityId, target, session);
       const targetRentBal = computeRentBalance(targetTotalDue, targetPaid);

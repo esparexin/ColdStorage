@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RentSummaryDto } from '@cold-storage/contracts';
 import { filterRentBillRows, projectRentBillRows } from '../rentTableRows.helper';
+import { summarizeOutwardRent } from '../rentDeliveries.helper';
 
 function makeMockAccount(overrides: Partial<RentSummaryDto> = {}): RentSummaryDto {
   return {
@@ -139,6 +140,31 @@ describe('rentTableRows.helper', () => {
       typeFilter: '',
     });
     expect(settled).toHaveLength(0);
+  });
+
+  it('projects unpaid Repacking bills on Target GRN without counting them as outward delivered stock', () => {
+    const grnWithRepack = makeMockAccount({
+      grnNumber: '3826', rentAmount: 0, outwardRentCharges: 0, totalDue: 500, remainingBalance: 500,
+      deliveryBills: [{
+        deliveryId: 'del-rpk-1', challanNumber: 'CHL-26-27-0010', gpNumber: null,
+        date: new Date('2026-12-01'), totalBags: 20, smallBags: 2, bigBags: 18,
+        rentCharge: 500, rentTotalPaid: 0, rentRemainingBalance: 500, rentPaymentStatus: 'Not Settled',
+      }],
+    });
+    const rows = projectRentBillRows([grnWithRepack]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].deliveryId).toBe('del-rpk-1');
+    expect(rows[0].remainingBalance).toBe(500);
+    expect(rows[0].paymentStatus).toBe('Not Settled');
+
+    const outwardMetrics = summarizeOutwardRent([{
+      id: 'del-rpk-1', facilityId: 'fac-1', challanNumber: 'CHL-26-27-0010', date: new Date('2026-12-01'),
+      grnId: grnWithRepack.grnId, grnNumber: '3826', customerId: grnWithRepack.customerId, customerName: 'Target',
+      commodityId: 'cmd-1', commodityName: 'Mirchi', chamber: 'A-01,09', bagType: 'S/B',
+      smallBags: 2, bigBags: 18, totalBags: 20, rentCharge: 500, status: 'ISSUED', issuedBy: 'usr-1', createdAt: new Date(), updatedAt: new Date(),
+    }]);
+    expect(outwardMetrics.totalBags).toBe(0);
+    expect(outwardMetrics.totalRent).toBe(0);
   });
 });
 

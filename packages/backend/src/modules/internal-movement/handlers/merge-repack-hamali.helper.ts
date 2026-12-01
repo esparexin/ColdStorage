@@ -83,17 +83,19 @@ export async function resolveMergeRepackHamali(params: {
   };
 }
 
-/** Generates Cash Memo / RentPayment for Repacking Hamali charges on surviving target GRN. */
+/** Generates Cash Memo / RentPayment ONLY when payment is explicitly supplied for Repacking bill. */
 export async function createMergeRepackHamaliPayment(params: {
   facilityId: string;
   targetGrn: { id: string; grnNumber: string; customerId?: string; customerName: string };
   moveDate: Date;
   repackHamali: RepackHamaliResolution;
+  deliveryId?: string | null;
+  challanNumber?: string | null;
   paymentMode?: string | null;
   userId: string;
   session: mongoose.ClientSession;
 }): Promise<RentPayment | undefined> {
-  const { facilityId, targetGrn, moveDate, repackHamali, paymentMode, userId, session } = params;
+  const { facilityId, targetGrn, moveDate, repackHamali, deliveryId, challanNumber, paymentMode, userId, session } = params;
   if (!repackHamali.isRepackingSelected || repackHamali.repackHamaliCharge <= 0) {
     return undefined;
   }
@@ -105,11 +107,13 @@ export async function createMergeRepackHamaliPayment(params: {
     grnNumber: targetGrn.grnNumber,
     customerId: targetGrn.customerId,
     customerName: targetGrn.customerName,
+    deliveryId: deliveryId ?? null,
+    challanNumber: challanNumber ?? null,
     receiptNumber,
     amountPaid: repackHamali.repackHamaliCharge,
     paymentMode: (paymentMode ?? 'Cash') as 'Cash' | 'UPI',
     paymentDate: moveDate,
-    notes: `Consignment Merge Hamali Labor Charges (${repackHamali.repackHamaliBags} bags @ ₹${repackHamali.repackHamaliRate}/bag)`,
+    notes: `Repacking (${repackHamali.repackHamaliBags} bags @ ₹${repackHamali.repackHamaliRate}/bag)`,
     createdBy: userId,
   }, session);
   return toPaymentEntity(payDoc);

@@ -24,8 +24,10 @@ export function MergeSuccessCard({
   onViewInward,
   onReset,
 }: MergeSuccessCardProps) {
-  const isHamaliPayment = Boolean(
-    mergedPayment?.notes?.includes('Hamali') || (mergedMovement?.hamaliCharge ?? 0) > 0,
+  const isRepackingPayment = Boolean(
+    mergedPayment?.notes?.startsWith('Repacking') ||
+    mergedPayment?.notes?.includes('Hamali') ||
+    (mergedMovement?.hamaliCharge ?? 0) > 0,
   );
 
   return (
@@ -46,16 +48,16 @@ export function MergeSuccessCard({
         )}
         {mergedPayment?.receiptNumber ? (
           <div>
-            <span>{isHamaliPayment ? 'Cash Memo (Hamali Charges): ' : 'Cash Memo (Settlement): '}</span>
+            <span>{isRepackingPayment ? 'Cash Memo (Repacking): ' : 'Cash Memo (Settlement): '}</span>
             <strong style={{ color: '#166534' }}>
               #{mergedPayment.receiptNumber} (₹{mergedPayment.amountPaid.toFixed(2)})
             </strong>
           </div>
         ) : (mergedMovement?.hamaliCharge ?? 0) > 0 ? (
           <div>
-            <span>Hamali Charges: </span>
+            <span>Repacking Bill: </span>
             <strong style={{ color: 'var(--color-warning-text)' }}>
-              ₹{(mergedMovement?.hamaliCharge ?? 0).toFixed(2)} (Unpaid / Pending)
+              ₹{(mergedMovement?.hamaliCharge ?? 0).toFixed(2)} (Unpaid / Not Settled)
             </strong>
           </div>
         ) : null}
@@ -88,7 +90,7 @@ export function MergeSuccessCard({
               popupBlockedMessage: PRINT_MESSAGES.popupBlocked, failureMessage: PRINT_MESSAGES.grnFailed,
             })}
           >
-            {isHamaliPayment ? 'Print Hamali Cash Memo' : 'Print Settlement Cash Memo'}
+            {isRepackingPayment ? 'Print Repacking Cash Memo' : 'Print Settlement Cash Memo'}
           </Button>
         )}
         <Button variant="outline" onClick={onReset}>Perform Another Merge</Button>

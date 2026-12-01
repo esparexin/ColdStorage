@@ -66,11 +66,10 @@ export class RentService {
     ]);
     const delivered = netDelivered?.total ?? 0;
     const remaining = balance?.total ?? Math.max(0, grn.bags - delivered);
-    const [commodity, delBillsMap] = await Promise.all([
-      CommodityModel.findOne({ id: grn.commodityId }).lean().exec(),
-      findDeliveryBillsForGrns(facilityId, [grn.id], new Map([[grn.id, payments]])),
-    ]);
+    const commodity = await CommodityModel.findOne({ id: grn.commodityId }).lean().exec();
     const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount);
+    const priorObl = (grn.rentAmount ?? 0) > 0 ? (grn.rentAmount ?? 0) + hamaliShare : 0;
+    const delBillsMap = await findDeliveryBillsForGrns(facilityId, [grn.id], new Map([[grn.id, payments]]), new Map([[grn.id, priorObl]]));
     const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
     const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
     const rateDoc = hasNoAgreedRates
@@ -81,7 +80,7 @@ export class RentService {
       grn, payments, extensions, delivered, remaining,
       outwardInfo.total, hamaliShare, outwardInfo.earliestCreatedAt,
       { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
-      delBillsMap.get(grn.id) ?? [],
+      delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal,
     );
   }
 
@@ -113,13 +112,17 @@ export class RentService {
         : rentRepository.getOutwardRentInfoByFacilityGrouped(facilityId),
     ]);
     const commodityIds = Array.from(new Set(grns.map((g) => g.commodityId)));
-    const [commodityDocs, rateDocs, delBillsMap] = await Promise.all([
+    const [commodityDocs, rateDocs] = await Promise.all([
       CommodityModel.find({ id: { $in: commodityIds } }).lean().exec(),
       CommodityRateModel.find({ commodityId: { $in: commodityIds }, isActive: true }).lean().exec(),
-      findDeliveryBillsForGrns(facilityId, grnIds, paymentsByGrn),
     ]);
     const commodityMap = new Map(commodityDocs.map((c) => [c.id, c]));
     const rateMap = new Map(rateDocs.map((r) => [`${r.commodityId}:${r.rentType}`, r]));
+    const priorMap = new Map(grns.map((g) => {
+      const h = computeFirstSeasonHamali(g.bags, commodityMap.get(g.commodityId) ?? null, extensionsByGrn.get(g.id) ?? [], g.hamaliRate, g.hamaliAmount);
+      return [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) + h : 0];
+    }));
+    const delBillsMap = await findDeliveryBillsForGrns(facilityId, grnIds, paymentsByGrn, priorMap);
 
     return grns.map((grn) => {
       const delivered = deliveredMap.get(grn.id)?.total ?? 0;
@@ -138,7 +141,7 @@ export class RentService {
         grn, paymentsByGrn.get(grn.id) ?? [], extensions, delivered, remaining,
         outwardInfo?.total ?? 0, hamaliShare, outwardInfo?.earliestCreatedAt ?? null,
         { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
-        delBillsMap.get(grn.id) ?? [],
+        delBillsMap.get(grn.id) ?? [], outwardInfo?.repackTotal ?? 0,
       );
     });
   }
@@ -195,7 +198,10 @@ export class RentService {
     );
 
     const opInfo = resolveReceiptOperationInfo(payment.notes, grn.grnNumber);
-    const isHamaliOnly = Boolean(opInfo.isHamaliOnly || payment.notes?.includes('Consignment Merge Hamali Labor'));
+    const isRepackingReceipt = Boolean(delInfo.isRepacking || opInfo.movementType === 'REPACKING');
+    const isHamaliOnly = Boolean(
+      isRepackingReceipt || opInfo.isHamaliOnly || payment.notes?.includes('Consignment Merge Hamali Labor'),
+    );
     const docDto: RentReceiptDocumentDto = {
       organization, facility, receiptNumber: payment.receiptNumber,
       grnNumber: grn.grnNumber, inwardReceiptNumber: grn.inwardReceiptNumber, inwardDate: grn.date,
@@ -205,13 +211,13 @@ export class RentService {
       chamber: grn.chamber, bagType: grn.bagType, inwardBags: grn.bags, deliveredBags: netDeliveredBags,
       remainingBags, bagPrice: grn.bagPrice ?? null, smallBagPrice: grn.smallBagPrice ?? null,
       bigBagPrice: grn.bigBagPrice ?? null, rentType: grn.rentType, rentMonths: grn.rentMonths ?? null,
-      billingCyclePeriod: isHamaliOnly ? 'Active Subscription Preserved (Rent: ₹0.00)' : billingCyclePeriod,
-      totalRentObligation: isHamaliOnly ? payment.amountPaid : (delInfo.deliveryObligation ?? summary.totalDue),
+      billingCyclePeriod: isRepackingReceipt ? 'Repacking' : isHamaliOnly ? 'Active Subscription Preserved (Rent: ₹0.00)' : billingCyclePeriod,
+      totalRentObligation: isHamaliOnly ? (delInfo.deliveryObligation ?? payment.amountPaid) : (delInfo.deliveryObligation ?? summary.totalDue),
       previousPaidAmount: isHamaliOnly ? 0 : previousPaidAmount,
       amountPaid: payment.amountPaid, paymentMode: payment.paymentMode,
-      remainingBalance: isHamaliOnly ? 0 : (delInfo.deliveryRemaining ?? summary.remainingBalance),
-      paymentStatus: isHamaliOnly ? 'Settled' : summary.paymentStatus, isPreview: false, notes: payment.notes,
-      movementType: opInfo.movementType, operationDescription: opInfo.operationDescription,
+      remainingBalance: isRepackingReceipt ? (delInfo.deliveryRemaining ?? 0) : isHamaliOnly ? 0 : (delInfo.deliveryRemaining ?? summary.remainingBalance),
+      paymentStatus: isRepackingReceipt ? ((delInfo.deliveryRemaining ?? 0) === 0 ? 'Settled' : 'Not Settled') : isHamaliOnly ? 'Settled' : summary.paymentStatus, isPreview: false, notes: payment.notes,
+      movementType: isRepackingReceipt ? 'REPACKING' : opInfo.movementType, operationDescription: isRepackingReceipt ? (opInfo.operationDescription || 'Repacking') : opInfo.operationDescription,
       previousStockBags: grn.bags,
       confirmedComposition: grn.bagType ? `${grn.bagType} (${grn.smallBags ?? 0}S / ${grn.bigBags ?? 0}B)` : undefined,
       traceDetails: delInfo.traceDetails || opInfo.traceDetails || (delInfo.challanNumber ? `Audit Trace: Challan=${delInfo.challanNumber} | Lot=${grn.grnNumber}` : undefined),

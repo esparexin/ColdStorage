@@ -30,7 +30,7 @@ export async function resolveMovementObligation(
   grn: ObligationGrn,
   session?: ClientSession,
 ): Promise<number> {
-  const outwardRentCharges = await rentRepository.getOutwardRentChargesForGrn(
+  const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(
     facilityId,
     grn.id,
     session,
@@ -41,7 +41,8 @@ export async function resolveMovementObligation(
       id: grn.id,
       rentAmount: grn.rentAmount,
       rentType: grn.rentType,
-      outwardRentCharges,
+      outwardRentCharges: outwardInfo.total,
+      repackCharges: outwardInfo.repackTotal,
       hamaliShare: grn.hamaliShare,
       remainingBags: grn.remainingBags,
       totalBags: grn.totalBags,

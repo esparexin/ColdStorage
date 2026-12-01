@@ -72,7 +72,9 @@ export function createRentColumns({
             <span className={styles.tableSubtext}>{formatDisplayDate(row.inwardDate)}</span>
             {row.challanNumber && (
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-primary-text)', fontWeight: 'var(--font-medium)' }}>
-                {`OutWard - ${row.challanNumber}${row.gpNumber ? ` (${row.gpNumber})` : ''}`}
+                {row.deliveryId?.startsWith('del-rpk-')
+                  ? `Repacking - ${row.challanNumber}`
+                  : `OutWard - ${row.challanNumber}${row.gpNumber ? ` (${row.gpNumber})` : ''}`}
               </span>
             )}
             {isMergedSource && row.mergedIntoGrnNumber && (

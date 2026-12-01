@@ -79,7 +79,7 @@ export async function executeRecordPayment(
                 grn.id,
                 session,
               );
-              const outwardRent = await rentRepository.getOutwardRentChargesForGrn(
+              const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(
                 facilityId,
                 grn.id,
                 session,
@@ -107,7 +107,8 @@ export async function executeRecordPayment(
                   id: grn.id,
                   rentAmount: grn.rentAmount,
                   rentType: grn.rentType,
-                  outwardRentCharges: outwardRent,
+                  outwardRentCharges: outwardInfo.total,
+                  repackCharges: outwardInfo.repackTotal,
                   hamaliShare,
                 },
                 session,

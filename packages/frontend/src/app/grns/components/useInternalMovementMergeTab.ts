@@ -5,7 +5,7 @@ import {
   calculateHamaliAmount, isEligibleCurrentLiveSubscriptionGrn, resolveMergedBagType,
   seasonYearForInwardDate,
   type Commodity, type Grn, type OutwardBagCategory, type PaymentMode,
-  type RentSummaryDto, type SourceBagConfirmation, type TransferPaymentDecision,
+  type RentSummaryDto, type SourceBagConfirmation,
 } from '@cold-storage/contracts';
 import { requestWithAuth } from '@/lib/api-client';
 import { DEFAULT_BAG_CONFIRMATION, deriveAutoInheritedBagComposition, type BagConfirmationValue } from './bagConfirmation.helper';
@@ -58,9 +58,6 @@ export function useInternalMovementMergeTab({
   const updateTargetConfirmation = (patch: Partial<BagConfirmationValue>) => setTargetConfirmation((prev) => ({ ...prev, ...patch }));
   const updateSourceConfirmation = (grnId: string, patch: Partial<BagConfirmationValue>) =>
     setSourceConfirmations((prev) => ({ ...prev, [grnId]: { ...(prev[grnId] ?? DEFAULT_BAG_CONFIRMATION), ...patch } }));
-  const settlementDecision: TransferPaymentDecision = 'AGREED_PENDING';
-  const settleAmount = 0;
-  const paymentMode: PaymentMode = 'Cash';
   const repack = useMergeRepackForm();
   const {
     destinationChamber,
@@ -219,8 +216,8 @@ export function useInternalMovementMergeTab({
     await onExecuteMerge(
       targetGrnId, selectedSourceIds, reason.trim(), remarks.trim() || undefined, movementDate, 0, effSmall, effBig,
       typeof referenceWeight === 'number' && referenceWeight > 0 ? referenceWeight : undefined,
-      repackMode && repackHamaliCharge > 0 ? repackHamaliCharge : undefined,
-      repackMode && repackHamaliCharge > 0 ? paymentMode : undefined,
+      undefined,
+      undefined,
       resolvedCategory,
       effQuantity, effBagPrice, effSeasonalPrice, effMonthlyPrice, repackMode, effRepackedBagCount,
       effectiveChamber, tSmall, tBig, tCat, tQty, tPrice, tSeasonalPrice, tMonthlyPrice,
@@ -236,7 +233,6 @@ export function useInternalMovementMergeTab({
     movementDate, setMovementDate, reason, setReason, remarks, setRemarks, confirmation, setConfirmation,
     targetConfirmation, setTargetConfirmation, updateTargetConfirmation,
     sourceConfirmations, setSourceConfirmations, updateSourceConfirmation, sourceRentSummaries,
-    settlementDecision, settleAmount, paymentMode,
     ...repack, storageMark: targetStorageMark, validationError, setValidationError, openGrns, targetGrn, targetSeason,
     eligibleSources, futureSeasonCount, recommendedSwitchGrn, targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget: handleTargetChange,
     selectedSources, totalSourceBags, targetCurrentRemaining, isTargetLoanHold,

@@ -67,6 +67,7 @@ export function summarizeOutwardRent(deliveries: DeliveryChallan[]): OutwardRent
   let reversedCount = 0;
 
   for (const d of deliveries) {
+    if (d.id.startsWith('del-rpk-')) continue;
     if (d.status === 'ISSUED') {
       issuedCount += 1;
       totalRent += d.rentCharge ?? 0;

@@ -37,6 +37,8 @@ export interface RentObligationInput {
   rentAmount: number | null | undefined;
   /** Sum of rent charges on the GRN's ISSUED delivery challans. */
   outwardRentCharges?: number | null;
+  /** Sum of unpaid/billed Repacking service bills issued against the GRN. */
+  repackCharges?: number | null;
   /** Per-period extension finalAmounts (seasonal renewal, Jan/Feb periods). */
   extensionAmounts?: Array<number | null | undefined> | null;
   /** First-season Hamali share owed on this GRN. */
@@ -97,6 +99,8 @@ function deriveHamaliComponent(
 export function resolveTotalRentObligation(input: RentObligationInput): number {
   const rentAmount = Number(input.rentAmount ?? 0);
   const outwardRentCharges = Number(input.outwardRentCharges ?? 0);
+  const rawRepackCharges = Number(input.repackCharges ?? 0);
+  const repackCharges = Number.isFinite(rawRepackCharges) && rawRepackCharges > 0 ? rawRepackCharges : 0;
   const extensionAmounts = (input.extensionAmounts ?? []).map((v) => Number(v ?? 0));
   const hamaliShare = Number(input.hamaliShare ?? 0);
   const totalBags = Number(input.totalBags ?? 0);
@@ -112,7 +116,7 @@ export function resolveTotalRentObligation(input: RentObligationInput): number {
     totalBags,
   );
 
-  return Number((totalRentDue(baseRent, extensionAmounts) + hamali).toFixed(2));
+  return Number((totalRentDue(baseRent, extensionAmounts) + hamali + repackCharges).toFixed(2));
 }
 
 /**
@@ -160,6 +164,7 @@ export const rentObligationInputSchema = z.object({
   rentType: z.enum(['Monthly', 'Seasonal', 'Seasonal_3M']),
   rentAmount: z.number().nullish(),
   outwardRentCharges: z.number().nullish(),
+  repackCharges: z.number().nullish(),
   extensionAmounts: z.array(z.number().nullish()).nullish(),
   hamaliShare: z.number().nullish(),
   remainingBags: z.number().nullish(),
