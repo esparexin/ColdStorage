@@ -108,6 +108,7 @@ export async function executeRecordPayment(
                   rentAmount: grn.rentAmount,
                   rentType: grn.rentType,
                   outwardRentCharges: outwardInfo.total,
+                  transferCharges: outwardInfo.transferTotal,
                   repackCharges: outwardInfo.repackTotal,
                   hamaliShare,
                 },
