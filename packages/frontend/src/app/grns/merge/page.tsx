@@ -11,6 +11,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { requestWithAuth } from '@/lib/api-client';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
 import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
+import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import { InternalMovementMergeTab } from '../components/InternalMovementMergeTab';
 import { buildMergePayload } from '../components/internalMovementPayload.helper';
 import { findForwardMergeTarget } from '../components/mergeEligibility.helper';
@@ -38,17 +39,13 @@ function MergeScreenContent() {
     setLoading(true);
     setError(null);
     try {
-      const [grnRes, commRes] = await Promise.all([
-        requestWithAuth(`/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?status=OPEN&limit=100`),
+      const [grnResult, commRes] = await Promise.all([
+        fetchAllFacilityGrns(selectedFacilityId, { status: 'OPEN' }),
         cachedRequestWithAuth('/api/commodities'),
       ]);
-      const [grnData, commData] = await Promise.all([
-        parseApiResponse<{ items?: Grn[]; grns?: Grn[] }>(grnRes),
-        parseApiResponse<{ items?: Commodity[]; commodities?: Commodity[] }>(commRes),
-      ]);
-      if (!grnData.ok) throw new Error(formatApiErrorMessage(grnData));
-      const loadedGrns = grnData.data.items ?? grnData.data.grns ?? [];
-      setGrns(loadedGrns);
+      const commData = await parseApiResponse<{ items?: Commodity[]; commodities?: Commodity[] }>(commRes);
+      if (!grnResult.ok) throw new Error(grnResult.error);
+      setGrns(grnResult.items);
       if (commData.ok) {
         setCommodities(commData.data.items ?? commData.data.commodities ?? []);
       }
