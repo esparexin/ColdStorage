@@ -97,7 +97,7 @@ export function GrnSortingStep1Confirm(props: GrnSortingStep1ConfirmProps) {
         />
       ) : (
         <form onSubmit={handleSubmit} className={styles.formCard}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
             <div className={styles.formCardTitle}>Step 1: Confirm Existing Lot &amp; Generate Rent Bill</div>
             {isAlreadyVerified && (
               <Badge variant="success">

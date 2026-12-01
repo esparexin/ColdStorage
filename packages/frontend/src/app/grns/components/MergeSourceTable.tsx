@@ -67,7 +67,7 @@ export function MergeSourceTable({
                   {sg.grnNumber}
                 </span>
                 <div
-                  style={{ display: 'flex', gap: '4px', alignItems: 'center', marginTop: '2px' }}
+                  style={{ display: 'flex', gap: 'var(--space-1)', alignItems: 'center', marginTop: 'var(--space-0-5)' }}
                 >
                   <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
                     {formatDisplayDate(sg.date)}

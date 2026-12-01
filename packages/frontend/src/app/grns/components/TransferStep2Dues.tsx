@@ -43,7 +43,7 @@ export function TransferStep2Dues(props: TransferStep2DuesProps) {
       {/* Bag Details Card */}
       <div className={styles.compactCard}>
         <div className={styles.cardHeader}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
             <ShieldCheck size={14} aria-hidden="true" />
             <span>Bag Details</span>
           </span>
