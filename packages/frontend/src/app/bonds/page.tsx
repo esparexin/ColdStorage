@@ -6,7 +6,7 @@ import { FilterToolbar, PageHeader } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { DataTable } from '@/components/ui/DataTable';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
-import { requestWithAuth } from '@/lib/api-client';
+import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import { useFacility } from '@/context/FacilityContext';
 import { BondDetailsModal } from './components/BondDetailsModal';
 import { createBondsColumns } from './components/BondsColumns';
@@ -25,8 +25,6 @@ export default function BondsPage() {
   const pageSize = 20;
 
   const [selectedGrn, setSelectedGrn] = useState<Grn | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
 
   const fetchGrns = async () => {
     if (!selectedFacilityId) {
@@ -37,17 +35,13 @@ export default function BondsPage() {
     setLoading(true);
     setError(null);
     try {
-      // Fetch all GRNs — filter client-side for isBondForLoan
-      const res = await requestWithAuth(
-        `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?limit=100`,
-      );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? 'Failed to load facility GRNs');
+      // Fetch all GRNs across pages — filter client-side for isBondForLoan
+      const result = await fetchAllFacilityGrns(selectedFacilityId);
+      if (!result.ok) {
+        throw new Error(result.error);
       }
-      const data = (await res.json()) as { items?: Grn[] };
       // Only GRNs that are pledged/bonded
-      setGrns((data.items || []).filter((g) => g.isBondForLoan));
+      setGrns(result.items.filter((g) => g.isBondForLoan));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error loading bonds');
     } finally {
@@ -81,17 +75,16 @@ export default function BondsPage() {
   }, [grns, searchTerm, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredGrns.length / pageSize));
+  const safePage = Math.min(page, totalPages);
   const pagedGrns = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredGrns.slice(start, start + pageSize);
-  }, [filteredGrns, page, pageSize]);
+  }, [filteredGrns, safePage, pageSize]);
 
   // Bond details render from the already-loaded list entity, so opening a bond needs no
   // extra round-trip. Movement history is a GRN Stock concern and is not fetched here.
   const handleOpenDetail = (grn: Grn) => {
     setSelectedGrn(grn);
-    setLoadingDetail(false);
-    setDetailError(null);
   };
 
   const currentFacilityName =
@@ -163,7 +156,7 @@ export default function BondsPage() {
                 : `No bond GRNs recorded for ${currentFacilityName} yet.`
             }
             pagination={{
-              page,
+              page: safePage,
               pageSize,
               totalPages,
               totalRecords: filteredGrns.length,
@@ -177,10 +170,7 @@ export default function BondsPage() {
       {selectedGrn && (
         <BondDetailsModal
           selectedGrn={selectedGrn}
-          loadingDetail={loadingDetail}
-          detailError={detailError}
           onClose={() => setSelectedGrn(null)}
-          onRetry={() => handleOpenDetail(selectedGrn)}
         />
       )}
     </div>

@@ -8,7 +8,7 @@ import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { CustomerModel } from '../../../database/models/customer.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
-import { readLedgerBalance, readLedgerGroupedPairs } from '../ledger-balance.js';
+import { readLedgerBalanceMany, readLedgerGroupedPairs } from '../ledger-balance.js';
 import { toLedgerEntity } from '../inventory.mappers.js';
 
 export async function getFacilityInventorySummary(
@@ -66,13 +66,16 @@ export async function getCustomerStockSummary(
   }
 
   const grns = await GrnModel.find({ facilityId, customerId }).lean().exec();
-  const balances = await Promise.all(grns.map((g) => readLedgerBalance(facilityId, g.id)));
+  const balanceMap = await readLedgerBalanceMany(
+    facilityId,
+    grns.map((g) => g.id),
+  );
 
   const totalReceivedBags = grns.reduce((sum, g) => sum + (g.bags || 0), 0);
   const receivedSmallBags = grns.reduce((sum, g) => sum + (g.isCompositionVerified ? g.smallBags : 0), 0);
   const receivedBigBags = grns.reduce((sum, g) => sum + (g.isCompositionVerified ? g.bigBags : 0), 0);
-  const remainingSmallBags = balances.reduce((sum, b) => sum + b.smallBags, 0);
-  const remainingBigBags = balances.reduce((sum, b) => sum + b.bigBags, 0);
+  const remainingSmallBags = grns.reduce((sum, g) => sum + (balanceMap.get(g.id)?.smallBags ?? 0), 0);
+  const remainingBigBags = grns.reduce((sum, g) => sum + (balanceMap.get(g.id)?.bigBags ?? 0), 0);
   const remainingBags = remainingSmallBags + remainingBigBags;
   const netDeliveredBags = Math.max(0, totalReceivedBags - remainingBags);
 
