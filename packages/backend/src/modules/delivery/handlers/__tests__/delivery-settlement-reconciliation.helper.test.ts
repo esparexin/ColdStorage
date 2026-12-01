@@ -180,6 +180,32 @@ describe('delivery-settlement-reconciliation.helper', () => {
       expect(credited).toHaveLength(1);
       expect(credited[0]).toMatchObject({ id: 'del-3', amountCredited: 50 });
     });
+
+    it('sorts del-rpk- after outward challans and honors priorNonChallanObligation', () => {
+      const mixedChallans = [
+        { id: 'del-rpk-1', challanNumber: 'CHL-RPK', rentCharge: 500, date: new Date('2026-11-01') },
+        { id: 'del-out-1', challanNumber: 'CHL-OUT', rentCharge: 300, date: new Date('2026-11-02') },
+      ];
+      const payments = [
+        { id: 'p-season1', amountPaid: 1000, paymentDate: new Date('2026-11-03') },
+        { id: 'p-rest', amountPaid: 600, paymentDate: new Date('2026-11-04') },
+      ];
+      // Season 1 payment (1000) covers outward del-out-1 (300) and 700 of priorNonChallanObligation (1000 -> 300 left).
+      // p-rest (600) absorbs remaining 300 priorNonChallanObligation and credits 300 to del-rpk-1.
+      const creditedSeason1 = resolveCreditedChallansForPayment('p-season1', mixedChallans, payments, {
+        priorNonChallanObligation: 1000,
+      });
+      expect(creditedSeason1.map((c) => ({ id: c.id, amount: c.amountCredited }))).toEqual([
+        { id: 'del-out-1', amount: 300 },
+      ]);
+
+      const creditedRest = resolveCreditedChallansForPayment('p-rest', mixedChallans, payments, {
+        priorNonChallanObligation: 1000,
+      });
+      expect(creditedRest.map((c) => ({ id: c.id, amount: c.amountCredited }))).toEqual([
+        { id: 'del-rpk-1', amount: 300 },
+      ]);
+    });
   });
 });
 

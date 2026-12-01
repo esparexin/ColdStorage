@@ -202,6 +202,7 @@ export class RentService {
     const isHamaliOnly = Boolean(
       isRepackingReceipt || opInfo.isHamaliOnly || payment.notes?.includes('Consignment Merge Hamali Labor'),
     );
+    const repackingPreviousPaid = Math.max(0, Number(((delInfo.deliveryPaid ?? payment.amountPaid) - payment.amountPaid).toFixed(2)));
     const docDto: RentReceiptDocumentDto = {
       organization, facility, receiptNumber: payment.receiptNumber,
       grnNumber: grn.grnNumber, inwardReceiptNumber: grn.inwardReceiptNumber, inwardDate: grn.date,
@@ -213,7 +214,7 @@ export class RentService {
       bigBagPrice: grn.bigBagPrice ?? null, rentType: grn.rentType, rentMonths: grn.rentMonths ?? null,
       billingCyclePeriod: isRepackingReceipt ? 'Repacking' : isHamaliOnly ? 'Active Subscription Preserved (Rent: ₹0.00)' : billingCyclePeriod,
       totalRentObligation: isHamaliOnly ? (delInfo.deliveryObligation ?? payment.amountPaid) : (delInfo.deliveryObligation ?? summary.totalDue),
-      previousPaidAmount: isHamaliOnly ? 0 : previousPaidAmount,
+      previousPaidAmount: isRepackingReceipt ? repackingPreviousPaid : isHamaliOnly ? 0 : previousPaidAmount,
       amountPaid: payment.amountPaid, paymentMode: payment.paymentMode,
       remainingBalance: isRepackingReceipt ? (delInfo.deliveryRemaining ?? 0) : isHamaliOnly ? 0 : (delInfo.deliveryRemaining ?? summary.remainingBalance),
       paymentStatus: isRepackingReceipt ? ((delInfo.deliveryRemaining ?? 0) === 0 ? 'Settled' : 'Not Settled') : isHamaliOnly ? 'Settled' : summary.paymentStatus, isPreview: false, notes: payment.notes,

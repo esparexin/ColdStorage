@@ -37,6 +37,16 @@ export interface ReconcilablePayment {
   createdAt?: Date | string | null;
 }
 
+function compareChallanOrder(a: ReconcilableChallan, b: ReconcilableChallan): number {
+  const repackA = a.id.startsWith('del-rpk-') ? 1 : 0;
+  const repackB = b.id.startsWith('del-rpk-') ? 1 : 0;
+  if (repackA !== repackB) return repackA - repackB;
+  const timeA = new Date(a.date).getTime();
+  const timeB = new Date(b.date).getTime();
+  if (timeA !== timeB) return timeA - timeB;
+  return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
+}
+
 export function reconcileDeliveriesWithPayments(
   challans: ReconcilableChallan[],
   payments: ReconcilablePayment[],
@@ -46,17 +56,7 @@ export function reconcileDeliveriesWithPayments(
   if (challans.length === 0) return result;
 
   // 1. Sort non-repacking challans first, then repacking bills, chronologically within each group
-  const sortedChallans = [...challans].sort((a, b) => {
-    const repackA = a.id.startsWith('del-rpk-') ? 1 : 0;
-    const repackB = b.id.startsWith('del-rpk-') ? 1 : 0;
-    if (repackA !== repackB) return repackA - repackB;
-    const timeA = new Date(a.date).getTime();
-    const timeB = new Date(b.date).getTime();
-    if (timeA !== timeB) return timeA - timeB;
-    const createA = new Date(a.createdAt ?? 0).getTime();
-    const createB = new Date(b.createdAt ?? 0).getTime();
-    return createA - createB;
-  });
+  const sortedChallans = [...challans].sort(compareChallanOrder);
 
   // 2. Build lookup maps for fast matching
   const challanById = new Map<string, ReconcilableChallan>();
@@ -153,15 +153,11 @@ export function resolveCreditedChallansForPayment(
   targetPaymentId: string,
   challans: ReconcilableChallan[],
   payments: ReconcilablePayment[],
+  options?: { priorNonChallanObligation?: number },
 ): CreditedChallanResult[] {
   if (challans.length === 0 || payments.length === 0) return [];
 
-  const sortedChallans = [...challans].sort((a, b) => {
-    const timeA = new Date(a.date).getTime();
-    const timeB = new Date(b.date).getTime();
-    if (timeA !== timeB) return timeA - timeB;
-    return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
-  });
+  const sortedChallans = [...challans].sort(compareChallanOrder);
 
   const challanById = new Map<string, ReconcilableChallan>();
   const challanByNumber = new Map<string, ReconcilableChallan>();
@@ -183,6 +179,7 @@ export function resolveCreditedChallansForPayment(
   });
 
   const creditedMap = new Map<string, number>();
+  let priorRemaining = Math.max(0, Number(options?.priorNonChallanObligation ?? 0));
 
   for (const p of sortedPayments) {
     const amount = Number(p.amountPaid) || 0;
@@ -194,34 +191,30 @@ export function resolveCreditedChallansForPayment(
     else if (p.challanNumber && challanByNumber.has(p.challanNumber)) matchedId = challanByNumber.get(p.challanNumber)!.id;
     else if (p.gpNumber && challanByGp.has(p.gpNumber)) matchedId = challanByGp.get(p.gpNumber)!.id;
 
+    let pool = amount;
     if (matchedId) {
       const need = remainingNeedMap.get(matchedId) ?? 0;
       const credit = Math.min(need, amount);
       remainingNeedMap.set(matchedId, Number((need - credit).toFixed(2)));
       if (isTarget && credit > 0) creditedMap.set(matchedId, (creditedMap.get(matchedId) ?? 0) + credit);
+      pool = Number((amount - credit).toFixed(2));
+    }
 
-      let excess = Number((amount - credit).toFixed(2));
-      if (excess > 0) {
-        for (const c of sortedChallans) {
-          if (excess <= 0) break;
-          const rem = remainingNeedMap.get(c.id) ?? 0;
-          if (rem <= 0) continue;
-          const roll = Math.min(rem, excess);
-          remainingNeedMap.set(c.id, Number((rem - roll).toFixed(2)));
-          excess = Number((excess - roll).toFixed(2));
-          if (isTarget && roll > 0) creditedMap.set(c.id, (creditedMap.get(c.id) ?? 0) + roll);
-        }
-      }
-    } else {
-      let unallocated = amount;
+    if (pool > 0) {
       for (const c of sortedChallans) {
-        if (unallocated <= 0) break;
-        const need = remainingNeedMap.get(c.id) ?? 0;
-        if (need <= 0) continue;
-        const credit = Math.min(need, unallocated);
-        remainingNeedMap.set(c.id, Number((need - credit).toFixed(2)));
-        unallocated = Number((unallocated - credit).toFixed(2));
-        if (isTarget && credit > 0) creditedMap.set(c.id, (creditedMap.get(c.id) ?? 0) + credit);
+        if (pool <= 0) break;
+        if (c.id.startsWith('del-rpk-') && priorRemaining > 0) {
+          const absorbed = Math.min(priorRemaining, pool);
+          pool = Number((pool - absorbed).toFixed(2));
+          priorRemaining = Number((priorRemaining - absorbed).toFixed(2));
+          if (pool <= 0) break;
+        }
+        const rem = remainingNeedMap.get(c.id) ?? 0;
+        if (rem <= 0) continue;
+        const roll = Math.min(rem, pool);
+        remainingNeedMap.set(c.id, Number((rem - roll).toFixed(2)));
+        pool = Number((pool - roll).toFixed(2));
+        if (isTarget && roll > 0) creditedMap.set(c.id, (creditedMap.get(c.id) ?? 0) + roll);
       }
     }
   }

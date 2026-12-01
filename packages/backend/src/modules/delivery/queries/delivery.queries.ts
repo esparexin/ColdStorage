@@ -12,6 +12,21 @@ import { buildDeliveryBaseFilter, matchesDeliveryDerivedFilters } from './delive
 
 export { getDeliverySummary } from './delivery-summary.helper.js';
 
+async function resolvePriorObligationForRepack(
+  facilityId: string,
+  grnId: string,
+  challans: Array<{ id: string }>,
+): Promise<number> {
+  if (!challans.some((d) => d.id.startsWith('del-rpk-'))) return 0;
+  const grnDoc = await GrnModel.findOne({ id: grnId, facilityId })
+    .select('rentAmount hamaliAmount')
+    .lean()
+    .exec();
+  return grnDoc && (grnDoc.rentAmount ?? 0) > 0
+    ? (grnDoc.rentAmount ?? 0) + (grnDoc.hamaliAmount ?? 0)
+    : 0;
+}
+
 export async function getDeliveryById(
   facilityId: string,
   deliveryId: string,
@@ -20,12 +35,15 @@ export async function getDeliveryById(
   if (!doc) return null;
   const entity = toChallanEntity(doc);
   const [allChallans, paymentDocs] = await Promise.all([
-    DeliveryChallanModel.find({ facilityId, grnId: doc.grnId }).lean().exec(),
+    DeliveryChallanModel.find({ facilityId, grnId: doc.grnId, status: 'ISSUED' }).lean().exec(),
     RentPaymentModel.find({ facilityId, grnId: doc.grnId }, null, { lean: true })
       .sort({ paymentDate: 1, createdAt: 1 })
       .exec(),
   ]);
-  const reconciliationMap = reconcileDeliveriesWithPayments(allChallans, paymentDocs);
+  const prior = await resolvePriorObligationForRepack(facilityId, doc.grnId, allChallans);
+  const reconciliationMap = reconcileDeliveriesWithPayments(allChallans, paymentDocs, {
+    priorNonChallanObligation: prior,
+  });
   const recon = reconciliationMap.get(doc.id);
   const deliveryCharge = doc.rentCharge ?? 0;
   const deliveryPaid = recon?.rentTotalPaid ?? 0;
@@ -62,7 +80,7 @@ async function enrichDeliveryChallans(
     )
       .sort({ paymentDate: 1, createdAt: 1 })
       .exec(),
-    DeliveryChallanModel.find({ facilityId, grnId: { $in: grnIds } }).lean().exec(),
+    DeliveryChallanModel.find({ facilityId, grnId: { $in: grnIds }, status: 'ISSUED' }).lean().exec(),
   ]);
   const wanted = new Set(grnIds);
 
@@ -178,10 +196,11 @@ export async function listDeliveriesForGrn(
       .exec(),
   ]);
 
-  const hasRepack = docs.some((d) => d.id.startsWith('del-rpk-'));
-  const grnDoc = hasRepack ? await GrnModel.findOne({ id: grnId, facilityId }).select('rentAmount hamaliAmount').lean().exec() : null;
-  const prior = grnDoc && (grnDoc.rentAmount ?? 0) > 0 ? (grnDoc.rentAmount ?? 0) + (grnDoc.hamaliAmount ?? 0) : 0;
-  const reconciliationMap = reconcileDeliveriesWithPayments(docs, paymentDocs, { priorNonChallanObligation: prior });
+  const issuedDocs = docs.filter((d) => d.status === 'ISSUED');
+  const prior = await resolvePriorObligationForRepack(facilityId, grnId, issuedDocs);
+  const reconciliationMap = reconcileDeliveriesWithPayments(issuedDocs, paymentDocs, {
+    priorNonChallanObligation: prior,
+  });
 
   return docs.map((d) => {
     const entity = toChallanEntity(d);
