@@ -72,6 +72,7 @@ export function FacilitySection() {
       void refreshFacilities();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Failed to delete facility');
+      setDeleting(null);
     } finally {
       setDeletePending(false);
     }
@@ -156,8 +157,7 @@ export function FacilitySection() {
           <Button
             variant="ghost"
             size="sm"
-            disabled={!row.isActive}
-            onClick={() => setDeleting(row)}
+            onClick={() => { setActionError(null); setDeleting(row); }}
             aria-label={`Delete facility ${row.name}`}
             leftIcon={<Trash2 size={13} aria-hidden="true" />}
           >
