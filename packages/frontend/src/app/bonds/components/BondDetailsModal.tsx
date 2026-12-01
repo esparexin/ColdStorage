@@ -3,23 +3,16 @@
 import React from 'react';
 import type { Grn } from '@cold-storage/contracts';
 import { Badge, Button, Modal } from '@/components/ui';
-import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import styles from '../page.module.css';
 
 interface BondDetailsModalProps {
   selectedGrn: Grn;
-  loadingDetail: boolean;
-  detailError: string | null;
   onClose: () => void;
-  onRetry: () => void;
 }
 
 export function BondDetailsModal({
   selectedGrn,
-  loadingDetail,
-  detailError,
   onClose,
-  onRetry,
 }: BondDetailsModalProps) {
   const loanStatusLabel = (() => {
     if (selectedGrn.loanStatus === 'TAKEN') return 'Loan Active (Hold)';
@@ -46,11 +39,6 @@ export function BondDetailsModal({
       }
     >
       <div className={styles.modalBody}>
-        {loadingDetail ? (
-          <FeedbackStates.Loading label="Loading bond details..." />
-        ) : detailError ? (
-          <FeedbackStates.Error title="Error loading bond details" message={detailError} onRetry={onRetry} />
-        ) : (
           <div className={styles.bondDetailView}>
             {/* Bond identity */}
             <div className={styles.bondSection}>
@@ -166,7 +154,6 @@ export function BondDetailsModal({
               </dl>
             </div>
           </div>
-        )}
       </div>
     </Modal>
   );

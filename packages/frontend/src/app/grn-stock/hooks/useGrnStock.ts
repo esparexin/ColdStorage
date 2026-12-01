@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Commodity, Customer, Grn, GrnStatus } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import type { Grn, GrnStatus } from '@cold-storage/contracts';
+import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 
 interface UseGrnStockParams {
   selectedFacilityId: string | null;
@@ -9,8 +9,6 @@ interface UseGrnStockParams {
 
 export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStockParams) {
   const [grns, setGrns] = useState<Grn[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,15 +26,11 @@ export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStock
     setLoading(true);
     setError(null);
     try {
-      const res = await requestWithAuth(
-        `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?limit=100`,
-      );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? 'Failed to load facility GRNs');
+      const result = await fetchAllFacilityGrns(selectedFacilityId);
+      if (!result.ok) {
+        throw new Error(result.error);
       }
-      const data = (await res.json()) as { items?: Grn[] };
-      setGrns(data.items || []);
+      setGrns(result.items);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error loading GRNs');
     } finally {
@@ -48,32 +42,6 @@ export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStock
     void fetchGrns();
     setPage(1);
   }, [selectedFacilityId, canViewGrnStock]);
-
-  useEffect(() => {
-    if (!selectedFacilityId) {
-      setCustomers([]);
-      setCommodities([]);
-      return;
-    }
-    void (async () => {
-      try {
-        const [custRes, commRes] = await Promise.all([
-          requestWithAuth(`/api/customers?facilityId=${encodeURIComponent(selectedFacilityId)}`),
-          requestWithAuth('/api/commodities'),
-        ]);
-        if (custRes.ok) {
-          const data = (await custRes.json()) as { items?: Customer[] };
-          setCustomers(data.items || []);
-        }
-        if (commRes.ok) {
-          const data = (await commRes.json()) as { items?: Commodity[] };
-          setCommodities(data.items || []);
-        }
-      } catch {
-        // Non-critical lookups fallback
-      }
-    })();
-  }, [selectedFacilityId]);
 
   const filteredGrns = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -101,10 +69,11 @@ export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStock
   }, [grns]);
 
   const totalPages = Math.max(1, Math.ceil(filteredGrns.length / pageSize));
+  const safePage = Math.min(page, totalPages);
   const pagedGrns = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredGrns.slice(start, start + pageSize);
-  }, [filteredGrns, page, pageSize]);
+  }, [filteredGrns, safePage, pageSize]);
 
   const mergeInMap = useMemo(() => {
     const map = new Map<string, { sourceNumbers: string[]; date: string | Date | null }>();
@@ -133,15 +102,13 @@ export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStock
 
   return {
     grns,
-    customers,
-    commodities,
     loading,
     error,
     searchTerm,
     setSearchTerm,
     statusFilter,
     setStatusFilter,
-    page,
+    page: safePage,
     setPage,
     pageSize,
     fetchGrns,

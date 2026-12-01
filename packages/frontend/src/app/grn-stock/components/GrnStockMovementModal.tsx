@@ -8,11 +8,15 @@ import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { useSettings } from '@/context/SettingsContext';
 import { ORG_NAME_FALLBACK } from '@/lib/branding';
 import { printHtmlString } from '@/lib/print-document';
-import { parseMovementRow } from '../utils/grnMovementView.helper';
+import { parseMovementRow, type ParsedMovementRow } from '../utils/grnMovementView.helper';
 import { renderGrnStockHtml } from '../utils/renderGrnStockHtml';
 import styles from '../page.module.css';
 
 type MovementEntry = GrnMovementHistory['entries'][number];
+interface MovementTableRow {
+  entry: MovementEntry;
+  parsed: ParsedMovementRow;
+}
 
 interface GrnStockMovementModalProps {
   selectedGrn: Grn;
@@ -23,107 +27,86 @@ interface GrnStockMovementModalProps {
   onRetry: () => void;
 }
 
-function getMovementColumns(bagType?: string | null): DataTableColumn<MovementEntry>[] {
-  return [
-    {
-      key: 'date',
-      header: 'Date',
-      render: (entry) =>
-        new Date(entry.date).toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: '2-digit',
-          year: '2-digit',
-        }),
+const MOVEMENT_COLUMNS: DataTableColumn<MovementTableRow>[] = [
+  {
+    key: 'date',
+    header: 'Date',
+    render: ({ entry }) =>
+      new Date(entry.date).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: '2-digit',
+      }),
+  },
+  {
+    key: 'type',
+    header: 'Type',
+    render: ({ parsed }) => {
+      const badgeClass = {
+        inward: styles.typeInward,
+        mergeIn: styles.typeMergeIn,
+        mergeOut: styles.typeOutward,
+        transfer: styles.typeTransfer,
+        outward: styles.typeOutward,
+        reversal: styles.typeReversal,
+      }[parsed.badgeType];
+      return <span className={`${styles.typeTag} ${badgeClass}`}>{parsed.typeLabel}</span>;
     },
-    {
-      key: 'type',
-      header: 'Type',
-      render: (entry) => {
-        const p = parseMovementRow(entry, bagType);
-        const badgeClass = {
-          inward: styles.typeInward,
-          mergeIn: styles.typeMergeIn,
-          mergeOut: styles.typeOutward,
-          transfer: styles.typeTransfer,
-          outward: styles.typeOutward,
-          reversal: styles.typeReversal,
-        }[p.badgeType];
-        return <span className={`${styles.typeTag} ${badgeClass}`}>{p.typeLabel}</span>;
-      },
-    },
-    {
-      key: 'refNumber',
-      header: 'GP / Ref #',
-      render: (entry) => {
-        const p = parseMovementRow(entry, bagType);
-        return <span className={styles.refCell}>{p.refNumber}</span>;
-      },
-    },
-    {
-      key: 'small',
-      header: 'Small',
-      align: 'right',
-      render: (entry) => {
-        const p = parseMovementRow(entry, bagType);
-        return <span className={styles.numCell}>{p.smallDisplay}</span>;
-      },
-    },
-    {
-      key: 'big',
-      header: 'Big',
-      align: 'right',
-      render: (entry) => {
-        const p = parseMovementRow(entry, bagType);
-        return <span className={styles.numCell}>{p.bigDisplay}</span>;
-      },
-    },
-    {
-      key: 'hybrid',
-      header: 'Hybrid',
-      align: 'right',
-      render: (entry) => {
-        const p = parseMovementRow(entry, bagType);
-        return <span className={styles.numCell}>{p.hybridDisplay}</span>;
-      },
-    },
-    {
-      key: 'total',
-      header: 'Total',
-      align: 'right',
-      render: (entry) => {
-        const p = parseMovementRow(entry, bagType);
-        return (
-          <span className={`${styles.numCell} ${p.isReceived ? styles.receivedNum : ''}`}>
-            {p.totalDisplay}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'balance',
-      header: 'Balance',
-      align: 'right',
-      render: (entry) => (
-        <span className={`${styles.numCell} ${styles.closingNum}`}>
-          {entry.closingBags.toLocaleString('en-IN')}
-          {entry.closingBags === 0 && <span className={styles.closedTag}>CLOSED</span>}
-        </span>
-      ),
-    },
-    {
-      key: 'notes',
-      header: 'Notes',
-      render: (entry) => {
-        const p = parseMovementRow(entry, bagType);
-        return (
-          <span className={styles.notesCell} title={p.notes !== '—' ? p.notes : undefined}>
-            {p.notes}
-          </span>
-        );
-      },
-    },
-  ];
-}
+  },
+  {
+    key: 'refNumber',
+    header: 'GP / Ref #',
+    render: ({ parsed }) => <span className={styles.refCell}>{parsed.refNumber}</span>,
+  },
+  {
+    key: 'small',
+    header: 'Small',
+    align: 'right',
+    render: ({ parsed }) => <span className={styles.numCell}>{parsed.smallDisplay}</span>,
+  },
+  {
+    key: 'big',
+    header: 'Big',
+    align: 'right',
+    render: ({ parsed }) => <span className={styles.numCell}>{parsed.bigDisplay}</span>,
+  },
+  {
+    key: 'hybrid',
+    header: 'Hybrid',
+    align: 'right',
+    render: ({ parsed }) => <span className={styles.numCell}>{parsed.hybridDisplay}</span>,
+  },
+  {
+    key: 'total',
+    header: 'Total',
+    align: 'right',
+    render: ({ parsed }) => (
+      <span className={`${styles.numCell} ${parsed.isReceived ? styles.receivedNum : ''}`}>
+        {parsed.totalDisplay}
+      </span>
+    ),
+  },
+  {
+    key: 'balance',
+    header: 'Balance',
+    align: 'right',
+    render: ({ entry }) => (
+      <span className={`${styles.numCell} ${styles.closingNum}`}>
+        {entry.closingBags.toLocaleString('en-IN')}
+        {entry.closingBags === 0 && <span className={styles.closedTag}>CLOSED</span>}
+      </span>
+    ),
+  },
+  {
+    key: 'notes',
+    header: 'Notes',
+    render: ({ parsed }) => (
+      <span className={styles.notesCell} title={parsed.notes !== '—' ? parsed.notes : undefined}>
+        {parsed.notes}
+      </span>
+    ),
+  },
+];
 
 export function GrnStockMovementModal({
   selectedGrn,
@@ -135,9 +118,13 @@ export function GrnStockMovementModal({
 }: GrnStockMovementModalProps) {
   const { settings } = useSettings();
   const orgName = settings?.orgName || ORG_NAME_FALLBACK;
-  const movementColumns = React.useMemo(
-    () => getMovementColumns(selectedGrn.bagType),
-    [selectedGrn.bagType],
+  const movementRows = React.useMemo<MovementTableRow[]>(
+    () =>
+      (history?.entries ?? []).map((entry) => ({
+        entry,
+        parsed: parseMovementRow(entry, selectedGrn.bagType),
+      })),
+    [history?.entries, selectedGrn.bagType],
   );
 
   const handlePrint = () => {
@@ -216,9 +203,9 @@ export function GrnStockMovementModal({
             {/* Movement Table */}
             <div className={styles.movementTableSection}>
               <DataTable
-                columns={movementColumns}
-                rows={history.entries}
-                rowKey={(entry, idx) => `${entry.grnId}-${entry.type}-${idx}`}
+                columns={MOVEMENT_COLUMNS}
+                rows={movementRows}
+                rowKey={(row, idx) => `${row.entry.grnId}-${row.entry.type}-${idx}`}
                 caption="Customer Bag Movement"
               />
             </div>
