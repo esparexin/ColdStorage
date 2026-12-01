@@ -6,8 +6,10 @@ import {
   type Role,
   type UpdateFacilityInput,
 } from '@cold-storage/contracts';
+import { CustomerModel } from '../../database/models/customer.model.js';
 import { FacilityModel } from '../../database/models/facility.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
+import { GroupModel } from '../../database/models/group.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
 import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { UserModel } from '../../database/models/user.model.js';
@@ -59,8 +61,10 @@ export class FacilityService {
     userFacilityIds: string[],
     role: Role = 'READ_ONLY',
     includeInactive = false,
+    globalScopeOverride?: boolean,
   ): Promise<Facility[]> {
-    const filter: Record<string, unknown> = hasGlobalFacilityScope(role)
+    const isGlobal = globalScopeOverride ?? hasGlobalFacilityScope(role);
+    const filter: Record<string, unknown> = isGlobal
       ? {}
       : { id: { $in: userFacilityIds } };
     if (!includeInactive) {
@@ -84,11 +88,13 @@ export class FacilityService {
       return false;
     }
 
-    const [grns, inventory, rentPayments, assignedUsers] = await Promise.all([
+    const [grns, inventory, rentPayments, assignedUsers, groups, customers] = await Promise.all([
       GrnModel.countDocuments({ facilityId: id }).exec(),
       InventoryTransactionModel.countDocuments({ facilityId: id }).exec(),
       RentPaymentModel.countDocuments({ facilityId: id }).exec(),
       UserModel.countDocuments({ facilityIds: id }).exec(),
+      GroupModel.countDocuments({ facilityId: id }).exec(),
+      CustomerModel.countDocuments({ facilityIds: id }).exec(),
     ]);
 
     if (grns > 0 || inventory > 0 || rentPayments > 0) {
@@ -98,10 +104,10 @@ export class FacilityService {
           'Deactivate it instead.',
       );
     }
-    if (assignedUsers > 0) {
+    if (assignedUsers > 0 || groups > 0 || customers > 0) {
       throw new Error(
-        `Facility cannot be deleted: ${assignedUsers} user account(s) are still assigned to it. ` +
-          'Reassign them first, or deactivate the facility instead.',
+        `Facility cannot be deleted: ${assignedUsers} user(s), ${groups} group(s), and ${customers} customer(s) still reference it. ` +
+          'Reassign or remove them first, or deactivate the facility instead.',
       );
     }
 

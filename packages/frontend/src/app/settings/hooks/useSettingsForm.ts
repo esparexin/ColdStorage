@@ -47,13 +47,17 @@ export function useSettingsForm() {
     baselineRef.current = next;
   }, []);
 
-  /** Keeps the dirty-state baseline aligned when the logo asset changes outside the text fields. */
-  const syncLogoAssetId = useCallback((assetId: string | null) => {
-    setLogoAssetId(assetId);
-    if (baselineRef.current) {
-      baselineRef.current = { ...baselineRef.current, logoAssetId: assetId };
-    }
-  }, []);
+  /** Keeps the dirty-state baseline aligned and updates SettingsContext when the logo changes. */
+  const syncLogoAssetId = useCallback(
+    (assetId: string | null) => {
+      setLogoAssetId(assetId);
+      if (baselineRef.current) {
+        baselineRef.current = { ...baselineRef.current, logoAssetId: assetId };
+      }
+      void refreshSettings();
+    },
+    [refreshSettings],
+  );
 
   const {
     logoUploading,
@@ -124,11 +128,7 @@ export function useSettingsForm() {
   useEffect(() => {
     if (!settings) return;
     const next = toSnapshot(settings);
-    if (baselineRef.current === null) {
-      hydrate(next);
-      return;
-    }
-    if (!isDirty) {
+    if (baselineRef.current === null || !isDirty) {
       hydrate(next);
     }
   }, [settings, isDirty, hydrate]);
@@ -179,6 +179,10 @@ export function useSettingsForm() {
 
   const handleSaveBackupPolicy = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (!isConfigured && validateOrgFields({ orgName, address, contact, gstin, printFooter, timezone })) {
+      setSaveError('Please configure Organization Identity details first before saving backup policy.');
+      return false;
+    }
     const error = validateBackupFields(retentionDays);
     if (error) {
       setSaveError(error);

@@ -36,11 +36,12 @@ facilityRouter.get('/', requirePermission('facility:view'), async (req: Request,
   try {
     const query = facilityQuerySchema.safeParse(req.query);
     const includeInactive = query.success ? (query.data.includeInactive ?? false) : false;
-    // Tenancy scope resolves inside the service via hasGlobalFacilityScope(role).
+    // Tenancy scope prefers DB-resolved gateState.hasGlobalScope with static fallback.
     const facilities = await facilityService.listFacilities(
       req.user!.facilityIds,
       req.user!.role,
       includeInactive,
+      req.gateState?.hasGlobalScope,
     );
     res.status(200).json({ items: facilities, total: facilities.length });
   } catch (err: unknown) {

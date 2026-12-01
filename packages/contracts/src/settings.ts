@@ -20,7 +20,7 @@ export const systemSettingsSchema = z.object({
   timezone: z.string().default('Asia/Kolkata'),
   backupPolicy: z
     .object({
-      retentionDays: z.number().int().default(30),
+      retentionDays: z.number().int().min(1).max(365).default(30),
       backupEnabled: z.boolean().default(true),
     })
     .default({}),
