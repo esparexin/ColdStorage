@@ -1,9 +1,51 @@
-import { type GrnProfileTab, type RentType, resolveTotalRentObligation } from '@cold-storage/contracts';
+import {
+  type GrnProfileTab,
+  type RentType,
+  resolveEffectiveGrnRentType,
+  resolveTotalRentObligation,
+} from '@cold-storage/contracts';
+import { CommodityModel } from '../../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
+import { RentExtensionModel } from '../../database/models/rent-extension.model.js';
 import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
+import { computeFirstSeasonHamali, type HamaliCommodityConfig } from '../common/hamali-resolution.js';
 import { ledgerSignedComposition } from '../inventory/ledger-polarity.js';
+
+/** Computes total GRN rent liability for tab classification using extensions and Hamali share. */
+export function computeGrnTabLiability(params: {
+  rentType?: string | null;
+  inwardDate?: Date | string | null;
+  bags: number;
+  rentAmount?: number | null;
+  outwardRentCharges: number;
+  repackCharges: number;
+  extensionAmounts?: number[];
+  hamaliRate?: number | null;
+  hamaliAmount?: number | null;
+  commodity?: HamaliCommodityConfig | null;
+}): number {
+  const effectiveRentType = resolveEffectiveGrnRentType({
+    rentType: (params.rentType ?? 'Seasonal') as RentType,
+    inwardDate: params.inwardDate,
+  });
+  const hamaliShare = computeFirstSeasonHamali(
+    params.bags,
+    params.commodity,
+    undefined,
+    params.hamaliRate,
+    params.hamaliAmount,
+  );
+  return resolveTotalRentObligation({
+    rentType: effectiveRentType,
+    rentAmount: params.rentAmount,
+    outwardRentCharges: params.outwardRentCharges,
+    repackCharges: params.repackCharges,
+    extensionAmounts: params.extensionAmounts,
+    hamaliShare,
+  });
+}
 
 export interface GrnTabRentSummary {
   remainingBalance: number;
@@ -33,7 +75,7 @@ export async function resolveGrnFacilityTabSummaries(
   selectedTab?: GrnProfileTab,
 ): Promise<GrnFacilityTabResolution> {
   const isRepackId = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
-  const [deliveryAgg, paymentAgg, facilityGrns, ledgerAgg] = await Promise.all([
+  const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg, commodities] = await Promise.all([
     DeliveryChallanModel.aggregate<{ _id: string; totalDelivered: number; totalRentCharge: number; totalRepackCharge: number }>([
       { $match: { facilityId, status: 'ISSUED' } },
       {
@@ -49,8 +91,12 @@ export async function resolveGrnFacilityTabSummaries(
       { $match: { facilityId } },
       { $group: { _id: '$grnId', totalPaid: { $sum: '$amountPaid' } } },
     ]),
+    RentExtensionModel.aggregate<{ _id: string; amounts: number[] }>([
+      { $match: { facilityId } },
+      { $group: { _id: '$grnId', amounts: { $push: '$finalAmount' } } },
+    ]),
     GrnModel.find({ facilityId })
-      .select('id bags status mergedIntoGrnId mergedIntoGrnNumber rentAmount rentType remarks')
+      .select('id bags date status mergedIntoGrnId mergedIntoGrnNumber rentAmount rentType commodityId hamaliRate hamaliAmount remarks')
       .lean()
       .exec(),
     InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>([
@@ -63,12 +109,15 @@ export async function resolveGrnFacilityTabSummaries(
         },
       },
     ]),
+    CommodityModel.find({}).select('id isHamaliApplicable hamaliRate').lean().exec(),
   ]);
 
   const deliveredMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalDelivered]));
   const rentChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRentCharge]));
   const repackChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRepackCharge]));
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
+  const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
+  const commodityMap = new Map(commodities.map((c) => [c.id, c]));
   const ledgerMap = new Map<string, number>(
     ledgerAgg.map((l) => [
       String(l._id),
@@ -99,11 +148,17 @@ export async function resolveGrnFacilityTabSummaries(
     const repackCharges = repackChargeMap.get(grn.id) ?? 0;
     const totalPaid = paymentMap.get(grn.id) ?? 0;
 
-    const effectiveLiability = resolveTotalRentObligation({
-      rentType: (grn.rentType ?? 'Seasonal') as RentType,
+    const effectiveLiability = computeGrnTabLiability({
+      rentType: grn.rentType,
+      inwardDate: grn.date,
+      bags: grn.bags,
       rentAmount: grn.rentAmount,
       outwardRentCharges: outwardRent,
       repackCharges,
+      extensionAmounts: extensionMap.get(grn.id),
+      hamaliRate: grn.hamaliRate,
+      hamaliAmount: grn.hamaliAmount,
+      commodity: grn.commodityId ? commodityMap.get(grn.commodityId) : null,
     });
     const remainingLiability = Math.max(0, Number((effectiveLiability - totalPaid).toFixed(2)));
     const paymentStatus: 'Settled' | 'Not Settled' = remainingLiability === 0 ? 'Settled' : 'Not Settled';

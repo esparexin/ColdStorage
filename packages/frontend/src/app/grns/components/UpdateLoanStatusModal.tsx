@@ -76,7 +76,7 @@ export function UpdateLoanStatusModal({
             isLoading={submitting}
             disabled={submitting}
           >
-            {targetStatus === 'CLEARED' ? 'Confirm Loan Settlement' : 'Save Loan Status'}
+            {targetStatus === 'CLEARED' ? 'Mark Loan Cleared' : 'Save Loan Status'}
           </Button>
         </>
       }
@@ -104,7 +104,7 @@ export function UpdateLoanStatusModal({
             onChange={(e) => setTargetStatus(e.target.value as LoanStatus)}
           >
             {grn.loanStatus === 'TAKEN' && (
-              <option value="CLEARED">Loan Cleared (Record Payment &amp; Lift Outward Hold)</option>
+              <option value="CLEARED">Loan Cleared (Lift Outward Hold)</option>
             )}
             <option value="TAKEN">Loan Taken (Active Lien — Block Outward Delivery)</option>
             <option value="NOT_TAKEN">Loan Not Taken (Pledge Only — Allow Outward Delivery)</option>

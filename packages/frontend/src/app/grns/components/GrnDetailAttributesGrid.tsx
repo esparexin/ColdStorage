@@ -203,7 +203,7 @@ export function GrnDetailAttributesGrid({ grn, allGrns = [], movements }: GrnDet
       <div className={styles.detailItem}>
         <span className={styles.detailLabel}>Storage Mark</span>
         <span className={styles.detailValue}>
-          <strong>{grn.grnNumber}</strong>
+          <strong>{grn.storageMark || grn.grnNumber}</strong>
           {mergedStorageMarks.length > 0 && (
             <span className={styles.mergedSubValue}> ({mergedStorageMarks.join(', ')})</span>
           )}

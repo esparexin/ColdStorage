@@ -3,6 +3,7 @@ import type { BagType, Commodity, Customer, Grn, LoanStatus, RentType } from '@c
 import { requestWithAuth } from '@/lib/api-client';
 import {
   buildCreateGrnPayload,
+  buildEditGrnPayload,
   focusField,
   GRN_FIELD_ID_MAP,
   parseNumericInput,
@@ -54,7 +55,7 @@ export function useCreateGrnForm(
 
   useEffect(() => {
     let active = true;
-    if (facilityId) {
+    if (!isEdit && facilityId) {
       requestWithAuth(`/api/facilities/${encodeURIComponent(facilityId)}/grns/next-grn-number`)
         .then((res) => (res.ok ? res.json() : null))
         .then((d: { lastCreatedGrn?: string | null; nextGrn?: string } | null) => {
@@ -65,7 +66,7 @@ export function useCreateGrnForm(
         .catch(() => {});
     }
     return () => { active = false; };
-  }, [facilityId]);
+  }, [isEdit, facilityId]);
 
   const clearFieldError = (key: string) => {
     setFieldErrors((prev) => {
@@ -76,7 +77,7 @@ export function useCreateGrnForm(
     });
   };
 
-  const { isCheckingGrn, isGrnInvalid, handleGrnBlur } = useLiveGrnValidation({
+  const { isGrnInvalid, handleGrnBlur } = useLiveGrnValidation({
     facilityId,
     createGrnNumber,
     isEdit,
@@ -189,10 +190,19 @@ export function useCreateGrnForm(
     }
   };
 
-  const isDirty = Boolean(
-    createGrnNumber.trim() || createCustomerId || createCommodityId || createBags ||
-    createPartyMark.trim() || createVehicleNumber.trim() || createRemarks.trim() || isBondForLoan,
-  );
+  const isDirty = isEdit && initialGrn
+    ? buildEditGrnPayload({
+        initialGrn, structuralLocked, createCustomerId, createDate, createCommodityId,
+        createChamber, createBags, createBagType: initialGrn.bagType, createRentType,
+        createRentMonths: initialGrn.rentMonths ?? '', createRentAmount: initialGrn.rentAmount ?? '',
+        createBagPrice: initialGrn.bagPrice ?? '', createSmallBagPrice: initialGrn.smallBagPrice ?? '',
+        createBigBagPrice: initialGrn.bigBagPrice ?? '', createTotalBagsWeight: initialGrn.totalBagsWeight ?? '',
+        createPartyMark, createVehicleNumber, createRemarks,
+      }).hasChanges
+    : Boolean(
+        createGrnNumber.trim() || createCustomerId || createCommodityId || createBags ||
+        createPartyMark.trim() || createVehicleNumber.trim() || createRemarks.trim() || isBondForLoan,
+      );
 
   return {
     createDate, setCreateDate,
@@ -221,6 +231,6 @@ export function useCreateGrnForm(
     createRemarks, setCreateRemarks,
     isBondForLoan, setIsBondForLoan, loanStatus, setLoanStatus,
     modalError, fieldErrors, submitting, isDirty, handleSubmit,
-    isCheckingGrn, isGrnInvalid, handleGrnBlur,
+    isGrnInvalid, handleGrnBlur,
   };
 }

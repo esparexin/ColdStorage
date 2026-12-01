@@ -11,7 +11,6 @@ export function resolveGrnLifecycleStatus(row: {
   bags: number;
   closingBags?: number | null;
   netDeliveredBags?: number | null;
-  rentPaymentStatus?: 'Settled' | 'Not Settled' | null;
   mergedIntoGrnNumber?: string | null;
   mergedIntoGrnId?: string | null;
   remarks?: string | null;
