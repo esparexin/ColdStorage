@@ -138,8 +138,8 @@ export async function executeGrnImport(
       rentType: rentTypeSchema.safeParse(row.rentType).data ?? row.rentType,
       rentMonths,
       rentAmount: parseFloat(row.rentAmountStr),
-      gpNumber: null,
-      marks: null,
+      gpNumber: row.gpNumber ?? null,
+      marks: row.marks ?? null,
       vehicleNumber: row.vehicleNumber || null,
       remarks: row.remarks || null,
     });
@@ -167,9 +167,6 @@ export async function executeGrnImport(
         ...contractCheck.data,
         customerId: customerId!,
         commodityId: commodityId!,
-        gpNumber: row.gpNumber ?? null,
-        marks: row.marks ?? null,
-        remarks: row.remarks ?? null,
       };
 
       // Legacy import path preserved pending an approved CSV compatibility policy:

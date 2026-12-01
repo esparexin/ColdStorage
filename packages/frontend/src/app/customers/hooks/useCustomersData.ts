@@ -45,6 +45,10 @@ setCustomers(data.items ?? []);
     } finally {
       if (isCurrent()) setLoading(false);
     }
+  }, [selectedFacilityId, beginRequest]);
+
+  useEffect(() => {
+    setPage(1);
   }, [selectedFacilityId]);
 
   useEffect(() => {
@@ -58,15 +62,17 @@ setCustomers(data.items ?? []);
   }, [customers, searchTerm]);
 
   const totalPages = Math.ceil(filteredCustomers.length / CUSTOMER_PAGE_SIZE);
+  const safePage = totalPages > 0 ? Math.min(page, totalPages) : 1;
 
   return {
+    allCustomers: customers,
     customers: filteredCustomers.slice(
-      (page - 1) * CUSTOMER_PAGE_SIZE,
-      page * CUSTOMER_PAGE_SIZE,
+      (safePage - 1) * CUSTOMER_PAGE_SIZE,
+      safePage * CUSTOMER_PAGE_SIZE,
     ),
     totalCustomers: filteredCustomers.length,
     totalPages,
-    page,
+    page: safePage,
     setPage,
     pageSize: CUSTOMER_PAGE_SIZE,
     loading,

@@ -60,8 +60,9 @@ export class CustomerService {
     userFacilityIds: string[] = [],
     role: Role = 'READ_ONLY',
     search?: string,
+    globalScopeOverride?: boolean,
   ): Promise<Customer[]> {
-    const hasGlobalScope = hasGlobalFacilityScope(role);
+    const hasGlobalScope = globalScopeOverride ?? hasGlobalFacilityScope(role);
     let query: Record<string, unknown> = {};
 
     if (facilityId) {

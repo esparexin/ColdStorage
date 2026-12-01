@@ -16,6 +16,11 @@ export const customerRouter = asyncRouter();
 customerRouter.use(authenticate);
 customerRouter.use(requirePasswordChanged);
 
+function hasCustomerAccess(req: Request, facilityId: string): boolean {
+  if (req.gateState?.hasGlobalScope) return true;
+  return inFacilityScope(req.user!.role, req.user!.facilityIds, facilityId);
+}
+
 customerRouter.post('/', requirePermission('customer:manage'), async (req: Request, res: Response): Promise<void> => {
   const parseResult = createCustomerSchema.safeParse(req.body);
   if (!parseResult.success) {
@@ -24,7 +29,7 @@ customerRouter.post('/', requirePermission('customer:manage'), async (req: Reque
   }
 
   // The customer is registered for a single facility; it must be inside the caller's scope.
-  if (!inFacilityScope(req.user!.role, req.user!.facilityIds, parseResult.data.facilityId)) {
+  if (!hasCustomerAccess(req, parseResult.data.facilityId)) {
     res.status(403).json({
       error: `Access denied: User is not authorized to register customer for facility '${parseResult.data.facilityId}'`,
     });
@@ -44,12 +49,13 @@ customerRouter.get('/', requirePermission('customer:view'), async (req: Request,
   try {
     const facilityId = typeof req.query.facilityId === 'string' ? req.query.facilityId : undefined;
     const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-    // Tenancy scope resolves inside the service via hasGlobalFacilityScope(role).
+    // Tenancy scope prefers DB-resolved gateState.hasGlobalScope with static fallback.
     const customers = await customerService.listCustomers(
       facilityId,
       req.user!.facilityIds,
       req.user!.role,
       search,
+      req.gateState?.hasGlobalScope,
     );
     res.status(200).json({ items: customers, total: customers.length });
   } catch (err: unknown) {
@@ -71,9 +77,7 @@ customerRouter.get(
 
       // Verify caller is authorized for at least one facility the customer is associated with
       {
-        const hasAccess = customer.facilityIds.some((fid) =>
-          inFacilityScope(req.user!.role, req.user!.facilityIds, fid),
-        );
+        const hasAccess = customer.facilityIds.some((fid) => hasCustomerAccess(req, fid));
         if (!hasAccess) {
           res.status(403).json({ error: 'Access denied: Customer does not belong to your assigned facilities' });
           return;
@@ -106,9 +110,7 @@ customerRouter.patch(
       }
 
       {
-        const hasAccess = existing.facilityIds.some((fid) =>
-          inFacilityScope(req.user!.role, req.user!.facilityIds, fid),
-        );
+        const hasAccess = existing.facilityIds.some((fid) => hasCustomerAccess(req, fid));
         if (!hasAccess) {
           res.status(403).json({ error: 'Access denied: Customer does not belong to your assigned facilities' });
           return;

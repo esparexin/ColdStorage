@@ -21,6 +21,7 @@ export default function CustomersPage() {
   const { hasPermission } = usePermissions();
   const { selectedFacilityId } = useFacility();
   const {
+    allCustomers,
     customers,
     loading,
     error,
@@ -123,7 +124,7 @@ export default function CustomersPage() {
         <CustomerFormModal
           customer={editingCustomer}
           selectedFacilityId={selectedFacilityId}
-          existingCustomers={customers}
+          existingCustomers={allCustomers}
           onClose={closeModal}
           onSuccess={() => {
             closeModal();

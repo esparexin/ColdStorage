@@ -84,6 +84,17 @@ async function assertFacilityAssignable(req: Request, facilityIds?: string[]): P
   }
 }
 
+async function assertTargetUserInScope(req: Request, targetUserId: string): Promise<void> {
+  const { userRepository } = await import('../modules/users/user.repository.js');
+  const existing = await userRepository.findById(targetUserId);
+  if (!existing) return;
+  const global = req.gateState?.hasGlobalScope ?? hasGlobalFacilityScope(req.user!.role);
+  if (!global && (existing.facilityIds.length === 0 || hasGlobalFacilityScope(existing.role as never))) {
+    throw new Error('Unauthorized: Cannot manage user outside assigned facility scope');
+  }
+  await assertFacilityAssignable(req, existing.facilityIds);
+}
+
 userRouter.post('/', async (req: Request, res: Response): Promise<void> => {
   const parseResult = createUserSchema.safeParse(req.body);
   if (!parseResult.success) {
@@ -134,6 +145,7 @@ userRouter.patch('/:id', async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
+    await assertTargetUserInScope(req, targetId);
     await assertAssignable(req.user!.userId, parseResult.data.roleId, parseResult.data.role);
     await assertFacilityAssignable(req, parseResult.data.facilityIds);
     const user = await userService.updateUser(targetId, parseResult.data, req.user!.userId);
@@ -159,8 +171,10 @@ userRouter.post('/:id/reset-password', async (req: Request, res: Response): Prom
   }
 
   try {
+    const targetId = getParamId(req.params.id);
+    await assertTargetUserInScope(req, targetId);
     const user = await userService.resetUserPassword(
-      getParamId(req.params.id),
+      targetId,
       parseResult.data,
       req.user!.userId,
     );

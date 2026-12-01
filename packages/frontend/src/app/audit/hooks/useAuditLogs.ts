@@ -12,6 +12,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useFacility } from '@/context/FacilityContext';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { requestWithAuth } from '@/lib/api-client';
+import { resolveAuditDisplayPagination } from './auditPagination.helper';
 
 export const AUDIT_PAGE_SIZE = 50;
 
@@ -67,7 +68,11 @@ export function useAuditLogs(canViewAudit: boolean) {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [canViewAudit, selectedFacilityId, userRole, page, severityFilter, eventTypeFilter]);
+  }, [canViewAudit, selectedFacilityId, userRole, page, severityFilter, eventTypeFilter, beginRequest]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [selectedFacilityId]);
 
   useEffect(() => {
     void fetchLogs();
@@ -85,13 +90,25 @@ export function useAuditLogs(canViewAudit: boolean) {
     );
   }, [logs, searchTerm]);
 
+  const { totalLogs: displayTotalLogs, totalPages: displayTotalPages } = useMemo(
+    () =>
+      resolveAuditDisplayPagination(
+        searchTerm,
+        filteredLogs.length,
+        totalLogs,
+        totalPages,
+        AUDIT_PAGE_SIZE,
+      ),
+    [searchTerm, filteredLogs.length, totalLogs, totalPages],
+  );
+
   const currentFacilityName =
     availableFacilities.find((f) => f.id === selectedFacilityId)?.name ?? 'All Facilities';
 
   return {
     logs,
-    totalLogs,
-    totalPages,
+    totalLogs: displayTotalLogs,
+    totalPages: displayTotalPages,
     page,
     setPage,
     pageSize: AUDIT_PAGE_SIZE,
