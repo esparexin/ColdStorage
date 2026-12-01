@@ -3,9 +3,6 @@ import type { DeliveryChallan } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { requestWithAuth } from '@/lib/api-client';
 import {
-  filterDeliveries,
-  hasDeliveryClientFilters,
-  resolveDisplayPagination,
   type DeliveryRentStatusFilter,
   type DeliveryStatusTab,
 } from './deliveryFilter.helper';
@@ -67,10 +64,12 @@ export function useDeliveries(
       const params = new URLSearchParams();
       params.set('page', String(page));
       params.set('limit', String(DELIVERY_PAGE_SIZE));
-
-      // For active, closed, or due payment tabs, fetch ISSUED from server.
-      if (statusTab === 'ACTIVE' || statusTab === 'CLOSED' || statusTab === 'DUE') {
-        params.set('status', 'ISSUED');
+      params.set('tab', statusTab === '' ? 'ALL' : statusTab);
+      if (rentStatusFilter === 'DUE' || rentStatusFilter === 'SETTLED') {
+        params.set('rentStatus', rentStatusFilter);
+      }
+      if (searchTerm.trim()) {
+        params.set('search', searchTerm.trim());
       }
 
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/deliveries?${params.toString()}`;
@@ -90,7 +89,7 @@ export function useDeliveries(
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [selectedFacilityId, page, statusTab, beginRequest]);
+  }, [selectedFacilityId, page, statusTab, rentStatusFilter, searchTerm, beginRequest]);
 
   useEffect(() => {
     void fetchDeliveries();
@@ -113,27 +112,6 @@ export function useDeliveries(
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const filteredDeliveries = useMemo(() => {
-    return filterDeliveries(deliveries, searchTerm, rentStatusFilter, statusTab);
-  }, [deliveries, searchTerm, rentStatusFilter, statusTab]);
-
-  const hasClientFilters = useMemo(
-    () => hasDeliveryClientFilters(searchTerm, rentStatusFilter),
-    [searchTerm, rentStatusFilter],
-  );
-
-  const { totalDeliveries: displayTotalDeliveries, totalPages: displayTotalPages } = useMemo(
-    () =>
-      resolveDisplayPagination(
-        hasClientFilters,
-        filteredDeliveries.length,
-        totalDeliveries,
-        totalPages,
-        DELIVERY_PAGE_SIZE,
-      ),
-    [hasClientFilters, filteredDeliveries.length, totalDeliveries, totalPages],
-  );
-
   const currentFacilityName = useMemo(() => {
     return (
       availableFacilities.find((f) => f.id === selectedFacilityId)?.name ??
@@ -150,9 +128,9 @@ export function useDeliveries(
 
   return {
     deliveries,
-    filteredDeliveries,
-    totalDeliveries: displayTotalDeliveries,
-    totalPages: displayTotalPages,
+    filteredDeliveries: deliveries,
+    totalDeliveries,
+    totalPages,
     page,
     setPage,
     pageSize: DELIVERY_PAGE_SIZE,

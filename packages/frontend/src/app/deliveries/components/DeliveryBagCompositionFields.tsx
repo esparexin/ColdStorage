@@ -44,8 +44,6 @@ interface DeliveryBagCompositionFieldsProps {
   onBigBagsChange: (value: number | '') => void;
   outwardRent?: number;
   fieldErrors?: Record<string, string>;
-  onPayRent?: (account: RentSummaryDto) => void;
-  canPayRent?: boolean;
   rentSummary?: RentSummaryDto | null;
   hamaliRate?: number | null;
 }
@@ -107,8 +105,10 @@ export function DeliveryBagCompositionFields({
     hasSeasonalRates: Boolean(seasonalRates?.small || seasonalRates?.big),
   });
   const rates = resolveOutwardRates(rentType, { smallBagPrice, bigBagPrice, bagPrice });
+  const hasExplicitRates = smallBagPrice != null || bigBagPrice != null || bagPrice != null;
   const effectiveSeasonalRates = isSeasonalTransitioned && seasonalRates ? seasonalRates : rates;
-  const effectiveMonthlyRates = monthlyRates ?? rates;
+  const effectiveMonthlyRates =
+    rentType === 'Monthly' && isSeasonalTransitioned && hasExplicitRates ? rates : (monthlyRates ?? rates);
   const excludePeriodKeys = useMemo(
     () => toExcludedPeriodKeys(rentSummary?.extensions ?? []),
     [rentSummary?.extensions],
@@ -231,8 +231,6 @@ export function DeliveryBagCompositionFields({
         monthlyRates={effectiveMonthlyRates}
         rentMonths={rentMonths}
         totalRent={outwardRent}
-        remainingStock={remainingStock}
-        totalStock={availableTotal}
         hamaliRate={hamaliRate}
         excludePeriodKeys={excludePeriodKeys}
       />

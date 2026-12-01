@@ -229,10 +229,20 @@ export const deliverySummarySchema = z.object({
 
 export type DeliverySummary = z.infer<typeof deliverySummarySchema>;
 
+export const deliveryTabSchema = z.enum(['ALL', 'ACTIVE', 'DUE', 'CLOSED']);
+export type DeliveryTabQuery = z.infer<typeof deliveryTabSchema>;
+export const deliveryRentStatusQuerySchema = z.enum(['DUE', 'SETTLED']);
+export type DeliveryRentStatusQuery = z.infer<typeof deliveryRentStatusQuerySchema>;
+
+const upperTrim = (val: unknown) => (typeof val === 'string' ? val.trim().toUpperCase() : val);
+
 export const deliveryQuerySchema = z.object({
   grnId: z.string().optional(),
   customerId: z.string().optional(),
   status: deliveryStatusSchema.optional(),
+  tab: z.preprocess(upperTrim, deliveryTabSchema).optional(),
+  rentStatus: z.preprocess(upperTrim, deliveryRentStatusQuerySchema).optional(),
+  search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });

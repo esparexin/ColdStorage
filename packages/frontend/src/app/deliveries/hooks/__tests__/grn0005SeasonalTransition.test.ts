@@ -110,4 +110,26 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
     // Total = 950 (NOT 5 * 45 * 11 = 2,475)
     expect(rent).toBe(950);
   });
+
+  it('preserves agreed GRN Monthly rates over lower controller Monthly rates during Monthly -> Seasonal transition', () => {
+    const agreedMonthlySmall = 55;
+    const agreedMonthlyBig = 75;
+    const rent = computeOutwardRentCharge({
+      rentType: 'Monthly',
+      bagCategory: 'Small & Big',
+      smallBags: 2,
+      bigBags: 2,
+      smallBagPrice: seasonalRates.small,
+      bigBagPrice: seasonalRates.big,
+      monthlySmallBagPrice: agreedMonthlySmall,
+      monthlyBigBagPrice: agreedMonthlyBig,
+      inwardDate,
+      deliveryDate,
+      hamaliRate: 25,
+      hasSeasonalRates: true,
+    });
+    // Jan-Feb (agreed monthly rates): (2*55 + 2*75) * 2 = 260 * 2 = 520
+    // Mar-Dec (seasonal rates): 2*125 + 2*205 = 660
+    expect(rent).toBe(1180);
+  });
 });

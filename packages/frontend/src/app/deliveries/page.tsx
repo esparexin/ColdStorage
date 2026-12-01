@@ -191,7 +191,7 @@ export default function DeliveriesPage() {
                 <FeedbackStates.Loading label={LOADING_LABELS.deliveries} />
               ) : deliveryData.error ? (
                 <FeedbackStates.Error title={ERROR_TITLES.deliveries} message={deliveryData.error} onRetry={() => void deliveryData.fetchDeliveries()} />
-              ) : deliveryData.deliveries.length === 0 ? (
+              ) : deliveryData.deliveries.length === 0 && !deliveryData.searchTerm && !deliveryData.rentStatusFilter && (deliveryData.statusTab === 'ACTIVE' || deliveryData.statusTab === '') ? (
                 <FeedbackStates.Empty
                   message={emptyForFacility(deliveryData.currentFacilityName, 'deliveries')}
                   action={canCreate ? { label: '+ Issue Delivery Challan', onClick: () => handleViewChange('issue'), id: 'create-delivery-empty-btn' } : undefined}
