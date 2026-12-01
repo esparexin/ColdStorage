@@ -14,6 +14,41 @@ export const EMPTY_RATES_FORM: CommodityRatesFormState = {
   monthlyBig: '',
 };
 
+export type CommodityRatesDraftState = Record<keyof CommodityRatesFormState, string>;
+
+export const EMPTY_RATES_DRAFT: CommodityRatesDraftState = {
+  seasonalSmall: '',
+  seasonalBig: '',
+  monthlySmall: '',
+  monthlyBig: '',
+};
+
+/** Preserves partial decimal keystrokes like "10." or "10.0" while typing. */
+export function sanitizeRateDraftInput(raw: string, previous: string): string {
+  const trimmed = raw.trim();
+  return /^\d*\.?\d*$/.test(trimmed) ? trimmed : previous;
+}
+
+export function toRatesFormState(draft: CommodityRatesDraftState): CommodityRatesFormState {
+  return {
+    seasonalSmall: parseRateInput(draft.seasonalSmall),
+    seasonalBig: parseRateInput(draft.seasonalBig),
+    monthlySmall: parseRateInput(draft.monthlySmall),
+    monthlyBig: parseRateInput(draft.monthlyBig),
+  };
+}
+
+export function hydrateRatesDraft(rates: StoredCommodityRate[]): CommodityRatesDraftState | null {
+  const form = hydrateRatesForm(rates);
+  if (!form) return null;
+  return {
+    seasonalSmall: form.seasonalSmall === '' ? '' : String(form.seasonalSmall),
+    seasonalBig: form.seasonalBig === '' ? '' : String(form.seasonalBig),
+    monthlySmall: form.monthlySmall === '' ? '' : String(form.monthlySmall),
+    monthlyBig: form.monthlyBig === '' ? '' : String(form.monthlyBig),
+  };
+}
+
 export function parseRateInput(raw: string): number | '' {
   const trimmed = raw.trim();
   if (trimmed === '' || !/^\d*\.?\d*$/.test(trimmed) || trimmed === '.') return '';

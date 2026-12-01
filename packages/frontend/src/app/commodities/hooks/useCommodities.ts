@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Commodity, CommodityRate } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { requestWithAuth } from '@/lib/api-client';
@@ -16,6 +16,8 @@ export function useCommodities() {
   const [loading, setLoading] = useState(true);
   const beginRequest = useRequestGuard();
   const [error, setError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const togglingRef = useRef<string | null>(null);
   const [searchTerm, setSearchTermRaw] = useState('');
 
   // Search narrows the client-side set, so page 1 is the only valid page.
@@ -72,6 +74,9 @@ export function useCommodities() {
   }, [commodities, searchTerm]);
 
   const handleToggleActive = async (commodity: Commodity) => {
+    if (togglingRef.current === commodity.id) return;
+    togglingRef.current = commodity.id;
+    setTogglingId(commodity.id);
     try {
       const res = await requestWithAuth(`/api/commodities/${commodity.id}`, {
         method: 'PATCH',
@@ -90,6 +95,9 @@ export function useCommodities() {
       await fetchCommodities();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update status');
+    } finally {
+      togglingRef.current = null;
+      setTogglingId(null);
     }
   };
 
@@ -114,5 +122,6 @@ export function useCommodities() {
     filteredCommodities,
     fetchCommodities,
     handleToggleActive,
+    togglingId,
   };
 }

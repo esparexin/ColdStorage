@@ -127,9 +127,9 @@ export class CommodityRateService {
    *   mapped by bag type (S/S-B→small, B→big); S+B requires the split pair;
    * - a positive `rentAmount` must equal the SSOT-derived obligation, so lump
    *   sums cannot contradict the agreed rates (dynamic `0` always passes);
-   * - with `requireRates`, omitted rates are rejected instead of vacuously passing.
-   * When no active row exists, `requireRates:true` rejects (fail-closed);
-   * only the explicit legacy path (`requireRates:false`, CSV import) passes through.
+   * - with `requireRates`, omitted rates are rejected instead of vacuously passing
+   *   when an active controller row exists for `(commodityId, rentType)`.
+   * When no active row exists, the legacy unconfigured-commodity path passes through.
    */
   public async validateSubmittedRates(
     commodityId: string,
@@ -227,12 +227,18 @@ export class CommodityRateService {
       for (const snap of snapshots) {
         await CommodityRateModel.findOneAndUpdate(
           { commodityId, rentType: snap.rentType },
-          { $set: { smallRate: snap.smallRate, bigRate: snap.bigRate, isActive: snap.isActive } },
+          {
+            $set: {
+              smallRate: snap.smallRate,
+              bigRate: snap.bigRate,
+              hamaliRate: snap.hamaliRate ?? 0,
+              isActive: snap.isActive,
+            },
+          },
         ).exec();
       }
-      const added = snapshots.length === 0 ? [] : snapshots.map((s) => s.rentType);
       for (const r of rows) {
-        if (!added.includes(r.rentType as never) && !snapshots.some((s) => s.rentType === (r.rentType as string))) {
+        if (!snapshots.some((s) => s.rentType === (r.rentType as string))) {
           await CommodityRateModel.deleteOne({ commodityId, rentType: r.rentType }).exec();
         }
       }

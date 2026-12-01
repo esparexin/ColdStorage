@@ -7,11 +7,12 @@ import { Banner } from '@/components/ui/Banner';
 import { useCommodityRates } from '../hooks/useCommodityRates';
 import {
   buildRatePayloads,
-  EMPTY_RATES_FORM,
-  hydrateRatesForm,
-  parseRateInput,
+  EMPTY_RATES_DRAFT,
+  hydrateRatesDraft,
+  sanitizeRateDraftInput,
+  toRatesFormState,
   validateRatesForm,
-  type CommodityRatesFormState,
+  type CommodityRatesDraftState,
 } from './commodityRates.helper';
 import styles from '../page.module.css';
 
@@ -60,14 +61,14 @@ function getMatrixRows(commodity: Commodity): MatrixRow[] {
 export function CommodityRatesModal({ commodity, onClose, onSaved }: CommodityRatesModalProps) {
   const matrixRows = getMatrixRows(commodity);
   const { rates, loading, error, retry, saving, saveRates } = useCommodityRates(commodity.id);
-  const [form, setForm] = useState<CommodityRatesFormState>(EMPTY_RATES_FORM);
+  const [form, setForm] = useState<CommodityRatesDraftState>(EMPTY_RATES_DRAFT);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [modalError, setModalError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   // Fresh state per commodity so switching rows never shows stale values.
   useEffect(() => {
-    setForm(EMPTY_RATES_FORM);
+    setForm(EMPTY_RATES_DRAFT);
     setFieldErrors({});
     setModalError(null);
     setSaved(false);
@@ -75,12 +76,12 @@ export function CommodityRatesModal({ commodity, onClose, onSaved }: CommodityRa
 
   useEffect(() => {
     if (loading) return;
-    const hydrated = hydrateRatesForm(rates);
+    const hydrated = hydrateRatesDraft(rates);
     if (hydrated) setForm(hydrated);
   }, [rates, loading]);
 
-  const setField = (key: keyof CommodityRatesFormState, raw: string) => {
-    setForm((prev) => ({ ...prev, [key]: parseRateInput(raw) }));
+  const setField = (key: keyof CommodityRatesDraftState, raw: string) => {
+    setForm((prev) => ({ ...prev, [key]: sanitizeRateDraftInput(raw, prev[key]) }));
     setFieldErrors((prev) => {
       if (!prev[key]) return prev;
       const next = { ...prev };
@@ -92,15 +93,16 @@ export function CommodityRatesModal({ commodity, onClose, onSaved }: CommodityRa
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalError(null);
+    const parsedForm = toRatesFormState(form);
     const hamaliRate = commodity.isHamaliApplicable ? (commodity.hamaliRate ?? 0) : 0;
-    const errors = validateRatesForm(form, hamaliRate);
+    const errors = validateRatesForm(parsedForm, hamaliRate);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       setModalError(errors[Object.keys(errors)[0]]);
       return;
     }
     try {
-      await saveRates(buildRatePayloads(form));
+      await saveRates(buildRatePayloads(parsedForm));
       setSaved(true);
     } catch (err: unknown) {
       setModalError(err instanceof Error ? err.message : 'Failed to save rates');
@@ -108,7 +110,7 @@ export function CommodityRatesModal({ commodity, onClose, onSaved }: CommodityRa
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={`Price Controller Rates: ${commodity.name}`} size="md">
+    <Modal isOpen onClose={saved ? onSaved : onClose} title={`Price Controller Rates: ${commodity.name}`} size="md">
       {loading ? (
         <FeedbackStates.Loading label="Loading rates…" />
       ) : error ? (

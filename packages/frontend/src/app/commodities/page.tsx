@@ -35,6 +35,7 @@ export default function CommoditiesPage() {
     pageSize,
     fetchCommodities,
     handleToggleActive,
+    togglingId,
   } = useCommodities();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -117,6 +118,7 @@ export default function CommoditiesPage() {
           ratesMap={ratesMap}
           ratesLoading={ratesLoading}
           canManage={canManage}
+          togglingId={togglingId}
           page={page}
           pageSize={pageSize}
           totalPages={totalPages}
