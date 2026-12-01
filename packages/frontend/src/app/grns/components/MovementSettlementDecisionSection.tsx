@@ -39,7 +39,7 @@ export function MovementSettlementDecisionSection({
   return (
     <div className={styles.compactCard}>
       <div className={styles.cardHeader}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
           <DollarSign size={14} aria-hidden="true" />
           <span>Rent Settlement Decision</span>
         </span>

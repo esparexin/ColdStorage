@@ -69,7 +69,7 @@ export function MergeStep1Batches({
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
               1. Target GRN (Merge Destination)
             </div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '2px' }}>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: 'var(--space-0-5)' }}>
               This GRN remains open and receives all stock from the merged source lots.
             </div>
           </div>
@@ -104,7 +104,7 @@ export function MergeStep1Batches({
           </div>
           <div className={modalStyles.metaItem}>
             <span className={modalStyles.metaLabel}>Current Stock</span>
-            <span className={modalStyles.metaValue} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span className={modalStyles.metaValue} style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
               <span>{targetCurrentRemaining} Bags</span>
               {targetDisplayType !== 'Unconfirmed' && targetDisplayType !== 'N/A' && (
                 <Badge variant="neutral">{targetDisplayType}</Badge>
@@ -136,7 +136,7 @@ export function MergeStep1Batches({
             <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
               2. Select Source GRN(s) to Merge
             </div>
-            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: '2px' }}>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginTop: 'var(--space-0-5)' }}>
               Choose one or more source GRNs to consolidate into GRN #{targetGrn.grnNumber}. These GRNs will be closed upon merge.
             </div>
           </div>
