@@ -89,7 +89,7 @@ importExportRouter.post(
   async (req: Request, res: Response): Promise<void> => {
     const facilityId = getParamId(req.params.facilityId);
     try {
-      const summary = await importService.importCustomers(facilityId, req.file!.buffer);
+      const summary = await importService.importCustomers(facilityId, req.file!.buffer, req.user!.userId);
       res.status(200).json(summary);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Customer import failed';
@@ -143,7 +143,7 @@ importExportRouter.get(
       return;
     }
     try {
-      await exportService.exportGrns(facilityId, parseResult.data, res);
+      await exportService.exportGrns(facilityId, parseResult.data, res, req.user!.userId);
     } catch (err: unknown) {
       if (!res.headersSent) sendInternalError(res, err, 'Export failed');
     }
@@ -166,7 +166,7 @@ importExportRouter.get(
       return;
     }
     try {
-      await exportService.exportDeliveries(facilityId, parseResult.data, res);
+      await exportService.exportDeliveries(facilityId, parseResult.data, res, req.user!.userId);
     } catch (err: unknown) {
       if (!res.headersSent) sendInternalError(res, err, 'Export failed');
     }
@@ -189,7 +189,7 @@ importExportRouter.get(
       return;
     }
     try {
-      await exportService.exportInventoryLedger(facilityId, parseResult.data, res);
+      await exportService.exportInventoryLedger(facilityId, parseResult.data, res, req.user!.userId);
     } catch (err: unknown) {
       if (!res.headersSent) sendInternalError(res, err, 'Export failed');
     }
@@ -212,7 +212,7 @@ importExportRouter.get(
       return;
     }
     try {
-      await exportService.exportCustomers(facilityId, parseResult.data, res);
+      await exportService.exportCustomers(facilityId, parseResult.data, res, req.user!.userId);
     } catch (err: unknown) {
       if (!res.headersSent) sendInternalError(res, err, 'Export failed');
     }
@@ -238,7 +238,7 @@ importExportRouter.get(
       return;
     }
     try {
-      await exportService.exportStockSummary(facilityId, res);
+      await exportService.exportStockSummary(facilityId, res, req.user!.userId);
     } catch (err: unknown) {
       if (!res.headersSent) sendInternalError(res, err, 'Export failed');
     }

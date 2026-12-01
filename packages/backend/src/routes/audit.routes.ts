@@ -3,7 +3,6 @@ import { asyncRouter } from '../utils/async-handler.js';
 import {
   auditQuerySchema,
   hasGlobalFacilityScope,
-  inFacilityScope,
 } from '@cold-storage/contracts';
 import { authenticate, requirePasswordChanged } from '../middleware/auth.middleware.js';
 import { requirePermission } from '../middleware/rbac.middleware.js';
@@ -34,17 +33,17 @@ auditRouter.get(
 
     const query = parseResult.data;
     const user = req.user!;
+    const hasGlobal = req.gateState?.hasGlobalScope ?? hasGlobalFacilityScope(user.role);
 
-    // Enforce tenancy through the shared scope helper. `null` means unrestricted, which is the
-    // audit service's documented signal for a global-scope reader.
-    if (query.facilityId && !inFacilityScope(user.role, user.facilityIds, query.facilityId)) {
+    // Enforce tenancy through DB-resolved global scope (falling back to static role scope).
+    if (query.facilityId && !hasGlobal && !user.facilityIds.includes(query.facilityId)) {
       res.status(403).json({
         error: `Access denied: User is not authorized to access facility '${query.facilityId}'`,
       });
       return;
     }
 
-    const authorizedFacilityIds = hasGlobalFacilityScope(user.role) ? null : user.facilityIds;
+    const authorizedFacilityIds = hasGlobal ? null : user.facilityIds;
     try {
       const result = await auditService.queryLogs(query, authorizedFacilityIds);
       res.status(200).json(result);
@@ -66,7 +65,8 @@ auditRouter.get(
   async (req: Request, res: Response): Promise<void> => {
     const id = getParamId(req.params.id);
     const user = req.user!;
-    const authorizedFacilityIds = hasGlobalFacilityScope(user.role) ? null : user.facilityIds;
+    const hasGlobal = req.gateState?.hasGlobalScope ?? hasGlobalFacilityScope(user.role);
+    const authorizedFacilityIds = hasGlobal ? null : user.facilityIds;
 
     try {
       const log = await auditService.getLogById(id, authorizedFacilityIds);
