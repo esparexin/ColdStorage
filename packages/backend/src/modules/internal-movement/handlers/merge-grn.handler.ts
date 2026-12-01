@@ -108,8 +108,6 @@ export async function mergeGrn(
         remainingPaymentPool = Math.max(0, Number((remainingPaymentPool - step.paidAmount).toFixed(2)));
         totalSourcePendingRent += step.pendingRent;
         totalMovedBags += step.movedTotal;
-        totalMovedSmall += step.movedSmall;
-        totalMovedBig += step.movedBig;
         sourceSummaries.push(step.summary);
         if (step.paymentDoc && !resultPaymentDoc) resultPaymentDoc = step.paymentDoc;
       }

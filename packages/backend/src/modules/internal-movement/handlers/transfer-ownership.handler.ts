@@ -74,7 +74,7 @@ export async function transferOwnership(
       const confSmall = isHybrid ? bal.total : (typeof input.confirmedSmallBags === 'number' ? input.confirmedSmallBags : bal.smallBags);
       const confBig = isHybrid ? 0 : (typeof input.confirmedBigBags === 'number' ? input.confirmedBigBags : bal.bigBags);
 
-      const { effectiveObligation, transferCommodity, totalDue, totalPaid, rentBal } =
+      const { effectiveObligation, transferHamaliShare, transferCommodity, totalDue, totalPaid, rentBal } =
         await calculateTransferDues({
           facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, session,
         });
@@ -117,6 +117,7 @@ export async function transferOwnership(
         confSmall: finalSmall, confBig: finalBig,
         movementDate, totalDue, totalPaid,
         rentBal, input, userId, session,
+        effectiveObligation, transferHamaliShare,
       });
 
       // Align inventory ledger: atomically decants original stock and puts away confirmed/repacked stock

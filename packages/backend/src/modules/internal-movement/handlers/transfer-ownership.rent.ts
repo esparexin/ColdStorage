@@ -40,6 +40,7 @@ export interface CalculateTransferDuesParams {
 
 export async function calculateTransferDues(params: CalculateTransferDuesParams): Promise<{
   effectiveObligation: number;
+  transferHamaliShare: number;
   transferCommodity: { isHamaliApplicable?: boolean; hamaliRate?: number } | null;
   totalDue: number;
   totalPaid: number;
@@ -87,7 +88,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   );
   const rentBal = computeRentBalance(totalDue, totalPaid);
 
-  return { effectiveObligation, transferCommodity, totalDue, totalPaid, rentBal };
+  return { effectiveObligation, transferHamaliShare, transferCommodity, totalDue, totalPaid, rentBal };
 }
 
 export interface SettleTransferRentParams {
@@ -108,6 +109,8 @@ export interface SettleTransferRentParams {
   totalDue: number;
   totalPaid: number;
   rentBal: RentBalance;
+  effectiveObligation?: number;
+  transferHamaliShare?: number;
   input: TransferOwnershipInput;
   userId: string;
   session: mongoose.ClientSession;
@@ -136,6 +139,8 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
     totalDue,
     totalPaid,
     rentBal,
+    effectiveObligation,
+    transferHamaliShare,
     input,
     userId,
     session,
@@ -179,7 +184,7 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
           bigBags: confBig,
           marks: null,
           gpNumber: null,
-          rentCharge: rentBal.remainingBalance,
+          rentCharge: effectiveObligation !== undefined ? Math.min(rentBal.remainingBalance, effectiveObligation + (transferHamaliShare ?? 0)) : rentBal.remainingBalance,
           status: 'ISSUED',
           issuedBy: userId,
           remarks,

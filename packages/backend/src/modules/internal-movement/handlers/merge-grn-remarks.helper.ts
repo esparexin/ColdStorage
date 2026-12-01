@@ -110,9 +110,6 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     updatedAt: new Date(),
   };
 
-  if (input.isRepackSelected) {
-    targetUpdateFields.date = moveDate;
-  }
   if (input.partyMark?.trim()) targetUpdateFields.partyMark = input.partyMark.trim();
   if (input.storageMark?.trim()) targetUpdateFields.storageMark = input.storageMark.trim();
   if (repackHamaliCharge > 0) {
