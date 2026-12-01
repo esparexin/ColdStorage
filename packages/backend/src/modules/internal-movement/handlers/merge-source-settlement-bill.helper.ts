@@ -188,10 +188,10 @@ export async function issueTargetRepackingBillWithOptionalPayment(params: {
   } = params;
   const isRepackedHybrid = Boolean(
     input.isRepackSelected &&
-      (input.sourceBagCategory === 'Hybrid' ||
-        input.sourceBagType === 'Hybrid' ||
-        input.targetBagCategory === 'Hybrid' ||
-        input.targetBagType === 'Hybrid'),
+      (isHybridBagCategory(input.sourceBagCategory) ||
+        isHybridBagCategory(input.sourceBagType) ||
+        isHybridBagCategory(input.targetBagCategory) ||
+        isHybridBagCategory(input.targetBagType)),
   );
   const repackBillBagType = isRepackedHybrid
     ? 'Hybrid'

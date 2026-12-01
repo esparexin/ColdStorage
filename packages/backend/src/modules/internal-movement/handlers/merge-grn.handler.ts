@@ -14,7 +14,7 @@ import { computeRentBalance } from '../../common/rent-balance.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { auditService } from '../../audit/audit.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
-import { validateProspectiveMergeMove, processMergeSource, settleTargetHamaliPayment } from './merge-source-move.helper.js';
+import { validateProspectiveMergeMove, processMergeSource } from './merge-source-move.helper.js';
 import { withMongoRetry } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { createMergePutawayTransaction, createMergeMovementRecord, resolveMergeTargetRentAmount } from './merge-grn-movement.helper.js';
@@ -113,15 +113,6 @@ export async function mergeGrn(
       previousStock.totalSourceBags = totalMovedBags;
 
       if (remainingPaymentPool > 0.01) {
-        const targetSettlement = await settleTargetHamaliPayment({
-          facilityId, targetGrn, moveDate, allocatedPayment: remainingPaymentPool,
-          paymentMode: input.sourcePaymentMode, userId, session,
-        });
-        remainingPaymentPool = Math.max(0, Number((remainingPaymentPool - targetSettlement.paidAmount).toFixed(2)));
-        if (!resultPaymentDoc && targetSettlement.paymentDoc) resultPaymentDoc = targetSettlement.paymentDoc;
-      }
-
-      if (remainingPaymentPool > 0.01) {
         throw new Error(`Requested payment ₹${input.sourcePaymentAmount} exceeds total remaining rent balance across source GRNs`);
       }
 
@@ -146,7 +137,9 @@ export async function mergeGrn(
 
       const baseTSmall = input.targetSmallBags != null ? input.targetSmallBags : (targetWasVerified ? targetGrn.smallBags : targetGrn.bags);
       const baseTBig = input.targetBigBags != null ? input.targetBigBags : (targetWasVerified ? targetGrn.bigBags : 0);
-      const hasExplicitRepackCounts = input.isRepackSelected && (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null);
+      const hasExplicitRepackCounts = input.isRepackSelected && (
+        input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null || input.sourceQuantity != null
+      );
       const newBags = hasExplicitRepackCounts ? actualMovedBags : targetGrn.bags + actualMovedBags;
       const newSmall = hasExplicitRepackCounts ? totalMovedSmall : baseTSmall + totalMovedSmall;
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;
