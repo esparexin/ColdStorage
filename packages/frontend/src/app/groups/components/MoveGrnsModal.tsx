@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Group } from '@cold-storage/contracts';
 import { Banner, Button, Modal, Select } from '@/components/ui';
 import { requestWithAuth } from '@/lib/api-client';
+import { fetchAllPaginatedItems } from '@/lib/fetch-facility-grns';
 import styles from '../page.module.css';
 
 interface MoveGrnsModalProps {
@@ -24,10 +25,33 @@ export function MoveGrnsModal({
   onSuccess,
 }: MoveGrnsModalProps) {
   const [targetGroupId, setTargetGroupId] = useState('');
+  const [allGroups, setAllGroups] = useState<Group[]>(availableGroups);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const eligibleTargets = availableGroups.filter((g) => g.id !== sourceGroup.id);
+  useEffect(() => {
+    let active = true;
+    const fetchAllTargetGroups = async () => {
+      try {
+        const result = await fetchAllPaginatedItems<Group>(
+          (page, limit) =>
+            `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups?page=${page}&limit=${limit}&sortBy=name&sortDir=asc`,
+          { pageLimit: 100 },
+        );
+        if (active && result.ok && result.items.length > 0) {
+          setAllGroups(result.items);
+        }
+      } catch {
+        // Keep initial page fallback if lookup fails transiently
+      }
+    };
+    void fetchAllTargetGroups();
+    return () => {
+      active = false;
+    };
+  }, [selectedFacilityId]);
+
+  const eligibleTargets = allGroups.filter((g) => g.id !== sourceGroup.id);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

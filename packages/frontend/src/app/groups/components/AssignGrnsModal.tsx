@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import type { Grn, Group } from '@cold-storage/contracts';
-import { Banner, Button, FeedbackStates, Modal } from '@/components/ui';
+import { Banner, Button, FeedbackStates, Input, Modal } from '@/components/ui';
 import { requestWithAuth } from '@/lib/api-client';
+import { fetchAllPaginatedItems } from '@/lib/fetch-facility-grns';
 import styles from '../page.module.css';
 
 interface AssignGrnsModalProps {
@@ -32,15 +33,14 @@ export function AssignGrnsModal({
       setLoading(true);
       setError(null);
       try {
-        const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups/eligible-grns?limit=100`;
-        const res = await requestWithAuth(url);
-        if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(data.error ?? `Error ${res.status}`);
-        }
-        const data = (await res.json()) as { items?: Grn[] };
+        const result = await fetchAllPaginatedItems<Grn>(
+          (page, limit) =>
+            `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups/eligible-grns?page=${page}&limit=${limit}`,
+          { pageLimit: 100, fallbackError: 'Failed to load eligible GRNs' },
+        );
+        if (!result.ok) throw new Error(result.error);
         if (active) {
-          setEligibleGrns(data.items ?? []);
+          setEligibleGrns(result.items);
         }
       } catch (err: unknown) {
         if (active) {
@@ -113,19 +113,14 @@ export function AssignGrnsModal({
       <form onSubmit={handleSubmit} className={styles.modalForm}>
         {error && <Banner message={error} />}
 
-        <div className={styles.fieldGroup}>
-          <label htmlFor="assign-search-grns" className={styles.fieldLabel}>
-            Search Unassigned GRNs
-          </label>
-          <input
-            id="assign-search-grns"
-            type="text"
-            className={styles.fieldInput}
-            placeholder="Search by GRN #, commodity, chamber…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+        <Input
+          id="assign-search-grns"
+          label="Search Unassigned GRNs"
+          type="text"
+          placeholder="Search by GRN #, commodity, chamber…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
 
         {loading ? (
           <FeedbackStates.Loading label="Loading unassigned GRNs…" />
@@ -150,7 +145,7 @@ export function AssignGrnsModal({
                     </div>
                   </div>
                   <div>
-                    <label>
+                    <label onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         checked={isSelected}
