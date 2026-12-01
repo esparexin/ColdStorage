@@ -42,7 +42,6 @@ export class RentExtensionRepository {
     return docs.map(toExtensionEntity);
   }
 
-  /** Every finalized extension for a facility in one round trip, grouped by GRN. */
   /** Extensions for a specific set of GRNs. Scoped counterpart of the facility-wide query. */
   public async findExtensionsByGrnIdsGrouped(
     facilityId: string,
@@ -80,21 +79,6 @@ export class RentExtensionRepository {
       }
     }
     return grouped;
-  }
-
-  /** Sum of finalized extension amounts per GRN, in one round trip. */
-  public async getExtensionTotalsForGrns(
-    facilityId: string,
-    grnIds: string[],
-  ): Promise<Map<string, number>> {
-    const totals = new Map<string, number>();
-    if (grnIds.length === 0) return totals;
-    const rows = await RentExtensionModel.aggregate<{ _id: string; total: number }>([
-      { $match: { facilityId, grnId: { $in: grnIds } } },
-      { $group: { _id: '$grnId', total: { $sum: '$finalAmount' } } },
-    ]);
-    for (const row of rows) totals.set(row._id, Number(row.total ?? 0));
-    return totals;
   }
 
   /**

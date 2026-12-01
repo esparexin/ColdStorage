@@ -8,7 +8,6 @@ import type { RentBillTableRow } from '../hooks/rentTableRows.helper';
 
 interface RentTableProps {
   rows: RentBillTableRow[];
-  facilityName: string;
   canCollect: boolean;
   page: number;
   pageSize: number;
@@ -21,7 +20,6 @@ interface RentTableProps {
 
 export function RentTable({
   rows,
-  facilityName: _facilityName,
   canCollect,
   page,
   pageSize,

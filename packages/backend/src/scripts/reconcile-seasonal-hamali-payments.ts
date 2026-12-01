@@ -46,7 +46,7 @@ async function main() {
 
     const sRates = {
       small: c.seasonalBagPrice ?? grn.smallBagPrice ?? sRateDoc?.smallRate ?? 0,
-      big: c.seasonalBagPrice ?? grn.bigBagPrice ?? sRateDoc?.bigRate ?? 0,
+      big: grn.bigBagPrice ?? c.seasonalBagPrice ?? sRateDoc?.bigRate ?? 0,
     };
     const mRates = {
       small: c.monthlyBagPrice ?? mRateDoc?.smallRate ?? 0,

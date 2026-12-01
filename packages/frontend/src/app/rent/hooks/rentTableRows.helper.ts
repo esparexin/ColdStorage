@@ -5,7 +5,12 @@ import type {
   RentSummaryDto,
   RentType,
 } from '@cold-storage/contracts';
-import type { RentFilterOptions } from './rentFilter.helper';
+import {
+  getRentStatusCategory,
+  isClosedWithDuesRentAccount,
+  isMergedRentAccount,
+  type RentFilterOptions,
+} from './rentFilter.helper';
 
 export interface RentBillTableRow {
   id: string;
@@ -75,7 +80,12 @@ export function projectRentBillRows(accounts: RentSummaryDto[]): RentBillTableRo
           totalPaid: bill.rentTotalPaid,
           remainingBalance: bill.rentRemainingBalance,
           paymentStatus: bill.rentPaymentStatus,
-          rentState: bill.rentRemainingBalance <= 0 && bill.rentTotalPaid > 0 ? 'SETTLED' : 'UNBILLED',
+          rentState:
+            bill.rentRemainingBalance <= 0 && (bill.rentTotalPaid > 0 || bill.rentPaymentStatus === 'Settled')
+              ? 'SETTLED'
+              : bill.rentCharge > 0 || bill.rentRemainingBalance > 0
+                ? 'PENDING'
+                : 'UNBILLED',
           challanNumber: bill.challanNumber,
           gpNumber: bill.gpNumber,
           deliveryId: bill.deliveryId,
@@ -190,15 +200,29 @@ export function filterRentBillRows(
     }
 
     if (statusFilter) {
-      const isSettled = r.remainingBalance === 0 && r.totalPaid > 0;
-      const isPartial = r.remainingBalance > 0 && r.totalPaid > 0;
-      const isUnpaid = r.totalPaid === 0 && r.remainingBalance > 0;
-
-      if (statusFilter === 'UNPAID' && !isUnpaid) return false;
-      if (statusFilter === 'PARTIALLY_PAID' && !isPartial) return false;
-      if (statusFilter === 'SETTLED' && !isSettled) return false;
-      if (statusFilter === 'PENDING_DUES' && r.remainingBalance <= 0) return false;
-      if (statusFilter === 'MERGED' && !r.mergedIntoGrnNumber && !r.mergedConsignment) return false;
+      if (statusFilter === 'MERGED') {
+        if (!isMergedRentAccount(r)) return false;
+      } else if (statusFilter === 'CLOSED_WITH_DUES') {
+        if (
+          !isClosedWithDuesRentAccount({
+            remainingBags: r.account.remainingBags,
+            remainingBalance: r.remainingBalance,
+            mergedIntoGrnNumber: r.mergedIntoGrnNumber,
+            mergedIntoGrnId: r.mergedIntoGrnId,
+          })
+        ) {
+          return false;
+        }
+      } else if (statusFilter === 'PENDING_DUES') {
+        if (r.remainingBalance <= 0) return false;
+      } else if (
+        statusFilter === 'UNPAID' ||
+        statusFilter === 'PARTIALLY_PAID' ||
+        statusFilter === 'SETTLED' ||
+        statusFilter === 'NO_DUES'
+      ) {
+        if (getRentStatusCategory(r) !== statusFilter) return false;
+      }
     }
 
     return true;

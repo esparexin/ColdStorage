@@ -105,7 +105,6 @@ export default function RentPage() {
             searchTerm={searchTerm}
             onSearchChange={setSearchTerm}
             statusFilter={statusFilter}
-            onStatusChange={setStatusFilter}
             typeFilter={typeFilter}
             onTypeChange={setTypeFilter}
             onReset={() => {
@@ -136,7 +135,6 @@ export default function RentPage() {
           ) : (
             <RentTable
               rows={pagedBillRows}
-              facilityName={currentFacilityName ?? ''}
               canCollect={canCollect}
               page={page}
               pageSize={pageSize}
@@ -168,7 +166,6 @@ export default function RentPage() {
           account={collectAccount}
           delivery={collectDelivery}
           selectedFacilityId={selectedFacilityId}
-          canPrint={canPrint}
           onClose={() => {
             setCollectAccount(null);
             setCollectDelivery(null);

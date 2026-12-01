@@ -5,7 +5,6 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
   toExcludedPeriodKeys,
   type DeliveryChallan,
-  type RentExtension,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, FeedbackStates, type DataTableColumn } from '@/components/ui';
@@ -25,9 +24,8 @@ export interface RentBillingChargesSectionProps {
   account: RentSummaryDto;
   selectedDeliveryId?: string;
   originSeason: number;
-  periodLabel: (ext: RentExtension) => string;
   canCollect?: boolean;
-  onCollectDelivery?: (delivery: DeliveryChallan) => void;
+  onCollectDelivery?: (delivery?: DeliveryChallan) => void;
   canPrint?: boolean;
   printingReceiptNum?: string | null;
   onPrintReceipt?: (receiptNumber: string) => void;
@@ -60,7 +58,6 @@ export function RentBillingChargesSection({
   account,
   selectedDeliveryId,
   originSeason,
-  periodLabel: _periodLabel,
   canCollect,
   onCollectDelivery,
   canPrint,
@@ -176,7 +173,7 @@ export function RentBillingChargesSection({
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => onCollectDelivery(activeDeliveries.find((d) => (d.rentRemainingBalance ?? d.rentCharge ?? 0) > 0) ?? activeDeliveries[0])}
+                    onClick={() => onCollectDelivery?.()}
                   >
                     Pay All Dues (₹{account.remainingBalance.toLocaleString('en-IN')})
                   </Button>

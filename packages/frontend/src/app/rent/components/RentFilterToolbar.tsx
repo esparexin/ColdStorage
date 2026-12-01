@@ -8,7 +8,6 @@ export interface RentFilterToolbarProps {
   searchTerm: string;
   onSearchChange: (v: string) => void;
   statusFilter?: RentStatusFilter;
-  onStatusChange?: (v: RentStatusFilter) => void;
   typeFilter: RentTypeFilter;
   onTypeChange: (v: RentTypeFilter) => void;
   onReset: () => void;

@@ -166,5 +166,58 @@ describe('rentTableRows.helper', () => {
     expect(outwardMetrics.totalBags).toBe(0);
     expect(outwardMetrics.totalRent).toBe(0);
   });
+
+  it('filters bill rows accurately for CLOSED_WITH_DUES, NO_DUES, and MERGED flags', () => {
+    const closedZeroStock = makeMockAccount({
+      grnId: 'grn-closed-due',
+      grnNumber: '0011',
+      remainingBags: 0,
+      remainingBalance: 500,
+      deliveryBills: [],
+    });
+    const activeStock = makeMockAccount({
+      grnId: 'grn-active-due',
+      grnNumber: '0012',
+      remainingBags: 40,
+      remainingBalance: 500,
+      remarks: 'Normal inward',
+      deliveryBills: [],
+    });
+    const mergedById = makeMockAccount({
+      grnId: 'grn-merged-id',
+      grnNumber: '0013',
+      mergedIntoGrnId: 'grn-target-1',
+      remainingBags: 0,
+      remainingBalance: 0,
+      totalPaid: 400,
+      paymentStatus: 'Settled',
+      rentState: 'SETTLED',
+      remarks: null,
+      deliveryBills: [],
+    });
+    const unbilledZeroDue = makeMockAccount({
+      grnId: 'grn-unbilled',
+      grnNumber: '0014',
+      rentAmount: 0,
+      totalDue: 0,
+      totalPaid: 0,
+      remainingBalance: 0,
+      paymentStatus: 'Not Settled',
+      rentState: 'UNBILLED',
+      remarks: null,
+      deliveryBills: [],
+    });
+
+    const rows = projectRentBillRows([closedZeroStock, activeStock, mergedById, unbilledZeroDue]);
+
+    const closedDue = filterRentBillRows(rows, { searchTerm: '', statusFilter: 'CLOSED_WITH_DUES', typeFilter: '' });
+    expect(closedDue.map((r) => r.grnNumber)).toEqual(['0011']);
+
+    const merged = filterRentBillRows(rows, { searchTerm: '', statusFilter: 'MERGED', typeFilter: '' });
+    expect(merged.map((r) => r.grnNumber)).toEqual(['0013']);
+
+    const noDues = filterRentBillRows(rows, { searchTerm: '', statusFilter: 'NO_DUES', typeFilter: '' });
+    expect(noDues.map((r) => r.grnNumber)).toEqual(['0014']);
+  });
 });
 

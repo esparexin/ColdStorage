@@ -73,16 +73,6 @@ export class RentRepository {
     return grouped;
   }
 
-  public async getOutwardRentChargesByGrnIdsGrouped(
-    facilityId: string,
-    grnIds: string[],
-  ): Promise<Map<string, number>> {
-    const info = await this.getOutwardRentInfoByGrnIdsGrouped(facilityId, grnIds);
-    const charges = new Map<string, number>();
-    for (const [k, v] of info) charges.set(k, v.total);
-    return charges;
-  }
-
   public async findPaymentsByFacilityGrouped(
     facilityId: string,
   ): Promise<Map<string, RentPaymentDoc[]>> {
@@ -130,15 +120,6 @@ export class RentRepository {
     };
   }
 
-  public async getOutwardRentChargesForGrn(
-    facilityId: string,
-    grnId: string,
-    session?: ClientSession,
-  ): Promise<number> {
-    const res = await this.getOutwardRentInfoForGrn(facilityId, grnId, session);
-    return res.total;
-  }
-
   public async getOutwardRentInfoByFacilityGrouped(
     facilityId: string,
   ): Promise<Map<string, OutwardRentInfo>> {
@@ -156,15 +137,6 @@ export class RentRepository {
       });
     }
     return grouped;
-  }
-
-  public async getOutwardRentChargesByFacilityGrouped(
-    facilityId: string,
-  ): Promise<Map<string, number>> {
-    const info = await this.getOutwardRentInfoByFacilityGrouped(facilityId);
-    const charges = new Map<string, number>();
-    for (const [k, v] of info) charges.set(k, v.total);
-    return charges;
   }
 
   public async findByReceiptNumber(
