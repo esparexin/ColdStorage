@@ -2,7 +2,6 @@ import {
   allocateHybridSplit,
   isHybridBagCategory,
   resolveStoredCompositionVerified,
-  seasonYearForInwardDate,
   type Grn,
   type OperationalBagType,
 } from '@cold-storage/contracts';
@@ -173,42 +172,4 @@ export function deriveMovedAndTargetBags(params: MovedAndTargetBagsParams) {
     targetNewRemaining,
     effectiveIsHybrid,
   };
-}
-
-export function canEligibleMergeRepackAgreement(params: {
-  targetGrn: Grn;
-  selectedSources: Grn[];
-  isTargetLoanHold?: boolean;
-}): boolean {
-  const { targetGrn, selectedSources, isTargetLoanHold = false } = params;
-  if (selectedSources.length === 0) return false;
-  if (isTargetLoanHold || targetGrn.loanStatus === 'TAKEN') return false;
-  if ((targetGrn.closingBags ?? targetGrn.bags) <= 0) return false;
-
-  const isTargetVerified = resolveStoredCompositionVerified({
-    isCompositionVerified: targetGrn.isCompositionVerified,
-    bagType: targetGrn.bagType,
-    bags: targetGrn.bags,
-    smallBags: targetGrn.smallBags,
-    bigBags: targetGrn.bigBags,
-  });
-  if (!isTargetVerified) return false;
-
-  const targetSeason = seasonYearForInwardDate(targetGrn.date);
-  for (const s of selectedSources) {
-    if (s.loanStatus === 'TAKEN') return false;
-    if ((s.closingBags ?? s.bags) <= 0) return false;
-    if (s.commodityId !== targetGrn.commodityId) return false;
-    if (seasonYearForInwardDate(s.date) > targetSeason) return false;
-    const isSourceVerified = resolveStoredCompositionVerified({
-      isCompositionVerified: s.isCompositionVerified,
-      bagType: s.bagType,
-      bags: s.bags,
-      smallBags: s.smallBags,
-      bigBags: s.bigBags,
-    });
-    if (!isSourceVerified) return false;
-  }
-
-  return true;
 }
