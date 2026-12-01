@@ -26,8 +26,6 @@ export interface IssueDeliveryChallanModalProps {
   onClearLoan?: (grn: Grn) => void;
   canClearLoan?: boolean;
   onChangeGrn?: () => void;
-  /** @deprecated Modal now provides a single Cancel action. Kept optional for backward compatibility. */
-  onBackToGrn?: () => void;
 }
 
 export function IssueDeliveryChallanModal({

@@ -37,8 +37,6 @@ export interface OutwardRentBreakdownProps {
   monthlyRates: { small: number; big: number };
   rentMonths?: number | null;
   totalRent: number;
-  remainingStock?: number;
-  totalStock?: number;
   hamaliRate?: number | null;
   excludePeriodKeys?: string[];
   grnNumber?: string;

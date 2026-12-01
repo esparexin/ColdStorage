@@ -94,7 +94,6 @@ export function IssueDeliveryChallanPanel({
           canPayRent={canPayRent}
           onClearLoan={onClearLoan}
           canClearLoan={canClearLoan}
-          onBackToGrn={onBackToGrn}
         />
       )}
     </div>

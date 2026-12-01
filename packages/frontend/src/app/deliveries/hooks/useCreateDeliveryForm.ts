@@ -3,6 +3,7 @@ import {
   deriveHybridRateVisibility, isHybridBagCategory, shouldEvaluateSeasonalBreakdown, toExcludedPeriodKeys, type DeliveryChallan, type DeliverySummary, type Grn, type GrnInventorySummary, type OutwardBagCategory,
 } from '@cold-storage/contracts';
 import { requestWithAuth } from '@/lib/api-client';
+import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import { useRentGate } from '@/hooks/useRentGate';
 import { validateDeliveryForm } from './deliveryFormValidation.helper';
 import { clearWithdrawalCounts, resolveValidationStock } from './eligibleGrn.helper';
@@ -36,10 +37,9 @@ export function useCreateDeliveryForm(
   const fetchAvailableGrns = useCallback(async () => {
     if (!facilityId) return;
     try {
-      const res = await requestWithAuth(`/api/facilities/${encodeURIComponent(facilityId)}/grns?status=OPEN&limit=100`);
-      if (res.ok) {
-        const data = (await res.json()) as { items?: Grn[] };
-        setAvailableGrns((data.items ?? []).filter((g) => (g.closingBags ?? g.bags) > 0));
+      const result = await fetchAllFacilityGrns(facilityId, { status: 'OPEN' });
+      if (result.ok) {
+        setAvailableGrns(result.items.filter((g) => (g.closingBags ?? g.bags) > 0));
       }
     } catch { /* Graceful */ }
   }, [facilityId]);
@@ -67,11 +67,12 @@ export function useCreateDeliveryForm(
       rentGate.resetRentGate();
       if (!facilityId || !grnId) return;
 
-      setLoadingGrnSummary(true); setModalError(null);
+      setModalError(null);
       const matched = availableGrns.find((g) => g.id === grnId || g.grnNumber === grnId);
       const targetId = matched ? matched.id : grnId;
       if (matched && (matched.closingBags ?? matched.bags) <= 0) { setModalError('Consignment has no available stock remaining for outward delivery'); return; }
       if (matched && matched.status === 'CLOSED') { setModalError(`Consignment '${matched.grnNumber}' is CLOSED. Select an open surviving consignment.`); return; }
+      setLoadingGrnSummary(true);
       const isHybridGrn = matched?.bagType === 'Hybrid' || isHybridBagCategory(matched?.bagType);
       const grnPrice = matched?.bagPrice ?? '';
       setBagCategory(isHybridGrn ? 'Hybrid' : 'S/B');
@@ -137,19 +138,27 @@ export function useCreateDeliveryForm(
   });
   const excludePeriodKeys = useMemo(() => toExcludedPeriodKeys(rentGate.rentSummary?.extensions ?? []), [rentGate.rentSummary?.extensions]);
 
+  const isMonthlyTransitioned = selectedGrn?.rentType === 'Monthly' && isSeasonalTransitioned;
   const outwardRent = computeOutwardRentCharge({
     rentType: selectedGrn?.rentType ?? 'Seasonal', bagCategory, smallBags: isHybrid ? 0 : smallBags, bigBags: isHybrid ? 0 : bigBags, quantity: isHybrid ? hybridQty : undefined,
     manualBagPrice: isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
     seasonalBagPrice: isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined,
     monthlyBagPrice: isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined,
     rentMonths: billableRentMonths, inwardDate: selectedGrn?.date, deliveryDate: deliveryDateVal,
-    smallBagPrice: selectedGrn?.rentType === 'Monthly' && isSeasonalTransitioned
+    smallBagPrice: isMonthlyTransitioned
       ? (seasonalCommodityRates?.small ?? selectedGrn?.smallBagPrice)
       : (selectedGrn?.smallBagPrice ?? (selectedGrn?.rentType === 'Monthly' ? monthlyCommodityRates?.small : seasonalCommodityRates?.small)),
-    bigBagPrice: selectedGrn?.rentType === 'Monthly' && isSeasonalTransitioned
+    bigBagPrice: isMonthlyTransitioned
       ? (seasonalCommodityRates?.big ?? selectedGrn?.bigBagPrice)
       : (selectedGrn?.bigBagPrice ?? (selectedGrn?.rentType === 'Monthly' ? monthlyCommodityRates?.big : seasonalCommodityRates?.big)),
-    bagPrice: selectedGrn?.bagPrice, monthlySmallBagPrice: monthlyCommodityRates?.small ?? selectedGrn?.smallBagPrice, monthlyBigBagPrice: monthlyCommodityRates?.big ?? selectedGrn?.bigBagPrice, excludePeriodKeys,
+    bagPrice: selectedGrn?.bagPrice,
+    monthlySmallBagPrice: isMonthlyTransitioned
+      ? (selectedGrn?.smallBagPrice ?? selectedGrn?.bagPrice ?? monthlyCommodityRates?.small)
+      : (monthlyCommodityRates?.small ?? selectedGrn?.smallBagPrice),
+    monthlyBigBagPrice: isMonthlyTransitioned
+      ? (selectedGrn?.bigBagPrice ?? selectedGrn?.bagPrice ?? monthlyCommodityRates?.big)
+      : (monthlyCommodityRates?.big ?? selectedGrn?.bigBagPrice),
+    excludePeriodKeys,
     hamaliRate: selectedGrn?.hamaliRate ?? hamaliRate,
     hasSeasonalRates,
   });

@@ -113,6 +113,11 @@ export function validateDualSectionDispatch(
       uSmall = u.smallBags ?? 0;
       uBig = u.bigBags ?? 0;
       uQty = uSmall + uBig;
+      if (typeof u.quantity === 'number' && u.quantity > 0 && uQty !== u.quantity) {
+        throw new Error(
+          `Unclassified small (${uSmall}) and big (${uBig}) bags must equal requested quantity (${u.quantity})`,
+        );
+      }
       if (uQty <= 0) {
         throw new Error('S/B unclassified outward delivery requires at least one small or big bag');
       }

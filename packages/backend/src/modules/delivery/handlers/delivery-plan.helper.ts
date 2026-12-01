@@ -1,5 +1,6 @@
 import type mongoose from 'mongoose';
 import {
+  allocateHybridSplit,
   isHybridBagCategory,
   parseMergedConsignmentBreakdown,
   type BagComposition,
@@ -74,10 +75,14 @@ export async function resolveDeliveryPlan(params: {
       excludePeriodKeys: billedPeriods,
     });
 
+    const allocated = dualVal.isHybridCombined
+      ? allocateHybridSplit(available.smallBags, available.bigBags, dualVal.totalWithdrawn)
+      : { smallBags: dualVal.totalSmall, bigBags: dualVal.totalBig };
+
     return {
       isHybrid: dualVal.isHybridCombined,
-      finalSmall: dualVal.totalSmall,
-      finalBig: dualVal.totalBig,
+      finalSmall: allocated.smallBags,
+      finalBig: allocated.bigBags,
       withdrawnTotal: dualVal.totalWithdrawn,
       expectedRentCharge: rentRes.expectedRentCharge,
       available,
