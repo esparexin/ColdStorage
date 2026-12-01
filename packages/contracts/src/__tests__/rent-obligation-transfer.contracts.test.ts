@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { rentObligationInputSchema, resolveTotalRentObligation } from '../rent-obligation.js';
+
+describe('resolveTotalRentObligation: ownership-transfer challans (PR B1)', () => {
+  it('uses transferCharges as base+Hamali floor without double-counting inward Hamali', () => {
+    expect(
+      resolveTotalRentObligation({
+        rentType: 'Seasonal',
+        rentAmount: 5000,
+        outwardRentCharges: 0,
+        transferCharges: 5400,
+        hamaliShare: 400,
+        remainingBags: 100,
+        totalBags: 100,
+      }),
+    ).toBe(5400);
+  });
+
+  it('preserves Monthly zero-inward transferCharges liability and validates schema', () => {
+    const input = {
+      rentType: 'Monthly' as const,
+      rentAmount: 0,
+      outwardRentCharges: 0,
+      transferCharges: 3000,
+      hamaliShare: 0,
+    };
+    expect(resolveTotalRentObligation(input)).toBe(3000);
+    expect(rentObligationInputSchema.safeParse(input).success).toBe(true);
+  });
+});

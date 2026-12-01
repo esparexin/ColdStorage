@@ -5,21 +5,38 @@ import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/ren
 export interface OutwardRentInfo {
   total: number;
   repackTotal: number;
+  transferTotal: number;
   earliestCreatedAt: Date | null;
 }
 
 const isRepackChallanExpr = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
+const isTransferChallanExpr = { $regexMatch: { input: '$id', regex: '^del-trf-' } };
 
 function buildOutwardRentGroupStage(idExpr: string | null) {
   return {
     $group: {
       _id: idExpr,
-      total: { $sum: { $cond: [isRepackChallanExpr, 0, '$rentCharge'] } },
+      total: { $sum: { $cond: [{ $or: [isRepackChallanExpr, isTransferChallanExpr] }, 0, '$rentCharge'] } },
       repackTotal: { $sum: { $cond: [isRepackChallanExpr, '$rentCharge', 0] } },
+      transferTotal: { $sum: { $cond: [isTransferChallanExpr, '$rentCharge', 0] } },
       earliestCreatedAt: {
         $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
       },
     },
+  };
+}
+
+function toOutwardRentInfo(doc?: {
+  total?: number;
+  repackTotal?: number;
+  transferTotal?: number;
+  earliestCreatedAt?: Date | string | null;
+}): OutwardRentInfo {
+  return {
+    total: doc?.total ?? 0,
+    repackTotal: doc?.repackTotal ?? 0,
+    transferTotal: doc?.transferTotal ?? 0,
+    earliestCreatedAt: doc?.earliestCreatedAt ? new Date(doc.earliestCreatedAt) : null,
   };
 }
 
@@ -64,11 +81,7 @@ export class RentRepository {
     ]);
     const grouped = new Map<string, OutwardRentInfo>();
     for (const doc of agg) {
-      grouped.set(doc._id, {
-        total: doc.total ?? 0,
-        repackTotal: doc.repackTotal ?? 0,
-        earliestCreatedAt: doc.earliestCreatedAt ? new Date(doc.earliestCreatedAt) : null,
-      });
+      grouped.set(doc._id, toOutwardRentInfo(doc));
     }
     return grouped;
   }
@@ -113,11 +126,7 @@ export class RentRepository {
       buildOutwardRentGroupStage(null),
     ]).session(session ?? null);
 
-    return {
-      total: agg[0]?.total ?? 0,
-      repackTotal: agg[0]?.repackTotal ?? 0,
-      earliestCreatedAt: agg[0]?.earliestCreatedAt ? new Date(agg[0].earliestCreatedAt) : null,
-    };
+    return toOutwardRentInfo(agg[0]);
   }
 
   public async getOutwardRentInfoByFacilityGrouped(
@@ -130,11 +139,7 @@ export class RentRepository {
 
     const grouped = new Map<string, OutwardRentInfo>();
     for (const doc of agg) {
-      grouped.set(doc._id, {
-        total: doc.total ?? 0,
-        repackTotal: doc.repackTotal ?? 0,
-        earliestCreatedAt: doc.earliestCreatedAt ? new Date(doc.earliestCreatedAt) : null,
-      });
+      grouped.set(doc._id, toOutwardRentInfo(doc));
     }
     return grouped;
   }

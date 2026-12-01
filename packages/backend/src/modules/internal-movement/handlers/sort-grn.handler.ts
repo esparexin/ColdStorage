@@ -177,6 +177,7 @@ export async function executeSortGrn(
           rentType: grn.rentType,
           rentAmount: historicalRentAmount,
           outwardRentCharges: outwardInfo.total,
+          transferCharges: outwardInfo.transferTotal,
           repackCharges: outwardInfo.repackTotal,
           extensionAmounts: historicalExtensions,
           hamaliShare: historicalHamaliShare,

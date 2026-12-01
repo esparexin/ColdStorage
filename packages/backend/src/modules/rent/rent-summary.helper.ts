@@ -88,6 +88,7 @@ export function buildRentSummary(
   rateFallback?: { smallRate: number; bigRate: number; hamaliRate?: number | null } | null,
   deliveryBills: RentDeliveryBill[] = [],
   repackCharges = 0,
+  transferCharges = 0,
 ): RentSummaryDto {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType as RentType,
@@ -98,6 +99,7 @@ export function buildRentSummary(
     rentType: effectiveRentType,
     rentAmount: grn.rentAmount,
     outwardRentCharges,
+    transferCharges,
     repackCharges,
     hamaliShare,
     extensionAmounts: extensions.map((e) => e.finalAmount),
@@ -144,7 +146,7 @@ export function buildRentSummary(
   const rentGeneratedDate = resolveRentGeneratedDate({
     grnRentAmount: grn.rentAmount,
     grnCreatedAt: grn.createdAt,
-    outwardRentCharges: outwardRentCharges + repackCharges,
+    outwardRentCharges: outwardRentCharges + repackCharges + transferCharges,
     earliestOutwardCreatedAt,
     extensions,
   });
