@@ -1,7 +1,11 @@
 import type { CreditedChallanItem } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
+import { GrnModel } from '../../../database/models/grn.model.js';
 import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
-import { resolveCreditedChallansForPayment } from '../../delivery/handlers/delivery-settlement-reconciliation.helper.js';
+import {
+  reconcileDeliveriesWithPayments,
+  resolveCreditedChallansForPayment,
+} from '../../delivery/handlers/delivery-settlement-reconciliation.helper.js';
 
 export interface ResolvedReceiptDeliveryInfo {
   challanNumber?: string;
@@ -9,6 +13,7 @@ export interface ResolvedReceiptDeliveryInfo {
   deliveryDate?: Date;
   deliveryBags?: number;
   deliveryObligation?: number;
+  deliveryPaid?: number;
   deliveryRemaining?: number;
   traceDetails?: string;
   creditedChallans?: CreditedChallanItem[];
@@ -32,6 +37,7 @@ export async function resolveReceiptDeliveryInfo(
   let deliveryDate: Date | undefined;
   let deliveryBags: number | undefined;
   let deliveryObligation: number | undefined;
+  let deliveryPaid: number | undefined;
   let deliveryRemaining: number | undefined;
   let traceDetails: string | undefined;
   let creditedChallans: CreditedChallanItem[] | undefined;
@@ -48,6 +54,7 @@ export async function resolveReceiptDeliveryInfo(
       deliveryObligation = delDoc.rentCharge ?? 0;
       const allDelPayments = await RentPaymentModel.find({ facilityId, deliveryId: delDoc.id }).lean();
       const delPaid = allDelPayments.reduce((s, p) => s + p.amountPaid, 0);
+      deliveryPaid = Number(delPaid.toFixed(2));
       deliveryRemaining = Math.max(0, Number(((delDoc.rentCharge ?? 0) - delPaid).toFixed(2)));
       creditedChallans = [
         {
@@ -67,7 +74,16 @@ export async function resolveReceiptDeliveryInfo(
       RentPaymentModel.find({ facilityId, grnId: paymentContext.grnId }).lean(),
     ]);
 
-    const credited = resolveCreditedChallansForPayment(paymentContext.paymentId, challanDocs, payments);
+    const hasRepack = challanDocs.some((c) => c.id.startsWith('del-rpk-'));
+    const grnDoc = hasRepack
+      ? await GrnModel.findOne({ id: paymentContext.grnId, facilityId }).select('rentAmount hamaliAmount').lean()
+      : null;
+    const prior = grnDoc && (grnDoc.rentAmount ?? 0) > 0 ? (grnDoc.rentAmount ?? 0) + (grnDoc.hamaliAmount ?? 0) : 0;
+
+    const credited = resolveCreditedChallansForPayment(paymentContext.paymentId, challanDocs, payments, {
+      priorNonChallanObligation: prior,
+    });
+    const reconMap = reconcileDeliveriesWithPayments(challanDocs, payments, { priorNonChallanObligation: prior });
 
     if (credited.length > 0) {
       const challanDocMap = new Map(challanDocs.map((c) => [c.id, c]));
@@ -79,13 +95,20 @@ export async function resolveReceiptDeliveryInfo(
 
       let totalBags = 0;
       let totalObligation = 0;
+      let totalReconPaid = 0;
+      let totalReconRemaining = 0;
       for (const c of credited) {
         const doc = challanDocMap.get(c.id);
         if (doc) totalBags += (doc.smallBags ?? 0) + (doc.bigBags ?? 0);
         totalObligation += c.rentCharge;
+        const recon = reconMap.get(c.id);
+        totalReconPaid += recon?.rentTotalPaid ?? c.amountCredited;
+        totalReconRemaining += recon?.rentRemainingBalance ?? 0;
       }
       deliveryBags = totalBags;
       deliveryObligation = Number(totalObligation.toFixed(2));
+      deliveryPaid = Number(totalReconPaid.toFixed(2));
+      deliveryRemaining = Number(totalReconRemaining.toFixed(2));
 
       creditedChallans = credited.map((c) => {
         const doc = challanDocMap.get(c.id);
@@ -106,7 +129,7 @@ export async function resolveReceiptDeliveryInfo(
     }
   }
 
-  return { challanNumber, gpNumber, deliveryDate, deliveryBags, deliveryObligation, deliveryRemaining, traceDetails, creditedChallans, isRepacking };
+  return { challanNumber, gpNumber, deliveryDate, deliveryBags, deliveryObligation, deliveryPaid, deliveryRemaining, traceDetails, creditedChallans, isRepacking };
 }
 
 export interface ResolvedReceiptOperationInfo {
