@@ -67,7 +67,7 @@ export async function buildMergeShiftingInvoiceDto(
   const hamaliPayment = await RentPaymentModel.findOne({
     facilityId,
     grnId: targetGrn.id,
-    notes: { $regex: /^Repacking|Consignment Merge Hamali Labor/i },
+    notes: { $regex: /^(?:Repacking|Consignment Merge Hamali Labor)/i },
   }).sort({ createdAt: -1 }).lean().exec();
 
   return {
