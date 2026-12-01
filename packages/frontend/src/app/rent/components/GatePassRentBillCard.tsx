@@ -60,12 +60,25 @@ export function GatePassRentBillCard({
     return [];
   }, [account.payments, d.id, d.challanNumber, d.gpNumber, totalPaid]);
 
+  const isTransferSettlement = Boolean(d.remarks?.includes('Transfer Settlement'));
+  const isMergeSettlement = Boolean(d.remarks?.includes('Merge Settlement'));
+  const isRepackSettlement = Boolean(
+    d.remarks?.includes('Repack Settlement') || d.remarks?.includes('Sorting & Repack'),
+  );
+  const billLabel = isTransferSettlement
+    ? `Transfer Settlement ${d.challanNumber}`
+    : isMergeSettlement
+    ? `Merge Settlement ${d.challanNumber}`
+    : isRepackSettlement
+    ? `Repack Settlement ${d.challanNumber}`
+    : `Gate Pass ${d.challanNumber}${d.gpNumber ? ` (${d.gpNumber})` : ''}`;
+
   return (
     <div className={styles.gatePassBillCard}>
       <div className={styles.gatePassBillHeader}>
         <div className={styles.gatePassBillTitle}>
           <div className={styles.gatePassBillName}>
-            <strong>{`RENT BILL #${idx + 1}: Gate Pass ${d.challanNumber}${d.gpNumber ? ` (${d.gpNumber})` : ''} · ${new Date(d.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`}</strong>
+            <strong>{`RENT BILL #${idx + 1}: ${billLabel} · ${new Date(d.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`}</strong>
             <Badge variant={d.status === 'ISSUED' ? 'success' : 'neutral'}>
               {d.status}
             </Badge>

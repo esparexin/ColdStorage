@@ -120,7 +120,7 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
     expect(okSortRes.body.success).toBe(true);
     expect(okSortRes.body.isSortingComplete).toBe(true);
 
-    // 3. Repacking Step: repack 80 remaining bags into 76 bags (50 small, 26 big, -4 variance)
+    // 3. Repacking Step: repack 80 remaining bags with 1:1 preservation (50 small, 30 big, 0 variance)
     const repackRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -128,43 +128,41 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
         grnId,
         resultingBagType: 'S/B',
         repackedSmallBags: 50,
-        repackedBigBags: 26,
-        repackVarianceReason: 'Cull removal during grading',
-        referenceWeight: 3900,
-        remarks: 'Repacked partial lot',
+        repackedBigBags: 30,
+        referenceWeight: 4100,
+        remarks: 'Repacked partial lot with exact 1:1 preservation',
       });
     expect(repackRes.status).toBe(200);
     expect(repackRes.body.success).toBe(true);
-    // Repack variance is 76 - 80 = -4 (not 76 - 100 = -24)
-    expect(repackRes.body.repackVariance).toBe(-4);
-    // Hamali: 76 * 3 = 228
-    expect(repackRes.body.hamaliCharge).toBe(228);
+    expect(repackRes.body.repackVariance).toBe(0);
+    // Hamali: 80 * 3 = 240
+    expect(repackRes.body.hamaliCharge).toBe(240);
 
     // 4. Verify InternalMovement document audit snapshot
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
     expect(movement?.repackSourceBags).toBe(80);
-    expect(movement?.repackVariance).toBe(-4);
+    expect(movement?.repackVariance).toBe(0);
 
-    // 5. Verify GRN and Ledger State: old inward calculation starts from ZERO, recording only newly repacked counts
+    // 5. Verify GRN and Ledger State: exact 1:1 preservation
     const grn = await GrnModel.findOne({ id: grnId }).lean().exec();
-    expect(grn?.bags).toBe(76);
+    expect(grn?.bags).toBe(80);
     expect(grn?.smallBags).toBe(50);
-    expect(grn?.bigBags).toBe(26);
+    expect(grn?.bigBags).toBe(30);
 
     const balAfter = await readLedgerBalance(facilityId, grnId);
-    expect(balAfter.total).toBe(76);
+    expect(balAfter.total).toBe(80);
     expect(balAfter.smallBags).toBe(50);
-    expect(balAfter.bigBags).toBe(26);
+    expect(balAfter.bigBags).toBe(30);
 
     const grnEntity = await grnService.getGrnById(grnId);
-    expect(grnEntity?.bags).toBe(76);
+    expect(grnEntity?.bags).toBe(80);
     expect(grnEntity?.netDeliveredBags).toBe(20);
-    expect(grnEntity?.closingBags).toBe(76);
+    expect(grnEntity?.closingBags).toBe(80);
 
     // 6. Verify Truthful Movement History Mapping (INTERNAL_REPACK, not customer dispatches)
     const history = await getGrnMovementHistory(facilityId, grnId);
     expect(history?.netDeliveredBags).toBe(20);
-    expect(history?.currentClosingBags).toBe(76);
+    expect(history?.currentClosingBags).toBe(80);
     expect(history?.entries).toHaveLength(4);
     expect(history?.entries[0].type).toBe('INWARD');
     expect(history?.entries[1].type).toBe('PARTIAL_OUTWARD');
@@ -199,8 +197,8 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        grnId, resultingBagType: 'S/B', repackedSmallBags: 48, repackedBigBags: 0,
-        repackVarianceReason: 'Culls', remarks: 'Repack', idempotencyKey: idemKey,
+        grnId, resultingBagType: 'S/B', repackedSmallBags: 50, repackedBigBags: 0,
+        remarks: 'Repack with 1:1 preservation', idempotencyKey: idemKey,
       });
     expect(repack1.status).toBe(200);
 
@@ -211,8 +209,8 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        grnId, resultingBagType: 'S/B', repackedSmallBags: 48, repackedBigBags: 0,
-        repackVarianceReason: 'Culls', remarks: 'Repack', idempotencyKey: idemKey,
+        grnId, resultingBagType: 'S/B', repackedSmallBags: 50, repackedBigBags: 0,
+        remarks: 'Repack with 1:1 preservation', idempotencyKey: idemKey,
       });
     expect(repack2.status).toBe(200);
     expect(repack2.body.movement.id).toBe(repack1.body.movement.id);

@@ -1,5 +1,6 @@
 import {
   chamberTextSchema,
+  deriveHybridRateVisibility,
   hasPositiveHybridRate,
   HYBRID_RATE_REQUIRED_MESSAGE,
   isEligibleCurrentLiveSubscriptionGrn,
@@ -42,15 +43,33 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
       inwardDate: targetGrn.date, asOfDate: movementDate, rentType: targetGrn.rentType,
     }),
   );
-  if (!isTargetLiveSub && targetGrn && !targetGrn.isCompositionVerified && targetConfirmation && targetCurrentRemaining !== undefined) {
+  if (targetGrn && !targetGrn.isCompositionVerified && targetConfirmation && targetCurrentRemaining !== undefined) {
     if (!isHybridBagCategory(targetConfirmation.category)) {
       const tSm = typeof targetConfirmation.smallBags === 'number' ? targetConfirmation.smallBags : 0;
       const tBg = typeof targetConfirmation.bigBags === 'number' ? targetConfirmation.bigBags : 0;
       if (tSm + tBg !== targetCurrentRemaining) {
         return `Target GRN '${targetGrn.grnNumber}': Confirmed Small (${tSm}) and Big (${tBg}) bags must equal ${targetCurrentRemaining} bags.`;
       }
-    } else if ((typeof targetConfirmation.quantity === 'number' ? targetConfirmation.quantity : 0) !== targetCurrentRemaining) {
-      return `Target GRN '${targetGrn.grnNumber}': Hybrid bags must match ${targetCurrentRemaining} bags.`;
+    } else {
+      if ((typeof targetConfirmation.quantity === 'number' ? targetConfirmation.quantity : 0) !== targetCurrentRemaining) {
+        return `Target GRN '${targetGrn.grnNumber}': Hybrid bags must match ${targetCurrentRemaining} bags.`;
+      }
+      if (!isTargetLiveSub) {
+        const vis = deriveHybridRateVisibility({
+          rentType: targetGrn.rentType,
+          inwardDate: targetGrn.date,
+          deliveryDate: movementDate,
+        });
+        if (vis.showSeasonalRate && (typeof targetConfirmation.seasonalBagPrice !== 'number' || targetConfirmation.seasonalBagPrice <= 0)) {
+          return `Target GRN '${targetGrn.grnNumber}': Seasonal Rate is required and must be greater than 0.`;
+        }
+        if (vis.showMonthlyRate && (typeof targetConfirmation.monthlyBagPrice !== 'number' || targetConfirmation.monthlyBagPrice <= 0)) {
+          return `Target GRN '${targetGrn.grnNumber}': Monthly Rate is required and must be greater than 0.`;
+        }
+        if (!vis.showSeasonalRate && !vis.showMonthlyRate && (typeof targetConfirmation.bagPrice !== 'number' || targetConfirmation.bagPrice <= 0)) {
+          return `Target GRN '${targetGrn.grnNumber}': Bag Price is required and must be greater than 0.`;
+        }
+      }
     }
   }
   for (const s of selectedSources) {
@@ -62,8 +81,24 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
       if (sm + bg !== bags) {
         return `Source GRN '${s.grnNumber}': Confirmed Small (${sm}) and Big (${bg}) bags must equal ${bags} bags.`;
       }
-    } else if ((typeof conf.quantity === 'number' ? conf.quantity : 0) !== bags) {
-      return `Source GRN '${s.grnNumber}': Hybrid bags must match ${bags} bags.`;
+    } else {
+      if ((typeof conf.quantity === 'number' ? conf.quantity : 0) !== bags) {
+        return `Source GRN '${s.grnNumber}': Hybrid bags must match ${bags} bags.`;
+      }
+      const vis = deriveHybridRateVisibility({
+        rentType: s.rentType,
+        inwardDate: s.date,
+        deliveryDate: movementDate,
+      });
+      if (vis.showSeasonalRate && (typeof conf.seasonalBagPrice !== 'number' || conf.seasonalBagPrice <= 0)) {
+        return `Source GRN '${s.grnNumber}': Seasonal Rate is required and must be greater than 0.`;
+      }
+      if (vis.showMonthlyRate && (typeof conf.monthlyBagPrice !== 'number' || conf.monthlyBagPrice <= 0)) {
+        return `Source GRN '${s.grnNumber}': Monthly Rate is required and must be greater than 0.`;
+      }
+      if (!vis.showSeasonalRate && !vis.showMonthlyRate && (typeof conf.bagPrice !== 'number' || conf.bagPrice <= 0)) {
+        return `Source GRN '${s.grnNumber}': Bag Price is required and must be greater than 0.`;
+      }
     }
   }
   return null;

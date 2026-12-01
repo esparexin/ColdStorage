@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDisplayBagType } from '../bag-display.js';
+import { formatConfirmedBagComposition, formatDisplayBagType } from '../bag-display.js';
 
 describe('formatDisplayBagType contracts SSOT', () => {
   it('formats single type S and B correctly', () => {
@@ -37,5 +37,28 @@ describe('formatDisplayBagType contracts SSOT', () => {
     expect(formatDisplayBagType({ category: 'Hybrid' })).toBe('Hybrid');
     expect(formatDisplayBagType({ category: 'Modern' })).toBe('Hybrid');
     expect(formatDisplayBagType({ category: 'Mixed' })).toBe('Hybrid');
+  });
+
+  describe('formatConfirmedBagComposition SSOT', () => {
+    it('formats confirmed S/B composition with both Small and Big counts', () => {
+      expect(formatConfirmedBagComposition({ remainingBags: 4, smallBags: 2, bigBags: 2 })).toBe('Small – 2, Big – 2 (S/B)');
+      expect(formatConfirmedBagComposition({ remainingBags: 100, smallBags: 60, bigBags: 40 })).toBe('Small – 60, Big – 40 (S/B)');
+    });
+
+    it('formats confirmed S/B composition with only small bags', () => {
+      expect(formatConfirmedBagComposition({ remainingBags: 4, smallBags: 4, bigBags: 0 })).toBe('Small – 4, Big – N/A (S/B)');
+      expect(formatConfirmedBagComposition({ remainingBags: 4, smallBags: 4, bigBags: '' })).toBe('Small – 4, Big – N/A (S/B)');
+    });
+
+    it('formats confirmed S/B composition with only big bags', () => {
+      expect(formatConfirmedBagComposition({ remainingBags: 4, smallBags: 0, bigBags: 4 })).toBe('Small – N/A, Big – 4 (S/B)');
+      expect(formatConfirmedBagComposition({ remainingBags: 4, smallBags: '', bigBags: 4 })).toBe('Small – N/A, Big – 4 (S/B)');
+    });
+
+    it('formats confirmed Hybrid composition', () => {
+      expect(formatConfirmedBagComposition({ remainingBags: 2, isHybrid: true })).toBe('Hybrid – 2');
+      expect(formatConfirmedBagComposition({ remainingBags: 4, bagType: 'Hybrid' })).toBe('Hybrid – 4');
+      expect(formatConfirmedBagComposition({ remainingBags: 50, category: 'Hybrid' })).toBe('Hybrid – 50');
+    });
   });
 });

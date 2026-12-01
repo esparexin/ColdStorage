@@ -10,6 +10,7 @@ import {
 } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
+import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import { computeOutwardRentCharge } from '@/app/deliveries/hooks/deliveryRent.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
 import styles from './InternalMovementModal.module.css';
@@ -74,6 +75,11 @@ export function TransferRentAssessment({
     [currentGrn.date, movementDate],
   );
 
+  const livePeriodLabel = useMemo(
+    () => deriveLivePeriodLabel(movementDate, excludePeriodKeys),
+    [movementDate, excludePeriodKeys],
+  );
+
   const calculatedRent = useMemo(() => {
     if (propAssessedRent !== undefined) return propAssessedRent;
     return computeOutwardRentCharge({
@@ -113,7 +119,7 @@ export function TransferRentAssessment({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
       <div className={styles.compactCard}>
         <div className={styles.cardHeader}>
-          <span>Ownership Transfer Rent Statement</span>
+          <span>Previous Owner Pending Rent Bill</span>
           <Badge variant={balance <= 0 ? 'success' : 'warning'}>
             {balance <= 0 ? 'Settled (₹0 Due)' : `Pending Due: ₹${balance.toLocaleString('en-IN')}`}
           </Badge>
@@ -171,7 +177,8 @@ export function TransferRentAssessment({
         totalRent={totalRent}
         hamaliRate={hamaliRate}
         excludePeriodKeys={excludePeriodKeys}
-        caption="Transfer Dues Breakdown"
+        caption="Rent Breakdown"
+        livePeriodLabel={livePeriodLabel}
       />
     </div>
   );

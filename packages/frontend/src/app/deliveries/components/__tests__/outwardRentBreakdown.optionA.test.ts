@@ -49,20 +49,21 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
       hamaliRate,
     });
 
-    // 1. Storage Rent must Derives from Net Storage Rates (Small ₹85, Big ₹160):
-    // Season 2024: 1*85 + 1*160 = 245
+    // 1. Storage Rent: First season uses complete agreed rates (Small ₹110, Big ₹185);
+    // subsequent renewal seasons use net storage rates without inward hamali (Small ₹85, Big ₹160):
+    // Season 2024: 1*110 + 1*185 = 295
     // Jan-Feb 2025: 1*60 + 1*80 = 140
     // Season 2025: 1*85 + 1*160 = 245
     // Jan-Feb 2026: 1*60 + 1*80 = 140
     // Season 2026: 1*85 + 1*160 = 245
-    // Total Storage Rent = 245 + 140 + 245 + 140 + 245 = 1,015.00 (NOT ₹1,165)
-    expect(breakdown.storageRent).toBe(1015);
-    expect(breakdown.totalRent).toBe(1015);
+    // Total Storage Rent = 295 + 140 + 245 + 140 + 245 = 1,065.00
+    expect(breakdown.storageRent).toBe(1065);
+    expect(breakdown.totalRent).toBe(1065);
 
-    // 2. Hamali Amount = 2 bags * ₹25 = 50.00
-    expect(breakdown.hamaliAmount).toBe(50);
+    // 2. Hamali Amount: already integral to the initial season full rate
+    expect(breakdown.hamaliAmount).toBe(0);
 
-    // 3. Total Amount to Pay = ₹1,015 + ₹50 = ₹1,065.00 (NOT ₹1,215)
+    // 3. Total Amount to Pay = ₹1,065.00
     expect(breakdown.totalAmount).toBe(1065);
 
     // 4. Formatted Display Rows for the modal
@@ -73,12 +74,12 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
       hamaliRate,
     });
 
-    expect(rows).toHaveLength(6); // 5 periods (2024, Jan-Feb 25, 2025, Jan-Feb 26, 2026) + 1 hamali row
+    expect(rows).toHaveLength(5); // 5 periods (2024, Jan-Feb 25, 2025, Jan-Feb 26, 2026)
 
-    // Season 2024 row
+    // Season 2024 row - uses Complete Agreed Rates!
     expect(rows[0].title).toBe('(2024) Mar - Dec');
-    expect(rows[0].details).toBe('1 Small × ₹85 (₹85) + 1 Big × ₹160 (₹160)');
-    expect(rows[0].amount).toBe(245);
+    expect(rows[0].details).toBe('1 Small × ₹110 (₹110) + 1 Big × ₹185 (₹185)');
+    expect(rows[0].amount).toBe(295);
 
     // Jan-Feb 2025 row
     expect(rows[1].title).toBe('(2025) Jan - Feb');
@@ -99,16 +100,6 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
     expect(rows[4].title).toBe('(2026) Mar - Dec');
     expect(rows[4].details).toBe('1 Small × ₹85 (₹85) + 1 Big × ₹160 (₹160)');
     expect(rows[4].amount).toBe(245);
-
-    // Hamali Charges row
-    expect(rows[5].title).toBe('Hamali Charges');
-    expect(rows[5].details).toBe('2 bags × ₹25.00 / bag');
-    expect(rows[5].amount).toBe(50);
-
-    // Storage rent rows sum
-    const storageSum = rows.filter((r) => r.id !== 'hamali-charges').reduce((sum, r) => sum + r.amount, 0);
-    expect(storageSum).toBe(1015);
-
     // Grand total sum
     const grandTotal = rows.reduce((sum, r) => sum + r.amount, 0);
     expect(grandTotal).toBe(1065);

@@ -45,6 +45,18 @@ describe('internalMovementNotes.helper', () => {
       expect(notes[0].source).toContain('GRN 0010');
       expect(notes[0].source).toContain('GRN 0012');
     });
+
+    it('parses merge note with repacking variance and invoice number correctly', () => {
+      const remarks =
+        '[MERGE RECEIVED on 2026-11-28 (#MSH-INV-26-27-0006): +4 bags (Repacked: 2 S + 2 B = 4 bags; Variance from 2 source bags: +2 bags). Repacking Hamali: ₹100 (4 bags @ ₹25/bag) from GRN 5010 (Receipt #RCPT-23-24-5010, Date: 2023-12-31, Customer: Balaji, Bags: 2 [Small -2, Big -0], Rent: ₹860, Paid: ₹0, Balance: ₹910, Status: Not Settled). Source pending rent: ₹910 kept as separate pending bills. Active subscription continued for consolidated stock. Consolidated stock new inward date: 2026-11-28. Reason: verifying the trget and source grn cash memos]';
+      const notes = parseMergedGrnNotes(remarks);
+      expect(notes).toHaveLength(1);
+      expect(notes[0].bags).toBe(4);
+      expect(notes[0].repackedDetail).toBe('Repacked: 2 S + 2 B = 4 bags; Variance from 2 source bags: +2 bags');
+      expect(notes[0].separateSourceRent).toBe(910);
+      expect(notes[0].source).toContain('GRN 5010');
+      expect(notes[0].source).not.toContain('Variance from 2');
+    });
   });
 
   describe('parseRemarksToTableRows (legacy fallback)', () => {

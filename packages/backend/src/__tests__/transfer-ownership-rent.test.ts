@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
@@ -26,10 +27,7 @@ describe('Transfer Ownership: Monthly & Seasonal Rent Accrual (Phase 2)', () => 
   beforeAll(async () => {
     await connectToTestDatabase();
     ({ token: adminToken } = await seedAuth({
-      userId: 'usr-transfer-admin',
-      username: 'transfer.admin',
-      role: 'ADMIN',
-      facilityIds: [facilityId],
+      userId: 'usr-transfer-admin', username: 'transfer.admin', role: 'ADMIN', facilityIds: [facilityId],
     }));
   });
 
@@ -40,16 +38,9 @@ describe('Transfer Ownership: Monthly & Seasonal Rent Accrual (Phase 2)', () => 
     await mongoose.connection.collection('rentpayments').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'TRF', name: 'Transfer Rent Facility' });
-
     customerA = await seedCustomer({ id: 'cust-trf-a', facilityId, name: 'Farmer Ramesh' });
     customerB = await seedCustomer({ id: 'cust-trf-b', facilityId, name: 'Trader Suresh' });
-
-    const cmd = await CommodityModel.create({
-      id: 'cmd-wheat',
-      name: 'Wheat',
-      normalizedName: 'wheat',
-      isActive: true,
-    });
+    const cmd = await CommodityModel.create({ id: 'cmd-wheat', name: 'Wheat', normalizedName: 'wheat', isActive: true });
     commodityId = cmd.id;
   });
 
@@ -59,51 +50,42 @@ describe('Transfer Ownership: Monthly & Seasonal Rent Accrual (Phase 2)', () => 
     inwardDate.setDate(inwardDate.getDate() - 65);
 
     const monthlyGrn = await seedGrn({
-      facilityId,
-      customerId: customerA,
-      customerName: 'Farmer Ramesh',
-      commodityId,
-      commodityName: 'Wheat',
-      chamber: 'CH-01',
-      bags: 100,
-      rentType: 'Monthly',
-      rentAmount: 0,
-      date: inwardDate,
-      grnNumber: 'GRN-26-27-0091',
+      facilityId, customerId: customerA, customerName: 'Farmer Ramesh',
+      commodityId, commodityName: 'Wheat', chamber: 'CH-01', bags: 100,
+      rentType: 'Monthly', rentAmount: 0, date: inwardDate, grnNumber: 'GRN-26-27-0091',
     });
     await GrnModel.updateOne({ id: monthlyGrn }, { $set: { bagPrice: 10 } });
 
     const transferDate = new Date();
 
-    // 1. Transfer attempt without settlement is rejected
+    // 1. Transfer without immediate payment succeeds under Pay Later and generates rent bill against transferee
     const unRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId: monthlyGrn,
-        newCustomerId: customerB,
-        movementDate: transferDate,
-        remarks: 'Transfer monthly lot with accrued rent',
-      });
+      .send({ grnId: monthlyGrn, newCustomerId: customerB, movementDate: transferDate, remarks: 'Transfer monthly lot with accrued rent' });
 
-    expect(unRes.status).toBe(400);
-    expect(unRes.body.error).toContain('must be fully settled before transfer');
+    expect(unRes.status).toBe(200);
+    expect(unRes.body.success).toBe(true);
+    const challan = await DeliveryChallanModel.findOne({ grnId: monthlyGrn, status: 'ISSUED' }).lean();
+    expect(challan).toBeDefined();
+    expect(challan?.customerId).toBe(customerB);
+    expect(challan?.rentCharge).toBe(3000);
 
     // 2. Full settlement succeeds atomically
+    const monthlyGrn2 = await seedGrn({
+      facilityId, customerId: customerA, customerName: 'Farmer Ramesh',
+      commodityId, commodityName: 'Wheat', chamber: 'CH-01', bags: 100,
+      rentType: 'Monthly', rentAmount: 0, date: inwardDate, grnNumber: 'GRN-26-27-0091-B',
+    });
+    await GrnModel.updateOne({ id: monthlyGrn2 }, { $set: { bagPrice: 10 } });
+
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        grnId: monthlyGrn,
-        newCustomerId: customerB,
-        movementDate: transferDate,
-        remarks: 'Transfer monthly lot with accrued rent',
-        paymentDecision: 'SETTLE_NOW',
-        settlementDetails: {
-          amountPaid: 3000,
-          paymentMode: 'Cash',
-          paymentNotes: 'Settled by Ramesh at transfer',
-        },
+        grnId: monthlyGrn2, newCustomerId: customerB, movementDate: transferDate,
+        remarks: 'Transfer monthly lot with accrued rent', paymentDecision: 'SETTLE_NOW',
+        settlementDetails: { amountPaid: 3000, paymentMode: 'Cash', paymentNotes: 'Settled by Ramesh at transfer' },
       });
 
     expect(res.status).toBe(200);
@@ -117,7 +99,7 @@ describe('Transfer Ownership: Monthly & Seasonal Rent Accrual (Phase 2)', () => 
     expect(res.body.movement.financialSnapshot.remainingBalance).toBe(0);
     expect(res.body.movement.financialSnapshot.paymentStatus).toBe('Settled');
 
-    const updated = await GrnModel.findOne({ id: monthlyGrn }).lean().exec();
+    const updated = await GrnModel.findOne({ id: monthlyGrn2 }).lean().exec();
     expect(updated?.customerId).toBe(customerB);
     expect(updated?.remarks).toContain('Settled at transfer: ₹3000');
     expect(updated?.remarks).toContain(res.body.payment.receiptNumber);
@@ -125,48 +107,40 @@ describe('Transfer Ownership: Monthly & Seasonal Rent Accrual (Phase 2)', () => 
 
   it('seasonal lot calculates multi-year rent and blocks transfer until settled', async () => {
     const seasonalGrn = await seedGrn({
-      facilityId,
-      customerId: customerA,
-      customerName: 'Farmer Ramesh',
-      commodityId,
-      commodityName: 'Wheat',
-      chamber: 'CH-01',
-      bags: 200,
-      rentType: 'Seasonal',
-      rentAmount: 3000,
-      grnNumber: 'GRN-26-27-0092',
+      facilityId, customerId: customerA, customerName: 'Farmer Ramesh',
+      commodityId, commodityName: 'Wheat', chamber: 'CH-01', bags: 200,
+      rentType: 'Seasonal', rentAmount: 3000, grnNumber: 'GRN-26-27-0092',
     });
     await GrnModel.updateOne({ id: seasonalGrn }, { $set: { bagPrice: 15 } });
 
-    // 1. Unsettled attempt is rejected
+    // 1. Transfer without immediate payment succeeds under Pay Later and generates rent bill against transferee
     const unRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId: seasonalGrn,
-        newCustomerId: customerB,
-        movementDate: new Date(),
-        remarks: 'Transfer seasonal lot to new owner',
-      });
+      .send({ grnId: seasonalGrn, newCustomerId: customerB, movementDate: new Date(), remarks: 'Transfer seasonal lot to new owner' });
 
-    expect(unRes.status).toBe(400);
-    expect(unRes.body.error).toContain('must be fully settled before transfer');
+    expect(unRes.status).toBe(200);
+    expect(unRes.body.success).toBe(true);
+    const challan = await DeliveryChallanModel.findOne({ grnId: seasonalGrn, status: 'ISSUED' }).lean();
+    expect(challan).toBeDefined();
+    expect(challan?.customerId).toBe(customerB);
+    expect(challan?.rentCharge).toBe(3000);
 
     // 2. Full settlement succeeds atomically
+    const seasonalGrn2 = await seedGrn({
+      facilityId, customerId: customerA, customerName: 'Farmer Ramesh',
+      commodityId, commodityName: 'Wheat', chamber: 'CH-01', bags: 200,
+      rentType: 'Seasonal', rentAmount: 3000, grnNumber: 'GRN-26-27-0092-B',
+    });
+    await GrnModel.updateOne({ id: seasonalGrn2 }, { $set: { bagPrice: 15 } });
+
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        grnId: seasonalGrn,
-        newCustomerId: customerB,
-        movementDate: new Date(),
-        remarks: 'Transfer seasonal lot to new owner',
-        paymentDecision: 'SETTLE_NOW',
-        settlementDetails: {
-          amountPaid: 3000,
-          paymentMode: 'UPI',
-          paymentNotes: 'Settled full season dues',
-        },
+        grnId: seasonalGrn2, newCustomerId: customerB, movementDate: new Date(),
+        remarks: 'Transfer seasonal lot to new owner', paymentDecision: 'SETTLE_NOW',
+        settlementDetails: { amountPaid: 3000, paymentMode: 'UPI', paymentNotes: 'Settled full season dues' },
       });
 
     expect(res.status).toBe(200);

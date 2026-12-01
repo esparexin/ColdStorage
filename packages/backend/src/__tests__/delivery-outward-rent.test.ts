@@ -223,8 +223,8 @@ describe('Outward Rent Calculation & Boundary Flow (delivery-outward-rent.test.t
         session,
       });
 
-      // Under Option A, deriveNetStorageRate(10, 25) = 0 and deriveNetStorageRate(15, 25) = 0.
-      expect(expectedRentCharge).toBe(0);
+      // First season is charged at full agreed rate (8 * 10 + 4 * 15 = 140), hamali is inclusive
+      expect(expectedRentCharge).toBe(140);
     } finally {
       await session.endSession();
     }

@@ -37,13 +37,13 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
       hamaliRate: 25,
     });
 
-    // 19 Small @ (100 + 45 = 145) = 2,755
-    // 41 Big @ (180 + 65 = 245) = 10,045
-    // Total Storage Rent = 2,755 + 10,045 = 12,800
-    expect(storageRent).toBe(12800);
+    // 19 Small @ (125 + 45 = 170) = 3,230
+    // 41 Big @ (205 + 65 = 270) = 11,070
+    // Total Storage Rent = 3,230 + 11,070 = 14,300
+    expect(storageRent).toBe(14300);
   });
 
-  it('calculates complete breakdown: ₹12,800 Storage Rent + ₹1,500 Hamali = ₹14,300 Total Payable', () => {
+  it('calculates complete breakdown: ₹14,300 Storage Rent = ₹14,300 Total Payable', () => {
     const breakdown = calculateOutwardSeasonalBreakdown({
       inwardDate,
       deliveryDate,
@@ -54,9 +54,9 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
       hamaliRate: 25,
     });
 
-    expect(breakdown.storageRent).toBe(12800);
-    expect(breakdown.hamaliAmount).toBe(1500); // 60 bags * ₹25
-    expect(breakdown.totalAmount).toBe(14300); // Storage (12,800) + Hamali (1,500) = 14,300
+    expect(breakdown.storageRent).toBe(14300);
+    expect(breakdown.hamaliAmount).toBe(0);
+    expect(breakdown.totalAmount).toBe(14300);
   });
 
   it('calculates Monthly Hybrid storage rent deducting Hamali from subscription rate (₹75 - ₹25 = ₹50/bag)', () => {
@@ -141,7 +141,7 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
     });
 
     expect(frontendStorageRent).toBe(backendBreakdown.totalRent);
-    expect(frontendStorageRent).toBe(12800);
-    expect(backendBreakdown.totalRent).toBe(12800);
+    expect(frontendStorageRent).toBe(14300);
+    expect(backendBreakdown.totalRent).toBe(14300);
   });
 });

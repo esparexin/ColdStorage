@@ -41,6 +41,7 @@
 .reasonNote {
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
-  max-width: 220px;
+  min-width: 160px;
+  max-width: 260px;
   word-break: break-word;
 }

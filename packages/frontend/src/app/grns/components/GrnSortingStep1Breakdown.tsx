@@ -9,6 +9,7 @@ import {
   type OperationalBagType,
 } from '@cold-storage/contracts';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
+import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
 
 interface GrnSortingStep1BreakdownProps {
@@ -41,6 +42,11 @@ export function GrnSortingStep1Breakdown({
   const excludePeriodKeys = useMemo(
     () => (grn.date ? resolveUncompletedPeriodKeys(grn.date, new Date()) : []),
     [grn.date],
+  );
+
+  const livePeriodLabel = useMemo(
+    () => deriveLivePeriodLabel(new Date(), excludePeriodKeys),
+    [excludePeriodKeys],
   );
 
   const breakdownResult = useMemo(() => {
@@ -85,6 +91,7 @@ export function GrnSortingStep1Breakdown({
         hamaliRate={effectiveHamaliRate}
         excludePeriodKeys={excludePeriodKeys}
         grnNumber={grn.grnNumber}
+        livePeriodLabel={livePeriodLabel}
       />
     </div>
   );

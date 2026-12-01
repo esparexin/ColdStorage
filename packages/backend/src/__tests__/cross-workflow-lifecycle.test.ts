@@ -64,7 +64,7 @@ describe('Cross-Workflow Lifecycle: Inward -> Internal Movement -> Subsequent Ou
     const sortRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 100 });
+      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 });
     expect(sortRes.status).toBe(200);
 
     const repackRes = await request(app)

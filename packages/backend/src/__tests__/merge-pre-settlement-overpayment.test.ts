@@ -146,4 +146,56 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
     expect(sourceGrn?.status).toBe('CLOSED');
     expect(sourceGrn?.remarks).toContain('Status: Settled');
   });
+
+  it('resolves multi-source unverified lots with sourceConfirmations and settles payment cleanly', async () => {
+    // 2 unverified source GRNs with rentAmount: 0
+    const src1 = await seedGrn({
+      facilityId, customerId: customerA, customerName: 'Farmer Overpay Test',
+      commodityId, commodityName: 'Onion', chamber: 'CH-01', bags: 10,
+      bagType: 'S/B', smallBags: 5, bigBags: 5, rentAmount: 0,
+      grnNumber: 'GRN-MOP-MULTI-01',
+    });
+    const src2 = await seedGrn({
+      facilityId, customerId: customerA, customerName: 'Farmer Overpay Test',
+      commodityId, commodityName: 'Onion', chamber: 'CH-01', bags: 10,
+      bagType: 'S/B', smallBags: 5, bigBags: 5, rentAmount: 0,
+      grnNumber: 'GRN-MOP-MULTI-02',
+    });
+    await GrnModel.updateMany({ id: { $in: [src1, src2] } }, { $set: { isCompositionVerified: false, rentAmount: 0 } });
+
+    // Small rate = 10, Big rate = 15. For 5 small + 5 big = 50 + 75 = 125 rent per source.
+    // 2 sources * 125 = 250 total.
+    const res = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/merge`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetGrnId: targetId,
+        sourceGrnIds: [src1, src2],
+        movementDate: new Date(),
+        repackedSmallBags: 10,
+        repackedBigBags: 10,
+        sourcePaymentAmount: 250,
+        sourcePaymentMode: 'Cash',
+        sourceConfirmations: {
+          [src1]: { smallBags: 5, bigBags: 5, category: 'S/B' },
+          [src2]: { smallBags: 5, bigBags: 5, category: 'S/B' },
+        },
+        remarks: 'Multi-source confirmation pre-settlement',
+      });
+
+    expect(res.status).toBe(200);
+
+    const payments1 = await RentPaymentModel.find({ facilityId, grnId: src1 }).lean();
+    const payments2 = await RentPaymentModel.find({ facilityId, grnId: src2 }).lean();
+    expect(payments1).toHaveLength(1);
+    expect(payments2).toHaveLength(1);
+    expect(payments1[0].amountPaid + payments2[0].amountPaid).toBe(250);
+
+    const s1 = await GrnModel.findOne({ id: src1 }).lean();
+    const s2 = await GrnModel.findOne({ id: src2 }).lean();
+    expect(s1?.status).toBe('CLOSED');
+    expect(s2?.status).toBe('CLOSED');
+    expect(s1?.isCompositionVerified).toBe(true);
+    expect(s2?.isCompositionVerified).toBe(true);
+  });
 });

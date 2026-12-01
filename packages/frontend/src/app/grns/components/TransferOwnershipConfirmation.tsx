@@ -5,6 +5,7 @@ import { Input, Select } from '@/components/ui';
 import { TransferBagConfirmationFields } from './TransferBagConfirmationFields';
 import {
   deriveHybridRateVisibility,
+  formatConfirmedBagComposition,
   isHybridBagCategory,
   type BagType,
   type OutwardBagCategory,
@@ -30,6 +31,7 @@ interface Props {
   rentType?: RentType;
   inwardDate?: Date | string;
   movementDate?: string;
+  chamber?: string;
   disabled?: boolean;
 }
 
@@ -37,6 +39,7 @@ interface Props {
 export function TransferOwnershipConfirmation(p: Props) {
   const currentBagType = p.sourceBagCategory;
   const isHybrid = currentBagType === 'Hybrid' || isHybridBagCategory(currentBagType);
+  const isConfirmed = !p.isUnverified;
   const visibility = deriveHybridRateVisibility({
     rentType: p.rentType,
     inwardDate: p.inwardDate,
@@ -57,32 +60,63 @@ export function TransferOwnershipConfirmation(p: Props) {
           title="Authoritative remaining stock"
         />
 
-        <Select
-          id="transfer-bag-type-select"
-          label="Bag Type"
-          value={isHybrid ? 'Hybrid' : 'S/B'}
-          onChange={(e) => {
-            const val = e.target.value as OutwardBagCategory;
-            p.onCategoryChange?.(val);
-          }}
+        <Input
+          id="transfer-inward-chamber"
+          label="Chamber"
+          type="text"
+          value={p.chamber || 'Chamber 2'}
+          readOnly
           disabled={p.disabled}
-        >
-          <option value="S/B">S/B</option>
-          <option value="Hybrid">Hybrid</option>
-        </Select>
+          aria-label="Chamber (read-only)"
+          title="Inward Chamber (SSOT)"
+        />
 
-        {isHybrid ? (
+        {isConfirmed ? (
+          <Input
+            id="transfer-confirmed-composition"
+            label="Bag Type"
+            type="text"
+            value={formatConfirmedBagComposition({
+              isHybrid,
+              remainingBags: p.remainingBags,
+              smallBags: p.confirmedSmallBags,
+              bigBags: p.confirmedBigBags,
+            })}
+            readOnly
+            disabled={p.disabled}
+            aria-label="Bag Type (read-only)"
+            title="Authoritative confirmed bag composition (SSOT)"
+          />
+        ) : (
+          <Select
+            id="transfer-bag-type-select"
+            label="Bag Type"
+            value={isHybrid ? 'Hybrid' : 'S/B'}
+            onChange={(e) => {
+              const val = e.target.value as OutwardBagCategory;
+              p.onCategoryChange?.(val);
+            }}
+            disabled={p.disabled}
+          >
+            <option value="S/B">S/B</option>
+            <option value="Hybrid">Hybrid</option>
+          </Select>
+        )}
+
+        {isHybrid && (
           <>
-            <Input
-              id="transfer-hybrid-quantity-bags"
-              label="Hybrid Bags"
-              type="number"
-              value={p.remainingBags}
-              readOnly
-              disabled={p.disabled}
-              aria-label="Hybrid Bags (read-only)"
-              title="Confirmed Hybrid quantity matches total available stock"
-            />
+            {!isConfirmed && (
+              <Input
+                id="transfer-hybrid-quantity-bags"
+                label="Hybrid Bags"
+                type="number"
+                value={p.remainingBags}
+                readOnly
+                disabled={p.disabled}
+                aria-label="Hybrid Bags (read-only)"
+                title="Confirmed Hybrid quantity matches total available stock"
+              />
+            )}
             {visibility.showSeasonalRate && (
               <Input
                 id="transfer-seasonal-rate"
@@ -120,7 +154,9 @@ export function TransferOwnershipConfirmation(p: Props) {
               />
             )}
           </>
-        ) : (
+        )}
+
+        {!isHybrid && !isConfirmed && (
           <TransferBagConfirmationFields
             remainingBags={p.remainingBags}
             confirmedSmallBags={p.confirmedSmallBags}

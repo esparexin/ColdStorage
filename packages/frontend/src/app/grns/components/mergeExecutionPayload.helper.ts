@@ -1,4 +1,4 @@
-import type { OperationalBagType, OutwardBagCategory } from '@cold-storage/contracts';
+import type { OperationalBagType, OutwardBagCategory, SourceBagConfirmation } from '@cold-storage/contracts';
 import { isHybridBagCategory } from '@cold-storage/contracts';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 
@@ -90,4 +90,29 @@ export function buildMergeExecutionPayload(params: MergeExecutionPayloadParams) 
     effRepackedBagCount,
     resolvedCategory,
   };
+}
+
+export function formatSourceConfirmations(
+  sourceConfirmations: Record<string, BagConfirmationValue>,
+): Record<string, SourceBagConfirmation> {
+  const formatted: Record<string, SourceBagConfirmation> = {};
+  for (const [srcId, conf] of Object.entries(sourceConfirmations)) {
+    if (!conf) continue;
+    const small = typeof conf.smallBags === 'number' ? conf.smallBags : (typeof conf.confirmedSmallBags === 'number' ? conf.confirmedSmallBags : undefined);
+    const big = typeof conf.bigBags === 'number' ? conf.bigBags : (typeof conf.confirmedBigBags === 'number' ? conf.confirmedBigBags : undefined);
+    const qty = typeof conf.quantity === 'number' ? conf.quantity : undefined;
+    const price = typeof conf.bagPrice === 'number' ? conf.bagPrice : undefined;
+    const sPrice = typeof conf.seasonalBagPrice === 'number' ? conf.seasonalBagPrice : undefined;
+    const mPrice = typeof conf.monthlyBagPrice === 'number' ? conf.monthlyBagPrice : undefined;
+    formatted[srcId] = {
+      category: conf.category,
+      smallBags: small,
+      bigBags: big,
+      quantity: qty,
+      bagPrice: price,
+      seasonalBagPrice: sPrice,
+      monthlyBagPrice: mPrice,
+    };
+  }
+  return formatted;
 }

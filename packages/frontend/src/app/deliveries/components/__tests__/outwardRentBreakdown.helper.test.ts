@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendHamaliRowIfNeeded,
+  deriveLivePeriodLabel,
   formatSeasonalBreakdownRows,
   getPeriodMeta,
 } from '../outwardRentBreakdown.helper';
@@ -203,6 +204,36 @@ describe('outwardRentBreakdown.helper', () => {
       expect(totalAmount).toBe(6188);
       expect(rows.some((r) => r.title.toLowerCase().includes('pending'))).toBe(false);
       expect(rows.some((r) => r.title.toLowerCase().includes('unsettled'))).toBe(false);
+    });
+
+    it('appends live subscription informational row when livePeriodLabel is provided', () => {
+      const rows = formatSeasonalBreakdownRows({
+        periods: [{ periodKey: 's-2024', label: 'Season 2024', periodType: 'SEASON', smallBags: 2, bigBags: 2, smallRate: 100, bigRate: 150, amount: 500 }],
+        isHybrid: false,
+        totalWithdrawing: 4,
+        livePeriodLabel: '(2026) Mar - Dec',
+      });
+      expect(rows).toHaveLength(2);
+      expect(rows[1]).toEqual({
+        id: 'live-subscription-info',
+        title: '(2026) Mar - Dec',
+        periodMeta: '',
+        details: 'Live / Running Subscription (Carried Forward)',
+        amount: 0,
+      });
+    });
+  });
+
+  describe('deriveLivePeriodLabel', () => {
+    it('returns dynamic labels across seasonal months and extensions', () => {
+      expect(deriveLivePeriodLabel('2026-11-28')).toBe('(2026) Mar - Dec');
+      expect(deriveLivePeriodLabel('2027-04-10')).toBe('(2027) Mar - Dec');
+      expect(deriveLivePeriodLabel('2026-01-15')).toBe('(2026) January');
+      expect(deriveLivePeriodLabel('2026-02-20')).toBe('(2026) February');
+      expect(deriveLivePeriodLabel('2026-11-28', ['SEASON_2026'])).toBe('(2026) Mar - Dec');
+      expect(deriveLivePeriodLabel('2026-11-28', ['SEASON_2025'])).toBeUndefined();
+      expect(deriveLivePeriodLabel(null)).toBeUndefined();
+      expect(deriveLivePeriodLabel('')).toBeUndefined();
     });
   });
 });

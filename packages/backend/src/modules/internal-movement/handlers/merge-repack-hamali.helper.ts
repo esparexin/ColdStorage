@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
   isEligibleCurrentLiveSubscriptionGrn,
@@ -7,8 +7,8 @@ import {
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { counterService } from '../../common/counter.service.js';
-import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
 import { rentRepository } from '../../rent/rent.repository.js';
+import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
 
 export interface RepackHamaliResolution {
   isRepackingSelected: boolean;
@@ -29,55 +29,6 @@ export function isLiveSubscriptionTarget(
     asOfDate: moveDate,
     rentType: targetGrn.rentType,
   });
-}
-
-/**
- * Generates an authoritative Cash Memo for Hamali charges only when merging into an active subscription lot.
- */
-export async function generateMergeHamaliCashMemo(params: {
-  facilityId: string;
-  targetGrn: {
-    id: string;
-    grnNumber: string;
-    customerId?: string | null;
-    customerName?: string | null;
-    date: Date;
-    rentType: string;
-  };
-  sourceGrnNumbers?: string[];
-  repackHamali: RepackHamaliResolution;
-  moveDate: Date;
-  paymentMode?: string | null;
-  paymentAmount?: number | null;
-  userId: string;
-  session: mongoose.ClientSession;
-}): Promise<RentPayment | null> {
-  const { facilityId, targetGrn, sourceGrnNumbers = [], repackHamali, moveDate, paymentMode, paymentAmount, userId, session } = params;
-  if (repackHamali.repackHamaliCharge <= 0) return null;
-  if (!isLiveSubscriptionTarget(targetGrn, moveDate)) return null;
-  if (typeof paymentAmount !== 'number' || paymentAmount <= 0) return null;
-
-  const sourceStr = sourceGrnNumbers.length > 0 ? `, Source GRN(s) ${sourceGrnNumbers.map((s) => `#${s}`).join(', ')}` : '';
-  const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, moveDate, session);
-  const paymentDoc = await rentRepository.createPayment(
-    {
-      id: `rp-${randomUUID()}`,
-      facilityId,
-      grnId: targetGrn.id,
-      grnNumber: targetGrn.grnNumber,
-      customerId: targetGrn.customerId,
-      customerName: targetGrn.customerName,
-      receiptNumber,
-      amountPaid: repackHamali.repackHamaliCharge,
-      paymentMode: (paymentMode ?? 'Cash') as 'Cash' | 'UPI',
-      paymentDate: moveDate,
-      notes: `Consignment Merge Hamali Labor: ${repackHamali.repackHamaliBags} bags @ ₹${repackHamali.repackHamaliRate}/bag (Target GRN #${targetGrn.grnNumber}${sourceStr})`,
-      createdBy: userId,
-    },
-    session,
-  );
-
-  return toPaymentEntity(paymentDoc);
 }
 
 /**
@@ -130,4 +81,36 @@ export async function resolveMergeRepackHamali(params: {
     repackHamaliRate: rate,
     repackHamaliCharge: charge,
   };
+}
+
+/** Generates Cash Memo / RentPayment for Repacking Hamali charges on surviving target GRN. */
+export async function createMergeRepackHamaliPayment(params: {
+  facilityId: string;
+  targetGrn: { id: string; grnNumber: string; customerId?: string; customerName: string };
+  moveDate: Date;
+  repackHamali: RepackHamaliResolution;
+  paymentMode?: string | null;
+  userId: string;
+  session: mongoose.ClientSession;
+}): Promise<RentPayment | undefined> {
+  const { facilityId, targetGrn, moveDate, repackHamali, paymentMode, userId, session } = params;
+  if (!repackHamali.isRepackingSelected || repackHamali.repackHamaliCharge <= 0) {
+    return undefined;
+  }
+  const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, moveDate, session);
+  const payDoc = await rentRepository.createPayment({
+    id: `rent-pay-${randomUUID()}`,
+    facilityId,
+    grnId: targetGrn.id,
+    grnNumber: targetGrn.grnNumber,
+    customerId: targetGrn.customerId,
+    customerName: targetGrn.customerName,
+    receiptNumber,
+    amountPaid: repackHamali.repackHamaliCharge,
+    paymentMode: (paymentMode ?? 'Cash') as 'Cash' | 'UPI',
+    paymentDate: moveDate,
+    notes: `Consignment Merge Hamali Labor Charges (${repackHamali.repackHamaliBags} bags @ ₹${repackHamali.repackHamaliRate}/bag)`,
+    createdBy: userId,
+  }, session);
+  return toPaymentEntity(payDoc);
 }

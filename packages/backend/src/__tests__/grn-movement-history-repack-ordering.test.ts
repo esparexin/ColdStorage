@@ -175,7 +175,7 @@ describe('GRN Movement History Repack Ordering (Unit)', () => {
     expect(history!.entries[1].receivedBags).toBe(18);
     expect(history!.entries[1].closingBags).toBe(30);
 
-    expect(history!.entries[2].type).toBe('INTERNAL_REPACK');
+    expect(history!.entries[2].type).toBe('INTERNAL_MERGE_OUT');
     expect(history!.entries[2].openingBags).toBe(30);
     expect(history!.entries[2].deliveredBags).toBe(30);
     expect(history!.entries[2].closingBags).toBe(0);

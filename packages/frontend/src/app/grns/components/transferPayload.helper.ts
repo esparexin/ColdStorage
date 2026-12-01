@@ -22,10 +22,6 @@ export interface TransferPayload {
   repackedBigBags?: number;
   repackedQuantity?: number;
   referenceWeight?: number;
-  transferFeePerBag?: number;
-  totalTransferFee?: number;
-  feePaymentMode?: PaymentMode;
-  feePaidBy?: 'BUYER' | 'SELLER';
 }
 
 function composeTransferRemarks(reason: string, remarks?: string): string {
@@ -61,12 +57,6 @@ export function buildTransferPayload(
     referenceWeight?: number;
     partyMark?: string;
   },
-  fee?: {
-    transferFeePerBag?: number;
-    totalTransferFee?: number;
-    feePaymentMode?: PaymentMode;
-    feePaidBy?: 'BUYER' | 'SELLER';
-  },
 ): TransferPayload {
   return {
     grnId,
@@ -89,10 +79,6 @@ export function buildTransferPayload(
     repackedBigBags: repack?.repackedBigBags,
     repackedQuantity: repack?.repackedQuantity,
     referenceWeight: repack?.referenceWeight,
-    transferFeePerBag: fee?.transferFeePerBag,
-    totalTransferFee: fee?.totalTransferFee,
-    feePaymentMode: fee?.feePaymentMode,
-    feePaidBy: fee?.feePaidBy,
   };
 }
 
@@ -112,10 +98,7 @@ export function buildTransferExecutionArgs(params: {
   repackedQuantity?: number | '';
   referenceWeight?: number | '';
   partyMark: string;
-  transferFeePerBag?: number | '';
-  transferFeeCharged: number;
-  paymentMode: PaymentMode;
-  feePaidBy?: 'BUYER' | 'SELLER';
+  paymentMode?: PaymentMode;
 }) {
   const conf = params.isHybrid ? {
     sourceBagCategory: params.sourceBagCategory || undefined,
@@ -136,34 +119,18 @@ export function buildTransferExecutionArgs(params: {
     partyMark: params.partyMark.trim() || undefined,
   };
 
-  const fee = typeof params.transferFeePerBag === 'number' && params.transferFeePerBag > 0 ? {
-    transferFeePerBag: params.transferFeePerBag,
-    totalTransferFee: params.transferFeeCharged,
-    feePaymentMode: params.paymentMode,
-    feePaidBy: params.feePaidBy,
-  } : undefined;
-
-  return { conf, repack, fee };
+  return { conf, repack };
 }
 
 export function validateTransferPayment(
   decision: string,
-  amount: number,
-  pending: number,
+  amount?: number,
+  pending?: number,
 ): string | null {
-  if (pending <= 0 || decision === 'AGREED_PENDING') {
-    return null;
-  }
-  if (decision !== 'SETTLE_NOW') {
+  if (decision !== 'AGREED_PENDING' && decision !== 'SETTLE_NOW') {
     return 'Invalid payment decision.';
   }
-  if (amount <= 0) {
-    return 'Payment amount must be greater than zero.';
-  }
-  if (amount < pending) {
-    return `Outstanding rent must be settled in full (₹${pending.toLocaleString('en-IN')}) before ownership transfer under SETTLE_NOW, or choose AGREED_PENDING to carry forward.`;
-  }
-  if (amount > pending) {
+  if (typeof amount === 'number' && amount > 0 && typeof pending === 'number' && amount > pending) {
     return `Payment cannot exceed pending balance of ₹${pending.toLocaleString('en-IN')}.`;
   }
   return null;

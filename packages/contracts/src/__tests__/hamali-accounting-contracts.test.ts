@@ -126,19 +126,19 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       });
 
       // 7 billing periods:
-      // 1. (2024) Mar-Dec: 1 Small @ 85 + 1 Big @ 160 = 245
+      // 1. (2024) Mar-Dec: 1 Small @ 110 + 1 Big @ 185 = 295 (Initial Intake Full Rate, Hamali Inclusive)
       // 2. Jan 2025:       1 Small @ 30 + 1 Big @ 40  = 70
       // 3. Feb 2025:       1 Small @ 30 + 1 Big @ 40  = 70
-      // 4. (2025) Mar-Dec: 1 Small @ 85 + 1 Big @ 160 = 245 (Subsequent Season Net Storage!)
+      // 4. (2025) Mar-Dec: 1 Small @ 85 + 1 Big @ 160 = 245 (Renewal Season Net Storage Rate, No Hamali)
       // 5. Jan 2026:       1 Small @ 30 + 1 Big @ 40  = 70
       // 6. Feb 2026:       1 Small @ 30 + 1 Big @ 40  = 70
-      // 7. (2026) Mar-Dec: 1 Small @ 85 + 1 Big @ 160 = 245 (Subsequent Season Net Storage!)
+      // 7. (2026) Mar-Dec: 1 Small @ 85 + 1 Big @ 160 = 245 (Renewal Season Net Storage Rate, No Hamali)
       expect(breakdown.periods).toHaveLength(7);
 
       expect(breakdown.periods[0].periodKey).toBe('SEASON_2024');
-      expect(breakdown.periods[0].smallRate).toBe(85);
-      expect(breakdown.periods[0].bigRate).toBe(160);
-      expect(breakdown.periods[0].amount).toBe(245);
+      expect(breakdown.periods[0].smallRate).toBe(110);
+      expect(breakdown.periods[0].bigRate).toBe(185);
+      expect(breakdown.periods[0].amount).toBe(295);
 
       expect(breakdown.periods[1].periodKey).toBe('JANUARY_2025');
       expect(breakdown.periods[1].amount).toBe(70);
@@ -162,14 +162,14 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       expect(breakdown.periods[6].bigRate).toBe(160);
       expect(breakdown.periods[6].amount).toBe(245);
 
-      // Storage Rent = 245 + 70 + 70 + 245 + 70 + 70 + 245 = 1,015.00
-      expect(breakdown.storageRent).toBe(1015);
-      expect(breakdown.totalRent).toBe(1015);
+      // Storage Rent = 295 + 70 + 70 + 245 + 70 + 70 + 245 = 1,065.00
+      expect(breakdown.storageRent).toBe(1065);
+      expect(breakdown.totalRent).toBe(1065);
 
-      // One-time Inward Hamali Component = 2 bags * ₹25 = 50.00
-      expect(breakdown.hamaliAmount).toBe(50);
+      // One-time Inward Hamali is already integral to the initial season full rate
+      expect(breakdown.hamaliAmount).toBe(0);
 
-      // Total Payable = Storage Rent (1,015) + Hamali (50) = 1,065.00
+      // Total Payable = 1,065.00
       expect(breakdown.totalAmount).toBe(1065);
     });
 

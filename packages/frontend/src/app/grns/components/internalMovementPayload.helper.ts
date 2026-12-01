@@ -11,7 +11,7 @@
  * without importing React/CSS.
  */
 
-import type { BagType, OutwardBagCategory, PaymentMode } from '@cold-storage/contracts';
+import type { BagType, OutwardBagCategory, PaymentMode, SourceBagConfirmation } from '@cold-storage/contracts';
 
 export interface MergePayload {
   targetGrnId: string;
@@ -33,6 +33,8 @@ export interface MergePayload {
   targetBagPrice?: number;
   targetSeasonalBagPrice?: number;
   targetMonthlyBagPrice?: number;
+  // Per-source bag type confirmation for multi-source merges
+  sourceConfirmations?: Record<string, SourceBagConfirmation>;
   // Source bag-type confirmation (outward vocabulary, informational for rent).
   sourceBagCategory?: OutwardBagCategory | BagType;
   sourceQuantity?: number;
@@ -84,6 +86,7 @@ export function buildMergePayload(
   targetMonthlyBagPrice?: number,
   partyMark?: string,
   storageMark?: string,
+  sourceConfirmations?: Record<string, SourceBagConfirmation>,
 ): MergePayload {
   return {
     targetGrnId,
@@ -105,6 +108,7 @@ export function buildMergePayload(
     targetBagPrice,
     targetSeasonalBagPrice,
     targetMonthlyBagPrice,
+    sourceConfirmations,
     sourceBagCategory,
     sourceQuantity,
     sourceBagPrice,

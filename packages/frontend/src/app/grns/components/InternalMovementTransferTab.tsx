@@ -40,12 +40,6 @@ interface InternalMovementTransferTabProps {
       repackedQuantity?: number; referenceWeight?: number;
       partyMark?: string;
     },
-    fee?: {
-      transferFeePerBag?: number;
-      totalTransferFee?: number;
-      feePaymentMode?: import('@cold-storage/contracts').PaymentMode;
-      feePaidBy?: 'BUYER' | 'SELLER';
-    },
   ) => Promise<void>;
   onCustomerAdded?: () => void;
 }
@@ -80,38 +74,30 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             sourceBagCategory={tab.sourceBagCategory} onCategoryChange={tab.setSourceBagCategory} sourceBagPrice={tab.sourceBagPrice}
             onPriceChange={tab.setSourceBagPrice} sourceSeasonalBagPrice={tab.sourceSeasonalBagPrice} onSeasonalPriceChange={tab.setSourceSeasonalBagPrice}
             sourceMonthlyBagPrice={tab.sourceMonthlyBagPrice} onMonthlyPriceChange={tab.setSourceMonthlyBagPrice} movementDate={tab.movementDate}
-            selectedNewCustomer={tab.selectedNewCustomer} totalPaid={tab.totalPaid} outstandingBalance={tab.effectiveDue}
-            assessedRent={tab.assessedRent} effectiveDue={tab.effectiveDue} hamaliRate={tab.effectiveHamaliRate}
-            seasonalRates={tab.seasonalRates} monthlyRates={tab.monthlyRates}
-            decision={tab.decision} onDecisionChange={tab.setDecision}
-            settleAmount={tab.settleAmount} onSettleAmountChange={tab.setSettleAmount} paymentMode={tab.paymentMode} onPaymentModeChange={tab.setPaymentMode}
-            transferFeePerBag={tab.transferFeePerBag} onTransferFeePerBagChange={tab.setTransferFeePerBag}
-            feePaidBy={tab.feePaidBy} onFeePaidByChange={tab.setFeePaidBy}
             submitting={submitting} onBack={() => tab.setStep(1)} onNext={tab.handleProceedToStep3}
           />
         )}
         {tab.step === 3 && (
           <TransferStep3Repack
-            currentChamber={currentGrn.chamber || ''}
-            destinationChamber={tab.destinationChamber} onDestinationChamberChange={tab.setDestinationChamber}
-            storageMark={currentGrn.storageMark || currentGrn.grnNumber}
-            partyMark={tab.partyMark} onPartyMarkChange={tab.setPartyMark}
-            resultingBagType={tab.resultingBagType} onResultingBagTypeChange={tab.setResultingBagType}
-            totalBags={tab.remainingBags}
-            repackedSmallBags={tab.repackedSmallBags} onRepackedSmallChange={tab.setRepackedSmallBags}
-            repackedBigBags={tab.repackedBigBags} onRepackedBigChange={tab.setRepackedBigBags}
-            repackedQuantity={tab.repackedQuantity} onRepackedQuantityChange={tab.setRepackedQuantity}
-            referenceWeight={tab.referenceWeight} onReferenceWeightChange={tab.setReferenceWeight}
-            effectiveHamaliRate={tab.effectiveHamaliRate} repackHamaliCharge={tab.repackHamaliCharge}
+            currentGrn={currentGrn} remainingBags={tab.remainingBags} movementDate={tab.movementDate}
+            sourceBagCategory={tab.sourceBagCategory} sourceBagPrice={tab.sourceBagPrice}
+            sourceSeasonalBagPrice={tab.sourceSeasonalBagPrice} sourceMonthlyBagPrice={tab.sourceMonthlyBagPrice}
+            confirmedSmallBags={tab.confirmedSmallBags} confirmedBigBags={tab.confirmedBigBags}
+            selectedNewCustomer={tab.selectedNewCustomer} totalPaid={tab.totalPaid} outstandingBalance={tab.effectiveDue}
+            assessedRent={tab.assessedRent} effectiveDue={tab.effectiveDue} hamaliRate={tab.effectiveHamaliRate}
+            seasonalRates={tab.seasonalRates} monthlyRates={tab.monthlyRates}
+            decision={tab.decision} onDecisionChange={tab.setDecision}
+            settleAmount={tab.settleAmount} onSettleAmountChange={tab.setSettleAmount}
+            paymentMode={tab.paymentMode} onPaymentModeChange={tab.setPaymentMode}
             submitting={submitting} onBack={() => tab.setStep(2)} onNext={tab.handleProceedToStep4}
           />
         )}
         {tab.step === 4 && (
           <TransferStep3Confirm
             currentGrn={currentGrn} selectedNewCustomer={tab.selectedNewCustomer} remainingBags={tab.remainingBags}
-            confirmedSmallBags={tab.resultingBagType === 'Hybrid' ? undefined : (typeof tab.repackedSmallBags === 'number' ? tab.repackedSmallBags : tab.confirmedSmallBags)}
-            confirmedBigBags={tab.resultingBagType === 'Hybrid' ? undefined : (typeof tab.repackedBigBags === 'number' ? tab.repackedBigBags : tab.confirmedBigBags)}
-            sourceBagCategory={tab.resultingBagType === 'Hybrid' ? 'Hybrid' : tab.sourceBagCategory}
+            confirmedSmallBags={tab.sourceBagCategory === 'Hybrid' ? undefined : tab.confirmedSmallBags}
+            confirmedBigBags={tab.sourceBagCategory === 'Hybrid' ? undefined : tab.confirmedBigBags}
+            sourceBagCategory={tab.sourceBagCategory}
             destinationChamber={tab.destinationChamber}
             partyMark={tab.partyMark}
             referenceWeight={tab.referenceWeight}
@@ -119,7 +105,6 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             repackHamaliCharge={tab.repackHamaliCharge} repackHamaliRate={tab.effectiveHamaliRate} repackedBags={tab.repackedCount}
             assessedRent={tab.assessedRent} totalPaid={tab.totalPaid} effectiveDue={tab.effectiveDue}
             decision={tab.decision} settleAmount={tab.settleAmount}
-            transferFeeCharged={tab.transferFeeCharged} feePayer={tab.feePaidBy}
             movementDate={tab.movementDate}
             reason={tab.reason} onReasonChange={tab.setReason} remarks={tab.remarks} onRemarksChange={tab.setRemarks}
             submitting={submitting} onBack={() => tab.setStep(3)}

@@ -35,9 +35,8 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.totalBags).toBe(100);
     expect(result.bagCountLabel).toBe('100 Bags');
     expect(result.hamaliAmount).toBe(2500); // 100 bags @ ₹25
-    // Option A net storage rent: 100 * (120 - 25) (2025 season) + 100 * 60 * 2 (Jan-Feb 2026) = 21,500
-    expect(result.totalRent).toBe(21500);
-    expect(result.totalAmountToPay).toBe(24000); // 21,500 storage rent + 2,500 hamali
+    expect(result.totalRent).toBe(24000);
+    expect(result.totalAmountToPay).toBe(26500); // 24,000 storage rent + 2,500 hamali
   });
 
   it('computes S/B source GRN with split counts and formats breakdown label', () => {

@@ -178,7 +178,8 @@ export function calculateOutwardSeasonalBreakdown(
   const hasHamali = typeof params.hamaliRate === 'number' && Number.isFinite(params.hamaliRate) && params.hamaliRate > 0;
   const isInclusive = params.isRatesInclusiveOfHamali ?? hasHamali;
 
-  // Deriving seasonal net storage rates (Option A Path 2)
+  // Renewal seasons use net storage rates without inward Hamali (rate - hamaliRate).
+  // Initial intake season uses complete agreed rate without Hamali deduction.
   const seasonalSmall = isInclusive && hasHamali
     ? deriveNetStorageRate(params.seasonalRates.small, params.hamaliRate)
     : params.seasonalRates.small;
@@ -186,12 +187,15 @@ export function calculateOutwardSeasonalBreakdown(
     ? deriveNetStorageRate(params.seasonalRates.big, params.hamaliRate)
     : params.seasonalRates.big;
 
+  const firstSeasonKey = elapsed.find((p) => p.period === 'SEASON')?.key;
+
   for (const p of elapsed) {
     if (params.excludePeriodKeys?.includes(p.key)) continue;
 
-    const isSeason = p.period === 'SEASON';
-    const sRate = isSeason ? seasonalSmall : params.monthlyRates.small;
-    const bRate = isSeason ? seasonalBig : params.monthlyRates.big;
+    const isFirstSeason = p.period === 'SEASON' && p.key === firstSeasonKey;
+    const isRenewalSeason = p.period === 'SEASON' && p.key !== firstSeasonKey;
+    const sRate = isFirstSeason ? params.seasonalRates.small : isRenewalSeason ? seasonalSmall : params.monthlyRates.small;
+    const bRate = isFirstSeason ? params.seasonalRates.big : isRenewalSeason ? seasonalBig : params.monthlyRates.big;
     const amount = Number((params.smallBags * sRate + params.bigBags * bRate).toFixed(2));
     totalRent += amount;
 
@@ -209,7 +213,8 @@ export function calculateOutwardSeasonalBreakdown(
 
   const roundedStorageRent = Number(totalRent.toFixed(2));
   const totalBags = params.smallBags + params.bigBags;
-  const hamaliAmount = hasHamali ? calculateHamaliAmount(totalBags, params.hamaliRate) : 0;
+  const hasSeasonBilled = periods.some((p) => p.periodType === 'SEASON');
+  const hamaliAmount = (!hasSeasonBilled && hasHamali) ? calculateHamaliAmount(totalBags, params.hamaliRate) : 0;
   const totalAmount = Number((roundedStorageRent + hamaliAmount).toFixed(2));
 
   return {

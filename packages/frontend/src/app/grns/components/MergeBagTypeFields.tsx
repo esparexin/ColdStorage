@@ -23,6 +23,7 @@ interface MergeBagTypeFieldsProps {
   rates: { small: number; big: number };
   sourceBagType?: BagType;
   disabled?: boolean;
+  isConfirmed?: boolean;
 }
 
 export function MergeBagTypeFields({
@@ -36,8 +37,9 @@ export function MergeBagTypeFields({
   rates,
   sourceBagType,
   disabled = false,
+  isConfirmed = false,
 }: MergeBagTypeFieldsProps) {
-  const isHybrid = value.category === 'Hybrid' || isHybridBagCategory(sourceBagType) || isHybridBagCategory(value.category);
+  const isHybrid = value.category === 'Hybrid' || (value.category !== 'S/B' && (isHybridBagCategory(sourceBagType) || isHybridBagCategory(value.category)));
   const visibility = deriveHybridRateVisibility({ rentType, inwardDate, deliveryDate: movementDate });
 
   const smallRate = typeof rates?.small === 'number' && rates.small > 0 ? rates.small : CANONICAL_BAG_RATES.Seasonal.small;
@@ -55,10 +57,10 @@ export function MergeBagTypeFields({
     onChange({
       category: isNextHybrid ? 'Hybrid' : 'S/B',
       quantity: totalMovedBags,
-      smallBags: totalMovedBags,
-      bigBags: 0,
-      confirmedSmallBags: totalMovedBags,
-      confirmedBigBags: 0,
+      smallBags: isNextHybrid ? totalMovedBags : '',
+      bigBags: isNextHybrid ? 0 : '',
+      confirmedSmallBags: isNextHybrid ? totalMovedBags : '',
+      confirmedBigBags: isNextHybrid ? 0 : '',
       seasonalBagPrice: isNextHybrid ? value.seasonalBagPrice : smallRate,
       bagPrice: isNextHybrid ? value.bagPrice : smallRate,
     });
@@ -116,12 +118,13 @@ export function MergeBagTypeFields({
   };
 
   const isDisabled = submitting || disabled;
+  const isBagTypeLocked = isDisabled || Boolean(isConfirmed);
 
   if (isHybrid) {
     const isMultiRate = visibility.showSeasonalRate && visibility.showMonthlyRate;
     return (
       <div className={isMultiRate ? styles.rowLayout5 : styles.rowLayout4}>
-        <Select id="merge-bag-type-hybrid-select" label="Bag Type" value="Hybrid" onChange={handleBagTypeChange} disabled={isDisabled}>
+        <Select id="merge-bag-type-hybrid-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
           <option value="S/B">S/B (Small &amp; Big)</option>
           <option value="Hybrid">Hybrid</option>
         </Select>
@@ -196,7 +199,7 @@ export function MergeBagTypeFields({
 
   return (
     <div className={styles.rowLayout4}>
-      <Select id="merge-bag-type-sb-select" label="Bag Type" value="S/B" onChange={handleBagTypeChange} disabled={isDisabled}>
+      <Select id="merge-bag-type-sb-select" label="Bag Type" value={isHybrid ? 'Hybrid' : 'S/B'} onChange={handleBagTypeChange} disabled={isBagTypeLocked}>
         <option value="S/B">S/B (Small &amp; Big)</option>
         <option value="Hybrid">Hybrid</option>
       </Select>
@@ -211,7 +214,8 @@ export function MergeBagTypeFields({
         placeholder="0"
         value={value.smallBags !== '' && value.smallBags !== undefined ? value.smallBags : ''}
         onChange={handleSplitChange('small')}
-        disabled={isDisabled}
+        disabled={isBagTypeLocked}
+        readOnly={Boolean(isConfirmed)}
         required
       />
 
@@ -225,7 +229,8 @@ export function MergeBagTypeFields({
         placeholder="0"
         value={value.bigBags !== '' && value.bigBags !== undefined ? value.bigBags : ''}
         onChange={handleSplitChange('big')}
-        disabled={isDisabled}
+        disabled={isBagTypeLocked}
+        readOnly={Boolean(isConfirmed)}
         required
       />
 

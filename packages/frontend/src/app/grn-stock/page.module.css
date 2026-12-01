@@ -30,7 +30,9 @@
   color: var(--color-text-muted);
 }
 
-.ledgerModal { /* modal size override handled via prop */ }
+.ledgerModal {
+  max-width: 1080px;
+}
 
 .modalBody { padding: 0; }
 
@@ -163,7 +165,7 @@
 .notesCell {
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
-  max-width: 250px;
+  max-width: 380px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

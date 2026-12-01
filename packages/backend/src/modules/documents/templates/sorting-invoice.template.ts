@@ -16,7 +16,7 @@ export function renderSortingInvoiceTemplate(dto: SortingInvoiceDocumentDto): st
 
   const laborDetailStr = dto.sortingLaborCharge > 0
     ? `₹${dto.sortingLaborCharge.toFixed(2)}${dto.sortingLaborRate > 0 ? ` (@ ₹${dto.sortingLaborRate}/bag)` : ''}`
-    : '₹0.00 (Exempted / Included)';
+    : '₹0.00 (Not Repacked)';
 
   const bardanaDetailStr = dto.bardanaCharge > 0
     ? `₹${dto.bardanaCharge.toFixed(2)} (${dto.newBagsSupplied} bags @ ₹${dto.newBagRate}/bag)`

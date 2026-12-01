@@ -2,13 +2,14 @@
 
 import React, { useState } from 'react';
 import {
+  formatConfirmedBagComposition,
   toOperationalBagType,
   type Commodity,
   type Grn,
   type OperationalBagType,
   type RepackGrnInput,
 } from '@cold-storage/contracts';
-import { Button, Input, Select } from '@/components/ui';
+import { Button, Input } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { validateRepackOperation } from './grnSorting.helper';
 import styles from './GrnSortingModal.module.css';
@@ -29,27 +30,27 @@ export function GrnSortingStep2Repack({
   onBack,
 }: GrnSortingStep2RepackProps) {
   const originalBags = grn.closingBags ?? grn.bags;
-  const [resultingBagType, setResultingBagType] = useState<OperationalBagType>(toOperationalBagType(grn.bagType));
+  const resultingBagType: OperationalBagType = toOperationalBagType(grn.bagType);
+  const isHybrid = resultingBagType === 'Hybrid';
+  const repackedSmallBags = isHybrid ? undefined : (grn.smallBags ?? originalBags);
+  const repackedBigBags = isHybrid ? undefined : (grn.bigBags ?? 0);
+  const repackedQuantity = isHybrid ? originalBags : undefined;
+  const totalRepacked = originalBags;
+
   const [destinationChamber, setDestinationChamber] = useState<string>(grn.chamber || '');
   const [partyMark, setPartyMark] = useState<string>(grn.partyMark || '');
-  const [repackedSmallBags, setRepackedSmallBags] = useState<string>('');
-  const [repackedBigBags, setRepackedBigBags] = useState<string>('');
-  const [repackedQuantity, setRepackedQuantity] = useState<string>('');
   const [referenceWeight, setReferenceWeight] = useState<string>(grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '');
   const [remarks, setRemarks] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const isConfirmed = grn.isCompositionVerified === true;
+  const [isCustomerAgreed, setIsCustomerAgreed] = useState<boolean>(true);
 
   const defaultLaborRate = (commodity?.isHamaliApplicable || (commodity?.hamaliRate ?? 0) > 0)
     ? (commodity?.hamaliRate ?? 0) : 0;
   const [laborRate, setLaborRate] = useState<string>(defaultLaborRate > 0 ? String(defaultLaborRate) : '');
 
-  const isHybrid = resultingBagType === 'Hybrid';
-  const totalRepacked = isHybrid
-    ? Number(repackedQuantity) || 0
-    : (Number(repackedSmallBags) || 0) + (Number(repackedBigBags) || 0);
-
-  const parsedLaborRate = Number(laborRate) || 0;
-  const sortingLaborCharge = parsedLaborRate > 0 ? totalRepacked * parsedLaborRate : 0;
+  const parsedLaborRate = isCustomerAgreed ? (Number(laborRate) || 0) : 0;
+  const sortingLaborCharge = isCustomerAgreed && parsedLaborRate > 0 ? totalRepacked * parsedLaborRate : 0;
   const totalServiceCharge = sortingLaborCharge;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -60,12 +61,17 @@ export function GrnSortingStep2Repack({
       {
         resultingBagType,
         destinationChamber: destinationChamber.trim(),
-        repackedSmallBags: isHybrid ? null : (repackedSmallBags.trim() === '' ? null : Number(repackedSmallBags)),
-        repackedBigBags: isHybrid ? null : (repackedBigBags.trim() === '' ? null : Number(repackedBigBags)),
-        repackedQuantity: isHybrid ? (repackedQuantity.trim() === '' ? null : Number(repackedQuantity)) : null,
+        repackedSmallBags: isHybrid ? null : (repackedSmallBags ?? null),
+        repackedBigBags: isHybrid ? null : (repackedBigBags ?? null),
+        repackedQuantity: isHybrid ? (repackedQuantity ?? null) : null,
         remarks: remarks.trim(),
       },
       originalBags,
+      {
+        bagType: resultingBagType,
+        smallBags: repackedSmallBags,
+        bigBags: repackedBigBags,
+      },
     );
 
     if (error) {
@@ -75,17 +81,18 @@ export function GrnSortingStep2Repack({
 
     await onExecuteRepack({
       grnId: grn.id,
+      isCustomerAgreed,
       resultingBagType,
       destinationChamber: destinationChamber.trim(),
       partyMark: partyMark.trim() || undefined,
-      repackedSmallBags: isHybrid ? undefined : Number(repackedSmallBags),
-      repackedBigBags: isHybrid ? undefined : Number(repackedBigBags),
-      repackedQuantity: isHybrid ? Number(repackedQuantity) : undefined,
+      repackedSmallBags,
+      repackedBigBags,
+      repackedQuantity,
       referenceWeight: referenceWeight.trim() ? Number(referenceWeight) : undefined,
       remarks: remarks.trim(),
-      sortingLaborRatePerBag: parsedLaborRate > 0 ? parsedLaborRate : undefined,
-      totalSortingLaborCharge: sortingLaborCharge > 0 ? sortingLaborCharge : undefined,
-      totalServiceCharge: totalServiceCharge > 0 ? totalServiceCharge : undefined,
+      sortingLaborRatePerBag: isCustomerAgreed && parsedLaborRate > 0 ? parsedLaborRate : 0,
+      totalSortingLaborCharge: isCustomerAgreed && sortingLaborCharge > 0 ? sortingLaborCharge : 0,
+      totalServiceCharge: isCustomerAgreed && totalServiceCharge > 0 ? totalServiceCharge : 0,
     });
   };
 
@@ -95,15 +102,56 @@ export function GrnSortingStep2Repack({
 
       <div className={styles.formCardTitle}>Step 2: Repacking &amp; Service Invoicing</div>
       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-        Specify resulting bag composition, destination chamber, and sorting labor rate.
+        Confirmed bag composition is preserved 1:1. Specify destination chamber, marks, and sorting labor rate.
       </p>
+
+      {isConfirmed && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', margin: 'var(--space-2) 0' }}>
+          <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>
+            Hamali Charge Generation *
+          </span>
+          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <Button
+              type="button"
+              size="sm"
+              variant={isCustomerAgreed ? 'primary' : 'outline'}
+              onClick={() => setIsCustomerAgreed(true)}
+              disabled={submitting}
+            >
+              Generate Hamali Charge
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={!isCustomerAgreed ? 'primary' : 'outline'}
+              onClick={() => setIsCustomerAgreed(false)}
+              disabled={submitting}
+            >
+              Do Not Generate Now
+            </Button>
+          </div>
+          {isCustomerAgreed && (
+            <Banner message="Hamali charge will be generated now. Once billed, it will not be charged again during Outward Delivery, Merge, Sorting, or Ownership Transfer." id="generate-hamali-banner" />
+          )}
+        </div>
+      )}
 
       <div className={styles.formGrid}>
         <div className={styles.fieldGroup}>
-          <Select id="resulting-bag-type" label="Resulting Bag Type *" value={resultingBagType} onChange={(e) => setResultingBagType(e.target.value as OperationalBagType)} required>
-            <option value="S/B">S/B (Small / Big)</option>
-            <option value="Hybrid">Hybrid</option>
-          </Select>
+          <Input
+            id="confirmed-bag-composition"
+            label="Confirmed Bag Composition (1:1 Preserved)"
+            type="text"
+            readOnly
+            tabIndex={-1}
+            value={formatConfirmedBagComposition({
+              bagType: grn.bagType,
+              smallBags: grn.smallBags,
+              bigBags: grn.bigBags,
+              remainingBags: originalBags,
+            })}
+            aria-label="Confirmed Bag Composition (Read-only, 1:1 preserved)"
+          />
         </div>
 
         <div className={styles.fieldGroup}>
@@ -135,27 +183,12 @@ export function GrnSortingStep2Repack({
           />
         </div>
 
-        {isHybrid ? (
-          <div className={styles.fieldGroup}>
-            <Input id="repack-quantity" label="Repacked Quantity *" type="number" min={1} step={1} value={repackedQuantity} onChange={(e) => setRepackedQuantity(e.target.value)} required />
-          </div>
-        ) : (
-          <>
-            <div className={styles.fieldGroup}>
-              <Input id="repack-small-bags" label="Repacked Small Bags *" type="number" min={0} step={1} value={repackedSmallBags} onChange={(e) => setRepackedSmallBags(e.target.value)} required />
-            </div>
-            <div className={styles.fieldGroup}>
-              <Input id="repack-big-bags" label="Repacked Big Bags *" type="number" min={0} step={1} value={repackedBigBags} onChange={(e) => setRepackedBigBags(e.target.value)} required />
-            </div>
-          </>
-        )}
-
         <div className={styles.fieldGroup}>
           <Input id="repack-reference-weight" label="Resulting Weight (kg, optional)" type="number" min={0.1} step={0.1} value={referenceWeight} onChange={(e) => setReferenceWeight(e.target.value)} placeholder="e.g. 4950" />
         </div>
 
         <div className={styles.fieldGroup}>
-          <Input id="repack-labor-rate" label="Sorting Labor Rate (₹/bag)" type="number" min={0} step={0.5} value={laborRate} onChange={(e) => setLaborRate(e.target.value)} placeholder="e.g. 5" />
+          <Input id="repack-labor-rate" label="Sorting Labor Rate (₹/bag)" type="number" min={0} step={0.5} value={isCustomerAgreed ? laborRate : '0'} onChange={(e) => setLaborRate(e.target.value)} placeholder="e.g. 5" disabled={!isCustomerAgreed || submitting} />
         </div>
       </div>
 
@@ -174,11 +207,11 @@ export function GrnSortingStep2Repack({
             <span className={styles.summaryValue}>{totalRepacked} bags</span>
           </div>
           <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Labor Charge</span>
-            <span className={styles.summaryValue}>₹{sortingLaborCharge.toFixed(2)}{parsedLaborRate > 0 ? ` (@ ₹${parsedLaborRate}/bag)` : ''}</span>
+            <span className={styles.summaryLabel}>Labor / Hamali Charge</span>
+            <span className={styles.summaryValue}>{isCustomerAgreed ? `₹${sortingLaborCharge.toFixed(2)}${parsedLaborRate > 0 ? ` (@ ₹${parsedLaborRate}/bag)` : ''}` : 'Deferred to Next Movement (₹0.00)'}</span>
           </div>
           <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Total Service Invoice</span>
+            <span className={styles.summaryLabel}>Total Service Charges</span>
             <span className={styles.summaryValue} style={{ color: 'var(--color-primary-text)', fontWeight: 'bold' }}>₹{totalServiceCharge.toFixed(2)}</span>
           </div>
         </div>
@@ -186,7 +219,7 @@ export function GrnSortingStep2Repack({
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)' }}>
         <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>
-        <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting}>Execute Repack &amp; Generate Invoice</Button>
+        <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting}>{isCustomerAgreed ? 'Execute & Generate Hamali Bill' : 'Confirm Without Hamali Charge'}</Button>
       </div>
     </form>
   );

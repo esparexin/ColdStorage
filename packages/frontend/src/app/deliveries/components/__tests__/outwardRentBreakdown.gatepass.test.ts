@@ -68,9 +68,9 @@ describe('Consumer 4: Gate Pass-Based Rent Billing Breakdown (GRN #0007 Scenario
       monthlyRates: rates,
       hamaliRate,
     });
-    // Storage rent is net of hamali: 30 * 100 + 40 * 180 = 10,200
-    expect(bd1.storageRent).toBe(10200);
-    expect(bd1.hamaliAmount).toBe(1750);
+    // Initial intake season uses full agreed rates: 30 * 125 + 40 * 205 = 11,950
+    expect(bd1.storageRent).toBe(11950);
+    expect(bd1.hamaliAmount).toBe(0);
     expect(bd1.totalAmount).toBe(11950);
 
     const rows1 = formatSeasonalBreakdownRows({
@@ -79,14 +79,10 @@ describe('Consumer 4: Gate Pass-Based Rent Billing Breakdown (GRN #0007 Scenario
       totalWithdrawing: 70,
       hamaliRate,
     });
-    expect(rows1).toHaveLength(2);
+    expect(rows1).toHaveLength(1);
     expect(rows1[0].title).toBe('(2026) Mar - Dec');
-    expect(rows1[0].details).toBe('30 Small × ₹100 (₹3,000) + 40 Big × ₹180 (₹7,200)');
-    expect(rows1[0].amount).toBe(10200);
-    expect(rows1[1].title).toBe('Hamali Charges');
-    expect(rows1[1].details).toBe('70 bags × ₹25.00 / bag');
-    expect(rows1[1].amount).toBe(1750);
-
+    expect(rows1[0].details).toBe('30 Small × ₹125 (₹3,750) + 40 Big × ₹205 (₹8,200)');
+    expect(rows1[0].amount).toBe(11950);
     // Delivery 2: CHL-26-27-0005 (20 bags: 10S, 10B)
     const bd2 = calculateOutwardSeasonalBreakdown({
       inwardDate,
@@ -97,9 +93,9 @@ describe('Consumer 4: Gate Pass-Based Rent Billing Breakdown (GRN #0007 Scenario
       monthlyRates: rates,
       hamaliRate,
     });
-    // Storage rent is net of hamali: 10 * 100 + 10 * 180 = 2,800
-    expect(bd2.storageRent).toBe(2800);
-    expect(bd2.hamaliAmount).toBe(500);
+    // Initial intake season uses full agreed rates: 10 * 125 + 10 * 205 = 3,300
+    expect(bd2.storageRent).toBe(3300);
+    expect(bd2.hamaliAmount).toBe(0);
     expect(bd2.totalAmount).toBe(3300);
 
     const rows2 = formatSeasonalBreakdownRows({
@@ -108,13 +104,10 @@ describe('Consumer 4: Gate Pass-Based Rent Billing Breakdown (GRN #0007 Scenario
       totalWithdrawing: 20,
       hamaliRate,
     });
-    expect(rows2).toHaveLength(2);
+    expect(rows2).toHaveLength(1);
     expect(rows2[0].title).toBe('(2026) Mar - Dec');
-    expect(rows2[0].details).toBe('10 Small × ₹100 (₹1,000) + 10 Big × ₹180 (₹1,800)');
-    expect(rows2[0].amount).toBe(2800);
-    expect(rows2[1].title).toBe('Hamali Charges');
-    expect(rows2[1].details).toBe('20 bags × ₹25.00 / bag');
-    expect(rows2[1].amount).toBe(500);
+    expect(rows2[0].details).toBe('10 Small × ₹125 (₹1,250) + 10 Big × ₹205 (₹2,050)');
+    expect(rows2[0].amount).toBe(3300);
 
     // Sum equals ₹15,250
     expect(bd1.totalAmount + bd2.totalAmount).toBe(15250);

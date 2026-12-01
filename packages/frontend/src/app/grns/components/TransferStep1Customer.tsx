@@ -97,9 +97,9 @@ export function TransferStep1Customer({
       </div>
 
       <WizardStepActions
-        stepInfoText="Step 1 of 3 • Choose the recipient customer"
+        stepInfoText="Step 1 of 4 • Choose recipient customer"
         onNext={onNext}
-        nextLabel="Next: Confirm Bag Type & Dues"
+        nextLabel="Next: Bag Details"
         disabled={!newCustomerId}
         submitting={submitting}
       />

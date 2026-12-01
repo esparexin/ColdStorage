@@ -1,21 +1,24 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
-import { calculateHamaliAmount, isHybridBagCategory, resolveEffectiveGrnRentType, type MergeGrnInput } from '@cold-storage/contracts';
+import { calculateHamaliAmount, isHybridBagCategory, resolveEffectiveGrnRentType, type MergeGrnInput, type RentPayment } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { rentRepository } from '../../rent/rent.repository.js';
+import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
 import { counterService } from '../../common/counter.service.js';
 import { readLedgerBalance, type LedgerBalance } from '../../inventory/ledger-balance.js';
 import { resolveSourceRentObligation, type MergeSourceGrn, type SourceRentResolution } from './merge-grn.helper.js';
 import { validateMergeRepackedCounts } from './merge-grn-validation.helper.js';
 import { formatMergeSourceAuditNote, formatMergeSourceSummary } from './merge-grn-remarks.helper.js';
+import { createMergeSourceSettlementBill } from './merge-source-settlement-bill.helper.js';
 
 export interface CloseSourceGrnParams {
   facilityId: string; sourceGrn: MergeSourceGrn; targetGrnNumber: string; targetGrnId: string;
   movementId: string; movementDate: Date; ledgerBalance: LedgerBalance;
   rentResolution: SourceRentResolution; remarks: string; userId: string;
   session: mongoose.ClientSession; confirmedBagType?: string | null;
+  confirmedSmallBags?: number; confirmedBigBags?: number;
 }
 
 export async function closeSourceGrnOnMerge(params: CloseSourceGrnParams): Promise<string> {
@@ -45,6 +48,13 @@ export async function closeSourceGrnOnMerge(params: CloseSourceGrnParams): Promi
     { session, ordered: true },
   );
 
+  await createMergeSourceSettlementBill({
+    facilityId, sourceGrn, targetGrnNumber, movementDate, ledgerBalance,
+    rentResolution, resolvedBagType, userId, session,
+    confirmedSmallBags: params.confirmedSmallBags,
+    confirmedBigBags: params.confirmedBigBags,
+  });
+
   const sourceNote = formatMergeSourceAuditNote({
     targetGrnNumber,
     movementDate,
@@ -63,8 +73,8 @@ export async function closeSourceGrnOnMerge(params: CloseSourceGrnParams): Promi
         status: 'CLOSED', remarks: updatedSourceRemarks,
         mergedIntoGrnId: targetGrnId, mergedIntoGrnNumber: targetGrnNumber,
         bagType: resolvedBagType,
-        smallBags: isHybrid ? 0 : (sourceGrn.smallBags ?? ledgerBalance.smallBags),
-        bigBags: isHybrid ? 0 : (sourceGrn.bigBags ?? ledgerBalance.bigBags),
+        smallBags: isHybrid ? 0 : (params.confirmedSmallBags ?? sourceGrn.smallBags ?? ledgerBalance.smallBags),
+        bigBags: isHybrid ? 0 : (params.confirmedBigBags ?? sourceGrn.bigBags ?? ledgerBalance.bigBags),
         isCompositionVerified: true,
         rentAmount: rentResolution.effectiveRentAmount,
         updatedAt: new Date(),
@@ -157,31 +167,39 @@ export async function processMergeSource(params: {
   facilityId: string; sourceGrn: MergeSourceGrn; targetGrn: MergeSourceGrn & { date: Date };
   input: MergeGrnInput; movementId: string; moveDate: Date; userId: string;
   session: mongoose.ClientSession; allocatedPayment?: number;
-}): Promise<{ movedTotal: number; movedSmall: number; movedBig: number; summary: string; pendingRent: number; paidAmount: number }> {
+}): Promise<{ movedTotal: number; movedSmall: number; movedBig: number; summary: string; pendingRent: number; paidAmount: number; paymentDoc?: RentPayment }> {
   const { facilityId, sourceGrn: s, targetGrn, input, movementId, moveDate, userId, session, allocatedPayment } = params;
   assertSourceMergeable(s, targetGrn, moveDate);
   const bal = await readLedgerBalance(facilityId, s.id, session);
   if (bal.total <= 0) throw new Error(`Source GRN '${s.grnNumber}' has zero remaining bags to merge`);
   const effectivePayment = allocatedPayment !== undefined ? allocatedPayment : input.sourcePaymentAmount;
-  const isSourceHybrid = s.bagType === 'Hybrid' || isHybridBagCategory(s.bagType);
-  const effectiveCategory = input.sourceGrnIds.length === 1 ? (input.sourceBagCategory ?? (isSourceHybrid ? 'Hybrid' : undefined)) : (isSourceHybrid ? 'Hybrid' : undefined);
+  const sourceConf = input.sourceConfirmations?.[s.id];
+  const isSourceHybrid = s.bagType === 'Hybrid' || isHybridBagCategory(s.bagType) || sourceConf?.category === 'Hybrid' || isHybridBagCategory(sourceConf?.category);
+  const effectiveCategory = sourceConf?.category ?? (input.sourceGrnIds.length === 1 ? (input.sourceBagCategory ?? (isSourceHybrid ? 'Hybrid' : undefined)) : (isSourceHybrid ? 'Hybrid' : undefined));
+
+  const confirmedSmall = sourceConf?.smallBags ?? (input.sourceGrnIds.length === 1 ? input.repackedSmallBags : undefined) ?? (bal.smallBags > 0 ? bal.smallBags : undefined);
+  const confirmedBig = sourceConf?.bigBags ?? (input.sourceGrnIds.length === 1 ? input.repackedBigBags : undefined) ?? (bal.bigBags > 0 ? bal.bigBags : undefined);
+
   const rentResolution = await resolveSourceRentObligation({
     facilityId, sourceGrn: s, targetGrnDate: targetGrn.date, movementDate: moveDate,
     targetGrnNumber: targetGrn.grnNumber,
     sourcePaymentAmount: effectivePayment, sourcePaymentMode: input.sourcePaymentMode, userId, session,
-    sourceBagCategory: effectiveCategory, sourceQuantity: bal.total,
-    sourceBagPrice: input.sourceGrnIds.length === 1 ? input.sourceBagPrice : s.bagPrice,
-    sourceSeasonalBagPrice: input.sourceGrnIds.length === 1 ? input.sourceSeasonalBagPrice : (s.smallBagPrice ?? s.bagPrice),
-    sourceMonthlyBagPrice: input.sourceGrnIds.length === 1 ? input.sourceMonthlyBagPrice : (s.bigBagPrice ?? s.bagPrice),
-    confirmedSmallBags: bal.smallBags, confirmedBigBags: bal.bigBags,
+    sourceBagCategory: effectiveCategory, sourceQuantity: sourceConf?.quantity ?? bal.total,
+    sourceBagPrice: sourceConf?.bagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceBagPrice : s.bagPrice),
+    sourceSeasonalBagPrice: sourceConf?.seasonalBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceSeasonalBagPrice : (s.smallBagPrice ?? s.bagPrice)),
+    sourceMonthlyBagPrice: sourceConf?.monthlyBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceMonthlyBagPrice : (s.bigBagPrice ?? s.bagPrice)),
+    confirmedSmallBags: confirmedSmall, confirmedBigBags: confirmedBig,
     isSingleSource: input.sourceGrnIds.length === 1,
+    isRepackSelected: Boolean(input.isRepackSelected),
   });
   const summary = await closeSourceGrnOnMerge({
     facilityId, sourceGrn: s, targetGrnNumber: targetGrn.grnNumber, targetGrnId: targetGrn.id,
     movementId, movementDate: moveDate, ledgerBalance: bal, rentResolution, remarks: input.remarks, userId, session,
     confirmedBagType: effectiveCategory,
+    confirmedSmallBags: confirmedSmall,
+    confirmedBigBags: confirmedBig,
   });
-  return { movedTotal: bal.total, movedSmall: bal.smallBags, movedBig: bal.bigBags, summary, pendingRent: rentResolution.rentBal.remainingBalance, paidAmount: rentResolution.paidAmount };
+  return { movedTotal: bal.total, movedSmall: confirmedSmall ?? bal.smallBags, movedBig: confirmedBig ?? bal.bigBags, summary, pendingRent: rentResolution.rentBal.remainingBalance, paidAmount: rentResolution.paidAmount, paymentDoc: rentResolution.paymentDoc };
 }
 
 /** Settles pending Target GRN inward handling Hamali from merge payment pool. */
@@ -193,7 +211,7 @@ export async function settleTargetHamaliPayment(params: {
   paymentMode?: string | null;
   userId: string;
   session: mongoose.ClientSession;
-}): Promise<{ paidAmount: number }> {
+}): Promise<{ paidAmount: number; paymentDoc?: RentPayment }> {
   const { facilityId, targetGrn, moveDate, allocatedPayment, paymentMode, userId, session } = params;
   if (allocatedPayment <= 0.01) return { paidAmount: 0 };
 
@@ -207,13 +225,13 @@ export async function settleTargetHamaliPayment(params: {
 
   if (payAmount > 0) {
     const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, moveDate, session);
-    await rentRepository.createPayment({
+    const payDoc = await rentRepository.createPayment({
       id: `rent-pay-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
       customerId: targetGrn.customerId, customerName: targetGrn.customerName,
       receiptNumber, amountPaid: payAmount, paymentMode: (paymentMode ?? 'Cash') as 'Cash' | 'UPI',
       paymentDate: moveDate, notes: `Merge settlement: Target GRN ${targetGrn.grnNumber} Hamali handling`, createdBy: userId,
     }, session);
-    return { paidAmount: payAmount };
+    return { paidAmount: payAmount, paymentDoc: toPaymentEntity(payDoc) };
   }
   return { paidAmount: 0 };
 }

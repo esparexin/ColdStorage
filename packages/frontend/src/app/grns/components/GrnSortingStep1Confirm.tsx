@@ -2,17 +2,14 @@
 
 import React, { useState } from 'react';
 import {
-  toOperationalBagType,
-  type Commodity,
-  type Grn,
-  type OperationalBagType,
-  type SortGrnInput,
-  type SortGrnResult,
+  formatConfirmedBagComposition, toOperationalBagType, type Commodity, type Grn,
+  type OperationalBagType, type SortGrnInput, type SortGrnResult,
 } from '@cold-storage/contracts';
-import { Button, Input, Select } from '@/components/ui';
+import { Badge, Button, Input, Select } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { GrnSortingStep1Breakdown } from './GrnSortingStep1Breakdown';
 import { GrnSortingStep1Success } from './GrnSortingStep1Success';
+import { deriveAutoInheritedBagComposition } from './bagConfirmation.helper';
 import { clampSortBagAllocation, validateSortConfirmation } from './grnSorting.helper';
 import styles from './GrnSortingModal.module.css';
 
@@ -34,16 +31,13 @@ export function GrnSortingStep1Confirm(props: GrnSortingStep1ConfirmProps) {
   );
   const isHybrid = confirmedBagType === 'Hybrid';
 
-  const hasMatchingComposition =
-    isAlreadyVerified &&
-    grn.smallBags != null && grn.bigBags != null && grn.smallBags + grn.bigBags === availableBags;
-
-  const [confirmedSmallBags, setConfirmedSmallBags] = useState<string>(
-    hasMatchingComposition ? String(grn.smallBags) : '',
-  );
-  const [confirmedBigBags, setConfirmedBigBags] = useState<string>(
-    hasMatchingComposition ? String(grn.bigBags) : '',
-  );
+  const autoComp = deriveAutoInheritedBagComposition([grn], availableBags);
+  const initialSmall = isAlreadyVerified && typeof autoComp.smallBags === 'number'
+    ? String(autoComp.smallBags) : (grn.smallBags != null ? String(grn.smallBags) : '');
+  const initialBig = isAlreadyVerified && typeof autoComp.bigBags === 'number'
+    ? String(autoComp.bigBags) : (grn.bigBags != null ? String(grn.bigBags) : '');
+  const [confirmedSmallBags, setConfirmedSmallBags] = useState<string>(initialSmall);
+  const [confirmedBigBags, setConfirmedBigBags] = useState<string>(initialBig);
   const [totalWeight, setTotalWeight] = useState<string>(grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '');
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -80,24 +74,13 @@ export function GrnSortingStep1Confirm(props: GrnSortingStep1ConfirmProps) {
 
     const error = validateSortConfirmation(
       { confirmedBagType, confirmedBags: parsedBags, confirmedSmallBags: parsedSmall, confirmedBigBags: parsedBig, totalBagsWeight: parsedWeight },
-      grn.bagType,
-      availableBags,
-      isAlreadyVerified,
+      grn.bagType, availableBags, isAlreadyVerified,
     );
-    if (error) {
-      setValidationError(error);
-      return;
-    }
+    if (error) return setValidationError(error);
 
     await onConfirmAndBill({
-      grnId: grn.id,
-      confirmedBagType,
-      confirmedBags: parsedBags,
-      confirmedSmallBags: parsedSmall,
-      confirmedBigBags: parsedBig,
-      totalBagsWeight: parsedWeight,
-      paymentMode: 'Cash',
-      paymentNotes: paymentNotes.trim() || undefined,
+      grnId: grn.id, confirmedBagType, confirmedBags: parsedBags, confirmedSmallBags: parsedSmall,
+      confirmedBigBags: parsedBig, totalBagsWeight: parsedWeight, paymentMode: 'Cash', paymentNotes: paymentNotes.trim() || undefined,
     });
   };
 
@@ -114,9 +97,23 @@ export function GrnSortingStep1Confirm(props: GrnSortingStep1ConfirmProps) {
         />
       ) : (
         <form onSubmit={handleSubmit} className={styles.formCard}>
-          <div className={styles.formCardTitle}>Step 1: Confirm Existing Lot &amp; Generate Rent Bill</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div className={styles.formCardTitle}>Step 1: Confirm Existing Lot &amp; Generate Rent Bill</div>
+            {isAlreadyVerified && (
+              <Badge variant="success">
+                Confirmed: {formatConfirmedBagComposition({
+                  isHybrid,
+                  remainingBags: availableBags,
+                  smallBags: Number(confirmedSmallBags),
+                  bigBags: Number(confirmedBigBags),
+                })}
+              </Badge>
+            )}
+          </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-            Verify the existing lot details below. Rent obligation will be recalculated and billed before repacking is enabled.
+            {isAlreadyVerified
+              ? 'Bag details are confirmed from previous activity history. Review the rent obligation and bill before repacking.'
+              : 'Verify the existing lot details below. Rent obligation will be recalculated and billed before repacking is enabled.'}
           </p>
 
           <div className={styles.formGrid}>
@@ -166,7 +163,10 @@ export function GrnSortingStep1Confirm(props: GrnSortingStep1ConfirmProps) {
                     max={availableBags}
                     step={1}
                     value={confirmedSmallBags}
-                    onChange={handleBagChange(true)}
+                    onChange={isAlreadyVerified ? undefined : handleBagChange(true)}
+                    readOnly={isAlreadyVerified}
+                    aria-label={isAlreadyVerified ? 'Small Bags (read-only)' : undefined}
+                    title={isAlreadyVerified ? 'Confirmed Small Bags (SSOT)' : undefined}
                     required
                   />
                 </div>
@@ -179,7 +179,10 @@ export function GrnSortingStep1Confirm(props: GrnSortingStep1ConfirmProps) {
                     max={availableBags}
                     step={1}
                     value={confirmedBigBags}
-                    onChange={handleBagChange(false)}
+                    onChange={isAlreadyVerified ? undefined : handleBagChange(false)}
+                    readOnly={isAlreadyVerified}
+                    aria-label={isAlreadyVerified ? 'Big Bags (read-only)' : undefined}
+                    title={isAlreadyVerified ? 'Confirmed Big Bags (SSOT)' : undefined}
                     required
                   />
                 </div>

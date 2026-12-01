@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import {
   connectToTestDatabase,
@@ -112,5 +113,36 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     expect(updated?.bigBags).toBe(35);
     expect(updated?.isCompositionVerified).toBe(true);
     expect(updated?.isSorted).toBe(true);
+  });
+
+  it('completes repacking with isCustomerAgreed: false yielding ₹0 hamali charge and clean reference bill', async () => {
+    const grnId = await createUnverifiedGrn('GRN-26-27-0203');
+    await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 });
+
+    const repackRes = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        grnId,
+        isCustomerAgreed: false,
+        resultingBagType: 'S/B',
+        destinationChamber: 'CH-03',
+        repackedSmallBags: 60,
+        repackedBigBags: 40,
+        remarks: 'Customer declined repacking labor / own labor',
+      });
+
+    expect(repackRes.status).toBe(200);
+    expect(repackRes.body.success).toBe(true);
+    expect(repackRes.body.hamaliCharge).toBe(0);
+    expect(repackRes.body.totalServiceCharge).toBe(0);
+    expect(repackRes.body.sortingInvoiceNumber).toBeDefined();
+
+    const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
+    expect(movement?.hamaliCharge).toBe(0);
+    expect(movement?.sortingLaborCharge).toBe(0);
   });
 });

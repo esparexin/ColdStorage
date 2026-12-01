@@ -32,6 +32,7 @@ interface MergeStep4RepackConfirmProps {
   reason: string; onReasonChange: (r: string) => void; remarks: string; onRemarksChange: (r: string) => void;
   selectedSourcesCount: number; submitting: boolean; onBack: () => void;
   commodities?: Commodity[];
+  isEligibleForRepackAgreement?: boolean;
 }
 
 export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
@@ -46,6 +47,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
     actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetGrn,
     reason, onReasonChange, remarks, onRemarksChange, selectedSourcesCount,
     submitting, onBack, totalConsolidatedBags, commodities,
+    isEligibleForRepackAgreement,
   } = props;
 
   const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
@@ -67,6 +69,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           onPartyMarkChange={onPartyMarkChange}
           storageMark={storageMark}
           onStorageMarkChange={onStorageMarkChange}
+          targetGrnNumber={targetGrn.grnNumber}
           repackMode={repackMode}
           onRepackModeChange={onRepackModeChange}
           repackBagType={repackBagType}
@@ -97,6 +100,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           submitting={submitting}
           targetGrnRentType={effectiveTargetRentType}
           targetGrnDate={targetGrn.date}
+          isEligibleForRepackAgreement={isEligibleForRepackAgreement}
         />
 
         <div className={styles.compactCard}>

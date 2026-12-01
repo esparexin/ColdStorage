@@ -5,6 +5,7 @@ import { resolveEffectiveGrnRentType, type Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { formatDisplayDate } from '@/lib/date-format';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
+import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import type { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
@@ -12,31 +13,35 @@ import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
 export interface MergeTargetSettlementCardProps {
   targetGrn: Grn;
   targetSeason: number;
-  hasTargetHistoricalRent: boolean;
-  isTargetSettled: boolean;
   targetCalc: ReturnType<typeof calculateMergeSourceRentSummary>;
   targetConfirmation?: BagConfirmationValue;
   targetSeasonalRates: { small: number; big: number };
   targetMonthlyRates: { small: number; big: number };
   commodityHamaliRate: number;
   movementDate: string;
+  targetSummary?: { totalPaid?: number };
 }
 
 export function MergeTargetSettlementCard({
   targetGrn,
   targetSeason,
-  hasTargetHistoricalRent,
-  isTargetSettled,
   targetCalc,
   targetConfirmation,
   targetSeasonalRates,
   targetMonthlyRates,
   commodityHamaliRate,
   movementDate,
+  targetSummary,
 }: MergeTargetSettlementCardProps) {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
+  const targetPaid = targetSummary?.totalPaid ?? 0;
+  const hasTargetDues = targetCalc.totalAmountToPay > 0;
+  const isTargetSettled =
+    targetCalc.totalAmountToPay === 0 ||
+    (targetPaid >= targetCalc.totalAmountToPay && targetCalc.totalAmountToPay > 0);
+
   return (
     <div
       style={{
@@ -56,13 +61,13 @@ export function MergeTargetSettlementCard({
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: '8px',
-          paddingBottom: hasTargetHistoricalRent ? 'var(--space-1-5)' : undefined,
-          borderBottom: hasTargetHistoricalRent ? '1px solid var(--color-border)' : undefined,
+          paddingBottom: 'var(--space-1-5)',
+          borderBottom: '1px solid var(--color-border)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>
-            Target GRN #{targetGrn.grnNumber} (Surviving Lot)
+            Target GRN #{targetGrn.grnNumber}
           </span>
           {targetGrn.customerName && (
             <>
@@ -97,7 +102,7 @@ export function MergeTargetSettlementCard({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Badge variant="neutral">Season {targetSeason}</Badge>
-          {hasTargetHistoricalRent ? (
+          {hasTargetDues ? (
             <Badge variant={isTargetSettled ? 'success' : 'neutral'}>
               {isTargetSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}
             </Badge>
@@ -107,44 +112,43 @@ export function MergeTargetSettlementCard({
         </div>
       </div>
 
-      {hasTargetHistoricalRent && (
-        <OutwardRentBreakdown
-          hideHeader
-          rentType={targetGrn.rentType}
-          inwardDate={targetGrn.date}
-          deliveryDate={movementDate}
-          smallBags={targetCalc.smallBags}
-          bigBags={targetCalc.bigBags}
-          bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
-          bagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                ? targetConfirmation.bagPrice
-                : targetGrn.bagPrice
-              : undefined
-          }
-          seasonalBagPrice={
-            targetCalc.isHybrid &&
-            typeof targetConfirmation?.seasonalBagPrice === 'number' &&
-            targetConfirmation.seasonalBagPrice > 0
-              ? targetConfirmation.seasonalBagPrice
-              : undefined
-          }
-          monthlyBagPrice={
-            targetCalc.isHybrid &&
-            typeof targetConfirmation?.monthlyBagPrice === 'number' &&
-            targetConfirmation.monthlyBagPrice > 0
-              ? targetConfirmation.monthlyBagPrice
-              : undefined
-          }
-          seasonalRates={targetSeasonalRates}
-          monthlyRates={targetMonthlyRates}
-          totalRent={targetCalc.totalRent}
-          hamaliRate={commodityHamaliRate}
-          excludePeriodKeys={targetCalc.excludePeriodKeys}
-          grnNumber={targetGrn.grnNumber}
-        />
-      )}
+      <OutwardRentBreakdown
+        hideHeader
+        rentType={targetGrn.rentType}
+        inwardDate={targetGrn.date}
+        deliveryDate={movementDate}
+        smallBags={targetCalc.smallBags}
+        bigBags={targetCalc.bigBags}
+        bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
+        bagPrice={
+          targetCalc.isHybrid
+            ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
+              ? targetConfirmation.bagPrice
+              : targetGrn.bagPrice
+            : undefined
+        }
+        seasonalBagPrice={
+          targetCalc.isHybrid &&
+          typeof targetConfirmation?.seasonalBagPrice === 'number' &&
+          targetConfirmation.seasonalBagPrice > 0
+            ? targetConfirmation.seasonalBagPrice
+            : undefined
+        }
+        monthlyBagPrice={
+          targetCalc.isHybrid &&
+          typeof targetConfirmation?.monthlyBagPrice === 'number' &&
+          targetConfirmation.monthlyBagPrice > 0
+            ? targetConfirmation.monthlyBagPrice
+            : undefined
+        }
+        seasonalRates={targetSeasonalRates}
+        monthlyRates={targetMonthlyRates}
+        totalRent={targetCalc.totalRent}
+        hamaliRate={commodityHamaliRate}
+        excludePeriodKeys={targetCalc.excludePeriodKeys}
+        grnNumber={targetGrn.grnNumber}
+        livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
+      />
 
       <div
         style={{
@@ -161,8 +165,8 @@ export function MergeTargetSettlementCard({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>Existing Target Stock ({targetGrn.closingBags ?? targetGrn.bags} bags):</span>
           <span style={{ fontWeight: 'var(--font-semibold)' }}>
-            {hasTargetHistoricalRent
-              ? `Active Season (${formatGrnSeasonLabel(movementDate)}) Preserved`
+            {hasTargetDues
+              ? `Active Season (${formatGrnSeasonLabel(movementDate)}) Preserved (Billed at Outward)`
               : `Preserved under active ${effectiveRentType} subscription (₹0 Merge Dues)`}
           </span>
         </div>

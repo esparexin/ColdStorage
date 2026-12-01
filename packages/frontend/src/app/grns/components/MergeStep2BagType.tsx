@@ -89,7 +89,6 @@ export function MergeStep2BagType({
   });
 
   const isTargetConfirmed =
-    isTargetLiveSubscription ||
     isTargetHybrid ||
     Boolean(targetGrn.isCompositionVerified) ||
     (typeof targetConfirmation?.smallBags === 'number' && typeof targetConfirmation?.bigBags === 'number') ||
@@ -98,22 +97,20 @@ export function MergeStep2BagType({
 
   const targetConfirmedSmall = typeof targetConfirmation?.smallBags === 'number'
     ? targetConfirmation.smallBags
-    : (targetGrn.smallBags ?? targetCurrentRemaining);
+    : (targetGrn.smallBags ?? (targetGrn.isCompositionVerified ? targetCurrentRemaining : 0));
   const targetConfirmedBig = typeof targetConfirmation?.bigBags === 'number'
     ? targetConfirmation.bigBags
     : (targetGrn.bigBags ?? 0);
 
-  const confirmedClassificationLabel = isTargetLiveSubscription
-    ? targetDisplayType
-    : isTargetConfirmed
-      ? isTargetHybrid
-        ? 'Confirmed: Hybrid'
-        : targetConfirmedSmall > 0 && targetConfirmedBig > 0
-          ? `Confirmed: S/B (${targetConfirmedSmall} Small, ${targetConfirmedBig} Big)`
-          : targetConfirmedSmall > 0
-            ? `Confirmed: Small (${targetConfirmedSmall} Bags)`
-            : `Confirmed: Big (${targetConfirmedBig} Bags)`
-      : targetDisplayType;
+  const confirmedClassificationLabel = isTargetConfirmed
+    ? isTargetHybrid
+      ? 'Confirmed: Hybrid'
+      : targetConfirmedSmall > 0 && targetConfirmedBig > 0
+        ? `Confirmed: S/B (${targetConfirmedSmall} Small, ${targetConfirmedBig} Big)`
+        : targetConfirmedSmall > 0
+          ? `Confirmed: Small (${targetConfirmedSmall} Bags)`
+          : `Confirmed: Big (${targetConfirmedBig} Bags)`
+    : targetDisplayType;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
@@ -140,7 +137,7 @@ export function MergeStep2BagType({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <ShieldCheck size={16} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-              <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>Target GRN #{targetGrn.grnNumber} (Merge Destination)</span>
+              <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>Target GRN #{targetGrn.grnNumber}</span>
               {targetGrn.customerName && (
                 <>
                   <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
@@ -161,8 +158,9 @@ export function MergeStep2BagType({
               <Badge variant="primary">Receiving Lot (Surviving)</Badge>
               <Badge variant="neutral">Season {targetSeason}</Badge>
               {isTargetLiveSubscription ? (
-                <Badge variant="success">Active Subscription (No Bag Confirmation Required)</Badge>
-              ) : !isTargetConfirmed ? (
+                <Badge variant="success">Active Subscription (₹0 Merge Dues)</Badge>
+              ) : null}
+              {!isTargetConfirmed ? (
                 <Badge variant="warning">Awaiting Bag Confirmation</Badge>
               ) : null}
             </div>
@@ -191,7 +189,7 @@ export function MergeStep2BagType({
             </div>
           </div>
 
-          {!isTargetLiveSubscription && !targetGrn.isCompositionVerified && targetConfirmation && onTargetConfirmationChange && (
+          {!isTargetHybrid && !targetGrn.isCompositionVerified && targetConfirmation && onTargetConfirmationChange && (
             <div style={{ marginTop: 'var(--space-1-5)', borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-1-5)' }}>
               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-bold)', marginBottom: 'var(--space-1)', color: 'var(--color-primary-text)' }}>
                 Bag Type Configuration

@@ -160,7 +160,7 @@ export function GrnStockMovementModal({
       onClose={onClose}
       title={`GRN Stock Movement — ${selectedGrn.grnNumber}`}
       subtitle={`${selectedGrn.customerName} · ${selectedGrn.commodityName} · ${selectedGrn.chamber} · Inward: ${inwardDate}`}
-      size={history ? 'xl' : 'md'}
+      size="xl"
       className={styles.ledgerModal}
       footer={
         <>

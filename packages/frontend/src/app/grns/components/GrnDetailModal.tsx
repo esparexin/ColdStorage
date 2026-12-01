@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Edit2 } from 'lucide-react';
 import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
-import { Button, Modal } from '@/components/ui';
+import { Badge, Button, Modal } from '@/components/ui';
 import { requestWithAuth } from '@/lib/api-client';
 import { GrnDetailAttributesGrid } from './GrnDetailAttributesGrid';
 import { GrnDetailModalFooter } from './GrnDetailModalFooter';
@@ -73,7 +73,14 @@ export function GrnDetailModal({
     <Modal
       isOpen
       onClose={onClose}
-      title={`Acknowledgement Details: ${grn.grnNumber}`}
+      title={
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+          <span>Acknowledgement Details: {grn.grnNumber}</span>
+          <Badge variant={grn.status === 'OPEN' ? 'success' : 'danger'}>
+            {grn.status}
+          </Badge>
+        </span>
+      }
       headerActions={
         canCorrect && onCorrect && grn.status !== 'CLOSED' ? (
           <Button
@@ -90,7 +97,7 @@ export function GrnDetailModal({
           />
         ) : null
       }
-      size="lg"
+      size="xl"
       footer={
         <GrnDetailModalFooter
           grn={grn}

@@ -75,9 +75,9 @@ describe('Outward Rent Breakdown - Consumers & Single Calculation Projection', (
       expect(storageRentRowsSum).toBe(breakdown.totalRent);
       expect(storageRentRowsSum).toBe(10220);
 
-      // Total payable must equal storage rent + Hamali (450)
+      // Total payable equals storage rent (hamali is inclusive in first season)
       const totalPayableRowsSum = rows.reduce((sum, r) => sum + r.amount, 0);
-      expect(totalPayableRowsSum).toBe(10670);
+      expect(totalPayableRowsSum).toBe(10220);
     });
 
     it('hybrid outward delivery: correctly applies uniform single-rate pricing across all bags', () => {
@@ -124,7 +124,7 @@ describe('Outward Rent Breakdown - Consumers & Single Calculation Projection', (
       expect(storageRowsSum).toBe(11800);
 
       const totalRowsSum = rows.reduce((sum, r) => sum + r.amount, 0);
-      expect(totalRowsSum).toBe(11800 + 20 * 20); // 11800 + 400 = 12200
+      expect(totalRowsSum).toBe(11800);
     });
   });
 
@@ -234,7 +234,7 @@ describe('Outward Rent Breakdown - Consumers & Single Calculation Projection', (
       expect(storageRowsSum).toBe(10240);
 
       const totalRowsSum = rows.reduce((sum, r) => sum + r.amount, 0);
-      expect(totalRowsSum).toBe(10240 + 20 * 15); // 10240 + 300 = 10540
+      expect(totalRowsSum).toBe(10240);
     });
   });
 });

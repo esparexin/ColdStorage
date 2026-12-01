@@ -182,7 +182,10 @@ export function createRentColumns({
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => onOpenCollect(row.account, row.deliveryBill)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenCollect(row.account, row.deliveryBill);
+                }}
                 title="Collect rent payment"
                 aria-label={`Collect rent payment for ${row.grnNumber}`}
                 leftIcon={<Plus size={12} aria-hidden="true" />}
@@ -194,7 +197,10 @@ export function createRentColumns({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => onOpenHistory(row.account, row.deliveryId)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenHistory(row.account, row.deliveryId);
+              }}
               title="View payment cash memos history"
               aria-label={`View cash memos history for ${row.grnNumber}`}
               leftIcon={<Eye size={12} aria-hidden="true" />}

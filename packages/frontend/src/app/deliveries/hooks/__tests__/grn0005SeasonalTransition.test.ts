@@ -58,9 +58,9 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       hasSeasonalRates: true,
     });
     // Jan-Feb = (1 * 45 + 1 * 65) * 2 = 220
-    // Season 2026 storage = 1 * (125 - 25) + 1 * (205 - 25) = 280
-    // Total Storage Rent = 500 (NOT 1,210)
-    expect(rent).toBe(500);
+    // Season 2026 storage = 1 * 125 + 1 * 205 = 330
+    // Total Storage Rent = 550
+    expect(rent).toBe(550);
   });
 
   it('GRN 0005 breakdown rows: formats Jan-Feb combined + (2026) Mar - Dec seasonal rows', () => {
@@ -73,8 +73,8 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       monthlyRates,
       hamaliRate: 25,
     });
-    expect(breakdown.storageRent).toBe(500);
-    expect(breakdown.hamaliAmount).toBe(50);
+    expect(breakdown.storageRent).toBe(550);
+    expect(breakdown.hamaliAmount).toBe(0);
     expect(breakdown.totalAmount).toBe(550);
 
     const rows = formatSeasonalBreakdownRows({
@@ -84,16 +84,13 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       hamaliRate: 25,
     });
 
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(2);
     expect(rows[0].title).toBe('(2026) Jan - Feb');
     expect(rows[0].details).toContain('(2 months)');
     expect(rows[0].amount).toBe(220);
 
     expect(rows[1].title).toBe('(2026) Mar - Dec');
-    expect(rows[1].amount).toBe(280);
-
-    expect(rows[2].title).toBe('Hamali Charges');
-    expect(rows[2].amount).toBe(50);
+    expect(rows[1].amount).toBe(330);
   });
 
   it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb + Mar-Dec Seasonal', () => {

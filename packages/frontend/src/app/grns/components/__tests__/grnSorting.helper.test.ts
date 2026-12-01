@@ -167,12 +167,12 @@ describe('grnSorting.helper', () => {
       expect(err).toContain('greater than zero');
     });
 
-    it('allows repacking without mandatory variance reason when repacked count differs', () => {
-      const validNoReason = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 50, repackedBigBags: 45, remarks: 'Repacked lot' }, 100);
-      expect(validNoReason).toBeNull();
+    it('strictly enforces 1:1 bag preservation and rejects differing repacked counts', () => {
+      const errDiff = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 50, repackedBigBags: 45, remarks: 'Repacked lot' }, 100);
+      expect(errDiff).toContain('Exact 1:1 bag quantity preservation is required');
 
-      const validWithReason = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 50, repackedBigBags: 45, repackVarianceReason: 'Culled 5 rotten bags during sorting', remarks: 'Repacked lot' }, 100);
-      expect(validWithReason).toBeNull();
+      const validExact = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 55, repackedBigBags: 45, remarks: 'Repacked lot' }, 100);
+      expect(validExact).toBeNull();
     });
 
     it('requires remarks with at least 3 characters', () => {
@@ -193,15 +193,31 @@ describe('grnSorting.helper', () => {
       expect(validWithChamber).toBeNull();
     });
 
-    it('validates Hybrid repacking with quantity and optional variance', () => {
+    it('validates Hybrid repacking with quantity and strict 1:1 preservation', () => {
       const err = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 0, remarks: 'Repack hybrid' }, 100);
       expect(err).toContain('greater than zero');
 
-      const validVariance = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 90, remarks: 'Repack hybrid' }, 100);
-      expect(validVariance).toBeNull();
+      const errDiff = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 90, remarks: 'Repack hybrid' }, 100);
+      expect(errDiff).toContain('Exact 1:1 bag quantity preservation is required');
 
-      const valid = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 90, repackVarianceReason: 'Culled 10 bags', remarks: 'Repack hybrid' }, 100);
+      const valid = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 100, remarks: 'Repack hybrid' }, 100);
       expect(valid).toBeNull();
+    });
+
+    it('rejects composition alteration and bag type mutation when confirmed composition is provided', () => {
+      const errType = validateRepackOperation(
+        { resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 100, remarks: 'Repacked lot' },
+        100,
+        { bagType: 'S/B', smallBags: 60, bigBags: 40 },
+      );
+      expect(errType).toContain('match confirmed stock');
+
+      const errComp = validateRepackOperation(
+        { resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 70, repackedBigBags: 30, remarks: 'Altered split' },
+        100,
+        { bagType: 'S/B', smallBags: 60, bigBags: 40 },
+      );
+      expect(errComp).toContain('Composition alteration is not permitted');
     });
   });
 

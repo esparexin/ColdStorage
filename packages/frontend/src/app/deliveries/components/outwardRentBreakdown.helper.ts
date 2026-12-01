@@ -1,5 +1,5 @@
 import React from 'react';
-import { calculateHamaliAmount } from '@cold-storage/contracts';
+import { calculateHamaliAmount, resolveActiveSubscriptionPeriodKey } from '@cold-storage/contracts';
 import type { DataTableColumn } from '@/components/ui';
 
 export interface RentBreakdownItem {
@@ -8,6 +8,23 @@ export interface RentBreakdownItem {
   periodMeta: string;
   details: string;
   amount: number;
+}
+
+export function deriveLivePeriodLabel(
+  asOfDate: Date | string | null | undefined,
+  excludePeriodKeys?: string[],
+): string | undefined {
+  if (!asOfDate) return undefined;
+  const activeKey = resolveActiveSubscriptionPeriodKey(asOfDate);
+  if (activeKey && (!excludePeriodKeys || excludePeriodKeys.includes(activeKey))) {
+    const yr = new Date(asOfDate).getFullYear();
+    return activeKey.startsWith('SEASON')
+      ? `(${yr}) Mar - Dec`
+      : activeKey.startsWith('JANUARY')
+        ? `(${yr}) January`
+        : `(${yr}) February`;
+  }
+  return undefined;
 }
 
 export function getPeriodMeta(periodType: string) {
@@ -35,6 +52,7 @@ export function formatSeasonalBreakdownRows(params: {
   isHybrid: boolean;
   totalWithdrawing: number;
   hamaliRate?: number | null;
+  livePeriodLabel?: string;
 }): RentBreakdownItem[] {
   const { periods, isHybrid, totalWithdrawing, hamaliRate } = params;
   const rows: RentBreakdownItem[] = [];
@@ -110,6 +128,16 @@ export function formatSeasonalBreakdownRows(params: {
     }
   }
 
+  if (params.livePeriodLabel) {
+    rows.push({
+      id: 'live-subscription-info',
+      title: params.livePeriodLabel,
+      periodMeta: '',
+      details: 'Live / Running Subscription (Carried Forward)',
+      amount: 0,
+    });
+  }
+
   return appendHamaliRowIfNeeded(rows, totalWithdrawing, hamaliRate);
 }
 
@@ -118,7 +146,8 @@ export function appendHamaliRowIfNeeded(
   totalWithdrawing: number,
   hamaliRate?: number | null,
 ): RentBreakdownItem[] {
-  if (typeof hamaliRate === 'number' && hamaliRate > 0 && totalWithdrawing > 0) {
+  const hasSeason = rows.some((r) => r.id.startsWith('SEASON_'));
+  if (!hasSeason && typeof hamaliRate === 'number' && hamaliRate > 0 && totalWithdrawing > 0) {
     return [
       ...rows,
       {

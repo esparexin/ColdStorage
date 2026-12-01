@@ -2,16 +2,16 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  clampBagAllocation, isHybridBagCategory, resolveTotalRentObligation, toOperationalBagType,
+  clampBagAllocation, isHybridBagCategory, resolveStoredCompositionVerified, resolveTotalRentObligation, toOperationalBagType,
   type Commodity, type Customer, type Grn, type OperationalBagType, type OutwardBagCategory, type PaymentMode,
   type TransferPaymentDecision, type TransferSettlementDetails,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
-import type { BagConfirmationValue } from './bagConfirmation.helper';
+import { deriveAutoInheritedBagComposition, type BagConfirmationValue } from './bagConfirmation.helper';
 import { validateTransferPayment } from './internalMovementPayload.helper';
 import { buildTransferExecutionArgs } from './transferPayload.helper';
-import { validateTransferConfirmation, validateTransferRepack } from './transferTabValidation.helper';
+import { validateTransferConfirmation } from './transferTabValidation.helper';
 import { resolveCandidateTransferees } from './transferCandidateCustomer.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
 
@@ -34,12 +34,6 @@ export interface UseInternalMovementTransferTabProps {
       repackedQuantity?: number; referenceWeight?: number;
       partyMark?: string;
     },
-    fee?: {
-      transferFeePerBag?: number;
-      totalTransferFee?: number;
-      feePaymentMode?: import('@cold-storage/contracts').PaymentMode;
-      feePaidBy?: 'BUYER' | 'SELLER';
-    },
   ) => Promise<void>;
 }
 
@@ -55,16 +49,20 @@ export function useInternalMovementTransferTab({
   const [decision, setDecision] = useState<TransferPaymentDecision>('AGREED_PENDING');
   const [settleAmount, setSettleAmount] = useState<number>(0);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
-  const [transferFeePerBag, setTransferFeePerBag] = useState<number | ''>('');
-  const [feePaidBy, setFeePaidBy] = useState<'BUYER' | 'SELLER'>('BUYER');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const remainingBags = currentGrn.closingBags ?? currentGrn.bags;
-  const initialSb = currentGrn.isCompositionVerified === true &&
-    !isHybridBagCategory(currentGrn.bagType) &&
-    ((currentGrn.smallBags ?? 0) + (currentGrn.bigBags ?? 0) === remainingBags);
-  const [confirmedSmallBags, setConfirmedSmallBags] = useState<number | ''>(initialSb ? (currentGrn.smallBags ?? 0) : '');
-  const [confirmedBigBags, setConfirmedBigBags] = useState<number | ''>(initialSb ? (currentGrn.bigBags ?? 0) : '');
+  const isVerified = resolveStoredCompositionVerified(currentGrn);
+  const autoComp = useMemo(
+    () => deriveAutoInheritedBagComposition([currentGrn], remainingBags),
+    [currentGrn, remainingBags],
+  );
+  const [confirmedSmallBags, setConfirmedSmallBags] = useState<number | ''>(
+    isVerified && typeof autoComp.smallBags === 'number' ? autoComp.smallBags : '',
+  );
+  const [confirmedBigBags, setConfirmedBigBags] = useState<number | ''>(
+    isVerified && typeof autoComp.bigBags === 'number' ? autoComp.bigBags : '',
+  );
 
   const handleConfirmedSmallChange = (val: number | '') => {
     if (val === '') { setConfirmedSmallBags(''); return; }
@@ -99,7 +97,7 @@ export function useInternalMovementTransferTab({
   );
   const selectedNewCustomer = useMemo(() => candidateCustomers.find((c) => c.id === newCustomerId), [candidateCustomers, newCustomerId]);
 
-  const isUnverified = currentGrn.isCompositionVerified === false;
+  const isUnverified = !isVerified;
   const isHybrid = isHybridBagCategory(sourceBagCategory);
 
   const commodity = useMemo(() => commodities?.find((c) => c.id === currentGrn.commodityId), [commodities, currentGrn.commodityId]);
@@ -160,8 +158,6 @@ export function useInternalMovementTransferTab({
 
   const handleProceedToStep3 = () => {
     setValidationError(null);
-    const payErr = validateTransferPayment(decision, settleAmount, effectiveDue);
-    if (payErr) return setValidationError(payErr);
     const confirmErr = validateTransferConfirmation({
       isUnverified, remainingBags, confirmedSmallBags, confirmedBigBags,
       sourceBagCategory, sourceQuantity: isHybrid ? remainingBags : undefined,
@@ -173,11 +169,8 @@ export function useInternalMovementTransferTab({
 
   const handleProceedToStep4 = () => {
     setValidationError(null);
-    const repackErr = validateTransferRepack({
-      resultingBagType, destinationChamber, totalBags: remainingBags,
-      repackedSmallBags, repackedBigBags, repackedQuantity, referenceWeight,
-    });
-    if (repackErr) return setValidationError(repackErr);
+    const payErr = validateTransferPayment(decision, settleAmount, effectiveDue);
+    if (payErr) return setValidationError(payErr);
     setStep(4);
   };
 
@@ -189,9 +182,6 @@ export function useInternalMovementTransferTab({
     if (reason.trim().length < 5) return setValidationError('Audit reason must be at least 5 characters.');
     setShowConfirm(true);
   };
-
-  const transferFeeCharged = typeof transferFeePerBag === 'number' && transferFeePerBag > 0
-    ? transferFeePerBag * remainingBags : 0;
 
   const isExplicitRepack = Boolean(
     resultingBagType === 'Hybrid'
@@ -205,20 +195,20 @@ export function useInternalMovementTransferTab({
     ? repackedCount * effectiveHamaliRate : 0;
 
   const doExecuteTransfer = async () => {
-    const { conf, repack, fee } = buildTransferExecutionArgs({
+    const { conf, repack } = buildTransferExecutionArgs({
       isHybrid, sourceBagCategory, remainingBags,
       sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
       confirmedSmallBags, confirmedBigBags, destinationChamber,
       resultingBagType, repackedSmallBags, repackedBigBags, repackedQuantity,
-      referenceWeight, partyMark, transferFeePerBag, transferFeeCharged,
-      paymentMode, feePaidBy,
+      referenceWeight, partyMark,
+      paymentMode,
     });
 
     await onExecuteTransfer(
       newCustomerId, movementDate, reason.trim(), remarks.trim() || undefined,
       effectiveDue > 0 ? decision : undefined,
-      effectiveDue > 0 && decision === 'SETTLE_NOW' ? { amountPaid: settleAmount, paymentMode } : undefined,
-      conf, repack, fee,
+      undefined,
+      conf, repack,
     );
   };
 
@@ -226,7 +216,6 @@ export function useInternalMovementTransferTab({
     step, setStep, showConfirm, setShowConfirm, newCustomerId, setNewCustomerId,
     setCreatedCustomers, movementDate, reason, setReason, remarks, setRemarks,
     decision, setDecision, settleAmount, setSettleAmount, paymentMode, setPaymentMode,
-    transferFeePerBag, setTransferFeePerBag, feePaidBy, setFeePaidBy, transferFeeCharged,
     validationError, remainingBags,
     confirmedSmallBags, setConfirmedSmallBags: handleConfirmedSmallChange,
     confirmedBigBags, setConfirmedBigBags: handleConfirmedBigChange,
