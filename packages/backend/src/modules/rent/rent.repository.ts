@@ -4,7 +4,23 @@ import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/ren
 
 export interface OutwardRentInfo {
   total: number;
+  repackTotal: number;
   earliestCreatedAt: Date | null;
+}
+
+const isRepackChallanExpr = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
+
+function buildOutwardRentGroupStage(idExpr: string | null) {
+  return {
+    $group: {
+      _id: idExpr,
+      total: { $sum: { $cond: [isRepackChallanExpr, 0, '$rentCharge'] } },
+      repackTotal: { $sum: { $cond: [isRepackChallanExpr, '$rentCharge', 0] } },
+      earliestCreatedAt: {
+        $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
+      },
+    },
+  };
 }
 
 export class RentRepository {
@@ -44,20 +60,13 @@ export class RentRepository {
   ): Promise<Map<string, OutwardRentInfo>> {
     const agg = await DeliveryChallanModel.aggregate([
       { $match: { facilityId, status: 'ISSUED', grnId: { $in: grnIds } } },
-      {
-        $group: {
-          _id: '$grnId',
-          total: { $sum: '$rentCharge' },
-          earliestCreatedAt: {
-            $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
-          },
-        },
-      },
+      buildOutwardRentGroupStage('$grnId'),
     ]);
     const grouped = new Map<string, OutwardRentInfo>();
     for (const doc of agg) {
       grouped.set(doc._id, {
         total: doc.total ?? 0,
+        repackTotal: doc.repackTotal ?? 0,
         earliestCreatedAt: doc.earliestCreatedAt ? new Date(doc.earliestCreatedAt) : null,
       });
     }
@@ -111,19 +120,12 @@ export class RentRepository {
   ): Promise<OutwardRentInfo> {
     const agg = await DeliveryChallanModel.aggregate([
       { $match: { facilityId, grnId, status: 'ISSUED' } },
-      {
-        $group: {
-          _id: null,
-          total: { $sum: '$rentCharge' },
-          earliestCreatedAt: {
-            $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
-          },
-        },
-      },
+      buildOutwardRentGroupStage(null),
     ]).session(session ?? null);
 
     return {
       total: agg[0]?.total ?? 0,
+      repackTotal: agg[0]?.repackTotal ?? 0,
       earliestCreatedAt: agg[0]?.earliestCreatedAt ? new Date(agg[0].earliestCreatedAt) : null,
     };
   }
@@ -142,21 +144,14 @@ export class RentRepository {
   ): Promise<Map<string, OutwardRentInfo>> {
     const agg = await DeliveryChallanModel.aggregate([
       { $match: { facilityId, status: 'ISSUED' } },
-      {
-        $group: {
-          _id: '$grnId',
-          total: { $sum: '$rentCharge' },
-          earliestCreatedAt: {
-            $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
-          },
-        },
-      },
+      buildOutwardRentGroupStage('$grnId'),
     ]);
 
     const grouped = new Map<string, OutwardRentInfo>();
     for (const doc of agg) {
       grouped.set(doc._id, {
         total: doc.total ?? 0,
+        repackTotal: doc.repackTotal ?? 0,
         earliestCreatedAt: doc.earliestCreatedAt ? new Date(doc.earliestCreatedAt) : null,
       });
     }

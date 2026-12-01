@@ -87,6 +87,7 @@ export function buildRentSummary(
   earliestOutwardCreatedAt?: Date | null,
   rateFallback?: { smallRate: number; bigRate: number; hamaliRate?: number | null } | null,
   deliveryBills: RentDeliveryBill[] = [],
+  repackCharges = 0,
 ): RentSummaryDto {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType as RentType,
@@ -97,6 +98,7 @@ export function buildRentSummary(
     rentType: effectiveRentType,
     rentAmount: grn.rentAmount,
     outwardRentCharges,
+    repackCharges,
     hamaliShare,
     extensionAmounts: extensions.map((e) => e.finalAmount),
   });
@@ -120,7 +122,7 @@ export function buildRentSummary(
   });
 
   const isCompositionUnverified =
-    baseRent === 0 && payments.length === 0 && (!storedVerified || !canCalc.canCalculate);
+    baseRent === 0 && totalDue === 0 && payments.length === 0 && (!storedVerified || !canCalc.canCalculate);
   const isLegacyUnverifiedHamali =
     grn.hamaliRate == null && grn.hamaliAmount == null && hamaliShare > 0 && payments.length === 0;
   const isPendingVerification = isCompositionUnverified || isLegacyUnverifiedHamali;
@@ -142,7 +144,7 @@ export function buildRentSummary(
   const rentGeneratedDate = resolveRentGeneratedDate({
     grnRentAmount: grn.rentAmount,
     grnCreatedAt: grn.createdAt,
-    outwardRentCharges,
+    outwardRentCharges: outwardRentCharges + repackCharges,
     earliestOutwardCreatedAt,
     extensions,
   });

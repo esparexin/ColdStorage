@@ -45,8 +45,8 @@ export async function assertRentAllowedForOutward(
     { $group: { _id: null, total: { $sum: '$amountPaid' } } },
   ]).session(session ?? null);
 
-  const [outwardRentCharges, extensions, commodity] = await Promise.all([
-    rentRepository.getOutwardRentChargesForGrn(facilityId, grn.id, session),
+  const [outwardInfo, extensions, commodity] = await Promise.all([
+    rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session),
     rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
     CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
   ]);
@@ -64,7 +64,8 @@ export async function assertRentAllowedForOutward(
       id: grn.id,
       rentAmount: grn.rentAmount,
       rentType: grn.rentType,
-      outwardRentCharges,
+      outwardRentCharges: outwardInfo.total,
+      repackCharges: outwardInfo.repackTotal,
       hamaliShare,
     },
     session,

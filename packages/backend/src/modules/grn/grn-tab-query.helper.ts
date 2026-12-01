@@ -32,14 +32,16 @@ export async function resolveGrnFacilityTabSummaries(
   facilityId: string,
   selectedTab?: GrnProfileTab,
 ): Promise<GrnFacilityTabResolution> {
+  const isRepackId = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
   const [deliveryAgg, paymentAgg, facilityGrns, ledgerAgg] = await Promise.all([
-    DeliveryChallanModel.aggregate<{ _id: string; totalDelivered: number; totalRentCharge: number }>([
+    DeliveryChallanModel.aggregate<{ _id: string; totalDelivered: number; totalRentCharge: number; totalRepackCharge: number }>([
       { $match: { facilityId, status: 'ISSUED' } },
       {
         $group: {
           _id: '$grnId',
-          totalDelivered: { $sum: { $add: ['$smallBags', '$bigBags'] } },
-          totalRentCharge: { $sum: '$rentCharge' },
+          totalDelivered: { $sum: { $cond: [isRepackId, 0, { $add: ['$smallBags', '$bigBags'] }] } },
+          totalRentCharge: { $sum: { $cond: [isRepackId, 0, '$rentCharge'] } },
+          totalRepackCharge: { $sum: { $cond: [isRepackId, '$rentCharge', 0] } },
         },
       },
     ]),
@@ -65,6 +67,7 @@ export async function resolveGrnFacilityTabSummaries(
 
   const deliveredMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalDelivered]));
   const rentChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRentCharge]));
+  const repackChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRepackCharge]));
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
   const ledgerMap = new Map<string, number>(
     ledgerAgg.map((l) => [
@@ -93,12 +96,14 @@ export async function resolveGrnFacilityTabSummaries(
       : (rawLedger !== undefined && rawLedger >= 0 ? rawLedger : Math.max(0, grn.bags - delivered));
 
     const outwardRent = rentChargeMap.get(grn.id) ?? 0;
+    const repackCharges = repackChargeMap.get(grn.id) ?? 0;
     const totalPaid = paymentMap.get(grn.id) ?? 0;
 
     const effectiveLiability = resolveTotalRentObligation({
       rentType: (grn.rentType ?? 'Seasonal') as RentType,
       rentAmount: grn.rentAmount,
       outwardRentCharges: outwardRent,
+      repackCharges,
     });
     const remainingLiability = Math.max(0, Number((effectiveLiability - totalPaid).toFixed(2)));
     const paymentStatus: 'Settled' | 'Not Settled' = remainingLiability === 0 ? 'Settled' : 'Not Settled';

@@ -48,10 +48,14 @@ export function RentCashMemosTab({
     return account.payments;
   }, [account.payments, selectedDeliveryId, selectedDeliveryChallanNumber]);
 
+  const hasOutwardDeliveries = Boolean(
+    account.deliveryBills?.some((b) => !b.deliveryId.startsWith('del-rpk-')),
+  );
   const isOutwardAssessed =
     (account.outwardRentCharges ?? 0) > 0 ||
     (account.deliveredBags ?? 0) > 0 ||
-    Boolean(selectedDeliveryId);
+    Boolean(selectedDeliveryId) ||
+    hasOutwardDeliveries;
 
   return (
     <>

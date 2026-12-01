@@ -40,12 +40,16 @@ export interface ReconcilablePayment {
 export function reconcileDeliveriesWithPayments(
   challans: ReconcilableChallan[],
   payments: ReconcilablePayment[],
+  options?: { priorNonChallanObligation?: number },
 ): Map<string, ReconciledDeliveryPayment> {
   const result = new Map<string, ReconciledDeliveryPayment>();
   if (challans.length === 0) return result;
 
-  // 1. Sort challans chronologically (earliest first) for deterministic FIFO allocation
+  // 1. Sort non-repacking challans first, then repacking bills, chronologically within each group
   const sortedChallans = [...challans].sort((a, b) => {
+    const repackA = a.id.startsWith('del-rpk-') ? 1 : 0;
+    const repackB = b.id.startsWith('del-rpk-') ? 1 : 0;
+    if (repackA !== repackB) return repackA - repackB;
     const timeA = new Date(a.date).getTime();
     const timeB = new Date(b.date).getTime();
     if (timeA !== timeB) return timeA - timeB;
@@ -90,6 +94,7 @@ export function reconcileDeliveriesWithPayments(
   }
 
   // 4. Distribute payments across challans in FIFO order
+  let priorRemaining = Math.max(0, Number(options?.priorNonChallanObligation ?? 0));
   for (const c of sortedChallans) {
     const charge = Math.max(0, Number(c.rentCharge ?? 0));
     const directPaid = directPaidMap.get(c.id) ?? 0;
@@ -97,6 +102,12 @@ export function reconcileDeliveriesWithPayments(
     let paid = Math.min(charge, directPaid);
     const excessDirect = Math.max(0, directPaid - charge);
     unallocatedTotal += excessDirect;
+
+    if (c.id.startsWith('del-rpk-') && priorRemaining > 0) {
+      const absorbed = Math.min(priorRemaining, unallocatedTotal);
+      unallocatedTotal = Number((unallocatedTotal - absorbed).toFixed(2));
+      priorRemaining = Number((priorRemaining - absorbed).toFixed(2));
+    }
 
     let need = Math.max(0, Number((charge - paid).toFixed(2)));
     if (need > 0 && unallocatedTotal > 0) {

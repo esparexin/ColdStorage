@@ -89,7 +89,9 @@ export function projectRentBillRows(accounts: RentSummaryDto[]): RentBillTableRo
       }
 
       // If there is also inward storage rent for remaining stock not yet outwarded, include it
-      const totalOutwardBilled = deliveryBills.reduce((s, b) => s + b.rentCharge, 0);
+      const totalOutwardBilled = deliveryBills
+        .filter((b) => !b.deliveryId.startsWith('del-rpk-'))
+        .reduce((s, b) => s + b.rentCharge, 0);
       const netDiff = Number((acc.rentAmount - totalOutwardBilled).toFixed(2));
       const remainingInwardRent = netDiff > 0 ? netDiff : 0;
       const remBags = acc.remainingBags ?? 0;

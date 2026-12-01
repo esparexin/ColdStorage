@@ -12,6 +12,7 @@ export interface ResolvedReceiptDeliveryInfo {
   deliveryRemaining?: number;
   traceDetails?: string;
   creditedChallans?: CreditedChallanItem[];
+  isRepacking?: boolean;
 }
 
 export interface PaymentDeliveryContext {
@@ -34,10 +35,12 @@ export async function resolveReceiptDeliveryInfo(
   let deliveryRemaining: number | undefined;
   let traceDetails: string | undefined;
   let creditedChallans: CreditedChallanItem[] | undefined;
+  let isRepacking = false;
 
   if (deliveryId) {
     const delDoc = await DeliveryChallanModel.findOne({ id: deliveryId, facilityId }).lean();
     if (delDoc) {
+      isRepacking = delDoc.id.startsWith('del-rpk-');
       challanNumber = delDoc.challanNumber;
       gpNumber = delDoc.gpNumber ?? undefined;
       deliveryDate = delDoc.date;
@@ -97,12 +100,13 @@ export async function resolveReceiptDeliveryInfo(
         };
       });
 
+      if (credited.every((c) => c.id.startsWith('del-rpk-'))) isRepacking = true;
       const breakdown = credited.map((c) => `${c.challanNumber || c.id}: ₹${c.amountCredited.toLocaleString('en-IN')}`).join(', ');
       traceDetails = `Consolidated Settlement: ${credited.length} Gate Pass${credited.length > 1 ? 'es' : ''} (${breakdown})`;
     }
   }
 
-  return { challanNumber, gpNumber, deliveryDate, deliveryBags, deliveryObligation, deliveryRemaining, traceDetails, creditedChallans };
+  return { challanNumber, gpNumber, deliveryDate, deliveryBags, deliveryObligation, deliveryRemaining, traceDetails, creditedChallans, isRepacking };
 }
 
 export interface ResolvedReceiptOperationInfo {
@@ -114,6 +118,14 @@ export interface ResolvedReceiptOperationInfo {
 
 export function resolveReceiptOperationInfo(notes?: string | null, grnNumber?: string): ResolvedReceiptOperationInfo {
   const n = (notes || '').toLowerCase();
+  if (n.startsWith('repacking')) {
+    return {
+      movementType: 'REPACKING',
+      operationDescription: notes || 'Repacking',
+      traceDetails: `Audit Trace: Op=REPACKING | Lot=${grnNumber || '—'}`,
+      isHamaliOnly: true,
+    };
+  }
   if (n.includes('consignment merge hamali labor') || (n.includes('merge') && n.includes('hamali'))) {
     return {
       movementType: 'MERGE_HAMALI_LABOR',

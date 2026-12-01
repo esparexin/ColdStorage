@@ -21,8 +21,6 @@ export interface MergeConfirmSummaryProps {
   repackBagType: OperationalBagType;
   commodityHamaliRate: number;
   repackHamaliCharge: number;
-  settlementDecision: string;
-  settleAmount: number;
   totalSourcePendingRent: number;
   totalConsolidatedBags?: number;
 }

@@ -6,9 +6,15 @@ export function renderRentReceiptTemplate(
 ): string {
   const isPreview = 'isPreview' in dto && Boolean(dto.isPreview);
   const isMultiOutward = Boolean(dto.creditedChallans && dto.creditedChallans.length > 1);
+  const isRepackingReceipt = Boolean(
+    dto.movementType === 'REPACKING' ||
+    dto.deliveryId?.startsWith('del-rpk-') ||
+    dto.operationDescription?.toLowerCase().startsWith('repacking'),
+  );
   const isHamaliReceipt = Boolean(
-    dto.operationDescription?.includes('Hamali') ||
-    (dto.notes && dto.notes.includes('Consignment Merge Hamali Labor')),
+    !isRepackingReceipt &&
+    (dto.operationDescription?.includes('Hamali') ||
+    (dto.notes && dto.notes.includes('Consignment Merge Hamali Labor'))),
   );
 
   const priceStr =
@@ -99,7 +105,7 @@ export function renderRentReceiptTemplate(
         <td>${escapeHtml(dto.billingCyclePeriod || (dto.rentType ? `${dto.rentType}${dto.rentMonths ? ` (${dto.rentMonths}m)` : ''}` : 'Season total (Mar–Dec)'))}</td>
       </tr>
       <tr>
-        <th>${isHamaliReceipt ? 'Total Hamali Obligation' : 'Total Rent Obligation'}</th>
+        <th>${isRepackingReceipt ? 'Total Repacking Bill' : isHamaliReceipt ? 'Total Hamali Obligation' : 'Total Rent Obligation'}</th>
         <td>${dto.totalRentObligation > 0 ? `₹${escapeHtml(dto.totalRentObligation.toFixed(2))}` : (dto.rentType === 'Monthly' ? 'Dynamic (Cycle Billing)' : '₹0.00')}</td>
         <th>Payment Mode</th>
         <td><strong>${escapeHtml(dto.paymentMode)}</strong></td>
@@ -111,7 +117,7 @@ export function renderRentReceiptTemplate(
         <td><strong>${escapeHtml(dto.paymentStatus)}</strong></td>
       </tr>
       <tr>
-        <th>${isHamaliReceipt ? 'Remaining Balance' : 'Remaining Rent Balance'}</th>
+        <th>${isRepackingReceipt || isHamaliReceipt ? 'Remaining Balance' : 'Remaining Rent Balance'}</th>
         <td colspan="3"><strong style="color: ${dto.remainingBalance === 0 ? '#28a745' : '#c00'};">₹${escapeHtml(dto.remainingBalance.toFixed(2))}</strong></td>
       </tr>
       ${
@@ -135,12 +141,16 @@ export function renderRentReceiptTemplate(
     }
   `;
 
-  const docTitle = isHamaliReceipt
+  const docTitle = isRepackingReceipt
+    ? 'CASH MEMO / REPACKING RECEIPT'
+    : isHamaliReceipt
     ? 'CASH MEMO / HAMALI PAYMENT RECEIPT'
     : isMultiOutward
       ? 'CONSOLIDATED RENT PAYMENT RECEIPT'
       : 'CASH MEMO / RENT PAYMENT RECEIPT';
-  const pageTitle = isHamaliReceipt
+  const pageTitle = isRepackingReceipt
+    ? 'Cash Memo / Repacking Receipt'
+    : isHamaliReceipt
     ? 'Cash Memo / Hamali Receipt'
     : isMultiOutward
       ? 'Consolidated Rent Receipt'

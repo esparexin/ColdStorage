@@ -93,7 +93,11 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     const targetDoc = await GrnModel.findOne({ id: targetGrnId }).lean().exec();
     expect(targetDoc?.rentAmount).toBe(3000);
     expect(targetDoc?.bags).toBe(150);
-    expect(targetDoc?.hamaliAmount).toBe(900);
+    expect(targetDoc?.hamaliAmount).toBe(600);
+
+    const summaryAfterMerge = await rentService.getRentSummary(facilityId, targetGrnId);
+    expect(summaryAfterMerge.totalDue).toBe(3900);
+    expect(summaryAfterMerge.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-') && b.rentCharge === 300 && b.rentPaymentStatus === 'Not Settled')).toBe(true);
 
     const invoiceDto = await buildMergeShiftingInvoiceDto(facilityId, res.body.movement.id, 'usr-merge-memo-admin');
     expect(invoiceDto.hamaliReceiptNumber).toBeNull();
@@ -228,15 +232,15 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect(res.body.payment).toBeDefined();
     expect(res.body.payment.receiptNumber).toMatch(/^RRCPT-\d{2}-\d{2}-\d{4}$/);
     expect(res.body.payment.amountPaid).toBe(12);
-    expect(res.body.payment.notes).toContain('Consignment Merge Hamali Labor Charges');
+    expect(res.body.payment.notes).toContain('Repacking');
 
     const invoiceDto = await buildMergeShiftingInvoiceDto(facilityId, res.body.movement.id, 'usr-merge-memo-admin');
     expect(invoiceDto.hamaliReceiptNumber).toBe(res.body.payment.receiptNumber);
     expect(renderMergeShiftingInvoiceTemplate(invoiceDto)).toContain(`Cash Memo: #${res.body.payment.receiptNumber}`);
 
     const receiptHtml = await rentService.renderReceipt(facilityId, res.body.payment.receiptNumber, 'usr-merge-memo-admin');
-    expect(receiptHtml).toContain('CASH MEMO / HAMALI PAYMENT RECEIPT');
-    expect(receiptHtml).toContain('Total Hamali Obligation');
+    expect(receiptHtml).toContain('CASH MEMO / REPACKING RECEIPT');
+    expect(receiptHtml).toContain('Total Repacking Bill');
     expect(receiptHtml).toContain('₹12.00');
   });
 });

@@ -50,6 +50,7 @@ export async function snapshotRepackRentObligation(
   const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount);
   const totalDue = resolveTotalRentObligation({
     rentType: grn.rentType, rentAmount: grn.rentAmount, outwardRentCharges: outwardInfo.total,
+    repackCharges: outwardInfo.repackTotal,
     extensionAmounts: extensions.map((e) => e.finalAmount), hamaliShare,
   });
   const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);

@@ -11,6 +11,7 @@ export async function findDeliveryBillsForGrns(
   facilityId: string,
   grnIds: string[],
   paymentsByGrn: Map<string, RentPaymentDoc[]>,
+  priorObligationsByGrn?: Map<string, number>,
 ): Promise<Map<string, RentDeliveryBill[]>> {
   const challans = await DeliveryChallanModel.find(
     { facilityId, status: 'ISSUED', grnId: { $in: grnIds } },
@@ -34,7 +35,9 @@ export async function findDeliveryBillsForGrns(
     if (grnChallans.length === 0) continue;
 
     const grnPayments = paymentsByGrn.get(grnId) ?? [];
-    const reconciliationMap = reconcileDeliveriesWithPayments(grnChallans, grnPayments);
+    const reconciliationMap = reconcileDeliveriesWithPayments(grnChallans, grnPayments, {
+      priorNonChallanObligation: priorObligationsByGrn?.get(grnId) ?? 0,
+    });
 
     const bills: RentDeliveryBill[] = grnChallans.map((c) => {
       const recon = reconciliationMap.get(c.id);

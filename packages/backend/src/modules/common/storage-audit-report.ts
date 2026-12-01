@@ -87,13 +87,15 @@ export async function generateStorageOccupancyReport(
     // the bare stored rentAmount, so every GRN whose rent is carried on its
     // outward challans was reported as owing nothing - production GRN 0015 is
     // that shape, and the audit showed a 0 obligation against 422250 collected.
+    const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id);
     const totalDue = await rentExtensionRepository.resolveTotalDue(
       facilityId,
       {
         id: grn.id,
         rentAmount: grn.rentAmount,
         rentType: grn.rentType,
-        outwardRentCharges: await rentRepository.getOutwardRentChargesForGrn(facilityId, grn.id),
+        outwardRentCharges: outwardInfo.total,
+        repackCharges: outwardInfo.repackTotal,
         hamaliShare,
       },
     );

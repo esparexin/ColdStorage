@@ -24,7 +24,8 @@ interface RentOutwardHistoryTabProps {
 }
 
 export function RentOutwardHistoryTab({ facilityId, account }: RentOutwardHistoryTabProps) {
-  const { deliveries, loading, error, metrics } = useGrnDeliveries(facilityId, account.grnId);
+  const { deliveries: rawDeliveries, loading, error, metrics } = useGrnDeliveries(facilityId, account.grnId);
+  const deliveries = useMemo(() => rawDeliveries.filter((d) => !d.id.startsWith('del-rpk-')), [rawDeliveries]);
   const mergedNotes = useMemo(() => parseMergedGrnNotes(account.remarks), [account.remarks]);
   const [expandedChallanId, setExpandedChallanId] = useState<string | null>(null);
 
