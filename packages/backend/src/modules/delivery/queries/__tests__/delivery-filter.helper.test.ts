@@ -3,7 +3,7 @@ import type { DeliveryChallan } from '@cold-storage/contracts';
 import {
   buildDeliveryBaseFilter,
   matchesDeliveryDerivedFilters,
-} from '../delivery-filter.helper';
+} from '../delivery-filter.helper.js';
 
 function makeChallan(overrides: Partial<DeliveryChallan> = {}): DeliveryChallan {
   return {
