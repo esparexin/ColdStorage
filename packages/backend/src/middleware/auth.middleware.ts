@@ -88,9 +88,8 @@ export async function authenticate(
     permissions = [...resolved.permissions];
     hasGlobalScope = resolved.hasGlobalScope;
   } catch {
-    const { permissionsForRole, hasGlobalFacilityScope } = await import('@cold-storage/contracts');
-    permissions = [...permissionsForRole(gate.role as never)];
-    hasGlobalScope = hasGlobalFacilityScope(gate.role as never);
+    res.status(500).json({ error: 'Authorization check failed' });
+    return;
   }
 
   // Stash it so requirePasswordChanged, which runs immediately after this on

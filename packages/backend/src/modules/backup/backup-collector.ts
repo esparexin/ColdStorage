@@ -70,7 +70,7 @@ export async function collectBackupEntities(): Promise<Record<string, unknown>> 
     auditLogs,
   ] = await Promise.all([
     SystemSettingsModel.find().lean().exec(),
-    UserModel.find().lean().exec(),
+    UserModel.find().select('+passwordHash').lean().exec(),
     FacilityModel.find().lean().exec(),
     CustomerModel.find().lean().exec(),
     CommodityModel.find().lean().exec(),

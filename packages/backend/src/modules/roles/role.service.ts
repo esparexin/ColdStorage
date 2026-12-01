@@ -222,6 +222,10 @@ export class RoleService {
     if (role) {
       return { permissions: role.permissions, hasGlobalScope: role.hasGlobalFacilityScope, roleKey: role.key };
     }
+    // Fail closed for missing custom roleIds: never fall back to static role permissions.
+    if (user.roleId && !user.roleId.startsWith('rol-system-')) {
+      return { permissions: [], hasGlobalScope: false, roleKey: user.role };
+    }
     return {
       permissions: permissionsForRole(user.role),
       hasGlobalScope: hasGlobalFacilityScope(user.role),

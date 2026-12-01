@@ -39,7 +39,12 @@ export const COMPOUND_IDENTITY_FIELDS = ['facilityId', 'counterType', 'financial
  * `--max-warnings=0` without an explicit-any escape hatch. Mongoose models are
  * structurally assignable to this via their `updateOne` overloads.
  */
+export interface RestorableSchema {
+  eachPath(fn: (pathname: string, schemaType: { instance: string }) => void): unknown;
+}
+
 export interface RestorableModel {
+  readonly schema: RestorableSchema;
   updateOne(
     filter: Record<string, unknown>,
     update: Record<string, unknown>,

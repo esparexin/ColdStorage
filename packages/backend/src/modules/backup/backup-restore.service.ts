@@ -7,31 +7,53 @@ import { assertSafeDatabaseTarget } from '../../database/connection.js';
 import { BackupLogModel } from '../../database/models/backup-log.model.js';
 import { auditService } from '../audit/audit.service.js';
 import { decryptBackupArchive, getValidEncryptionKey } from './backup-crypto.js';
-import { COMPOUND_IDENTITY_FIELDS, RESTORE_TARGETS } from './backup-restore-targets.js';
+import { COMPOUND_IDENTITY_FIELDS, RESTORE_TARGETS, type RestorableSchema } from './backup-restore-targets.js';
 
 const EXPECTED_FORMAT = 'COLD_STORAGE_BACKUP';
+
+/** Hydrates ISO date strings back into Date objects for native-driver upserts. */
+export function hydrateBypassedSchemaDates(
+  schema: RestorableSchema,
+  doc: Record<string, unknown>,
+): Record<string, unknown> {
+  const hydrated: Record<string, unknown> = { ...doc };
+  schema.eachPath((pathname, schemaType) => {
+    if (schemaType.instance !== 'Date') return;
+    const val = hydrated[pathname];
+    if (typeof val === 'string') {
+      const parsed = new Date(val);
+      if (!Number.isNaN(parsed.getTime())) {
+        hydrated[pathname] = parsed;
+      }
+    }
+  });
+  return hydrated;
+}
 
 function sha256Hex(buf: Buffer): string {
   return createHash('sha256').update(buf).digest('hex');
 }
 
-export async function readBackupArchive(backupId: string): Promise<{ logId: string; buffer: Buffer }> {
+export async function readBackupArchive(
+  backupId: string,
+): Promise<{ logId: string; buffer: Buffer; checksumMatch: boolean }> {
   const log = await BackupLogModel.findOne({ id: backupId }).lean().exec();
   if (!log || log.status !== 'COMPLETED') {
     throw new Error('BACKUP_NOT_FOUND: completed backup with this id does not exist');
   }
   const buffer = await fs.readFile(log.storageLocation);
-  if (log.checksum && sha256Hex(buffer) !== log.checksum) {
+  const checksumMatch = Boolean(log.checksum && sha256Hex(buffer) === log.checksum);
+  if (log.checksum && !checksumMatch) {
     throw new Error('ARCHIVE_CORRUPTED: checksum mismatch, refuse to serve');
   }
-  return { logId: log.id, buffer };
+  return { logId: log.id, buffer, checksumMatch };
 }
 
 export async function inspectBackup(
   backupId: string,
   overrideKey?: string,
 ): Promise<BackupInspectResponse> {
-  const { buffer } = await readBackupArchive(backupId);
+  const { buffer, checksumMatch } = await readBackupArchive(backupId);
   const keyBuffer = getValidEncryptionKey(overrideKey);
   const payload = decryptBackupArchive(buffer, keyBuffer.toString('hex')) as {
     metadata?: { format?: string; version?: string; createdAt?: string };
@@ -45,13 +67,12 @@ export async function inspectBackup(
   for (const [k, v] of Object.entries(entities)) {
     entityCounts[k] = Array.isArray(v) ? v.length : 0;
   }
-  const log = await BackupLogModel.findOne({ id: backupId }).lean().exec();
   return {
     id: backupId,
     format: payload.metadata?.format ?? 'unknown',
     version: payload.metadata?.version ?? 'unknown',
     createdAt: payload.metadata?.createdAt ?? new Date(0).toISOString(),
-    checksumMatch: log?.checksum ? sha256Hex(buffer) === log.checksum : false,
+    checksumMatch,
     entityCounts,
   };
 }
@@ -157,11 +178,12 @@ export async function restoreBackup(
             // Native driver: the model's blocking immutability hook would
             // otherwise abort the whole (now transactional) restore. See
             // RESTORE_TARGETS.bypassImmutabilityGuard for the rationale.
+            const hydrated = hydrateBypassedSchemaDates(modelRef.schema, rest);
             const collName = (modelRef as unknown as { collection: { collectionName: string } })
               .collection.collectionName;
             await mongoose.connection
               .collection(collName)
-              .updateOne(filter as never, { $set: rest } as never, {
+              .updateOne(filter as never, { $set: hydrated } as never, {
                 upsert: true,
                 session,
               } as never);
