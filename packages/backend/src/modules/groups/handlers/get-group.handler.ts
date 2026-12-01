@@ -42,7 +42,12 @@ export async function getGroupById(
 
   const stockSummary: GroupStockSummary = { totalBags, smallBags, bigBags };
   const group = toGroupEntity(doc, { grnCount: grnIds.length, stockSummary, customerName });
-  const grnResult = await grnService.listGrns(facilityId, { page: 1, limit: 100, groupId });
+  const memberGrns: Grn[] = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const grnResult = await grnService.listGrns(facilityId, { page, limit: 500, groupId });
+    memberGrns.push(...grnResult.items);
+    if (grnResult.items.length < 500 || memberGrns.length >= grnResult.total) break;
+  }
 
-  return { group, stockSummary, memberGrns: grnResult.items };
+  return { group, stockSummary, memberGrns };
 }
