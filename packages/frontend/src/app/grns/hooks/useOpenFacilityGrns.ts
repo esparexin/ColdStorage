@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Grn } from '@cold-storage/contracts';
-import { requestWithAuth } from '../../../lib/api-client';
+import { fetchAllFacilityGrns } from '../../../lib/fetch-facility-grns';
 
 /**
  * Deduplicates and merges initial caller GRNs, facility-wide open GRNs,
@@ -40,13 +40,10 @@ export function useOpenFacilityGrns(
     let active = true;
     if (!facilityId) return;
 
-    requestWithAuth(`/api/facilities/${encodeURIComponent(facilityId)}/grns?status=OPEN&limit=100`)
-      .then(async (res) => {
-        if (!active || !res.ok) return;
-        const data = (await res.json()) as { items?: Grn[] };
-        if (Array.isArray(data.items)) {
-          setFacilityOpenGrns(data.items);
-        }
+    fetchAllFacilityGrns(facilityId, { status: 'OPEN' })
+      .then((result) => {
+        if (!active || !result.ok) return;
+        setFacilityOpenGrns(result.items);
       })
       .catch(() => {
         // Fall back gracefully to initialGrns
