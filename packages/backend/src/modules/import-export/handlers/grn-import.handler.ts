@@ -12,20 +12,10 @@ import {
   GRN_IMPORT_ALLOWED_HEADERS,
   GRN_IMPORT_REQUIRED_HEADERS,
   parseAndValidateCsv,
+  parseGrnCsvRows,
+  parseOptionalFloat,
+  parseOptionalInt,
 } from '../csv-parser.helper.js';
-
-/** Row-level numeric parsing helpers: empty cells become null so the canonical schema decides. */
-function parseOptionalInt(value: string | undefined): number | null {
-  if (!value || value.trim() === '') return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isNaN(parsed) ? Number.NaN : parsed;
-}
-
-function parseOptionalFloat(value: string | undefined): number | null {
-  if (!value || value.trim() === '') return null;
-  const parsed = Number.parseFloat(value);
-  return Number.isNaN(parsed) ? Number.NaN : parsed;
-}
 
 export async function executeGrnImport(
   facilityId: string,
@@ -39,45 +29,7 @@ export async function executeGrnImport(
     GRN_IMPORT_ALLOWED_HEADERS,
   );
 
-  const grnNumberIdx = headers.indexOf('grnNumber');
-  const dateIdx = headers.indexOf('date');
-  const customerNameIdx = headers.indexOf('customerName');
-  const commodityNameIdx = headers.indexOf('commodityName');
-  const chamberIdx = headers.indexOf('chamber');
-  const bagsIdx = headers.indexOf('bags');
-  const bagTypeIdx = headers.indexOf('bagType');
-  const rentTypeIdx = headers.indexOf('rentType');
-  const rentMonthsIdx = headers.indexOf('rentMonths');
-  const rentAmountIdx = headers.indexOf('rentAmount');
-  const smallBagWeightIdx = headers.indexOf('smallBagWeight');
-  const bigBagWeightIdx = headers.indexOf('bigBagWeight');
-  const vehicleNumberIdx = headers.indexOf('vehicleNumber');
-  const gpNumberIdx = headers.indexOf('gpNumber');
-  const marksIdx = headers.indexOf('marks');
-  const remarksIdx = headers.indexOf('remarks');
-
-  const parsedRows = dataRows.map((cols, idx) => ({
-    rowNumber: idx + 1,
-    grnNumber: cols[grnNumberIdx]?.trim() ?? '',
-    date: cols[dateIdx]?.trim() ?? '',
-    customerName: cols[customerNameIdx]?.trim() ?? '',
-    commodityName: cols[commodityNameIdx]?.trim() ?? '',
-    chamber: cols[chamberIdx]?.trim() ?? '',
-    bagsStr: cols[bagsIdx]?.trim() ?? '',
-    bagType: cols[bagTypeIdx]?.trim() ?? '',
-    rentType: cols[rentTypeIdx]?.trim() ?? '',
-    rentMonthsStr: rentMonthsIdx !== -1 ? cols[rentMonthsIdx]?.trim() || undefined : undefined,
-    rentAmountStr: cols[rentAmountIdx]?.trim() ?? '',
-    smallBagWeightStr:
-      smallBagWeightIdx !== -1 ? cols[smallBagWeightIdx]?.trim() || undefined : undefined,
-    bigBagWeightStr:
-      bigBagWeightIdx !== -1 ? cols[bigBagWeightIdx]?.trim() || undefined : undefined,
-    vehicleNumber:
-      vehicleNumberIdx !== -1 ? cols[vehicleNumberIdx]?.trim() || undefined : undefined,
-    gpNumber: gpNumberIdx !== -1 ? cols[gpNumberIdx]?.trim() || undefined : undefined,
-    marks: marksIdx !== -1 ? cols[marksIdx]?.trim() || undefined : undefined,
-    remarks: remarksIdx !== -1 ? cols[remarksIdx]?.trim() || undefined : undefined,
-  }));
+  const parsedRows = parseGrnCsvRows(headers, dataRows);
 
   const uniqueCustomerNames = Array.from(
     new Set(parsedRows.map((r) => r.customerName).filter(Boolean)),

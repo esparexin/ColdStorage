@@ -1,6 +1,28 @@
 import type { ClientSession } from 'mongoose';
+import type { RentPayment } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/rent-payment.model.js';
+
+export function toPaymentEntity(doc: RentPaymentDoc): RentPayment {
+  return {
+    id: doc.id,
+    facilityId: doc.facilityId,
+    grnId: doc.grnId,
+    grnNumber: doc.grnNumber,
+    customerId: doc.customerId ?? null,
+    customerName: doc.customerName ?? null,
+    deliveryId: doc.deliveryId ?? null,
+    challanNumber: doc.challanNumber ?? null,
+    gpNumber: doc.gpNumber ?? null,
+    receiptNumber: doc.receiptNumber,
+    amountPaid: doc.amountPaid,
+    paymentMode: doc.paymentMode,
+    paymentDate: doc.paymentDate,
+    notes: doc.notes ?? null,
+    createdBy: doc.createdBy,
+    createdAt: doc.createdAt,
+  };
+}
 
 export interface OutwardRentInfo {
   total: number;

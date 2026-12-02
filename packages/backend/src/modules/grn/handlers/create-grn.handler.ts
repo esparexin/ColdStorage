@@ -2,23 +2,14 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import {
   buildInwardReceiptNumber,
-  calculateHamaliAmount,
   getFinancialYearKey,
-  isBagCompositionVerified,
-  normalizeBagComposition,
-  rentMonthsForType,
   type CreateGrnInput, type Grn, type GrnAcknowledgement,
 } from '@cold-storage/contracts';
-import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { CustomerModel } from '../../../database/models/customer.model.js';
-import { FacilityModel } from '../../../database/models/facility.model.js';
 import { GrnModel, type GrnDoc } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { auditService } from '../../audit/audit.service.js';
-import { validateOperationalDate } from '../../common/operational-date.helper.js';
-import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
-import { commodityRateService } from '../../commodities/commodity-rate.service.js';
 import { toGrnAcknowledgement, toGrnEntity } from '../grn.mappers.js';
+import { prepareCreateGrnValues } from '../grn-deps.helper.js';
 import { withMongoRetry } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 
@@ -33,89 +24,11 @@ export async function createGrn(
   userId: string,
   opts?: CreateGrnOptions,
 ): Promise<{ grn: Grn; acknowledgement: GrnAcknowledgement }> {
-  // 1. Verify Facility exists and is active
-  const facility = await FacilityModel.findOne({ id: toEqId(facilityId) }).lean().exec();
-  if (!facility) {
-    throw new Error(`Facility '${facilityId}' not found`);
-  }
-  if (!facility.isActive) {
-    throw new Error(`Facility '${facility.name}' is inactive`);
-  }
-
-  // 2. Verify Customer exists, is active, and is assigned to facility
-  const customer = await CustomerModel.findOne({ id: toEqId(input.customerId) }).lean().exec();
-  if (!customer) {
-    throw new Error(`Customer '${input.customerId}' not found`);
-  }
-  if (!customer.isActive) {
-    throw new Error(`Customer '${customer.name}' is inactive`);
-  }
-  if (!customer.facilityIds.includes(facilityId)) {
-    throw new Error(`Customer '${customer.name}' is not registered for facility '${facilityId}'`);
-  }
-
-  // 3. Verify Commodity exists and is active
-  const commodity = await CommodityModel.findOne({ id: toEqId(input.commodityId) }).lean().exec();
-  if (!commodity) {
-    throw new Error(`Commodity '${input.commodityId}' not found`);
-  }
-  if (!commodity.isActive) {
-    throw new Error(`Commodity '${commodity.name}' is inactive`);
-  }
-
-  // 4. Chamber is free text supplied by the operator, already length-validated by the contract.
-
-  // 4b. Price Controller authority: validate rates when submitted or explicitly required;
-  // otherwise Inward records stock without upfront rate/rent calculations.
-  const { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags } = input;
-  const hasSubmittedRates = smallBagPrice != null || bigBagPrice != null || bagPrice != null || (rentAmount != null && rentAmount > 0);
-  if (opts?.requireRates || hasSubmittedRates) {
-    await commodityRateService.validateSubmittedRates(
-      input.commodityId, input.rentType,
-      { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags, rentMonths: input.rentMonths },
-      { requireRates: opts?.requireRates ?? false },
-    );
-  }
-
-  // 5. Inward Date and FY validation
-  const inwardDate = validateOperationalDate(input.date, { label: 'Inward' });
-
-  // 6. Inward is total-only: absent split defaults to `{bags, 0}` placeholder;
-  // `isCompositionVerified` records explicit confirmation. Unverified lots keep pending (0) rent.
-  const effectiveBagType = input.bagType || 'S/B';
-  const composition = normalizeBagComposition({
-    bagType: effectiveBagType,
-    bags: input.bags,
-    smallBags: input.smallBags,
-    bigBags: input.bigBags,
-  });
-  const hasExplicitSplit =
-    input.smallBags != null && input.bigBags != null && (input.smallBags + input.bigBags === input.bags);
-  const isCompositionVerified =
-    typeof (input as Record<string, unknown>).isCompositionVerified === 'boolean'
-      ? ((input as Record<string, unknown>).isCompositionVerified as boolean)
-      : effectiveBagType === 'S' || effectiveBagType === 'B'
-        ? true
-        : hasExplicitSplit
-          ? isBagCompositionVerified({
-              bagType: effectiveBagType,
-              bags: input.bags,
-              smallBags: input.smallBags,
-              bigBags: input.bigBags,
-            })
-          : false;
-
-  // Per-bag weight is optional: the Inward form captures Total Bags and a single Bag Price.
-  // A supplied weight is preserved for that bag type; an absent one is stored as null.
-  const smallBagWeight = input.smallBagWeight ?? null, bigBagWeight = input.bigBagWeight ?? null;
-
-  const rentMonths = rentMonthsForType(input.rentType) ?? (input.rentMonths ?? null);
-
-  // Inward GRN does not calculate rent upfront: bag composition is unconfirmed at entry,
-  // and rent derivation occurs at Outward delivery / billing settlement time.
-  const finalRentAmount = input.rentAmount != null && input.rentAmount > 0 ? input.rentAmount : 0;
-  const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
-  const hamaliAmount = calculateHamaliAmount(input.bags, hamaliRate);
+  // 1-6. Master data, rate validation, operational date, bag composition & hamali resolution
+  const {
+    customer, commodity, inwardDate, effectiveBagType, composition, isCompositionVerified,
+    smallBagWeight, bigBagWeight, rentMonths, finalRentAmount, hamaliRate, hamaliAmount,
+  } = await prepareCreateGrnValues(facilityId, input, opts?.requireRates ?? false);
 
   const id = `grn-${randomUUID()}`;
 

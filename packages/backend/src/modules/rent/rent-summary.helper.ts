@@ -12,7 +12,7 @@ import {
 import type { GrnDoc } from '../../database/models/grn.model.js';
 import type { RentPaymentDoc } from '../../database/models/rent-payment.model.js';
 import { computeRentBalance } from '../common/rent-balance.js';
-import { toPaymentEntity } from './handlers/record-payment.handler.js';
+import { toPaymentEntity } from './rent.repository.js';
 
 /**
  * Maps a GRN and its payments to the canonical rent summary DTO.
