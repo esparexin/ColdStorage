@@ -8,7 +8,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const { evaluatePrGovernance } = require('../governance-pr-checks.cjs');
-const ts = require('typescript');
 
 function body(overrides = {}) {
   const f = {
@@ -164,7 +163,14 @@ test('negative: rejects governance deletion, locked Delivery/Hamali edit, baseli
   assert.ok(res.failures.some((f) => f.includes('Protected business code was modified without corresponding test coverage')));
 });
 
-test('Dangerfile TypeScript entrypoint compiles and emits blocking fail() violations', async () => {
+test('Dangerfile TypeScript entrypoint compiles and emits blocking fail() violations', async (t) => {
+  let ts;
+  try {
+    ts = require('typescript');
+  } catch {
+    t.skip('typescript package not installed in no-install hygiene job');
+    return;
+  }
   const src = fs.readFileSync(path.join(REPO_ROOT, 'dangerfile.ts'), 'utf8');
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const emitted = { fail: [] };
