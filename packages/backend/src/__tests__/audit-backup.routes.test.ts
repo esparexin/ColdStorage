@@ -214,4 +214,29 @@ describe('P10 Audit & Backup Routes, Security & RBAC Integration Tests', () => {
       config.backupEncryptionKey = originalKey;
     }
   });
+
+  it('14. download and inspect reject invalid backupId with 400 and missing archive with 404', async () => {
+    for (const op of ['download', 'inspect']) {
+      const invalid = await request(app)
+        .get(`/api/backups/bad%20id/${op}`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(invalid.status).toBe(400);
+      expect(invalid.body.error).toBe('Invalid backup ID format');
+
+      const missing = await request(app)
+        .get(`/api/backups/nonexistent-bak-123/${op}`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(missing.status).toBe(404);
+      expect(missing.body.error).toBe('Backup archive not found');
+    }
+  });
+
+  it('15. backup middleware blocks OPERATOR on /backups/* without blocking downstream /api routers', async () => {
+    const restoreRes = await request(app).post('/api/backups/restore').set('Authorization', `Bearer ${operatorToken}`).send({});
+    expect(restoreRes.status).toBe(403);
+    expect(restoreRes.body.error).toMatch(/lacks permission 'backup:manage'/);
+
+    const rentRes = await request(app).get(`/api/facilities/${facilityA}/rent/summaries`).set('Authorization', `Bearer ${operatorToken}`);
+    expect(rentRes.status).toBe(200);
+  });
 });

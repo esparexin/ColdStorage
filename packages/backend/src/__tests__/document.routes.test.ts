@@ -185,4 +185,21 @@ describe('P9 Document Routes, Security & Facility Validation Tests', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Validation failed');
   });
+
+  it('enforces format validation and 404 lookup parity across all 6 document print endpoints', async () => {
+    await configureOrganization();
+    const paths = ['grn', 'receipt', 'challan', 'transfer-deed', 'sorting-invoice', 'merge-shifting-invoice'];
+    for (const kind of paths) {
+      const badFmt = await request(app)
+        .get(`/api/facilities/${facilityA}/documents/${kind}/missing-id-001?format=pdf`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(badFmt.status).toBe(400);
+      expect(badFmt.body.error).toBe('Validation failed');
+
+      const missing = await request(app)
+        .get(`/api/facilities/${facilityA}/documents/${kind}/missing-id-001`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(missing.status).toBe(404);
+    }
+  });
 });

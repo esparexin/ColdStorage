@@ -21,10 +21,11 @@ describe('Suite 3: Rent HTTP API & RBAC Routes — rent.routes.test.ts', () => {
 
   const FACILITY_ID = 'fac-rent-route-1';
   const OTHER_FACILITY_ID = 'fac-rent-route-2';
-  const RENT_USERS = ['usr-op-rent', 'usr-ro-rent', 'usr-other-op'];
+  const RENT_USERS = ['usr-op-rent', 'usr-adm-rent', 'usr-ro-rent', 'usr-other-op'];
 
   let scenario: RentScenario;
   let operatorToken: string;
+  let adminToken: string;
   let readOnlyToken: string;
   let otherFacilityOperatorToken: string;
 
@@ -52,24 +53,10 @@ describe('Suite 3: Rent HTTP API & RBAC Routes — rent.routes.test.ts', () => {
       grnNumber: 'GRN-26-27-0042',
     });
 
-    ({ token: operatorToken } = await seed({
-      userId: RENT_USERS[0],
-      username: 'operator_rent',
-      role: 'OPERATOR',
-      facilityIds: [scenario.facilityId],
-    }));
-    ({ token: readOnlyToken } = await seed({
-      userId: RENT_USERS[1],
-      username: 'readonly_rent',
-      role: 'READ_ONLY',
-      facilityIds: [scenario.facilityId],
-    }));
-    ({ token: otherFacilityOperatorToken } = await seed({
-      userId: RENT_USERS[2],
-      username: 'other_operator_rent',
-      role: 'OPERATOR',
-      facilityIds: [scenario.otherFacilityId],
-    }));
+    ({ token: operatorToken } = await seed({ userId: RENT_USERS[0], username: 'operator_rent', role: 'OPERATOR', facilityIds: [scenario.facilityId] }));
+    ({ token: adminToken } = await seed({ userId: RENT_USERS[1], username: 'admin_rent', role: 'ADMIN', facilityIds: [scenario.facilityId] }));
+    ({ token: readOnlyToken } = await seed({ userId: RENT_USERS[2], username: 'readonly_rent', role: 'READ_ONLY', facilityIds: [scenario.facilityId] }));
+    ({ token: otherFacilityOperatorToken } = await seed({ userId: RENT_USERS[3], username: 'other_operator_rent', role: 'OPERATOR', facilityIds: [scenario.otherFacilityId] }));
   });
 
   // 1. POST collect records payment and returns HTTP 201 with receipt
@@ -220,5 +207,33 @@ describe('Suite 3: Rent HTTP API & RBAC Routes — rent.routes.test.ts', () => {
     expect(res.body.payment.receiptNumber).toMatch(/^RRCPT-\d{2}-\d{2}-\d{4}$/);
     expect(res.body.summary.remainingBalance).toBe(scenario.rentAmount);
     expect(res.body.summary.paymentStatus).toBe('Not Settled');
+  });
+
+  it('enforces rent:extend RBAC, validates extension payloads with 400, and serves rent summaries', async () => {
+    const denied = await request(app)
+      .post(`/api/facilities/${scenario.facilityId}/rent/extensions/finalize`)
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({});
+    expect(denied.status).toBe(403);
+
+    const fin = await request(app)
+      .post(`/api/facilities/${scenario.facilityId}/rent/extensions/finalize`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+    expect(fin.status).toBe(400);
+    expect(fin.body.error).toBe('Validation failed');
+
+    const ovr = await request(app)
+      .patch(`/api/facilities/${scenario.facilityId}/rent/extensions/ext-1/override`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+    expect(ovr.status).toBe(400);
+    expect(ovr.body.error).toBe('Validation failed');
+
+    const sum = await request(app)
+      .get(`/api/facilities/${scenario.facilityId}/rent/summaries`)
+      .set('Authorization', `Bearer ${operatorToken}`);
+    expect(sum.status).toBe(200);
+    expect(Array.isArray(sum.body.summaries)).toBe(true);
   });
 });
