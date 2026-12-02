@@ -32,17 +32,12 @@ export function projectRecentActivity(
     bigQuantity: number;
   }>,
   challanMap: Map<string, string>,
-  reversalMap: Map<string, string>,
 ): RecentActivityItem[] {
   return recentTxns.map((t) => {
-    let referenceNumber: string;
-    if (t.transactionType === 'INWARD_PUTAWAY') {
-      referenceNumber = t.grnNumber;
-    } else if (t.transactionType === 'OUTWARD_DELIVERY') {
-      referenceNumber = challanMap.get(t.referenceId) ?? t.referenceId;
-    } else {
-      referenceNumber = reversalMap.get(t.referenceId) ?? t.referenceId;
-    }
+    const referenceNumber =
+      t.transactionType === 'INWARD_PUTAWAY'
+        ? t.grnNumber
+        : challanMap.get(t.referenceId) ?? t.referenceId;
 
     // The stored composition is summed for display. Sign is carried by the transaction type, so
     // the activity feed always shows a positive quantity.
@@ -50,14 +45,10 @@ export function projectRecentActivity(
     const breakdown =
       t.bigQuantity > 0 ? ` (${t.smallQuantity} small, ${t.bigQuantity} big)` : '';
 
-    let summary: string;
-    if (t.transactionType === 'INWARD_PUTAWAY') {
-      summary = `Put away ${bags} bags${breakdown} in chamber ${t.chamber}`;
-    } else if (t.transactionType === 'OUTWARD_DELIVERY') {
-      summary = `Delivered ${bags} bags${breakdown} via challan ${referenceNumber}`;
-    } else {
-      summary = `Reversed delivery ${referenceNumber} — ${bags} bags${breakdown} returned`;
-    }
+    const summary =
+      t.transactionType === 'INWARD_PUTAWAY'
+        ? `Put away ${bags} bags${breakdown} in chamber ${t.chamber}`
+        : `Delivered ${bags} bags${breakdown} via challan ${referenceNumber}`;
 
     return {
       id: t.id,

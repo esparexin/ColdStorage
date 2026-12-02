@@ -51,9 +51,6 @@ export function calculateMonthlyOccupancy(input: OccupancyCalculationInput) {
         deliveredInCycle += m.deliveredBags;
         endOfCycleRemaining = Math.max(0, endOfCycleRemaining - m.deliveredBags);
         periodOutwardDate = new Date(m.date);
-      } else if (m.type === 'DELIVERY_REVERSAL') {
-        deliveredInCycle = Math.max(0, deliveredInCycle - m.deliveredBags);
-        endOfCycleRemaining = endOfCycleRemaining + m.deliveredBags;
       }
     }
 

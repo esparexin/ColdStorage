@@ -13,7 +13,6 @@ describe('P5 Inventory Contracts', () => {
       expect(inventoryTransactionTypeSchema.options).toEqual([
         'INWARD_PUTAWAY',
         'OUTWARD_DELIVERY',
-        'DELIVERY_REVERSAL',
       ]);
     });
   });

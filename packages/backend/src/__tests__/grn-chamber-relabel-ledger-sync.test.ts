@@ -143,20 +143,13 @@ describe('GRN Chamber Relabel Ledger Synchronization', () => {
     expect(inwardRes.status).toBe(201);
     const grnId = inwardRes.body.grn.id;
 
-    // 2. Delivery 1: 20 bags delivered and then reversed (settled history)
+    // 2. Delivery 1: 20 bags delivered (settled historical challan on CH-ORIGIN)
     const del1 = await deliveryService.createDelivery(
       facilityId,
       { grnId, smallBags: 20, bigBags: 0 },
       'usr-ch-sync-admin',
     );
-    // Historical settled reversal row on CH-ORIGIN
     await DeliveryChallanModel.updateOne({ id: del1.delivery.id }, { $set: { status: 'REVERSED' } });
-    const inwardTx = await InventoryTransactionModel.findOne({ grnId, transactionType: 'INWARD_PUTAWAY' }).lean();
-    await InventoryTransactionModel.create({
-      ...inwardTx, _id: undefined, id: 'tx-rev-ch-sync', transactionType: 'DELIVERY_REVERSAL',
-      smallQuantity: 20, bigQuantity: 0, chamber: 'CH-ORIGIN', referenceId: del1.delivery.id,
-      referenceType: 'DELIVERY_REVERSAL', createdBy: 'usr-ch-sync-admin', createdAt: new Date(),
-    });
 
     // 3. Delivery 2: 30 bags delivered (active ISSUED delivery)
     const del2 = await deliveryService.createDelivery(
@@ -186,7 +179,7 @@ describe('GRN Chamber Relabel Ledger Synchronization', () => {
     }).lean();
     expect(activeOutward?.chamber).toBe('CH-DEST');
 
-    // 6. Settled reversed delivery rows stay on CH-ORIGIN
+    // 6. Settled non-ISSUED outward rows stay on CH-ORIGIN
     const settledOutward = await InventoryTransactionModel.findOne({
       grnId,
       referenceType: 'DELIVERY',
@@ -194,13 +187,7 @@ describe('GRN Chamber Relabel Ledger Synchronization', () => {
     }).lean();
     expect(settledOutward?.chamber).toBe('CH-ORIGIN');
 
-    const settledReversal = await InventoryTransactionModel.findOne({
-      grnId,
-      transactionType: 'DELIVERY_REVERSAL',
-    }).lean();
-    expect(settledReversal?.chamber).toBe('CH-ORIGIN');
-
-    // 7. Inventory rollup accurately reflects remaining stock on CH-DEST
+    // 7. Inventory rollup reflects active remaining stock on CH-DEST (100 - 30 = 70)
     const summary = await inventoryService.getFacilityInventorySummary(facilityId);
     expect(summary.totalStockBags).toBe(70);
     expect(summary.byChamber).toEqual([{ chamber: 'CH-DEST', totalBags: 70 }]);

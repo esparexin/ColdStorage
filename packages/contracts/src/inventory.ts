@@ -10,18 +10,17 @@ import { chamberTextSchema } from './common.js';
  * racks, levels, positions, capacities or occupancy.
  *
  * Every ledger row carries a bag composition (`smallQuantity` + `bigQuantity`) rather than one
- * signed total, so the small/big split survives inward, outward and reversal. The total is
+ * signed total, so the small/big split survives inward and outward movements. The total is
  * derived from the two parts at read time and is never stored beside them.
  */
 
 export const inventoryTransactionTypeSchema = z.enum([
   'INWARD_PUTAWAY',
   'OUTWARD_DELIVERY',
-  'DELIVERY_REVERSAL',
 ]);
 export type InventoryTransactionType = z.infer<typeof inventoryTransactionTypeSchema>;
 
-export const inventoryReferenceTypeSchema = z.enum(['PUT_AWAY', 'DELIVERY', 'DELIVERY_REVERSAL']);
+export const inventoryReferenceTypeSchema = z.enum(['PUT_AWAY', 'DELIVERY']);
 export type InventoryReferenceType = z.infer<typeof inventoryReferenceTypeSchema>;
 
 export const inventoryTransactionSchema = z.object({

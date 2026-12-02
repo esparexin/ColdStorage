@@ -23,7 +23,7 @@ export function isStructuralEdit(input: CorrectGrnInput, bagsChanged = wantsBags
 /**
  * Transaction-immutability guardrails for the full-edit workflow.
  * CLOSED receipts and active ISSUED deliveries refuse every edit; any
- * challan/reversal history freezes structural fields so the ledger cannot diverge.
+ * challan/movement history freezes structural fields so the ledger cannot diverge.
  */
 export function assertCorrectionAllowed(
   grn: GuardState,

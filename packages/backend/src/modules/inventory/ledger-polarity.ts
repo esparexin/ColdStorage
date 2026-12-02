@@ -31,15 +31,9 @@ export const ledgerSignedQuantity = {
     ledgerBagQuantity,
     {
       $cond: [
-        { $eq: ['$transactionType', 'DELIVERY_REVERSAL'] },
-        ledgerBagQuantity,
-        {
-          $cond: [
-            { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
-            { $multiply: [ledgerBagQuantity, -1] },
-            0,
-          ],
-        },
+        { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
+        { $multiply: [ledgerBagQuantity, -1] },
+        0,
       ],
     },
   ],

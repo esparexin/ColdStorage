@@ -62,9 +62,9 @@ describe('backup restore target parity', () => {
     expect(new Set(models).size).toBe(models.length);
   });
 
-  it('restores 17 collections, the full approved scope', () => {
-    expect(RESTORE_TARGETS).toHaveLength(17);
-    expect(BACKUP_COLLECTOR_KEYS).toHaveLength(17);
+  it('restores 16 collections, the full approved scope', () => {
+    expect(RESTORE_TARGETS).toHaveLength(16);
+    expect(BACKUP_COLLECTOR_KEYS).toHaveLength(16);
   });
 
   it('gives every target a live model reference', () => {

@@ -7,7 +7,7 @@ fail() { echo "[BACKUP-COVERAGE-VIOLATION] $1"; EXIT=1; }
 
 COLLECTOR="$ROOT/packages/backend/src/modules/backup/backup-collector.ts"
 # modelName:collectorKey (approved exclusions Session/BackupLog/Role handled below)
-PAIRS="SystemSettings:systemSettings User:users Facility:facilities Customer:customers Commodity:commodities CommodityRate:commodityRates Grn:grns InventoryTransaction:inventoryTransactions DeliveryChallan:deliveryChallans DeliveryReversal:deliveryReversals RentPayment:rentPayments RentExtension:rentExtensions Asset:assets Counter:counters Group:groups InternalMovement:internalMovements AuditLog:auditLogs"
+PAIRS="SystemSettings:systemSettings User:users Facility:facilities Customer:customers Commodity:commodities CommodityRate:commodityRates Grn:grns InventoryTransaction:inventoryTransactions DeliveryChallan:deliveryChallans RentPayment:rentPayments RentExtension:rentExtensions Asset:assets Counter:counters Group:groups InternalMovement:internalMovements AuditLog:auditLogs"
 
 for pair in $PAIRS; do
   model="${pair%%:*}"
@@ -25,7 +25,6 @@ for pair in $PAIRS; do
     Grn) modelFile="grn.model.ts" ;;
     InventoryTransaction) modelFile="inventory-transaction.model.ts" ;;
     DeliveryChallan) modelFile="delivery-challan.model.ts" ;;
-    DeliveryReversal) modelFile="delivery-reversal.model.ts" ;;
     RentPayment) modelFile="rent-payment.model.ts" ;;
     RentExtension) modelFile="rent-extension.model.ts" ;;
     Asset) modelFile="asset.model.ts" ;;

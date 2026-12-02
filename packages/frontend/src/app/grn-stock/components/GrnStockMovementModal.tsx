@@ -48,7 +48,6 @@ const MOVEMENT_COLUMNS: DataTableColumn<MovementTableRow>[] = [
         mergeOut: styles.typeOutward,
         transfer: styles.typeTransfer,
         outward: styles.typeOutward,
-        reversal: styles.typeReversal,
       }[parsed.badgeType];
       return <span className={`${styles.typeTag} ${badgeClass}`}>{parsed.typeLabel}</span>;
     },

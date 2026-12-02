@@ -10,7 +10,6 @@ import { CommodityRateModel } from '../../database/models/commodity-rate.model.j
 import { CounterModel } from '../../database/models/counter.model.js';
 import { CustomerModel } from '../../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../database/models/delivery-reversal.model.js';
 import { FacilityModel } from '../../database/models/facility.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
@@ -30,7 +29,6 @@ export async function resetStockCollections(): Promise<void> {
   await GrnModel.deleteMany({});
   await InventoryTransactionModel.deleteMany({});
   await DeliveryChallanModel.deleteMany({});
-  await DeliveryReversalModel.deleteMany({});
   await CounterModel.deleteMany({});
   if (mongoose.connection.readyState === ConnectionStates.connected) {
     await mongoose.connection.collection('internalmovements').deleteMany({});

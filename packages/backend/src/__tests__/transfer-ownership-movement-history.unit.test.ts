@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../database/models/delivery-reversal.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
@@ -123,10 +122,6 @@ describe('Transfer Ownership Movement History (Unit)', () => {
     })) as never);
 
     vi.spyOn(DeliveryChallanModel, 'find').mockReturnValue({
-      lean: () => ({ exec: async () => [] }),
-    } as never);
-
-    vi.spyOn(DeliveryReversalModel, 'find').mockReturnValue({
       lean: () => ({ exec: async () => [] }),
     } as never);
 

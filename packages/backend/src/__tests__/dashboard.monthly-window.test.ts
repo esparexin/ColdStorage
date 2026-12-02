@@ -97,32 +97,15 @@ describe('P7 DashboardService monthly window (IST)', () => {
     expect(summary.monthlyDeliveredBags).toBe(0);
   });
 
-  it('computes monthlyDeliveredBags = OUTWARD_DELIVERY − DELIVERY_REVERSAL in the current month', async () => {
+  it('computes monthlyDeliveredBags = OUTWARD_DELIVERY in the current month', async () => {
     const now = new Date();
     await seedLedgerEntries([
       { ...ledger, transactionType: 'INWARD_PUTAWAY', smallQuantity: 500, bigQuantity: 0, createdAt: now },
       { ...ledger, transactionType: 'OUTWARD_DELIVERY', smallQuantity: 80, bigQuantity: 0, createdAt: now },
-      { ...ledger, transactionType: 'DELIVERY_REVERSAL', smallQuantity: 20, bigQuantity: 0, createdAt: now },
-    ]);
-    const summary = await dashboardService.getSummary(facilityId);
-    expect(summary.monthlyDeliveredBags).toBe(60); // 80 − 20
-    expect(summary.monthlyInwardBags).toBe(500);
-  });
-
-  it('does not net reversals from a previous month into the current month', async () => {
-    const now = new Date();
-    await seedLedgerEntries([
-      { ...ledger, transactionType: 'OUTWARD_DELIVERY', smallQuantity: 80, bigQuantity: 0, createdAt: now },
-      {
-        ...ledger,
-        transactionType: 'DELIVERY_REVERSAL',
-        smallQuantity: 20,
-        bigQuantity: 0,
-        createdAt: previousMonthDate(now),
-      },
     ]);
     const summary = await dashboardService.getSummary(facilityId);
     expect(summary.monthlyDeliveredBags).toBe(80);
+    expect(summary.monthlyInwardBags).toBe(500);
   });
 
   it('reports 0 for both monthly windows when the ledger is empty', async () => {

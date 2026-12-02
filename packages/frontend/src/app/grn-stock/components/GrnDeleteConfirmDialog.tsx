@@ -32,7 +32,7 @@ export function GrnDeleteConfirmDialog({
           <ul>
             <li>Rent payments and extensions</li>
             <li>Inventory transactions (inward/outward ledger)</li>
-            <li>Delivery challans and reversals</li>
+            <li>Delivery challans</li>
             <li>Internal movement records</li>
           </ul>
           <p>

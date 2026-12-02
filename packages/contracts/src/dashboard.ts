@@ -45,7 +45,6 @@ export type CommodityStock = z.infer<typeof commodityStockSchema>;
 export const recentActivityTypeSchema = z.enum([
   'INWARD_PUTAWAY',
   'OUTWARD_DELIVERY',
-  'DELIVERY_REVERSAL',
 ]);
 export type RecentActivityType = z.infer<typeof recentActivityTypeSchema>;
 
@@ -58,7 +57,6 @@ export const recentActivityItemSchema = z
     /**
      * INWARD_PUTAWAY  → InventoryTransactionDoc.grnNumber (direct field)
      * OUTWARD_DELIVERY → DeliveryChallanDoc.challanNumber (via referenceId)
-     * DELIVERY_REVERSAL → DeliveryReversalDoc.challanNumber (via referenceId)
      */
     referenceNumber: z.string().min(1),
     /** InventoryTransactionDoc.chamber (direct field) */
@@ -93,7 +91,7 @@ export const dashboardSummarySchema = z
      */
     monthlyInwardBags: z.number().int().min(0),
     /**
-     * Net delivered bags (OUTWARD_DELIVERY − DELIVERY_REVERSAL) in the current
+     * Delivered bags (OUTWARD_DELIVERY) in the current
      * calendar month (Asia/Kolkata).
      * Interval: [startOfMonth, startOfNextMonth)
      */

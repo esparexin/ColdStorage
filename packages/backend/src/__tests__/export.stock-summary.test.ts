@@ -3,7 +3,6 @@ import { connectToDatabase, disconnectDatabase } from '../database/connection.js
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../database/models/delivery-reversal.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
@@ -42,7 +41,6 @@ describe('P8 Stock Summary Export', () => {
     await GrnModel.deleteMany({});
     await InventoryTransactionModel.deleteMany({});
     await DeliveryChallanModel.deleteMany({});
-    await DeliveryReversalModel.deleteMany({});
     await seedFacility({ id: facilityId, code: 'STK' });
     await seedGrn({ facilityId, chamber: 'CH-01' });
     // The fixture receipt's own inward leg is removed: this suite builds its ledger scenarios
@@ -58,15 +56,14 @@ describe('P8 Stock Summary Export', () => {
     expect(capture.rows).toEqual(['chamber,totalBags', 'CH-01,200']);
   });
 
-  it('nets deliveries and reversals into the chamber total', async () => {
+  it('nets deliveries into the chamber total', async () => {
     await seedLedgerEntries([
       { facilityId, chamber: 'CH-01', transactionType: 'INWARD_PUTAWAY', smallQuantity: 300, bigQuantity: 0 },
       { facilityId, chamber: 'CH-01', transactionType: 'OUTWARD_DELIVERY', smallQuantity: 50, bigQuantity: 0 },
-      { facilityId, chamber: 'CH-01', transactionType: 'DELIVERY_REVERSAL', smallQuantity: 20, bigQuantity: 0 },
     ]);
     const capture = await captureCsv((res) => exportService.exportStockSummary(facilityId, res));
 
-    expect(capture.rows).toEqual(['chamber,totalBags', 'CH-01,270']); // 300 − 50 + 20
+    expect(capture.rows).toEqual(['chamber,totalBags', 'CH-01,250']); // 300 − 50
   });
 
   it('omits chamber labels whose net stock is not positive', async () => {
@@ -103,7 +100,6 @@ describe('P8 Stock Summary Export', () => {
       { facilityId, chamber: 'CH-01', transactionType: 'INWARD_PUTAWAY', smallQuantity: 300, bigQuantity: 0 },
       { facilityId, chamber: 'CH-01', transactionType: 'OUTWARD_DELIVERY', smallQuantity: 50, bigQuantity: 0 },
       { facilityId, chamber: 'CH-02', transactionType: 'INWARD_PUTAWAY', smallQuantity: 100, bigQuantity: 0 },
-      { facilityId, chamber: 'CH-02', transactionType: 'DELIVERY_REVERSAL', smallQuantity: 25, bigQuantity: 0 },
     ]);
 
     const p7Summary = await dashboardService.getSummary(facilityId);
@@ -115,7 +111,7 @@ describe('P8 Stock Summary Export', () => {
 
     // Exact reconciliation invariant: both surfaces apply ledgerSignedQuantity once.
     expect(exportTotal).toBe(p7Summary.totalStockBags);
-    expect(exportTotal).toBe(375); // 300 − 50 + 100 + 25
+    expect(exportTotal).toBe(350); // 300 − 50 + 100
     expect(capture.rows.slice(1)).toEqual(
       p7Summary.chamberStock.map((c) => `${c.chamber},${c.totalBags}`),
     );

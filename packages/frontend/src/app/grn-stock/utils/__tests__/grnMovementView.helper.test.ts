@@ -131,18 +131,6 @@ describe('grnMovementView.helper parseMovementRow', () => {
     expect(res.notes).toBe('Final dispatch');
   });
 
-  it('correctly parses DELIVERY_REVERSAL', () => {
-    const res = parseMovementRow({
-      ...baseEntry, type: 'DELIVERY_REVERSAL', openingBags: 0, receivedBags: 100, deliveredBags: 100, closingBags: 100,
-      challanNumber: 'CHL-26-27-0014', remarks: 'Truck breakdown',
-    });
-    expect(res.typeLabel).toBe('REVERSAL');
-    expect(res.badgeType).toBe('reversal');
-    expect(res.totalDisplay).toBe('100');
-    expect(res.isReceived).toBe(true);
-    expect(res.notes).toBe('Truck breakdown');
-  });
-
   it('correctly parses INTERNAL_REPACK in and out entries as SORT_OUT and SORT_IN', () => {
     const outRes = parseMovementRow({
       ...baseEntry, type: 'INTERNAL_REPACK', openingBags: 100, receivedBags: 0, deliveredBags: 100, closingBags: 0, remarks: 'Stock adjustment for repacking',

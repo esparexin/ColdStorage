@@ -12,13 +12,11 @@ import styles from '@/app/page.module.css';
 const activityTypeLabel: Record<string, string> = {
   INWARD_PUTAWAY: 'Inward',
   OUTWARD_DELIVERY: 'Outward',
-  DELIVERY_REVERSAL: 'Reversal',
 };
 
 const activityTypeVariant: Record<string, BadgeVariant> = {
   INWARD_PUTAWAY: 'success',
   OUTWARD_DELIVERY: 'warning',
-  DELIVERY_REVERSAL: 'danger',
 };
 
 export function RecentActivitySection({ items }: { items: RecentActivityItem[] }) {

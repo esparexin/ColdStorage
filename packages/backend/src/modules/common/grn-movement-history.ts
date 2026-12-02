@@ -4,7 +4,6 @@ import {
   type GrnMovementHistory,
 } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../database/models/delivery-reversal.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
@@ -22,21 +21,18 @@ export async function getGrnMovementHistory(
   ]);
 
   const challanIds = txs.filter((t) => t.referenceType === 'DELIVERY').map((t) => t.referenceId);
-  const reversalIds = txs.filter((t) => t.referenceType === 'DELIVERY_REVERSAL').map((t) => t.referenceId);
   const getMovId = (refId: string) => refId.replace(new RegExp(`-${grn.id}$`), '');
   const movRefIds = [
     ...txs.filter((t) => t.referenceType === 'PUT_AWAY' && t.referenceId !== grn.id && !t.referenceId.startsWith('mov-')).map((t) => t.referenceId),
     ...txs.filter((t) => t.referenceId.startsWith('mov-')).map((t) => getMovId(t.referenceId)),
   ];
 
-  const [challans, reversals, referencedMovs] = await Promise.all([
+  const [challans, referencedMovs] = await Promise.all([
     challanIds.length ? DeliveryChallanModel.find({ id: { $in: challanIds }, facilityId }).lean().exec() : [],
-    reversalIds.length ? DeliveryReversalModel.find({ id: { $in: reversalIds }, facilityId }).lean().exec() : [],
     movRefIds.length ? InternalMovementModel.find({ id: { $in: movRefIds }, facilityId }).lean().exec() : [],
   ]);
 
   const challanMap = new Map(challans.map((c) => [c.id, c]));
-  const reversalMap = new Map(reversals.map((r) => [r.id, r]));
   const movRefMap = new Map(referencedMovs.map((m) => [m.id, m]));
 
   const genesisTx = txs.find((t) => t.referenceType === 'PUT_AWAY' && t.referenceId === grn.id);
@@ -100,7 +96,7 @@ export async function getGrnMovementHistory(
     const t = item.tx;
     const m = movRefMap.get(t.referenceId) ?? movRefMap.get(getMovId(t.referenceId));
     if (m?.createdAt) return new Date(m.createdAt).getTime();
-    const ref = challanMap.get(t.referenceId) ?? reversalMap.get(t.referenceId);
+    const ref = challanMap.get(t.referenceId);
     if (ref?.createdAt) return new Date(ref.createdAt).getTime();
     const d = new Date(t.createdAt).getTime();
     return d % 86400000 !== 0 ? d : (t as { _id?: { getTimestamp?: () => Date } })._id?.getTimestamp?.()?.getTime() ?? d;
@@ -207,27 +203,6 @@ export async function getGrnMovementHistory(
           driverName: challan?.driverName ?? null, remarks: challan?.remarks ?? t.notes ?? null, performedBy: challan?.issuedBy ?? t.createdBy,
         });
       }
-    } else if (t.transactionType === 'DELIVERY_REVERSAL') {
-      const reversal = reversalMap.get(t.referenceId);
-      const closing = runningBalance + deltaTotal;
-      let closingSmall: number | null = null;
-      let closingBig: number | null = null;
-      if (runningSmall != null && runningBig != null) {
-        closingSmall = runningSmall = runningSmall + t.smallQuantity;
-        closingBig = runningBig = runningBig + t.bigQuantity;
-      }
-      runningBalance = closing;
-      netDelivered = Math.max(0, netDelivered - deltaTotal);
-
-      entries.push({
-        date: reversal?.reversedAt ?? t.createdAt, grnId: grn.id, grnNumber: grn.grnNumber,
-        type: 'DELIVERY_REVERSAL', openingBags: opening, receivedBags: deltaTotal, deliveredBags: deltaTotal,
-        closingBags: closing, smallBags: t.smallQuantity, bigBags: t.bigQuantity,
-        remainingSmallBags: closingSmall, remainingBigBags: closingBig,
-        challanNumber: reversal?.challanNumber ?? null, reversalId: reversal?.id ?? t.referenceId,
-        marks: grn.partyMark ?? grn.storageMark ?? grn.marks ?? null, gpNumber: grn.gpNumber ?? null,
-        remarks: reversal?.reason ?? t.notes ?? null, performedBy: reversal?.reversedBy ?? t.createdBy,
-      });
     }
   }
 

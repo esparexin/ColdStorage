@@ -35,16 +35,13 @@ export class DashboardService {
     ]);
 
     const { totalAgg, facetResult, commodities } = stockData;
-    const { recentTxns, challans, reversals } = recentData;
+    const { recentTxns, challans } = recentData;
 
     const commodityMap = new Map<string, string>(
       commodities.map((c) => [c.id, (c as unknown as { name: string }).name]),
     );
     const challanMap = new Map<string, string>(
       challans.map((c) => [c.id, (c as unknown as { challanNumber: string }).challanNumber]),
-    );
-    const reversalMap = new Map<string, string>(
-      reversals.map((r) => [r.id, (r as unknown as { challanNumber: string }).challanNumber]),
     );
 
     const totals = totalAgg[0];
@@ -63,7 +60,6 @@ export class DashboardService {
       recentActivity: projectRecentActivity(
         recentTxns as unknown as Parameters<typeof projectRecentActivity>[0],
         challanMap,
-        reversalMap,
       ),
       generatedAt: now,
     };

@@ -34,7 +34,6 @@ export interface SeedLedgerOptions {
 const REFERENCE_BY_TYPE: Record<InventoryTransactionType, InventoryReferenceType> = {
   INWARD_PUTAWAY: 'PUT_AWAY',
   OUTWARD_DELIVERY: 'DELIVERY',
-  DELIVERY_REVERSAL: 'DELIVERY_REVERSAL',
 };
 
 export async function seedLedgerEntry(options: SeedLedgerOptions): Promise<string> {

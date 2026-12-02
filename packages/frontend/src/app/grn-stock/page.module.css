@@ -133,11 +133,6 @@
   color: var(--color-text-secondary);
 }
 
-.typeReversal {
-  background: var(--color-warning-subtle);
-  color: var(--color-warning-text);
-}
-
 /* ── Numeric & Detail Cells ────────────────────────── */
 
 .numCell {

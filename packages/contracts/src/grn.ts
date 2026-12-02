@@ -241,7 +241,6 @@ export interface DeleteGrnResult {
     rentExtensions: number;
     inventoryTransactions: number;
     deliveryChallans: number;
-    deliveryReversals: number;
     internalMovements: number;
   };
   auditLogged: boolean;

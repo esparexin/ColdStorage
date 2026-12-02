@@ -5,7 +5,6 @@ import { CommodityRateModel } from '../../database/models/commodity-rate.model.j
 import { CounterModel } from '../../database/models/counter.model.js';
 import { CustomerModel } from '../../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../database/models/delivery-reversal.model.js';
 import { FacilityModel } from '../../database/models/facility.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { GroupModel } from '../../database/models/group.model.js';
@@ -116,12 +115,6 @@ export const RESTORE_TARGETS: readonly RestoreTarget[] = [
     model: 'DeliveryChallan',
     key: 'deliveryChallans',
     modelRef: DeliveryChallanModel,
-    identity: 'id',
-  },
-  {
-    model: 'DeliveryReversal',
-    key: 'deliveryReversals',
-    modelRef: DeliveryReversalModel,
     identity: 'id',
   },
   {
