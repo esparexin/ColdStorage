@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
-import { randomUUID } from 'node:crypto';
 import {
   calculateRentAmount, isHybridBagCategory,
   type BagType, type MergeGrnInput, type RentType,
 } from '@cold-storage/contracts';
-import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import type { RentBalance } from '../../common/rent-balance.js';
+
+export { createMergePutawayTransaction, type CreateMergePutawayTransactionParams } from '../merge-persistence.helper.js';
 
 export function resolveMergeTargetRentAmount(params: {
   isRepackSelected?: boolean;
@@ -33,93 +33,6 @@ export function resolveMergeTargetRentAmount(params: {
     smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice, rentAmount: targetGrn.rentAmount,
   });
   return Number((repackedRent + finalCarriedRent).toFixed(2));
-}
-
-export interface CreateMergePutawayTransactionParams {
-  facilityId: string;
-  movementId: string;
-  moveDate: Date;
-  targetGrn: { id: string; grnNumber: string; chamber: string; commodityId: string; bagType?: BagType };
-  resultingBagType: BagType;
-  sourceGrns: Array<{ grnNumber: string }>;
-  totalMovedSmall: number;
-  totalMovedBig: number;
-  remarks: string;
-  userId: string;
-  session: mongoose.ClientSession;
-  isRepackSelected?: boolean;
-  decantSmall?: number;
-  decantBig?: number;
-}
-
-export async function createMergePutawayTransaction(
-  params: CreateMergePutawayTransactionParams,
-): Promise<void> {
-  const {
-    facilityId,
-    movementId,
-    targetGrn,
-    resultingBagType,
-    sourceGrns,
-    totalMovedSmall,
-    totalMovedBig,
-    remarks,
-    userId,
-    session,
-    isRepackSelected,
-    decantSmall = 0,
-    decantBig = 0,
-  } = params;
-
-  const txs: Array<Record<string, unknown>> = [];
-
-  if (isRepackSelected && (decantSmall > 0 || decantBig > 0)) {
-    txs.push({
-      id: `tx-out-${randomUUID()}`,
-      facilityId,
-      grnId: targetGrn.id,
-      grnNumber: targetGrn.grnNumber,
-      chamber: targetGrn.chamber,
-      commodityId: targetGrn.commodityId,
-      bagType: targetGrn.bagType ?? resultingBagType,
-      transactionType: 'OUTWARD_DELIVERY',
-      smallQuantity: decantSmall,
-      bigQuantity: decantBig,
-      referenceType: 'DELIVERY',
-      referenceId: movementId,
-      notes: `Stock adjustment for repacking (Lot ${targetGrn.grnNumber})`,
-      createdBy: userId,
-      createdAt: new Date(),
-    });
-  }
-
-  txs.push({
-    id: `tx-in-${randomUUID()}`,
-    facilityId,
-    grnId: targetGrn.id,
-    grnNumber: targetGrn.grnNumber,
-    chamber: targetGrn.chamber,
-    commodityId: targetGrn.commodityId,
-    bagType: resultingBagType,
-    transactionType: 'INWARD_PUTAWAY',
-    smallQuantity: totalMovedSmall,
-    bigQuantity: totalMovedBig,
-    referenceType: 'PUT_AWAY',
-    referenceId: movementId,
-    notes: (() => {
-      const isHybrid = isHybridBagCategory(resultingBagType) || resultingBagType === 'Hybrid';
-      const putawayComp = isHybrid
-        ? `Hybrid: ${totalMovedSmall + totalMovedBig}`
-        : `Small: ${totalMovedSmall}, Big: ${totalMovedBig}`;
-      return isRepackSelected
-        ? `Merged and repacked from GRNs ${sourceGrns.map((s) => s.grnNumber).join(', ')} (${putawayComp}): ${remarks.trim()}`
-        : `Merged from GRNs ${sourceGrns.map((s) => s.grnNumber).join(', ')} (${putawayComp}): ${remarks.trim()}`;
-    })(),
-    createdBy: userId,
-    createdAt: new Date(),
-  });
-
-  await InventoryTransactionModel.create(txs, { session, ordered: true });
 }
 
 export interface CreateMergeMovementRecordParams {

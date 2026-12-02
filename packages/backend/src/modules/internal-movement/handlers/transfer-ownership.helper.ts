@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import {
   isHybridBagCategory,
   type TransferOwnershipInput,
-  type RentPayment,
   type InternalMovementRecord,
 } from '@cold-storage/contracts';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
@@ -15,48 +14,7 @@ export {
   settleTransferRent,
   type SettleTransferRentParams,
 } from './transfer-ownership.rent.js';
-
-export function formatTransferAuditNote(params: {
-  transferDateStr: string;
-  fromName: string;
-  fromId: string;
-  toName: string;
-  toId: string;
-  totalBags: number;
-  smallBags: number;
-  bigBags: number;
-  bagType: string;
-  transferInvoiceNumber?: string | null;
-  transferFeeCharged?: number;
-  feePayer?: 'BUYER' | 'SELLER' | null;
-  paymentRecord?: RentPayment;
-  effectiveRentBal: RentBalance;
-  remarks: string;
-}): string {
-  const {
-    transferDateStr, fromName, fromId, toName, toId,
-    totalBags, smallBags, bigBags, bagType,
-    transferInvoiceNumber, transferFeeCharged, feePayer,
-    paymentRecord, effectiveRentBal, remarks,
-  } = params;
-  const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagType);
-  const compositionDetail = isHybrid
-    ? `+${totalBags} bags (Hybrid)`
-    : `+${totalBags} bags (S: ${smallBags} • B: ${bigBags}, BagType: ${bagType})`;
-  const invoiceDetail = transferInvoiceNumber ? ` Invoice: #${transferInvoiceNumber}` : '';
-  const feeDetail =
-    typeof transferFeeCharged === 'number' && transferFeeCharged > 0
-      ? ` Transfer Fee: ₹${transferFeeCharged}${feePayer ? ` (Paid by ${feePayer})` : ''}`
-      : '';
-  const prefix = `[OWNERSHIP TRANSFERRED on ${transferDateStr}: ${compositionDetail}${invoiceDetail}${feeDetail} from ${fromName} (ID: ${fromId}) to ${toName} (ID: ${toId}).`;
-  if (paymentRecord) {
-    return `${prefix} Settled at transfer: ₹${paymentRecord.amountPaid} (Receipt #${paymentRecord.receiptNumber}). Rent obligation: ₹${effectiveRentBal.rentAmount} (Status: Settled). Reason: ${remarks.trim()}]`;
-  }
-  if (effectiveRentBal.remainingBalance > 0) {
-    return `${prefix} Pending rent obligation: ₹${effectiveRentBal.remainingBalance} carried forward under agreed pending terms. Rent obligation: ₹${effectiveRentBal.rentAmount} (Prior collected: ₹${effectiveRentBal.totalPaid}). Reason: ${remarks.trim()}]`;
-  }
-  return `${prefix} Rent obligation: ₹${effectiveRentBal.rentAmount} previously settled (Prior collected: ₹${effectiveRentBal.totalPaid}). Reason: ${remarks.trim()}]`;
-}
+export { buildTransferGrnUpdateFields, formatTransferAuditNote } from '../transfer-audit.helper.js';
 
 export async function alignTransferLedger(params: {
   facilityId: string;
@@ -171,58 +129,4 @@ export async function createTransferMovement(
   );
 
   return docs[0].toObject() as InternalMovementRecord;
-}
-
-export function buildTransferGrnUpdateFields(params: {
-  newCustomer: { id: string; name: string };
-  finalChamber: string;
-  resultingBagType: string;
-  finalBags: number;
-  finalSmall: number;
-  finalBig: number;
-  updatedRemarks: string;
-  referenceWeight?: number | null;
-  effectiveObligation: number;
-  isHybrid: boolean;
-  input: TransferOwnershipInput;
-  repackHamaliCharge?: number;
-  repackHamaliRate?: number;
-}): Record<string, unknown> {
-  const {
-    newCustomer, finalChamber, resultingBagType, finalBags,
-    finalSmall, finalBig, updatedRemarks, referenceWeight,
-    effectiveObligation, isHybrid, input, repackHamaliCharge, repackHamaliRate,
-  } = params;
-
-  const updateFields: Record<string, unknown> = {
-    customerId: newCustomer.id,
-    customerName: newCustomer.name,
-    chamber: finalChamber,
-    bagType: resultingBagType,
-    bags: finalBags,
-    smallBags: finalSmall,
-    bigBags: finalBig,
-    isCompositionVerified: true,
-    remarks: updatedRemarks,
-    updatedAt: new Date(),
-  };
-  if (referenceWeight !== undefined && referenceWeight !== null) {
-    updateFields.totalBagsWeight = referenceWeight;
-  }
-  if (input.partyMark !== undefined) {
-    updateFields.partyMark = input.partyMark?.trim() || null;
-  }
-  if (effectiveObligation > 0) updateFields.rentAmount = effectiveObligation;
-  if (repackHamaliCharge !== undefined && repackHamaliCharge > 0) {
-    updateFields.hamaliAmount = repackHamaliCharge;
-    if (repackHamaliRate !== undefined && repackHamaliRate > 0) {
-      updateFields.hamaliRate = repackHamaliRate;
-    }
-  }
-  if (isHybrid) {
-    if (typeof input.sourceBagPrice === 'number' && input.sourceBagPrice > 0) updateFields.bagPrice = input.sourceBagPrice;
-    if (typeof input.sourceSeasonalBagPrice === 'number' && input.sourceSeasonalBagPrice > 0) updateFields.smallBagPrice = input.sourceSeasonalBagPrice;
-    if (typeof input.sourceMonthlyBagPrice === 'number' && input.sourceMonthlyBagPrice > 0) updateFields.bigBagPrice = input.sourceMonthlyBagPrice;
-  }
-  return updateFields;
 }

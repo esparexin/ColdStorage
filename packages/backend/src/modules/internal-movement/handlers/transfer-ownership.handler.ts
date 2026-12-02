@@ -5,13 +5,10 @@ import {
   resolveStoredCompositionVerified,
   type TransferOwnershipInput, type Grn, type InternalMovementRecord, type RentPayment,
 } from '@cold-storage/contracts';
-import { CustomerModel } from '../../../database/models/customer.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
-import { auditService } from '../../audit/audit.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { withMongoRetry } from '../../common/mongo-retry.helper.js';
-import { toEqId } from '../../../utils/query-sanitizer.js';
 import { counterService } from '../../common/counter.service.js';
 import {
   alignTransferLedger,
@@ -22,6 +19,7 @@ import {
   settleTransferRent,
 } from './transfer-ownership.helper.js';
 import { validateTransferBagConfirmation, validateTransferRepack } from './transfer-ownership-validation.helper.js';
+import { loadTransferGrnAndCustomer, logTransferAuditEvent } from '../transfer-audit.helper.js';
 
 export async function transferOwnership(
   facilityId: string,
@@ -37,20 +35,7 @@ export async function transferOwnership(
   try {
     await withMongoRetry(() =>
       session.withTransaction(async () => {
-      const grn = await GrnModel.findOne({ id: toEqId(input.grnId), facilityId: toEqId(facilityId) }, null, { session })
-        .lean()
-        .exec();
-      if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
-      if (grn.status === 'CLOSED') throw new Error(`Cannot transfer ownership of CLOSED GRN '${grn.grnNumber}'`);
-      if (grn.loanStatus === 'TAKEN') throw new Error(`Cannot transfer ownership: Active loan hold against GRN '${grn.grnNumber}'`);
-      if (grn.customerId === input.newCustomerId) throw new Error('New customer must be different from current customer');
-
-      const newCustomer = await CustomerModel.findOne({ id: toEqId(input.newCustomerId) }, null, { session })
-        .lean()
-        .exec();
-      if (!newCustomer) throw new Error(`Customer '${input.newCustomerId}' not found`);
-      if (!newCustomer.isActive) throw new Error(`Customer '${newCustomer.name}' is inactive`);
-      if (!newCustomer.facilityIds.includes(facilityId)) throw new Error(`Customer '${newCustomer.name}' is not assigned to facility '${facilityId}'`);
+      const { grn, newCustomer } = await loadTransferGrnAndCustomer(facilityId, input, session);
 
       const bal = await readLedgerBalance(facilityId, grn.id, session);
       if (bal.total <= 0) {
@@ -193,41 +178,8 @@ export async function transferOwnership(
   const movementRecord = resultMovementDoc as InternalMovementRecord;
   const grnEntity = toGrnEntity(resultGrnDoc as import('../../../database/models/grn.model.js').GrnDoc);
 
-  await auditService.log({
-    eventType: 'INTERNAL_MOVEMENT_TRANSFER',
-    severity: 'INFO',
-    userId,
-    facilityId,
-    resource: 'grn',
-    resourceId: grnEntity.id,
-    details: {
-      activityDate: movementRecord.movementDate instanceof Date
-        ? movementRecord.movementDate.toISOString().split('T')[0]
-        : String(movementRecord.movementDate).split('T')[0],
-      grnNumber: grnEntity.grnNumber,
-      transactionType: 'TRANSFER_OWNERSHIP',
-      fromCustomerId: movementRecord.fromCustomerId ?? null, fromCustomer: movementRecord.fromCustomerName,
-      toCustomerId: movementRecord.toCustomerId ?? input.newCustomerId, toCustomer: movementRecord.toCustomerName,
-      confirmedSmallBags: input.confirmedSmallBags ?? null, confirmedBigBags: input.confirmedBigBags ?? null,
-      sourceBagCategory: input.sourceBagCategory ?? null, sourceQuantity: input.sourceQuantity ?? null,
-      previousStock,
-      confirmedBagComposition: { smallBags: input.confirmedSmallBags ?? null, bigBags: input.confirmedBigBags ?? null, quantity: input.sourceQuantity ?? null },
-      newStockComposition: { total: movementRecord.totalBagsMoved, smallBags: movementRecord.smallBagsMoved, bigBags: movementRecord.bigBagsMoved, bagType: movementRecord.resultingBagType },
-      transferInvoiceNumber: movementRecord.transferInvoiceNumber ?? null,
-      transferFeeCharged: movementRecord.transferFeeCharged ?? 0,
-      feePayer: movementRecord.feePayer ?? null,
-      billReferences: {
-        receiptNumber: resultPayment?.receiptNumber ?? null,
-        amountPaid: resultPayment?.amountPaid ?? 0,
-        paymentDecision: input.paymentDecision,
-        hamaliCharge: movementRecord.hamaliCharge ?? 0,
-        transferInvoiceNumber: movementRecord.transferInvoiceNumber ?? null,
-        transferFeeCharged: movementRecord.transferFeeCharged ?? 0,
-      },
-      pendingRent: movementRecord.financialSnapshot.remainingBalance, paymentDecision: input.paymentDecision,
-      receiptNumber: resultPayment?.receiptNumber ?? null, amountPaidAtTransfer: resultPayment?.amountPaid ?? 0,
-      remarks: input.remarks,
-    },
+  await logTransferAuditEvent({
+    userId, facilityId, grnEntity, movementRecord, previousStock, resultPayment, input,
   });
 
   return { grn: grnEntity, movement: movementRecord, payment: resultPayment };

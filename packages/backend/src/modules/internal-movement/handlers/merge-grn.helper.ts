@@ -1,21 +1,17 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { GrnModel } from '../../../database/models/grn.model.js';
-import { rentRepository } from '../../rent/rent.repository.js';
+import { rentRepository, toPaymentEntity } from '../../rent/rent.repository.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
-import { calculateGrnMonthlyOccupancyRent } from '../../common/occupancy-rent.js';
 import { counterService } from '../../common/counter.service.js';
 import {
-  canCalculateAuthoritativeRent, isHybridBagCategory, resolveEffectiveGrnRentType, resolveMergeExcludedPeriodKeys,
-  resolveStoredCompositionVerified, seasonYearForInwardDate, toExcludedPeriodKeys,
+  canCalculateAuthoritativeRent, isHybridBagCategory, seasonYearForInwardDate,
   type BagType, type PaymentMode, type RentPayment, type RentType,
 } from '@cold-storage/contracts';
-import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
-import { computeExpectedDeliveryRent } from '../../delivery/handlers/delivery-rent.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
-import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
+import { computeMergeSourceEffectiveRent } from '../merge-persistence.helper.js';
 
 export interface MergeSourceGrn {
   id: string; grnNumber: string; inwardReceiptNumber: string; date: Date; customerId?: string; customerName: string;
@@ -50,73 +46,18 @@ export async function resolveSourceRentObligation(
   const isSameSeason = sourceSeason === targetSeason;
   const isHybrid = params.sourceBagType === 'Hybrid' || isHybridBagCategory(params.sourceBagCategory);
 
-  let effectiveRentAmount = sourceGrn.rentAmount ?? 0;
-  const [commodity, extensions] = await Promise.all([
+  const [commodity, rentComputation] = await Promise.all([
     CommodityModel.findOne({ id: sourceGrn.commodityId }, null, { session }).lean().exec(),
-    rentExtensionRepository.findExtensionsByGrn(facilityId, sourceGrn.id, session),
+    computeMergeSourceEffectiveRent({
+      facilityId, sourceGrn, targetGrnDate, movementDate, isHybrid,
+      sourceBagCategory: params.sourceBagCategory, sourceQuantity: params.sourceQuantity,
+      sourceBagPrice: params.sourceBagPrice, sourceSeasonalBagPrice: params.sourceSeasonalBagPrice,
+      sourceMonthlyBagPrice: params.sourceMonthlyBagPrice,
+      confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags, session,
+    }),
   ]);
-  const excludedKeys = toExcludedPeriodKeys(extensions);
-  const isCrossSeason = targetSeason > sourceSeason && new Date(sourceGrn.date).getFullYear() < new Date(targetGrnDate).getFullYear();
-  if (isCrossSeason) {
-    const mergeExcluded = resolveMergeExcludedPeriodKeys({
-      inwardDate: sourceGrn.date,
-      movementDate,
-      targetGrnDate,
-      billedExtensionKeys: excludedKeys,
-    });
-    for (const k of mergeExcluded) {
-      if (!excludedKeys.includes(k)) excludedKeys.push(k);
-    }
-  }
-  const effectiveSourceRentType = resolveEffectiveGrnRentType({
-    rentType: sourceGrn.rentType, inwardDate: sourceGrn.date, asOfDate: movementDate,
-  });
-  if (effectiveSourceRentType === 'Monthly' && effectiveRentAmount === 0 && !isHybrid) {
-    const occupancySummary = await calculateGrnMonthlyOccupancyRent(facilityId, sourceGrn.id, { asOfDate: movementDate });
-    if (occupancySummary && occupancySummary.totalOccupancyCharge > 0) {
-      effectiveRentAmount = occupancySummary.totalOccupancyCharge;
-      await GrnModel.updateOne({ id: sourceGrn.id }, { $set: { rentAmount: effectiveRentAmount, updatedAt: new Date() } }, { session });
-    }
-  } else if (effectiveSourceRentType === 'Seasonal' || effectiveSourceRentType === 'Seasonal_3M' || isHybrid) {
-    // Never bill an unverified placeholder split at differential rates.
-    const diffSmall = sourceGrn.smallBagPrice ?? sourceGrn.bagPrice ?? 0;
-    const diffBig = sourceGrn.bigBagPrice ?? sourceGrn.bagPrice ?? 0;
-    const isSourceVerified = resolveStoredCompositionVerified({
-      isCompositionVerified: sourceGrn.isCompositionVerified ?? null, bagType: sourceGrn.bagType,
-      bags: sourceGrn.bags, smallBags: sourceGrn.smallBags, bigBags: sourceGrn.bigBags,
-    });
-    const unverifiedDifferential = !isHybrid && (sourceGrn.smallBagPrice != null || sourceGrn.bigBagPrice != null) &&
-      diffSmall !== diffBig && sourceGrn.bagType !== 'S' && sourceGrn.bagType !== 'B' && !isSourceVerified;
-    const hasConfirmedCounts = !isSourceVerified && params.confirmedSmallBags != null && params.confirmedBigBags != null;
-    if (!unverifiedDifferential || hasConfirmedCounts) {
-      const effectiveSmall = hasConfirmedCounts ? (params.confirmedSmallBags as number)
-        : (sourceGrn.smallBags > 0 ? sourceGrn.smallBags : sourceGrn.bagType === 'S' ? sourceGrn.bags : 0);
-      const effectiveBig = hasConfirmedCounts ? (params.confirmedBigBags as number)
-        : (sourceGrn.bigBags > 0 ? sourceGrn.bigBags : (sourceGrn.bagType === 'B' || sourceGrn.bagType === 'S/B' || sourceGrn.bagType === 'S+B') ? sourceGrn.bags - effectiveSmall : 0);
-
-      const { expectedRentCharge } = await computeExpectedDeliveryRent({
-        grn: {
-          id: sourceGrn.id, grnNumber: sourceGrn.grnNumber, date: sourceGrn.date, rentType: sourceGrn.rentType, commodityId: sourceGrn.commodityId,
-          smallBagPrice: sourceGrn.smallBagPrice, bigBagPrice: sourceGrn.bigBagPrice, bagPrice: sourceGrn.bagPrice,
-        },
-        withdrawal: { smallBags: effectiveSmall, bigBags: effectiveBig },
-        quantity: isHybrid ? (params.sourceQuantity ?? sourceGrn.bags) : undefined,
-        deliveryDate: movementDate, session, excludePeriodKeys: excludedKeys,
-        bagCategory: params.sourceBagCategory, bagPrice: params.sourceBagPrice,
-        seasonalBagPrice: params.sourceSeasonalBagPrice, monthlyBagPrice: params.sourceMonthlyBagPrice,
-        isRatesInclusiveOfHamali: false,
-      });
-
-      if (expectedRentCharge > effectiveRentAmount) {
-        effectiveRentAmount = expectedRentCharge;
-        await GrnModel.updateOne(
-          { id: sourceGrn.id },
-          { $set: { rentAmount: effectiveRentAmount, updatedAt: new Date() } },
-          { session },
-        );
-      }
-    }
-  }
+  let effectiveRentAmount = rentComputation.effectiveRentAmount;
+  const { effectiveSourceRentType, extensions } = rentComputation;
 
   const sourceHamaliShare = computeFirstSeasonHamali(
     sourceGrn.bags, commodity, extensions, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,

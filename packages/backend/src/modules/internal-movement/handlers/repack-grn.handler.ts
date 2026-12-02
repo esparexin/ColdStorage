@@ -2,7 +2,6 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
-  isHybridBagCategory,
   toOperationalBagType,
   type Grn,
   type InternalMovementRecord,
@@ -11,16 +10,21 @@ import {
 } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import { counterService } from '../../common/counter.service.js';
-import { auditService } from '../../audit/audit.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { withMongoRetry } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
-import { formatRepackAuditRemarks, snapshotRepackRentObligation, updateRepackProspectiveRent } from './repack-grn.rent.js';
+import {
+  createRepackLedgerTransactions,
+  findIdempotentRepack,
+  formatRepackAuditRemarks,
+  logRepackAuditEvent,
+  snapshotRepackRentObligation,
+  updateRepackProspectiveRent,
+} from './repack-grn.rent.js';
 
 export async function executeRepackGrn(
   facilityId: string,
@@ -36,18 +40,10 @@ export async function executeRepackGrn(
     await withMongoRetry(() =>
       session.withTransaction(async () => {
         if (input.idempotencyKey) {
-          const existing = await InternalMovementModel.findOne({ facilityId: toEqId(facilityId), idempotencyKey: toEqId(input.idempotencyKey) }, null, { session }).lean().exec();
-          if (existing) {
-            const exGrn = await GrnModel.findOne({ id: existing.targetGrnId, facilityId }, null, { session }).lean().exec();
-            if (exGrn) {
-              resultGrn = toGrnEntity(exGrn);
-              resultMovement = { ...existing, movementDate: new Date(existing.movementDate), createdAt: new Date(existing.createdAt) } as InternalMovementRecord;
-              repackVariance = existing.repackVariance ?? 0;
-              sortingLaborCharge = existing.sortingLaborCharge ?? existing.hamaliCharge ?? 0;
-              totalServiceCharge = existing.totalServiceCharge ?? sortingLaborCharge;
-              sortingInvoiceNumber = existing.sortingInvoiceNumber ?? '';
-              return;
-            }
+          const hit = await findIdempotentRepack(facilityId, input.idempotencyKey, session);
+          if (hit) {
+            ({ grn: resultGrn, movement: resultMovement, repackVariance, sortingLaborCharge, totalServiceCharge, sortingInvoiceNumber } = hit);
+            return;
           }
         }
 
@@ -115,31 +111,12 @@ export async function executeRepackGrn(
         const destinationChamber = input.destinationChamber?.trim() || grn.chamber;
         if (!destinationChamber) throw new Error('Destination chamber is required for repacking putaway');
 
-        const isSourceHybrid = grn.bagType === 'Hybrid' || isHybridBagCategory(grn.bagType);
-        const outTxComp = isSourceHybrid
-          ? `Hybrid -${bal.total}`
-          : `Small -${outSmall}, Big -${outBig}`;
-        const inTxComp = isHybrid
-          ? `Hybrid -${actualRepackedBags}`
-          : `Small -${inSmall}, Big -${inBig}`;
-
         // Ledger balance adjustment: outward old composition, inward repacked composition
-        await InventoryTransactionModel.create([
-          {
-            id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
-            chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType,
-            transactionType: 'OUTWARD_DELIVERY', smallQuantity: outSmall, bigQuantity: outBig,
-            referenceType: 'DELIVERY', referenceId: movementId,
-            notes: `Stock adjustment for repacking out (Lot ${grn.grnNumber}, ${outTxComp})`, createdBy: userId, createdAt: movementDate,
-          },
-          {
-            id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
-            chamber: destinationChamber, commodityId: grn.commodityId, bagType: input.resultingBagType,
-            transactionType: 'INWARD_PUTAWAY', smallQuantity: inSmall, bigQuantity: inBig,
-            referenceType: 'PUT_AWAY', referenceId: movementId,
-            notes: `Repacked stock putaway (Lot ${grn.grnNumber}, ${inTxComp})`, createdBy: userId, createdAt: movementDate,
-          },
-        ], { session, ordered: true });
+        await createRepackLedgerTransactions({
+          facilityId, grn, movementId, destinationChamber, resultingBagType: input.resultingBagType,
+          isHybrid, balTotal: bal.total, outSmall, outBig, inSmall, inBig, actualRepackedBags,
+          userId, movementDate, session,
+        });
 
         // Update GRN document
         grn.chamber = destinationChamber;
@@ -169,20 +146,9 @@ export async function executeRepackGrn(
         // Authoritative audit remarks with explicit composition and service invoice reference
         const dateStr = movementDate.toISOString().slice(0, 10);
         const authRemarks = formatRepackAuditRemarks({
-          dateStr,
-          previousBags: bal.total,
-          previousSmall: outSmall,
-          previousBig: outBig,
-          previousBagType: originalBagType,
-          actualRepackedBags,
-          repackedSmall: inSmall,
-          repackedBig: inBig,
-          resultingBagType: input.resultingBagType,
-          repackVariance,
-          sortingInvoiceNumber,
-          totalServiceCharge,
-          sortingLaborCharge,
-          customRemarks: input.remarks,
+          dateStr, previousBags: bal.total, previousSmall: outSmall, previousBig: outBig, previousBagType: originalBagType,
+          actualRepackedBags, repackedSmall: inSmall, repackedBig: inBig, resultingBagType: input.resultingBagType,
+          repackVariance, sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, customRemarks: input.remarks,
         });
         grn.remarks = grn.remarks ? `${grn.remarks} | ${authRemarks}` : authRemarks;
         await grn.save({ session });
@@ -218,16 +184,9 @@ export async function executeRepackGrn(
     await session.endSession();
   }
 
-  await auditService.log({
-    eventType: 'INTERNAL_MOVEMENT_REPACK', severity: 'INFO', userId, facilityId,
-    resource: 'grn', resourceId: resultGrn.id,
-    details: {
-      grnNumber: resultGrn.grnNumber, transactionType: 'REPACK', previousStock,
-      confirmedBagComposition: { resultingBagType: input.resultingBagType, repackedSmallBags: input.repackedSmallBags ?? null, repackedBigBags: input.repackedBigBags ?? null, repackedQuantity: input.repackedQuantity ?? null },
-      newStockComposition: { totalBags: resultGrn.bags, smallBags: resultMovement.smallBagsMoved, bigBags: resultMovement.bigBagsMoved, bagType: input.resultingBagType },
-      billReferences: { sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, movementId: resultMovement.id },
-      destinationChamber: resultGrn.chamber, resultingBagType: input.resultingBagType, repackedBags: resultGrn.bags, repackVariance, totalBagsWeight: resultGrn.totalBagsWeight,
-    },
+  await logRepackAuditEvent({
+    userId, facilityId, resultGrn, resultMovement, previousStock, input,
+    sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, repackVariance,
   });
 
   return { grn: resultGrn, movement: resultMovement, repackVariance, hamaliCharge: sortingLaborCharge, sortingInvoiceNumber, totalServiceCharge };

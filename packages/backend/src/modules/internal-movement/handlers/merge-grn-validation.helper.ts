@@ -4,12 +4,12 @@ import {
   isEligibleCurrentLiveSubscriptionGrn,
   isHybridBagCategory,
   resolveStoredCompositionVerified,
-  seasonYearForInwardDate,
   validateHybridQuantityInput,
   type BagType,
   type OutwardBagCategory,
 } from '@cold-storage/contracts';
 import type { MergeSourceGrn } from './merge-grn.helper.js';
+import { assertMergeDateAndSeasonCompatibility } from '../merge-persistence.helper.js';
 
 export interface ValidateMergeRepackedParams {
   targetGrn: {
@@ -58,29 +58,8 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
   const { sourceBagType, sourceBagCategory, sourceQuantity, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice } = params;
   const effectiveCategory = sourceBagType ?? sourceBagCategory;
 
-  // 1. Merge date sanity (calendar day comparison allows same-day merges without time-of-day skew)
-  const moveDay = new Date(movementDate).toISOString().slice(0, 10);
-  const targetDay = new Date(targetGrn.date).toISOString().slice(0, 10);
-  if (moveDay < targetDay) {
-    throw new Error(`Merge date cannot predate target GRN '${targetGrn.grnNumber}' receipt date`);
-  }
-  for (const s of sourceGrns) {
-    const srcDay = new Date(s.date).toISOString().slice(0, 10);
-    if (moveDay < srcDay) {
-      throw new Error(`Merge date cannot predate source GRN '${s.grnNumber}' receipt date`);
-    }
-  }
-
-  // 2. Season compatibility (source cannot be from a future season relative to target)
-  const targetSeason = seasonYearForInwardDate(targetGrn.date);
-  for (const s of sourceGrns) {
-    const srcSeason = seasonYearForInwardDate(s.date);
-    if (srcSeason > targetSeason) {
-      throw new Error(
-        `Season incompatibility: cannot merge future Season ${srcSeason} lot '${s.grnNumber}' into Season ${targetSeason} target GRN '${targetGrn.grnNumber}'`,
-      );
-    }
-  }
+  // 1-2. Merge date ordering and seasonal compatibility
+  assertMergeDateAndSeasonCompatibility(movementDate, targetGrn, sourceGrns);
 
   // 3. Current-year live subscription target GRNs are exempt from bag composition re-confirmation and rent rates.
   const isTargetLiveSub = isEligibleCurrentLiveSubscriptionGrn({

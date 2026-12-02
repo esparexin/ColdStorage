@@ -1,9 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import type { ClientSession } from 'mongoose';
 import {
   calculateRentAmount, deriveBagPrice, isHybridBagCategory, resolveTotalRentObligation,
+  type Grn, type InternalMovementRecord, type RepackGrnInput,
 } from '@cold-storage/contracts';
-import type { GrnDoc } from '../../../database/models/grn.model.js';
+import { GrnModel, type GrnDoc } from '../../../database/models/grn.model.js';
+import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
+import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
+import { toEqId } from '../../../utils/query-sanitizer.js';
+import { auditService } from '../../audit/audit.service.js';
+import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { rentRepository } from '../../rent/rent.repository.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { computeFirstSeasonHamali, type HamaliCommodityConfig } from '../../common/hamali-resolution.js';
@@ -100,4 +107,61 @@ export function formatRepackAuditRemarks(params: FormatRepackAuditRemarksParams)
     : '';
 
   return `[SORTED & REPACKED on ${dateStr}: ${outCompStr} ➔ ${inCompStr}${variancePart} | Inv #${sortingInvoiceNumber} | Service: ₹${totalServiceCharge} (Labor: ₹${sortingLaborCharge}) | ${customRemarks.trim()}]`;
+}
+
+export async function findIdempotentRepack(
+  facilityId: string,
+  idempotencyKey: string,
+  session: ClientSession,
+): Promise<{
+  grn: Grn; movement: InternalMovementRecord; repackVariance: number;
+  sortingLaborCharge: number; totalServiceCharge: number; sortingInvoiceNumber: string;
+} | null> {
+  const existing = await InternalMovementModel.findOne({ facilityId: toEqId(facilityId), idempotencyKey: toEqId(idempotencyKey) }, null, { session }).lean().exec();
+  if (!existing) return null;
+  const exGrn = await GrnModel.findOne({ id: existing.targetGrnId, facilityId }, null, { session }).lean().exec();
+  if (!exGrn) return null;
+  const sortingLaborCharge = existing.sortingLaborCharge ?? existing.hamaliCharge ?? 0;
+  return {
+    grn: toGrnEntity(exGrn),
+    movement: { ...existing, movementDate: new Date(existing.movementDate), createdAt: new Date(existing.createdAt) } as InternalMovementRecord,
+    repackVariance: existing.repackVariance ?? 0,
+    sortingLaborCharge,
+    totalServiceCharge: existing.totalServiceCharge ?? sortingLaborCharge,
+    sortingInvoiceNumber: existing.sortingInvoiceNumber ?? '',
+  };
+}
+
+export async function createRepackLedgerTransactions(params: {
+  facilityId: string; grn: { id: string; grnNumber: string; chamber: string; commodityId: string; bagType: string };
+  movementId: string; destinationChamber: string; resultingBagType: string; isHybrid: boolean;
+  balTotal: number; outSmall: number; outBig: number; inSmall: number; inBig: number; actualRepackedBags: number;
+  userId: string; movementDate: Date; session: ClientSession;
+}): Promise<void> {
+  const { facilityId, grn, movementId, destinationChamber, resultingBagType, isHybrid, balTotal, outSmall, outBig, inSmall, inBig, actualRepackedBags, userId, movementDate, session } = params;
+  const isSourceHybrid = grn.bagType === 'Hybrid' || isHybridBagCategory(grn.bagType);
+  const outTxComp = isSourceHybrid ? `Hybrid -${balTotal}` : `Small -${outSmall}, Big -${outBig}`;
+  const inTxComp = isHybrid ? `Hybrid -${actualRepackedBags}` : `Small -${inSmall}, Big -${inBig}`;
+  await InventoryTransactionModel.create([
+    { id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType, transactionType: 'OUTWARD_DELIVERY', smallQuantity: outSmall, bigQuantity: outBig, referenceType: 'DELIVERY', referenceId: movementId, notes: `Stock adjustment for repacking out (Lot ${grn.grnNumber}, ${outTxComp})`, createdBy: userId, createdAt: movementDate },
+    { id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: destinationChamber, commodityId: grn.commodityId, bagType: resultingBagType, transactionType: 'INWARD_PUTAWAY', smallQuantity: inSmall, bigQuantity: inBig, referenceType: 'PUT_AWAY', referenceId: movementId, notes: `Repacked stock putaway (Lot ${grn.grnNumber}, ${inTxComp})`, createdBy: userId, createdAt: movementDate },
+  ], { session, ordered: true });
+}
+
+export async function logRepackAuditEvent(params: {
+  userId: string; facilityId: string; resultGrn: Grn; resultMovement: InternalMovementRecord;
+  previousStock: { total: number; smallBags: number; bigBags: number }; input: RepackGrnInput;
+  sortingInvoiceNumber: string; totalServiceCharge: number; sortingLaborCharge: number; repackVariance: number;
+}): Promise<void> {
+  const { userId, facilityId, resultGrn, resultMovement, previousStock, input, sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, repackVariance } = params;
+  await auditService.log({
+    eventType: 'INTERNAL_MOVEMENT_REPACK', severity: 'INFO', userId, facilityId, resource: 'grn', resourceId: resultGrn.id,
+    details: {
+      grnNumber: resultGrn.grnNumber, transactionType: 'REPACK', previousStock,
+      confirmedBagComposition: { resultingBagType: input.resultingBagType, repackedSmallBags: input.repackedSmallBags ?? null, repackedBigBags: input.repackedBigBags ?? null, repackedQuantity: input.repackedQuantity ?? null },
+      newStockComposition: { totalBags: resultGrn.bags, smallBags: resultMovement.smallBagsMoved, bigBags: resultMovement.bigBagsMoved, bagType: input.resultingBagType },
+      billReferences: { sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, movementId: resultMovement.id },
+      destinationChamber: resultGrn.chamber, resultingBagType: input.resultingBagType, repackedBags: resultGrn.bags, repackVariance, totalBagsWeight: resultGrn.totalBagsWeight,
+    },
+  });
 }

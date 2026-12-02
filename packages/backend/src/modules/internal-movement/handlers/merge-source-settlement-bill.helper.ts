@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import { randomUUID } from 'node:crypto';
 import {
   isHybridBagCategory,
   resolveMergedBagType,
@@ -7,11 +6,10 @@ import {
   type MergeGrnInput,
   type RentPayment,
 } from '@cold-storage/contracts';
-import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
-import { counterService } from '../../common/counter.service.js';
 import type { LedgerBalance } from '../../inventory/ledger-balance.js';
 import type { MergeSourceGrn, SourceRentResolution } from './merge-grn.helper.js';
 import { createMergeRepackHamaliPayment, type RepackHamaliResolution } from './merge-repack-hamali.helper.js';
+import { insertInternalMovementChallanBill } from '../movement-challan.helper.js';
 
 export interface CreateMergeSourceSettlementBillParams {
   facilityId: string;
@@ -25,65 +23,6 @@ export interface CreateMergeSourceSettlementBillParams {
   session: mongoose.ClientSession;
   confirmedSmallBags?: number;
   confirmedBigBags?: number;
-}
-
-async function createInternalMovementChallanBill(params: {
-  idPrefix: string;
-  facilityId: string;
-  grn: {
-    id: string;
-    grnNumber: string;
-    customerId?: string | null;
-    customerName?: string | null;
-    commodityId: string;
-    commodityName?: string | null;
-    chamber?: string | null;
-    marks?: string | null;
-  };
-  date: Date;
-  bagType: string;
-  smallBags: number;
-  bigBags: number;
-  rentCharge: number;
-  remarks: string;
-  userId: string;
-  session: mongoose.ClientSession;
-}): Promise<{ deliveryId: string; challanNumber: string } | null> {
-  const { idPrefix, facilityId, grn, date, bagType, smallBags, bigBags, rentCharge, remarks, userId, session } = params;
-  if (smallBags + bigBags <= 0) return null;
-
-  const challanNumber = await counterService.generateDeliveryChallanNumber(facilityId, date, session);
-  const deliveryId = `${idPrefix}-${randomUUID()}`;
-
-  await DeliveryChallanModel.create(
-    [
-      {
-        id: deliveryId,
-        facilityId,
-        challanNumber,
-        date,
-        grnId: grn.id,
-        grnNumber: grn.grnNumber,
-        customerId: grn.customerId || '',
-        customerName: grn.customerName || 'N/A',
-        commodityId: grn.commodityId,
-        commodityName: grn.commodityName || 'Commodity',
-        chamber: grn.chamber || 'N/A',
-        bagType,
-        smallBags,
-        bigBags,
-        marks: grn.marks || null,
-        gpNumber: null,
-        rentCharge,
-        status: 'ISSUED',
-        issuedBy: userId,
-        remarks,
-      },
-    ],
-    { session, ordered: true },
-  );
-
-  return { deliveryId, challanNumber };
 }
 
 /**
@@ -113,21 +52,29 @@ export async function createMergeSourceSettlementBill(
   const smallBags = isHybrid ? ledgerBalance.total : (params.confirmedSmallBags ?? ledgerBalance.smallBags);
   const bigBags = isHybrid ? 0 : (params.confirmedBigBags ?? ledgerBalance.bigBags);
 
-  const created = await createInternalMovementChallanBill({
+  if (smallBags + bigBags <= 0) return null;
+  const created = await insertInternalMovementChallanBill({
     idPrefix: 'del-mrg',
     facilityId,
-    grn: { ...sourceGrn, marks: sourceGrn.remarks || null },
-    date: movementDate,
+    grnId: sourceGrn.id,
+    grnNumber: sourceGrn.grnNumber,
+    customerId: sourceGrn.customerId || '',
+    customerName: sourceGrn.customerName || 'N/A',
+    commodityId: sourceGrn.commodityId,
+    commodityName: 'Commodity',
+    chamber: sourceGrn.chamber || 'N/A',
     bagType: resolvedBagType,
     smallBags,
     bigBags,
+    marks: sourceGrn.remarks || null,
     rentCharge: rentResolution.effectiveRentAmount,
     remarks: `Consignment Merge Settlement into GRN ${targetGrnNumber}`,
+    date: movementDate,
     userId,
     session,
   });
 
-  return created?.challanNumber ?? null;
+  return created.challanNumber;
 }
 
 /**
@@ -151,17 +98,25 @@ export async function createTargetRepackingBill(params: {
   const isHybrid = resultingBagType === 'Hybrid' || isHybridBagCategory(resultingBagType);
   const effSmall = isHybrid ? repackHamali.repackHamaliBags : smallBags;
   const effBig = isHybrid ? 0 : bigBags;
+  if (effSmall + effBig <= 0) return null;
 
-  return createInternalMovementChallanBill({
+  return insertInternalMovementChallanBill({
     idPrefix: 'del-rpk',
     facilityId,
-    grn: targetGrn,
-    date: moveDate,
+    grnId: targetGrn.id,
+    grnNumber: targetGrn.grnNumber,
+    customerId: targetGrn.customerId || '',
+    customerName: targetGrn.customerName || 'N/A',
+    commodityId: targetGrn.commodityId,
+    commodityName: targetGrn.commodityName || 'Commodity',
+    chamber: targetGrn.chamber || 'N/A',
     bagType: resultingBagType,
     smallBags: effSmall,
     bigBags: effBig,
+    marks: targetGrn.marks || null,
     rentCharge: repackHamali.repackHamaliCharge,
     remarks: `Repacking (${repackHamali.repackHamaliBags} bags @ ₹${repackHamali.repackHamaliRate}/bag)`,
+    date: moveDate,
     userId,
     session,
   });
