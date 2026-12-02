@@ -97,11 +97,17 @@ for gate in \
   check-dead-css.sh \
   check-spacing-tokens.sh \
   check-seasonal-hamali-lock.sh \
-  check-anti-speculation.sh ; do
+  check-anti-speculation.sh \
+  check-governance-ssot.sh ; do
   if ! bash "$ROOT/scripts/$gate"; then
     fail "$gate failed"
   fi
 done
+
+# 12. Deterministic positive/negative governance enforcement tests
+if ! node --test "$ROOT/scripts/__tests__/governance-enforcement.test.mjs"; then
+  fail "governance enforcement tests failed"
+fi
 
 if [ "$EXIT" -eq 0 ]; then echo "hygiene: PASS"; else echo "hygiene: FAIL"; fi
 exit "$EXIT"
