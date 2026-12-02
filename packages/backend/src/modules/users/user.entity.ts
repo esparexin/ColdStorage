@@ -17,6 +17,7 @@ export interface UserEntity {
   failedAttempts?: number;
   lockoutUntil?: Date | null;
   passwordChangedAt?: Date | null;
+  tokenVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 }

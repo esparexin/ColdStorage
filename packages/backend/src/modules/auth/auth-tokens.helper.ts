@@ -25,6 +25,7 @@ export function mintAccessToken(
       permissions,
       facilityIds: user.facilityIds,
       mustChangePassword: user.mustChangePassword,
+      tokenVersion: user.tokenVersion ?? 0,
     },
     config.jwtSecret,
     config.accessTokenExpirySeconds,

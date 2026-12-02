@@ -3,16 +3,8 @@ import { UserModel } from '../../database/models/user.model.js';
 import { hashPassword } from '../../utils/crypto.js';
 import type { UserEntity } from './user.entity.js';
 
-/**
- * Sanitize a user-supplied identifier before embedding in a MongoDB query.
- * Strips everything except alphanumeric chars, hyphens and underscores —
- * the only characters our application-generated IDs ever contain.
- */
 function sanitizeId(raw: unknown): string {
-  if (typeof raw !== 'string') {
-    return '';
-  }
-  return raw.replace(/[^a-zA-Z0-9_-]/g, '');
+  return typeof raw === 'string' ? raw.replace(/[^a-zA-Z0-9_-]/g, '') : '';
 }
 
 export class UserRepository {
@@ -20,29 +12,20 @@ export class UserRepository {
   public async bootstrapSuperAdminFromEnv(): Promise<UserEntity | null> {
     const username = process.env.BOOTSTRAP_ADMIN_USERNAME;
     const tempPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD;
-
-    if (!username || !tempPassword) {
-      return null;
-    }
+    if (!username || !tempPassword) return null;
 
     const existing = await this.findByUsername(username);
-    if (existing) {
-      // Idempotent: existing credential state is authoritative. Never re-hash
-      // or overwrite the stored password from the environment here.
-      return existing;
-    }
+    if (existing) return existing;
 
     const id = `usr-admin-${randomUUID()}`;
     const passwordHash = await hashPassword(tempPassword);
     const now = new Date();
-
-    const rawFacilityIds = process.env.BOOTSTRAP_ADMIN_FACILITY_IDS ?? '';
-    const facilityIds = rawFacilityIds
+    const facilityIds = (process.env.BOOTSTRAP_ADMIN_FACILITY_IDS ?? '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const entity: UserEntity = {
+    return this.createUser({
       id,
       fullName: process.env.BOOTSTRAP_ADMIN_FULLNAME || 'System Administrator',
       username: username.toLowerCase().trim(),
@@ -54,16 +37,15 @@ export class UserRepository {
       facilityIds,
       status: 'ACTIVE',
       passwordHash,
-      mustChangePassword: true, // P0-Decision 8: mandatory password change on first login
+      mustChangePassword: true,
       lastLoginAt: null,
       failedAttempts: 0,
       lockoutUntil: null,
       passwordChangedAt: null,
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
-    };
-
-    return this.createUser(entity);
+    });
   }
 
   public async resetForTesting(): Promise<void> {
@@ -96,6 +78,7 @@ export class UserRepository {
       failedAttempts: user.failedAttempts ?? 0,
       lockoutUntil: user.lockoutUntil ?? null,
       passwordChangedAt: user.passwordChangedAt ?? null,
+      tokenVersion: user.tokenVersion ?? 0,
     });
     return user;
   }
@@ -125,15 +108,15 @@ export class UserRepository {
     return doc ? (doc as unknown as UserEntity) : null;
   }
 
-  /** DB-authoritative gate state for auth guards (status, password flag, role, scope). */
+  /** DB-authoritative gate state for auth guards (status, password flag, role, scope, tokenVersion). */
   public async findGateStateById(
     id: string,
   ): Promise<Pick<
     UserEntity,
-    'status' | 'mustChangePassword' | 'role' | 'roleId' | 'facilityIds'
+    'status' | 'mustChangePassword' | 'role' | 'roleId' | 'facilityIds' | 'tokenVersion'
   > | null> {
     const doc = await UserModel.findOne({ id: { $eq: sanitizeId(id) } })
-      .select('status mustChangePassword role roleId facilityIds')
+      .select('status mustChangePassword role roleId facilityIds tokenVersion')
       .lean()
       .exec();
     if (!doc) {
@@ -146,14 +129,19 @@ export class UserRepository {
       role: entity.role,
       roleId: (entity.roleId ?? null) as UserEntity['roleId'],
       facilityIds: entity.facilityIds ?? [],
+      tokenVersion: entity.tokenVersion ?? 0,
     };
   }
 
-  public async listUsers(page = 1, limit = 20): Promise<{ items: UserEntity[]; total: number }> {
+  public async listUsers(
+    page = 1,
+    limit = 20,
+    filter: Record<string, unknown> = {},
+  ): Promise<{ items: UserEntity[]; total: number }> {
     const offset = (page - 1) * limit;
     const [docs, total] = await Promise.all([
-      UserModel.find().sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean().exec(),
-      UserModel.countDocuments().exec(),
+      UserModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean().exec(),
+      UserModel.countDocuments(filter).exec(),
     ]);
     return {
       items: docs as unknown as UserEntity[],
@@ -161,7 +149,7 @@ export class UserRepository {
     };
   }
 
-  /** Writes new hash; clears lockout; explicit flag for self-change vs admin temp. */
+  /** Writes new hash; clears lockout; increments tokenVersion to invalidate old JWTs. */
   public async updatePassword(
     userId: string,
     newPasswordHash: string,
@@ -170,12 +158,15 @@ export class UserRepository {
     const doc = await UserModel.findOneAndUpdate(
       { id: { $eq: sanitizeId(userId) } },
       {
-        passwordHash: newPasswordHash,
-        mustChangePassword,
-        failedAttempts: 0,
-        lockoutUntil: null,
-        passwordChangedAt: new Date(),
-        updatedAt: new Date(),
+        $set: {
+          passwordHash: newPasswordHash,
+          mustChangePassword,
+          failedAttempts: 0,
+          lockoutUntil: null,
+          passwordChangedAt: new Date(),
+          updatedAt: new Date(),
+        },
+        $inc: { tokenVersion: 1 },
       },
       { new: true },
     )
@@ -183,6 +174,14 @@ export class UserRepository {
       .lean()
       .exec();
     return doc ? (doc as unknown as UserEntity) : null;
+  }
+
+  /** Atomically bumps tokenVersion so existing access tokens fail gate validation immediately. */
+  public async incrementTokenVersion(userId: string): Promise<void> {
+    await UserModel.updateOne(
+      { id: { $eq: sanitizeId(userId) } },
+      { $inc: { tokenVersion: 1 }, $set: { updatedAt: new Date() } },
+    ).exec();
   }
 
   public async updateLastLogin(userId: string): Promise<void> {

@@ -3,7 +3,12 @@ import { asyncRouter } from '../utils/async-handler.js';
 import { changePasswordInputSchema, loginInputSchema } from '@cold-storage/contracts';
 import { config } from '../config.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { authRateLimiter, generalRateLimiter, resetAuthRateLimit } from '../middleware/rate-limiter.middleware.js';
+import {
+  authRateLimiter,
+  generalRateLimiter,
+  refreshRateLimiter,
+  resetAuthRateLimit,
+} from '../middleware/rate-limiter.middleware.js';
 import { authService } from '../modules/auth/auth.service.js';
 
 export const authRouter = asyncRouter();
@@ -72,7 +77,7 @@ authRouter.post('/login', authRateLimiter, async (req: Request, res: Response): 
   }
 });
 
-authRouter.post('/refresh', authRateLimiter, async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/refresh', refreshRateLimiter, async (req: Request, res: Response): Promise<void> => {
   // Cookie-only: HttpOnly binding must not be bypassable via JSON body (XSS replay).
   const refreshToken = getCookie(req, 'refreshToken');
   if (!refreshToken) {
@@ -82,7 +87,6 @@ authRouter.post('/refresh', authRateLimiter, async (req: Request, res: Response)
 
   try {
     const result = await authService.refresh(refreshToken);
-    void resetAuthRateLimit(req);
 
     res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
 
@@ -118,7 +122,7 @@ authRouter.post('/logout-all', generalRateLimiter, authenticate, async (req: Req
 
 authRouter.post(
   '/change-password',
-  authRateLimiter,
+  refreshRateLimiter,
   authenticate,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = changePasswordInputSchema.safeParse(req.body);
@@ -129,7 +133,6 @@ authRouter.post(
 
     try {
       const result = await authService.changePassword(req.user!.userId, parseResult.data);
-      void resetAuthRateLimit(req);
       res.clearCookie('refreshToken', clearRefreshCookieOptions());
       res.status(200).json(result);
     } catch (err: unknown) {

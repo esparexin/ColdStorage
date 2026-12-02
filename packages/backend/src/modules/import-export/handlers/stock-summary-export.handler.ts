@@ -3,6 +3,7 @@ import { InventoryTransactionModel } from '../../../database/models/inventory-tr
 import { auditService } from '../../audit/audit.service.js';
 import { ledgerSignedQuantity } from '../../inventory/ledger-polarity.js';
 import { CsvSerializer } from '../csv.serializer.js';
+import { sanitizeExportFilename } from '../csv-stream.helper.js';
 
 /**
  * Stock summary reports stock held per free-text chamber label. There is no capacity,
@@ -40,7 +41,8 @@ export async function exportStockSummary(
   const headers = ['chamber', 'totalBags'];
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="stock-summary-${facilityId}.csv"`);
+  const safeFilename = sanitizeExportFilename(`stock-summary-${facilityId}.csv`);
+  res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
 
   res.write(CsvSerializer.serializeRow(headers));
 

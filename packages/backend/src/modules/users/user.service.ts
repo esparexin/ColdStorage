@@ -64,6 +64,7 @@ export class UserService {
       status: 'ACTIVE',
       passwordHash,
       mustChangePassword: true, // P0-Decision 8: forced password change on first login
+      tokenVersion: 0,
       lastLoginAt: null,
       createdAt: now,
       updatedAt: now,
@@ -237,12 +238,9 @@ export class UserService {
     return saved ? this.toSummary(saved) : null;
   }
 
-  public async listUsers(page = 1, limit = 20): Promise<{ items: UserSummary[]; total: number }> {
-    const { items, total } = await this.repo.listUsers(page, limit);
-    return {
-      items: items.map((u) => this.toSummary(u)),
-      total,
-    };
+  public async listUsers(page = 1, limit = 20, filter: Record<string, unknown> = {}): Promise<{ items: UserSummary[]; total: number }> {
+    const { items, total } = await this.repo.listUsers(page, limit, filter);
+    return { items: items.map((u) => this.toSummary(u)), total };
   }
 }
 

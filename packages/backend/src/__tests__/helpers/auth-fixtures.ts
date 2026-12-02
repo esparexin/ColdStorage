@@ -71,18 +71,20 @@ export async function seedAuthUser(
         status,
         passwordHash: await hashPassword('FixturePassword123!'),
         mustChangePassword,
+        tokenVersion: 0,
         lastLoginAt: null,
       },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true },
   ).exec();
 
-  const claims: TokenClaims = {
+  const claims: TokenClaims & { tokenVersion: number } = {
     userId,
     username: options.username,
     role: options.role,
     facilityIds,
     mustChangePassword,
+    tokenVersion: 0,
   };
 
   return { userId, token: signToken(claims, options.expiresInSeconds) };

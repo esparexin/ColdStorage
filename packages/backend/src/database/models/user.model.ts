@@ -18,6 +18,7 @@ export interface IUserDocument extends Document {
   failedAttempts: number;
   lockoutUntil: Date | null;
   passwordChangedAt: Date | null;
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,6 +41,7 @@ const userSchema = new Schema<IUserDocument>(
     failedAttempts: { type: Number, default: 0, min: 0 },
     lockoutUntil: { type: Date, default: null, index: true },
     passwordChangedAt: { type: Date, default: null },
+    tokenVersion: { type: Number, default: 0, min: 0 },
   },
   {
     timestamps: true,
