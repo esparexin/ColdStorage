@@ -2,6 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
+import { clearRateLimiterStore } from '../middleware/rate-limiter.middleware.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 import {
   IMPORT_FACILITY_ID,
@@ -197,5 +198,33 @@ describe('P8 Import & Export Routes Integration Tests', () => {
     expect(exportRes.headers['content-type']).toBe('text/csv; charset=utf-8');
     expect(exportRes.text.split('\r\n')[0]).toBe('name,isActive,createdAt');
     expect(exportRes.text).toContain('Customer Valid');
+  });
+
+  // 13. Parity across centralized GRN import and all 4 date-range export routes.
+  it('enforces parity across centralized import/grns and all date-range export routes', async () => {
+    clearRateLimiterStore();
+    const grnForbidden = await request(app)
+      .post(`/api/facilities/${facilityId}/import/grns`)
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .attach('file', Buffer.from('grnNumber\n0001'), 'grns.csv');
+    expect(grnForbidden.status).toBe(403);
+
+    const grnMissingFile = await request(app)
+      .post(`/api/facilities/${facilityId}/import/grns`)
+      .set('Authorization', `Bearer ${superAdminToken}`);
+    expect(grnMissingFile.status).toBe(400);
+
+    for (const resource of ['grns', 'deliveries', 'inventory-ledger', 'customers']) {
+      const invalid = await request(app)
+        .get(`/api/facilities/${facilityId}/export/${resource}?from=2026-10-05&to=2026-10-01`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(invalid.status).toBe(400);
+
+      const valid = await request(app)
+        .get(`/api/facilities/${facilityId}/export/${resource}`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(valid.status).toBe(200);
+      expect(valid.headers['content-type']).toBe('text/csv; charset=utf-8');
+    }
   });
 });
