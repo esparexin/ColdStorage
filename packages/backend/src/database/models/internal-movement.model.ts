@@ -49,9 +49,6 @@ export interface InternalMovementDoc extends Document {
   feePayer?: 'BUYER' | 'SELLER' | null;
   sortingInvoiceNumber?: string | null;
   sortingLaborCharge?: number;
-  bardanaCharge?: number;
-  newBagsSupplied?: number;
-  newBagRate?: number;
   totalServiceCharge?: number;
   mergeInvoiceNumber?: string | null;
   shiftingFeeCharged?: number;
@@ -112,9 +109,6 @@ const internalMovementSchema = new Schema<InternalMovementDoc>(
     feePayer: { type: String, enum: ['BUYER', 'SELLER'], default: null },
     sortingInvoiceNumber: { type: String, default: null, index: true },
     sortingLaborCharge: { type: Number, min: 0, default: 0 },
-    bardanaCharge: { type: Number, min: 0, default: 0 },
-    newBagsSupplied: { type: Number, min: 0, default: 0 },
-    newBagRate: { type: Number, min: 0, default: 0 },
     totalServiceCharge: { type: Number, min: 0, default: 0 },
     mergeInvoiceNumber: { type: String, default: null, index: true },
     shiftingFeeCharged: { type: Number, min: 0, default: 0 },

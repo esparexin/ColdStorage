@@ -11,7 +11,7 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
   });
 
   describe('renderSortingInvoiceTemplate', () => {
-    it('renders complete HTML service invoice with labor, bardana, and variance details', () => {
+    it('renders complete HTML service invoice with labor and variance details', () => {
       const dto: SortingInvoiceDocumentDto = {
         organization: {
           orgName: 'Guntur Cold Storage Ltd',
@@ -49,10 +49,7 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
         varianceReason: '5 damaged bags culled during quality grading',
         sortingLaborRate: 5,
         sortingLaborCharge: 975,
-        newBagsSupplied: 75,
-        newBagRate: 40,
-        bardanaCharge: 3000,
-        totalServiceCharge: 3975,
+        totalServiceCharge: 975,
         remarks: 'Physical sorting, cleaning and rebagging completed',
         generatedAt: new Date('2026-11-21T06:30:00.000Z'),
         generatedBy: 'admin',
@@ -70,8 +67,7 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
       expect(html).toContain('-5 bags');
       expect(html).toContain('5 damaged bags culled during quality grading');
       expect(html).toContain('₹975.00 (@ ₹5/bag)');
-      expect(html).toContain('₹3000.00 (75 bags @ ₹40/bag)');
-      expect(html).toContain('₹3975.00');
+      expect(html).toContain('₹975.00');
     });
 
     it('renders clean output for hybrid bag repacking with nil variance', () => {
@@ -112,9 +108,6 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
         varianceReason: null,
         sortingLaborRate: 6,
         sortingLaborCharge: 720,
-        newBagsSupplied: 0,
-        newBagRate: 0,
-        bardanaCharge: 0,
         totalServiceCharge: 720,
         remarks: null,
         generatedAt: new Date('2026-11-21T07:00:00.000Z'),
@@ -127,7 +120,6 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
       expect(html).toContain('120 bags (Hybrid)');
       expect(html).toContain('Nil (Exact count matched)');
       expect(html).toContain('₹720.00');
-      expect(html).toContain('₹0.00 (Own bags supplied)');
     });
   });
 

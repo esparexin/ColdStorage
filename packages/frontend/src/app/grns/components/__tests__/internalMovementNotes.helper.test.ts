@@ -165,7 +165,7 @@ describe('internalMovementNotes.helper', () => {
         bags: 21,
         bagType: 'S/B',
         remarks:
-          '[SORTED & REPACKED on 2026-11-27: 21 bags (Small -5, Big -16, BagType: S/B) ➔ 21 bags (S: 10 • B: 11, BagType: S/B) | Inv #SRT-2026-0001 | Service: ₹1500 (Labor: ₹1000, Bardana: ₹500) | Sorted and repacked lot]',
+          '[SORTED & REPACKED on 2026-11-27: 21 bags (Small -5, Big -16, BagType: S/B) ➔ 21 bags (S: 10 • B: 11, BagType: S/B) | Inv #SRT-2026-0001 | Service: ₹1000 (Labor: ₹1000) | Sorted and repacked lot]',
       };
       const rows = parseRemarksToTableRows(repackedGrn);
       expect(rows).toHaveLength(1);
@@ -173,7 +173,7 @@ describe('internalMovementNotes.helper', () => {
       expect(rows[0].grnLabel).toBe('#SRT-2026-0001');
       expect(rows[0].totalBags).toBe('21 bags');
       expect(rows[0].sbDetail).toContain('S: 10 • B: 11 (S/B)');
-      expect(rows[0].sbDetail).toContain('Service: ₹1500');
+      expect(rows[0].sbDetail).toContain('Service: ₹1000');
       expect(rows[0].reason).toBe('Sorted and repacked lot');
     });
 

@@ -90,12 +90,9 @@ export async function buildSortingInvoiceDto(
 
   const sortingLaborCharge = movement.sortingLaborCharge ?? movement.hamaliCharge ?? 0;
   const sortingLaborRate = movement.hamaliRate ?? 0;
-  const bardanaCharge = movement.bardanaCharge ?? 0;
-  const newBagsSupplied = movement.newBagsSupplied ?? 0;
-  const newBagRate = movement.newBagRate ?? 0;
   const totalServiceCharge = movement.totalServiceCharge && movement.totalServiceCharge > 0
     ? movement.totalServiceCharge
-    : sortingLaborCharge + bardanaCharge;
+    : sortingLaborCharge;
 
   return {
     organization,
@@ -123,9 +120,6 @@ export async function buildSortingInvoiceDto(
       : null,
     sortingLaborRate,
     sortingLaborCharge,
-    newBagsSupplied,
-    newBagRate,
-    bardanaCharge,
     totalServiceCharge,
     remarks: movement.remarks || null,
     generatedAt: new Date(),

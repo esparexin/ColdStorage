@@ -76,7 +76,6 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
       isRepackSelected: true,
       repackedSmallBags: 200,
       repackedBigBags: 150,
-      repackVarianceReason: 'Damaged and rotted tubers discarded during sorting and grading',
       remarks: 'Sorting and repacking 4 source consignments into consolidated bags',
       movementDate: new Date('2026-04-10'),
       additionalRentAmount: 0,
