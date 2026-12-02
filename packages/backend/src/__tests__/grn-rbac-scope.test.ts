@@ -209,5 +209,18 @@ describe('GRN Facility Scoping, RBAC & Child-ID Protection', () => {
       .send({ bags: 40, reason: 'Mis-counted at inward' });
     expect(wrongChildId.status).toBe(404);
     expect(wrongChildId.body.error).toContain('not found in facility');
+
+    const wrongHistory = await request(app)
+      .get(`/api/facilities/${southFacilityId}/grns/${northGrnId}/movement-history`)
+      .set('Authorization', `Bearer ${superAdminToken}`);
+    expect(wrongHistory.status).toBe(404);
+    expect(wrongHistory.body.error).toContain('not found in facility');
+
+    const wrongLoan = await request(app)
+      .patch(`/api/facilities/${southFacilityId}/grns/${northGrnId}/loan-status`)
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({ loanStatus: 'LOAN_TAKEN' });
+    expect(wrongLoan.status).toBe(404);
+    expect(wrongLoan.body.error).toContain('not found in facility');
   });
 });

@@ -76,44 +76,49 @@ function documentHandler(
   };
 }
 
-/**
- * GET /facilities/:facilityId/documents/grn/:grnId
- * Renders HTML Goods Receipt Note with free-text chamber label (no positions).
- */
-documentRouter.get(
-  '/facilities/:facilityId/documents/grn/:grnId',
-  requirePermission('document:print'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  documentHandler('grnId', (facilityId, grnId, userId) =>
-    documentService.renderGrnDocument(facilityId, grnId, userId),
-  ),
-);
+type DocumentRenderer = (facilityId: string, resourceId: string, userId: string) => Promise<string>;
 
-/**
- * GET /facilities/:facilityId/documents/receipt/:grnId
- * Renders HTML Farmer Inward Acknowledgement Receipt.
- */
-documentRouter.get(
-  '/facilities/:facilityId/documents/receipt/:grnId',
-  requirePermission('document:print'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  documentHandler('grnId', (facilityId, grnId, userId) =>
-    documentService.renderReceiptDocument(facilityId, grnId, userId),
-  ),
-);
+const DOCUMENT_PRINT_ROUTES: Array<{ path: string; paramKey: string; render: DocumentRenderer }> = [
+  {
+    path: '/facilities/:facilityId/documents/grn/:grnId',
+    paramKey: 'grnId',
+    render: (facilityId, grnId, userId) => documentService.renderGrnDocument(facilityId, grnId, userId),
+  },
+  {
+    path: '/facilities/:facilityId/documents/receipt/:grnId',
+    paramKey: 'grnId',
+    render: (facilityId, grnId, userId) => documentService.renderReceiptDocument(facilityId, grnId, userId),
+  },
+  {
+    path: '/facilities/:facilityId/documents/challan/:challanId',
+    paramKey: 'challanId',
+    render: (facilityId, challanId, userId) => documentService.renderChallanDocument(facilityId, challanId, userId),
+  },
+  {
+    path: '/facilities/:facilityId/documents/transfer-deed/:movementId',
+    paramKey: 'movementId',
+    render: (facilityId, movementId, userId) => documentService.renderTransferDeedDocument(facilityId, movementId, userId),
+  },
+  {
+    path: '/facilities/:facilityId/documents/sorting-invoice/:movementId',
+    paramKey: 'movementId',
+    render: (facilityId, movementId, userId) => documentService.renderSortingInvoiceDocument(facilityId, movementId, userId),
+  },
+  {
+    path: '/facilities/:facilityId/documents/merge-shifting-invoice/:movementId',
+    paramKey: 'movementId',
+    render: (facilityId, movementId, userId) => documentService.renderMergeInvoiceDocument(facilityId, movementId, userId),
+  },
+];
 
-/**
- * GET /facilities/:facilityId/documents/challan/:challanId
- * Renders HTML Outward Delivery Challan & Gate Pass.
- */
-documentRouter.get(
-  '/facilities/:facilityId/documents/challan/:challanId',
-  requirePermission('document:print'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  documentHandler('challanId', (facilityId, challanId, userId) =>
-    documentService.renderChallanDocument(facilityId, challanId, userId),
-  ),
-);
+for (const route of DOCUMENT_PRINT_ROUTES) {
+  documentRouter.get(
+    route.path,
+    requirePermission('document:print'),
+    requireFacilityScope((req) => getParamId(req.params.facilityId)),
+    documentHandler(route.paramKey, route.render),
+  );
+}
 
 /**
  * GET /facilities/:facilityId/documents/rent-receipt/preview
@@ -160,43 +165,4 @@ documentRouter.get(
       handleDocumentError(err, res);
     }
   },
-);
-
-/**
- * GET /facilities/:facilityId/documents/transfer-deed/:movementId
- * Renders HTML Ownership Transfer Deed & Settlement Invoice document.
- */
-documentRouter.get(
-  '/facilities/:facilityId/documents/transfer-deed/:movementId',
-  requirePermission('document:print'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  documentHandler('movementId', (facilityId, movementId, userId) =>
-    documentService.renderTransferDeedDocument(facilityId, movementId, userId),
-  ),
-);
-
-/**
- * GET /facilities/:facilityId/documents/sorting-invoice/:movementId
- * Renders HTML Sorting, Grading & Repacking Service Invoice document.
- */
-documentRouter.get(
-  '/facilities/:facilityId/documents/sorting-invoice/:movementId',
-  requirePermission('document:print'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  documentHandler('movementId', (facilityId, movementId, userId) =>
-    documentService.renderSortingInvoiceDocument(facilityId, movementId, userId),
-  ),
-);
-
-/**
- * GET /facilities/:facilityId/documents/merge-shifting-invoice/:movementId
- * Renders HTML Consignment Merge & Internal Shifting Service Invoice document.
- */
-documentRouter.get(
-  '/facilities/:facilityId/documents/merge-shifting-invoice/:movementId',
-  requirePermission('document:print'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  documentHandler('movementId', (facilityId, movementId, userId) =>
-    documentService.renderMergeInvoiceDocument(facilityId, movementId, userId),
-  ),
 );
