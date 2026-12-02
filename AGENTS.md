@@ -1,6 +1,7 @@
 # ColdStorage Agent Instructions & Operational Rules
 
-These instructions and rules are permanent and mandatory for all agents operating in this repository.
+These instructions and rules are permanent and mandatory for all agents operating in this repository.  
+System architecture, canonical SSOT ownership, database isolation, and tiered line-budget governance are defined in [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 ---
 

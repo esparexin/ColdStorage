@@ -1,48 +1,38 @@
-# Code File Quality Standard: 250-Line Limit & Ratchet Policy
+# Code File Quality Standard: Tiered Line-Budget & Ratchet Policy
 
 **Status**: ACTIVE & MANDATORY  
-**Target Scope**: All TypeScript/TSX and CSS source files across `packages/`  
-**Automated Enforcement**: `scripts/check-line-budget.sh`, Pre-commit, CI (`coldstorage-ci.yml`)
+**Target Scope**: All maintained `.ts`, `.tsx`, and `.css` source files across `packages/*/src/`  
+**Automated Enforcement**: `scripts/check-line-budget.sh`, `scripts/line-budget-baseline.json`, Pre-commit, CI (`coldstorage-ci.yml`)
 
 ---
 
-## 1. Core Principles
+## 1. Tiered Maximum Line Budgets
 
-1. **Maximum File Size**: Every `.ts`, `.tsx`, and `.css` source file must strictly remain $\le 250$ lines.
-2. **Architecture by Single Responsibility**:
-   - `page.tsx`: Coordinator shell only ($\le 100$ lines target). Must not contain inline forms, complex table schemas, inline modals, or raw API handling.
-   - Custom Hooks (`use*.ts`): State ownership, mutations, and async loading ($\le 150$ lines target).
-   - Presentation Components: Dedicated widgets, modals, and toolbars ($\le 150$ lines target).
-   - Backend Domain Handlers / Use Cases: Single command or query execution ($\le 200$ lines target).
-   - Test Suites: Focused test scenarios consuming shared test fixtures and builders ($\le 200$ lines target).
-3. **No Artificial Chunking**:
-   - Files must be partitioned around logical domains, UI responsibilities, and single canonical ownership.
-   - Arbitrary line splitting, comment removal to game the line count, or using `// eslint-disable` is strictly prohibited.
-4. **No Functional Alterations**:
-   - Refactorings must preserve 100% of business rules, validation schemas, API contracts, RBAC permissions, and transactional semantics.
+| Category | Scope | Maximum Lines |
+|---|---|---:|
+| Page shells (`page_shell`) | `packages/frontend/src/app/**/page.tsx` | 100 |
+| Custom hooks (`custom_hook`) | `packages/frontend/src/**/use[A-Z]*.{ts,tsx}` (non-test) | 150 |
+| UI components (`ui_component`) | `packages/frontend/src/{components,app}/**/*.tsx` excluding route shells, hooks, and tests | 150 |
+| Backend handlers, controllers & routes (`backend_handler`) | `packages/backend/src/routes/*.ts` and non-test `**/{handlers,controllers}/*.ts` or `*.{handler,controller,routes}.ts` | 200 |
+| Other maintained source files (`other_source`) | Services, repositories, models, contexts, pure helpers, CSS, contracts, and test suites | 250 |
 
 ---
 
 ## 2. Counting Rules & Exclusions
 
-### What Is Counted:
-- All source files with `.ts`, `.tsx`, or `.css` extensions located within `packages/*/src/`.
-- Total lines of code (`wc -l`) are evaluated deterministically.
+### What Is Counted
+- Every `.ts`, `.tsx`, and `.css` file under `packages/frontend/src/`, `packages/backend/src/`, and `packages/contracts/src/` using deterministic line count.
 
-### What Is Excluded:
-- `node_modules/`
-- `.next/` and Next.js build caches
-- `dist/` and compiler outputs
-- `coverage/` reports
-- Static assets, SVG files, and documentation markdown files
+### What Is Excluded
+- `node_modules/`, `.next/`, `dist/`, `coverage/`, `.git/`
+- Generated declarations (`*.d.ts`), lockfiles, Markdown docs, and static assets.
 
 ---
 
-## 3. Permanent Zero-Baseline Enforcement Policy
+## 3. Ratchet & Zero-Baseline Lock Policy
 
-The legacy burn-down remediation is **100% complete**: all 29 historical oversized files (8 CSS + 21 TypeScript/TSX) have been permanently decomposed and graduated.
-
-1. **Zero Exceptions**: No grandfathered files exist (`scripts/line-budget-baseline.json` is strictly locked at `{}`).
-2. **Hard 250-Line Ceiling**: Every `.ts`, `.tsx`, and `.css` file across `packages/*/src/` must strictly remain $\le 250$ lines.
-3. **Automated CI / Pre-Commit Blocker**: `scripts/check-line-budget.sh` executes deterministically in `pre-commit`, `npm run hygiene`, and CI (`coldstorage-ci.yml`). Any file exceeding 250 lines or any re-introduction of baseline entries fails the build immediately.
-4. **Permanent Graduation**: Zero-baseline policy is locked repository-wide with zero exceptions.
+1. **Zero New Violations**: Any file not recorded in `scripts/line-budget-baseline.json` fails immediately if it exceeds its category limit.
+2. **No Growth Allowed**: Any grandfathered file recorded in `scripts/line-budget-baseline.json` fails immediately if its line count increases above its recorded baseline.
+3. **Mandatory Shrinkage**: Once a grandfathered file reaches `<= category_limit`, it must be removed from `scripts/line-budget-baseline.json` (stale entries fail the gate).
+4. **Permanent Zero-Baseline Lock**: Once `scripts/line-budget-baseline.json` returns to `{}`, no grandfathered entries remain allowed across all 5 tiers.
+5. **No Artificial Splitting**: Decompose by domain/UI responsibility cleanly; preserve 100% of business rules, contracts, RBAC, and transactional semantics.
