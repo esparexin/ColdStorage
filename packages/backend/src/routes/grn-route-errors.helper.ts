@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import { sendInternalError, sendServiceError } from '../utils/http-error.js';
+import { sendInternalError } from '../utils/http-error.js';
 
 export function handleGrnCreateError(res: Response, err: unknown, grnNumber?: string): void {
   const isMongoDuplicate =
@@ -28,26 +28,4 @@ export function handleGrnCreateError(res: Response, err: unknown, grnNumber?: st
     return;
   }
   sendInternalError(res, err, 'createGrn');
-}
-
-export function handleGrnDeleteError(res: Response, err: unknown): void {
-  const message = err instanceof Error ? err.message : 'GRN deletion failed';
-  if (message.includes('disabled in production')) {
-    res.status(403).json({ error: message });
-    return;
-  }
-  if (message.includes('not found')) {
-    res.status(404).json({ error: message });
-    return;
-  }
-  if (
-    message.includes('Confirmation token') ||
-    message.includes('merged into') ||
-    message.includes('ISSUED') ||
-    message.includes('deleted by another')
-  ) {
-    res.status(409).json({ error: message });
-    return;
-  }
-  sendServiceError(res, err, 'GRN deletion failed');
 }

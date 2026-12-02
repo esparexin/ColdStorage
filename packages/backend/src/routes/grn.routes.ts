@@ -3,7 +3,6 @@ import { asyncRouter } from '../utils/async-handler.js';
 import {
   correctGrnSchema,
   createGrnSchema,
-  deleteGrnInputSchema,
   grnQuerySchema,
   updateGrnLoanStatusSchema,
 } from '@cold-storage/contracts';
@@ -13,7 +12,7 @@ import { requirePermission } from '../middleware/rbac.middleware.js';
 import { grnService } from '../modules/grn/grn.service.js';
 import { sendServiceError } from '../utils/http-error.js';
 import { getParamId } from '../utils/params.js';
-import { handleGrnCreateError, handleGrnDeleteError } from './grn-route-errors.helper.js';
+import { handleGrnCreateError } from './grn-route-errors.helper.js';
 
 export const grnRouter = asyncRouter();
 
@@ -210,36 +209,6 @@ grnRouter.patch(
       const grn = await grnService.updateLoanStatus(facilityId, grnId, parseResult.data, req.user!.userId);
       res.status(200).json({ grn });
     } catch (err: unknown) { sendServiceError(res, err, 'Updating GRN loan status failed'); }
-  },
-);
-
-// Delete GRN (testing only — disabled in production)
-grnRouter.delete(
-  '/facilities/:facilityId/grns/:grnId',
-  requirePermission('grn:delete'),
-  requireFacilityScope(async (req) => grnService.resolveFacilityIdForGrn(getParamId(req.params.grnId))),
-  async (req: Request, res: Response): Promise<void> => {
-    const facilityId = getParamId(req.params.facilityId);
-    const grnId = getParamId(req.params.grnId);
-
-    const grnFacilityId = await grnService.resolveFacilityIdForGrn(grnId);
-    if (!grnFacilityId || grnFacilityId !== facilityId) {
-      res.status(404).json({ error: `GRN '${grnId}' not found in facility '${facilityId}'` });
-      return;
-    }
-    const parseResult = deleteGrnInputSchema.safeParse(req.body);
-    if (!parseResult.success) {
-      res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
-      return;
-    }
-    if (parseResult.data.grnId !== grnId) {
-      res.status(400).json({ error: `GRN ID mismatch between URL '${grnId}' and request body '${parseResult.data.grnId}'` });
-      return;
-    }
-    try {
-      const result = await grnService.deleteGrn(facilityId, parseResult.data, req.user!.userId);
-      res.status(200).json(result);
-    } catch (err: unknown) { handleGrnDeleteError(res, err); }
   },
 );
 

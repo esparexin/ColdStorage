@@ -12,7 +12,6 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { requestWithAuth } from '@/lib/api-client';
 import { useFacility } from '@/context/FacilityContext';
 import { GrnStockMovementModal } from './components/GrnStockMovementModal';
-import { GrnDeleteConfirmDialog } from './components/GrnDeleteConfirmDialog';
 import { createGrnStockColumns } from './components/GrnStockColumns';
 import { GrnStockStatusTabs } from './components/GrnStockStatusTabs';
 import { useGrnStock } from './hooks/useGrnStock';
@@ -34,7 +33,6 @@ export default function GrnStockPage() {
     page,
     setPage,
     pageSize,
-    fetchGrns,
     filteredGrns,
     tabCounts,
     totalPages,
@@ -46,10 +44,6 @@ export default function GrnStockPage() {
   const [history, setHistory] = useState<GrnMovementHistory | null>(null);
   const [loadingLedger, setLoadingLedger] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
-
-  const [deleteTargetGrn, setDeleteTargetGrn] = useState<Grn | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleOpenMovement = async (grn: Grn) => {
     if (!selectedFacilityId) return;
@@ -76,56 +70,17 @@ export default function GrnStockPage() {
     router.push(`/grns/merge?sourceId=${encodeURIComponent(grn.id)}`);
   };
 
-  const handleOpenDelete = (grn: Grn) => {
-    if (process.env.NODE_ENV === 'production') return;
-    setDeleteError(null);
-    setDeleteTargetGrn(grn);
-    setDeleteOpen(true);
-  };
-
-  const handleConfirmDelete = async () => {
-    if (process.env.NODE_ENV === 'production') return;
-    if (!selectedFacilityId || !deleteTargetGrn) return;
-    setDeleteError(null);
-    try {
-      const res = await requestWithAuth(
-        `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns/${encodeURIComponent(deleteTargetGrn.id)}`,
-        {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            grnId: deleteTargetGrn.id,
-            confirmationToken: deleteTargetGrn.grnNumber,
-            reason: `Testing-only deletion of GRN ${deleteTargetGrn.grnNumber}`,
-          }),
-        },
-      );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? 'GRN deletion failed');
-      }
-      setDeleteOpen(false);
-      setDeleteTargetGrn(null);
-      void fetchGrns();
-    } catch (err: unknown) {
-      setDeleteError(err instanceof Error ? err.message : 'GRN deletion failed');
-    }
-  };
-
   const currentFacilityName =
     availableFacilities.find((f) => f.id === selectedFacilityId)?.name || 'Cold Storage Facility';
-
-  const isTestingEnv = process.env.NODE_ENV !== 'production';
 
   const columns = useMemo(
     () =>
       createGrnStockColumns({
         onOpenMovement: handleOpenMovement,
         onMerge: handleOpenMerge,
-        onDelete: isTestingEnv ? handleOpenDelete : undefined,
         mergeInMap,
       }),
-    [selectedFacilityId, mergeInMap, isTestingEnv],
+    [selectedFacilityId, mergeInMap],
   );
 
   if (!canViewGrnStock) {
@@ -214,16 +169,6 @@ export default function GrnStockPage() {
           ledgerError={ledgerError}
           onClose={() => setSelectedGrn(null)}
           onRetry={() => void handleOpenMovement(selectedGrn)}
-        />
-      )}
-
-      {isTestingEnv && (
-        <GrnDeleteConfirmDialog
-          isOpen={deleteOpen}
-          targetGrn={deleteTargetGrn}
-          deleteError={deleteError}
-          onConfirm={() => void handleConfirmDelete()}
-          onCancel={() => setDeleteOpen(false)}
         />
       )}
     </div>
