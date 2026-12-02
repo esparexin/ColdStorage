@@ -6,6 +6,7 @@ import { config } from '../../config.js';
 import { assertSafeDatabaseTarget } from '../../database/connection.js';
 import { BackupLogModel } from '../../database/models/backup-log.model.js';
 import { auditService } from '../audit/audit.service.js';
+import { toEqId } from '../../utils/query-sanitizer.js';
 import { decryptBackupArchive, getValidEncryptionKey } from './backup-crypto.js';
 import { COMPOUND_IDENTITY_FIELDS, RESTORE_TARGETS, type RestorableSchema } from './backup-restore-targets.js';
 
@@ -37,7 +38,7 @@ function sha256Hex(buf: Buffer): string {
 export async function readBackupArchive(
   backupId: string,
 ): Promise<{ logId: string; buffer: Buffer; checksumMatch: boolean }> {
-  const log = await BackupLogModel.findOne({ id: backupId }).lean().exec();
+  const log = await BackupLogModel.findOne({ id: toEqId(backupId) }).lean().exec();
   if (!log || log.status !== 'COMPLETED') {
     throw new Error('BACKUP_NOT_FOUND: completed backup with this id does not exist');
   }

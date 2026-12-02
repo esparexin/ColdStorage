@@ -16,6 +16,7 @@ import { RentExtensionModel, type RentExtensionDoc } from '../../database/models
 import { auditService } from '../audit/audit.service.js';
 import { readLedgerBalanceAsOf } from '../inventory/ledger-balance-asof.js';
 import { commodityRateService } from '../commodities/commodity-rate.service.js';
+import { toEqId } from '../../utils/query-sanitizer.js';
 import { toExtensionEntity, rentExtensionRepository } from './rent-extension.repository.js';
 
 export class RentExtensionService {
@@ -32,7 +33,7 @@ export class RentExtensionService {
     input: FinalizeExtensionInput,
     userId: string,
   ): Promise<RentExtension> {
-    const grn = await GrnModel.findOne({ id: input.grnId, facilityId }).lean().exec();
+    const grn = await GrnModel.findOne({ id: toEqId(input.grnId), facilityId: toEqId(facilityId) }).lean().exec();
     if (!grn) {
       throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
     }
@@ -72,7 +73,7 @@ export class RentExtensionService {
       let created: RentExtensionDoc | null = null;
       await session.withTransaction(async () => {
         const existing = await RentExtensionModel.findOne(
-          { facilityId, grnId: grn.id, seasonYear: input.seasonYear, period: input.period },
+          { facilityId: toEqId(facilityId), grnId: grn.id, seasonYear: { $eq: Number(input.seasonYear) }, period: toEqId(input.period) },
           null,
           { session },
         )
@@ -173,10 +174,10 @@ export class RentExtensionService {
       // of billing twice. The unique index is the backstop, this is the read.
       if (err instanceof Error && err.message.includes('duplicate key')) {
         const existing = await RentExtensionModel.findOne({
-          facilityId,
+          facilityId: toEqId(facilityId),
           grnId: grn.id,
-          seasonYear: input.seasonYear,
-          period: input.period,
+          seasonYear: { $eq: Number(input.seasonYear) },
+          period: toEqId(input.period),
         }).lean<RentExtensionDoc>();
         if (existing) return toExtensionEntity(existing);
       }
@@ -197,7 +198,7 @@ export class RentExtensionService {
     input: OverrideExtensionInput,
     userId: string,
   ): Promise<RentExtension> {
-    const existing = await RentExtensionModel.findOne({ id: extensionId, facilityId }).exec();
+    const existing = await RentExtensionModel.findOne({ id: toEqId(extensionId), facilityId: toEqId(facilityId) }).exec();
     if (!existing) {
       throw new Error(`Rent extension '${extensionId}' not found in facility '${facilityId}'`);
     }

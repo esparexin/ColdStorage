@@ -9,6 +9,7 @@ import {
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import { CommodityRateModel, type CommodityRateDoc } from '../../database/models/commodity-rate.model.js';
+import { toEqId } from '../../utils/query-sanitizer.js';
 
 export interface SubmittedRateAgreement {
   bagType?: BagType | null;
@@ -45,7 +46,7 @@ export class CommodityRateService {
    * finalizations read the new row.
    */
   public async upsertRate(input: UpsertCommodityRateInput): Promise<CommodityRate> {
-    const commodity = await CommodityModel.findOne({ id: input.commodityId }).lean().exec();
+    const commodity = await CommodityModel.findOne({ id: toEqId(input.commodityId) }).lean().exec();
     if (!commodity) {
       throw new Error(`Commodity '${input.commodityId}' not found`);
     }
@@ -70,7 +71,7 @@ export class CommodityRateService {
     }
 
     const doc = await CommodityRateModel.findOneAndUpdate(
-      { commodityId: input.commodityId, rentType: input.rentType },
+      { commodityId: toEqId(input.commodityId), rentType: toEqId(input.rentType) },
       {
         $set: update,
         $setOnInsert: { id: `crt-${randomUUID()}`, commodityId: input.commodityId, rentType: input.rentType },
@@ -86,9 +87,7 @@ export class CommodityRateService {
   /** Active authoritative row for one (commodity, rent type) pair, if any. */
   public async getRate(commodityId: string, rentType: RentType): Promise<CommodityRate | null> {
     const controllerType = resolveControllerRentType(rentType);
-    const doc = await CommodityRateModel.findOne({ commodityId, rentType: controllerType, isActive: true })
-      .lean<CommodityRateDoc>()
-      .exec();
+    const doc = await CommodityRateModel.findOne({ commodityId: toEqId(commodityId), rentType: toEqId(controllerType), isActive: true }).lean<CommodityRateDoc>().exec();
     return doc ? this.toEntity(doc) : null;
   }
 
