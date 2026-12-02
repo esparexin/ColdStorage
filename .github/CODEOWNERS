@@ -1,7 +1,17 @@
-# Backend audit ownership (R8, permanent).
-# Backend changes require backend owner review; frontend is out of scope here.
-packages/backend/ @esparexin
-packages/contracts/ @esparexin
-scripts/check-backend-ssot.sh @esparexin
-scripts/check-backend-cycles.sh @esparexin
-docs/governance/ @esparexin
+# Canonical Governance, Architecture Locks & Enforcement (@esparexin, sole repository owner).
+.agents/rules/ @esparexin
+/AGENTS.md @esparexin
+/ARCHITECTURE.md @esparexin
+/docs/00-p0-lock.md @esparexin
+/docs/ui-backend-wiring-matrix.md @esparexin
+/docs/architecture/ @esparexin
+/docs/governance/ @esparexin
+/.github/ @esparexin
+/dangerfile.ts @esparexin
+/scripts/ @esparexin
+/.githooks/ @esparexin
+
+# Application & Shared Contracts SSOT
+/packages/contracts/ @esparexin
+/packages/backend/ @esparexin
+/packages/frontend/ @esparexin
