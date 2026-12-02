@@ -3,44 +3,22 @@ import mongoose from 'mongoose';
 import {
   type RecordRentPaymentInput,
   type RecordRentPaymentResult,
-  type RentPayment,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { GrnModel, type GrnDoc } from '../../../database/models/grn.model.js';
-import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
-import { RentPaymentModel, type RentPaymentDoc } from '../../../database/models/rent-payment.model.js';
+import type { DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
+import type { RentPaymentDoc } from '../../../database/models/rent-payment.model.js';
 import { auditService } from '../../audit/audit.service.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { counterService } from '../../common/counter.service.js';
 import { computeRentBalance } from '../../common/rent-balance.js';
-import { rentExtensionRepository } from '../rent-extension.repository.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
-import { rentRepository } from '../rent.repository.js';
-import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
+import { rentRepository, toPaymentEntity } from '../rent.repository.js';
 import { withMongoRetry } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
+import { loadPaymentObligationAndDelivery } from '../record-payment.helper.js';
 
-export function toPaymentEntity(doc: RentPaymentDoc): RentPayment {
-  return {
-    id: doc.id,
-    facilityId: doc.facilityId,
-    grnId: doc.grnId,
-    grnNumber: doc.grnNumber,
-    customerId: doc.customerId ?? null,
-    customerName: doc.customerName ?? null,
-    deliveryId: doc.deliveryId ?? null,
-    challanNumber: doc.challanNumber ?? null,
-    gpNumber: doc.gpNumber ?? null,
-    receiptNumber: doc.receiptNumber,
-    amountPaid: doc.amountPaid,
-    paymentMode: doc.paymentMode,
-    paymentDate: doc.paymentDate,
-    notes: doc.notes ?? null,
-    createdBy: doc.createdBy,
-    createdAt: doc.createdAt,
-  };
-}
+export { toPaymentEntity } from '../rent.repository.js';
 
 export async function executeRecordPayment(
   facilityId: string,
@@ -71,79 +49,15 @@ export async function executeRecordPayment(
               lockedGrn = grn;
 
               // 2. Authoritative ledger aggregation inside transaction session.
-              // The obligation is the total due: original Seasonal rent plus any
-              // finalized January/February extensions (single-pool collection).
-              const totalPaidBefore = await rentRepository.getTotalPaidForGrn(
-                facilityId,
-                grn.id,
-                session,
+              const paymentContext = await loadPaymentObligationAndDelivery(
+                facilityId, grn, input.deliveryId, session,
               );
-              const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(
-                facilityId,
-                grn.id,
-                session,
-              );
-              // Base selection and the Hamali join both belong to the rent-obligation
-              // SSOT (W2). This handler previously recomputed them inline, which is how
-              // the six competing derivations arose; it now only supplies inputs.
-              const [commodity, extensions] = await Promise.all([
-                CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
-                rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
-              ]);
-              const hamaliShare =
-                grn.rentAmount > 0
-                  ? computeFirstSeasonHamali(
-                      grn.bags,
-                      commodity,
-                      extensions,
-                      grn.hamaliRate,
-                      grn.hamaliAmount,
-                    )
-                  : 0;
-              const totalDue = await rentExtensionRepository.resolveTotalDue(
-                facilityId,
-                {
-                  id: grn.id,
-                  rentAmount: grn.rentAmount,
-                  rentType: grn.rentType,
-                  outwardRentCharges: outwardInfo.total,
-                  transferCharges: outwardInfo.transferTotal,
-                  repackCharges: outwardInfo.repackTotal,
-                  hamaliShare,
-                },
-                session,
-              );
-              const balanceBefore = computeRentBalance(totalDue, totalPaidBefore);
-              const remainingBalance = balanceBefore.remainingBalance;
-
-              if (input.deliveryId) {
-                targetedDeliveryDoc = await DeliveryChallanModel.findOne(
-                  { id: toEqId(input.deliveryId), facilityId: toEqId(facilityId), grnId: grn.id, status: 'ISSUED' },
-                  null,
-                  { session },
+              const { totalDue, totalPaidBefore, remainingBalance, deliveryRemaining } = paymentContext;
+              targetedDeliveryDoc = paymentContext.targetedDeliveryDoc;
+              if (targetedDeliveryDoc && deliveryRemaining !== null && input.amountPaid > deliveryRemaining) {
+                throw new Error(
+                  `Requested payment ₹${input.amountPaid} exceeds remaining rent balance of ₹${deliveryRemaining} for Delivery Challan '${targetedDeliveryDoc.challanNumber}'`,
                 );
-                if (!targetedDeliveryDoc) {
-                  throw new Error(
-                    `Delivery challan '${input.deliveryId}' not found for GRN '${grn.grnNumber}'`,
-                  );
-                }
-                const deliveryPaidDocs = await RentPaymentModel.find(
-                  { facilityId, deliveryId: targetedDeliveryDoc.id },
-                  null,
-                  { session },
-                ).lean();
-                const deliveryPaidBefore = deliveryPaidDocs.reduce((sum, p) => sum + p.amountPaid, 0);
-                const deliveryRentCharge = targetedDeliveryDoc.rentCharge ?? 0;
-                const deliveryRemaining = Math.max(
-                  0,
-                  Number((deliveryRentCharge - deliveryPaidBefore).toFixed(2)),
-                );
-
-                if (input.amountPaid > deliveryRemaining) {
-                  throw new Error(
-                    `Requested payment ₹${input.amountPaid} exceeds remaining rent balance of ₹${deliveryRemaining} for Delivery Challan '${targetedDeliveryDoc.challanNumber}'`,
-                  );
-                }
               }
 
               // 3. Strict Overpayment Guard (Zero negative balance permitted per P0-Decision 9)

@@ -64,4 +64,21 @@ describe('GRN import legacy preservation — grn-import-legacy.test.ts', () => {
     expect(grn?.smallBagPrice).toBeNull();
     expect(grn?.bigBagPrice).toBeNull();
   });
+
+  it('rejects non-numeric optional weight via parseGrnCsvRows while preserving empty optional cells', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const csv = [
+      'grnNumber,date,customerName,commodityName,chamber,bags,bagType,rentType,rentAmount,smallBagWeight,bigBagWeight',
+      ` 7002 ,${today},Imp Customer,Potato Imp,CH-01,25,S,Seasonal,1250,,`,
+      `7003,${today},Imp Customer,Potato Imp,CH-01,25,S,Seasonal,1250,not-a-num,`,
+    ].join('\n');
+
+    const summary = await executeGrnImport(FACILITY_ID, csv, grnService, USER_ID);
+
+    expect(summary.committed).toBe(1);
+    expect(summary.rejected).toBe(1);
+    const saved = await GrnModel.findOne({ facilityId: FACILITY_ID, grnNumber: '7002' }).lean().exec();
+    expect(saved?.smallBagWeight).toBeNull();
+    expect(saved?.bigBagWeight).toBeNull();
+  });
 });

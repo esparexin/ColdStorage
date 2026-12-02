@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
 import { calculateHamaliAmount, type CorrectGrnInput, type Grn } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { CustomerModel } from '../../../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
+import { assertCommodityActive, assertCustomerActiveInFacility } from '../grn-deps.helper.js';
 import { auditService } from '../../audit/audit.service.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
@@ -76,18 +76,7 @@ export async function correctGrn(
       const inwardUpdate: Record<string, unknown> = {};
 
       if (input.customerId !== undefined) {
-        const customer = await CustomerModel.findOne({ id: toEqId(input.customerId) }).lean().exec();
-        if (!customer) {
-          throw new Error(`Customer '${input.customerId}' not found`);
-        }
-        if (!customer.isActive) {
-          throw new Error(`Customer '${customer.name}' is inactive`);
-        }
-        if (!customer.facilityIds.includes(facilityId)) {
-          throw new Error(
-            `Customer '${customer.name}' is not registered for facility '${facilityId}'`,
-          );
-        }
+        const customer = await assertCustomerActiveInFacility(facilityId, input.customerId);
         update.customerId = customer.id;
         update.customerName = customer.name;
       }
@@ -97,15 +86,7 @@ export async function correctGrn(
       }
 
       if (input.commodityId !== undefined) {
-        const commodity = await CommodityModel.findOne({ id: toEqId(input.commodityId) })
-          .lean()
-          .exec();
-        if (!commodity) {
-          throw new Error(`Commodity '${input.commodityId}' not found`);
-        }
-        if (!commodity.isActive) {
-          throw new Error(`Commodity '${commodity.name}' is inactive`);
-        }
+        const commodity = await assertCommodityActive(input.commodityId);
         update.commodityId = commodity.id;
         update.commodityName = commodity.name;
         inwardUpdate.commodityId = commodity.id;

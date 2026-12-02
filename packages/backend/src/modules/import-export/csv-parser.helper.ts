@@ -94,3 +94,68 @@ export function parseAndValidateCsv(
 
   return { headers, dataRows };
 }
+
+/** Row-level numeric parsing helpers: empty cells become null so the canonical schema decides. */
+export function parseOptionalInt(value: string | undefined): number | null {
+  if (!value || value.trim() === '') return null;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? Number.NaN : parsed;
+}
+
+export function parseOptionalFloat(value: string | undefined): number | null {
+  if (!value || value.trim() === '') return null;
+  const parsed = Number.parseFloat(value);
+  return Number.isNaN(parsed) ? Number.NaN : parsed;
+}
+
+export interface ParsedGrnCsvRow {
+  rowNumber: number;
+  grnNumber: string;
+  date: string;
+  customerName: string;
+  commodityName: string;
+  chamber: string;
+  bagsStr: string;
+  bagType: string;
+  rentType: string;
+  rentMonthsStr: string | undefined;
+  rentAmountStr: string;
+  smallBagWeightStr: string | undefined;
+  bigBagWeightStr: string | undefined;
+  vehicleNumber: string | undefined;
+  gpNumber: string | undefined;
+  marks: string | undefined;
+  remarks: string | undefined;
+}
+
+/** Projects positional CSV cells onto typed trimmed fields matching GRN import headers. */
+export function parseGrnCsvRows(headers: string[], dataRows: string[][]): ParsedGrnCsvRow[] {
+  const colIdx = (name: string) => headers.indexOf(name);
+  const opt = (cols: string[], idx: number) => (idx !== -1 ? cols[idx]?.trim() || undefined : undefined);
+  const [grnNumberIdx, dateIdx, customerNameIdx, commodityNameIdx, chamberIdx, bagsIdx, bagTypeIdx, rentTypeIdx, rentMonthsIdx, rentAmountIdx, smallBagWeightIdx, bigBagWeightIdx, vehicleNumberIdx, gpNumberIdx, marksIdx, remarksIdx] = [
+    colIdx('grnNumber'), colIdx('date'), colIdx('customerName'), colIdx('commodityName'),
+    colIdx('chamber'), colIdx('bags'), colIdx('bagType'), colIdx('rentType'),
+    colIdx('rentMonths'), colIdx('rentAmount'), colIdx('smallBagWeight'), colIdx('bigBagWeight'),
+    colIdx('vehicleNumber'), colIdx('gpNumber'), colIdx('marks'), colIdx('remarks'),
+  ];
+
+  return dataRows.map((cols, idx) => ({
+    rowNumber: idx + 1,
+    grnNumber: cols[grnNumberIdx]?.trim() ?? '',
+    date: cols[dateIdx]?.trim() ?? '',
+    customerName: cols[customerNameIdx]?.trim() ?? '',
+    commodityName: cols[commodityNameIdx]?.trim() ?? '',
+    chamber: cols[chamberIdx]?.trim() ?? '',
+    bagsStr: cols[bagsIdx]?.trim() ?? '',
+    bagType: cols[bagTypeIdx]?.trim() ?? '',
+    rentType: cols[rentTypeIdx]?.trim() ?? '',
+    rentMonthsStr: opt(cols, rentMonthsIdx),
+    rentAmountStr: cols[rentAmountIdx]?.trim() ?? '',
+    smallBagWeightStr: opt(cols, smallBagWeightIdx),
+    bigBagWeightStr: opt(cols, bigBagWeightIdx),
+    vehicleNumber: opt(cols, vehicleNumberIdx),
+    gpNumber: opt(cols, gpNumberIdx),
+    marks: opt(cols, marksIdx),
+    remarks: opt(cols, remarksIdx),
+  }));
+}
