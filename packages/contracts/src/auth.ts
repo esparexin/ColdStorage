@@ -29,10 +29,12 @@ export const tokenPayloadSchema = z.object({
   permissions: z.array(permissionKeySchema).optional(),
   facilityIds: z.array(z.string()),
   mustChangePassword: z.boolean(),
+  tokenVersion: z.number().int().nonnegative().optional(),
   iss: z.string().optional(),
   aud: z.string().optional(),
   jti: z.string().optional(),
   iat: z.number().optional(),
+  exp: z.number().optional(),
 });
 
 export type TokenPayload = z.infer<typeof tokenPayloadSchema>;

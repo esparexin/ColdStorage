@@ -187,18 +187,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // token + refresh cookie. If the captured username is stale/missing,
       // resolve it from the canonical /me record instead of inventing state.
       const capturedUsername = user?.username;
-      if (capturedUsername) {
-        await login(capturedUsername, newPassword);
-        return;
+      try {
+        if (capturedUsername) {
+          await login(capturedUsername, newPassword);
+          return;
+        }
+        const meRaw = await fetchMeRaw();
+        if (meRaw?.username) {
+          await login(meRaw.username, newPassword);
+          return;
+        }
+        // Last resort: sync user state from the authoritative record so the
+        // forced-change modal does not render stale mustChangePassword=true.
+        await refreshUserFromMe();
+      } catch (reloginErr: unknown) {
+        // Sessions and access tokens were revoked server-side by change-password;
+        // clear stale client auth state instead of leaving dead tokens in memory.
+        setAccessToken(null);
+        setUser(null);
+        throw reloginErr;
       }
-      const meRaw = await fetchMeRaw();
-      if (meRaw?.username) {
-        await login(meRaw.username, newPassword);
-        return;
-      }
-      // Last resort: sync user state from the authoritative record so the
-      // forced-change modal does not render stale mustChangePassword=true.
-      await refreshUserFromMe();
     },
     [user, login, refreshUserFromMe],
   );

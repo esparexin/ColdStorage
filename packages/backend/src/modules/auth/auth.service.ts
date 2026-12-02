@@ -11,11 +11,7 @@ import { auditService } from '../audit/audit.service.js';
 import { userRepository, type UserRepository } from '../users/user.repository.js';
 import { userService, type UserService } from '../users/user.service.js';
 import { sessionRepository, type SessionRepository } from './session.repository.js';
-import {
-  handleRefreshReuse,
-  recordInvalidPassword,
-  throwIfLocked,
-} from './login-guard.helper.js';
+import { assertLoginAllowedForUser, handleRefreshReuse } from './login-guard.helper.js';
 import {
   mintAccessToken,
   resolveUserPermissions,
@@ -66,26 +62,7 @@ export class AuthService {
       throw new Error('Invalid credentials');
     }
 
-    // Per-account lockout contains brute-force even when IPs rotate.
-    await throwIfLocked(user);
-
-    if (user.status !== 'ACTIVE') {
-      await auditService.log({
-        eventType: 'AUTH_LOGIN_FAILED',
-        severity: 'WARN',
-        userId: user.id,
-        username: user.username,
-        userRole: user.role,
-        resource: 'auth',
-        details: { reason: 'ACCOUNT_DISABLED' },
-      });
-      throw new Error('User account is disabled');
-    }
-
-    const passwordValid = await verifyPassword(input.password, user.passwordHash);
-    if (!passwordValid) {
-      await recordInvalidPassword(this.userRepo, user);
-    }
+    await assertLoginAllowedForUser(this.userRepo, user, input.password);
     const refreshToken = generateOpaqueToken(32);
     const [permissions] = await Promise.all([
       resolveUserPermissions(user),
@@ -173,7 +150,10 @@ export class AuthService {
   }
 
   public async logoutAll(userId: string): Promise<void> {
-    await this.sessionRepo.revokeAllUserSessions(userId);
+    await Promise.all([
+      this.sessionRepo.revokeAllUserSessions(userId),
+      this.userRepo.incrementTokenVersion(userId),
+    ]);
     await auditService.log({
       eventType: 'AUTH_LOGOUT',
       severity: 'INFO',

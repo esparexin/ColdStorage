@@ -87,6 +87,7 @@ export function generateAccessToken(payload: TokenPayload, secret: string, expir
   const exp = nowSeconds + clampedExpiry;
   const fullPayload = {
     ...payload,
+    tokenVersion: payload.tokenVersion ?? 0,
     iss: JWT_ISSUER,
     aud: JWT_AUDIENCE,
     jti: randomUUID(),
@@ -140,24 +141,54 @@ export function verifyAccessToken(token: string, secret: string): TokenPayload |
       return null;
     }
 
-    const decodedPayload = JSON.parse(base64UrlDecode(encodedPayload));
-    if (decodedPayload.exp && decodedPayload.exp < Math.floor(Date.now() / 1000)) {
+    const decodedPayload = JSON.parse(base64UrlDecode(encodedPayload)) as Record<string, unknown>;
+    if (!decodedPayload || typeof decodedPayload !== 'object' || Array.isArray(decodedPayload)) {
       return null;
     }
-    // Issuer/audience binding prevents cross-environment replay when secrets are reused.
-    if (decodedPayload.iss && decodedPayload.iss !== JWT_ISSUER) return null;
-    if (decodedPayload.aud && decodedPayload.aud !== JWT_AUDIENCE) return null;
-    // Strict for newly minted tokens; legacy tokens without iss/aud still verify
-    // until rotation (mint always sets them, so this window closes in ≤15m).
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (
+      typeof decodedPayload.exp !== 'number' ||
+      !Number.isFinite(decodedPayload.exp) ||
+      decodedPayload.exp < nowSeconds
+    ) {
+      return null;
+    }
+    if (typeof decodedPayload.iat !== 'number' || !Number.isFinite(decodedPayload.iat)) {
+      return null;
+    }
+    // Issuer, audience, and integer tokenVersion are strictly mandatory.
+    if (decodedPayload.iss !== JWT_ISSUER || decodedPayload.aud !== JWT_AUDIENCE) {
+      return null;
+    }
+    if (
+      typeof decodedPayload.tokenVersion !== 'number' ||
+      !Number.isInteger(decodedPayload.tokenVersion) ||
+      decodedPayload.tokenVersion < 0
+    ) {
+      return null;
+    }
+    if (
+      typeof decodedPayload.userId !== 'string' ||
+      !decodedPayload.userId ||
+      typeof decodedPayload.username !== 'string' ||
+      !decodedPayload.username ||
+      typeof decodedPayload.mustChangePassword !== 'boolean' ||
+      !Array.isArray(decodedPayload.facilityIds)
+    ) {
+      return null;
+    }
 
     return {
       userId: decodedPayload.userId,
       username: decodedPayload.username,
-      role: decodedPayload.role,
-      roleId: decodedPayload.roleId,
-      permissions: decodedPayload.permissions,
-      facilityIds: decodedPayload.facilityIds,
+      role: decodedPayload.role as TokenPayload['role'],
+      roleId: decodedPayload.roleId as TokenPayload['roleId'],
+      permissions: decodedPayload.permissions as TokenPayload['permissions'],
+      facilityIds: decodedPayload.facilityIds as string[],
       mustChangePassword: decodedPayload.mustChangePassword,
+      tokenVersion: decodedPayload.tokenVersion,
+      iat: decodedPayload.iat,
+      exp: decodedPayload.exp,
     };
   } catch {
     return null;

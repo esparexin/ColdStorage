@@ -42,29 +42,39 @@ describe('Password-change gate is database authoritative', () => {
     });
   });
 
-  it('stale token with mustChangePassword=true does not block after DB is false', async () => {
+  it('revokes pre-change access token on password change while newly logged-in token passes', async () => {
     const loginRes = await request(app)
       .post('/api/auth/login')
       .send({ username: USERNAME, password: TEMP_PASSWORD });
     expect(loginRes.status).toBe(200);
-    const staleToken = loginRes.body.token as string;
+    const preChangeToken = loginRes.body.token as string;
 
     const changeRes = await request(app)
       .post('/api/auth/change-password')
-      .set('Authorization', `Bearer ${staleToken}`)
+      .set('Authorization', `Bearer ${preChangeToken}`)
       .send({ currentPassword: TEMP_PASSWORD, newPassword: NEW_PASSWORD });
     expect(changeRes.status).toBe(200);
     expect(changeRes.body.user.mustChangePassword).toBe(false);
 
     const persisted = await userRepository.findByUsername(USERNAME);
     expect(persisted?.mustChangePassword).toBe(false);
+    expect(persisted?.tokenVersion).toBe(1);
 
-    // The pre-change access token still carries mustChangePassword=true, but the
-    // gate must honor the database (false) and allow the request.
-    const gated = await request(app)
+    // Pre-change token must be immediately invalidated after password change.
+    const oldTokenAttempt = await request(app)
       .get('/api/users')
-      .set('Authorization', `Bearer ${staleToken}`);
-    expect(gated.status).toBe(200);
+      .set('Authorization', `Bearer ${preChangeToken}`);
+    expect(oldTokenAttempt.status).toBe(401);
+
+    // Fresh login immediately after password change issues valid tokenVersion=1 token.
+    const freshLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username: USERNAME, password: NEW_PASSWORD });
+    expect(freshLogin.status).toBe(200);
+    const freshRes = await request(app)
+      .get('/api/users')
+      .set('Authorization', `Bearer ${freshLogin.body.token as string}`);
+    expect(freshRes.status).toBe(200);
   });
 
   it('fresh DB mustChangePassword=true blocks even when the token claims false', async () => {

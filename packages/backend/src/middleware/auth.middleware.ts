@@ -61,6 +61,7 @@ export async function authenticate(
     role: string;
     roleId?: string | null;
     facilityIds: string[];
+    tokenVersion?: number;
   } | null;
   try {
     gate = await userRepository.findGateStateById(payload.userId);
@@ -70,6 +71,10 @@ export async function authenticate(
   }
   if (!gate) {
     res.status(401).json({ error: 'Account no longer exists' });
+    return;
+  }
+  if ((payload.tokenVersion ?? 0) !== (gate.tokenVersion ?? 0)) {
+    res.status(401).json({ error: 'Invalid or expired access token' });
     return;
   }
   if (gate.status !== 'ACTIVE') {

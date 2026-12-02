@@ -209,6 +209,16 @@ export const authRateLimiter = createRateLimiter({
     normalizeRateLimitIp(req.ip || req.socket.remoteAddress || '127.0.0.1'),
 });
 
+/** Separate counter for /refresh and /change-password so they never clear login limits. */
+export const refreshRateLimiter = createRateLimiter({
+  windowMs: config.rateLimitWindowMsAuth,
+  max: config.rateLimitMaxAuth * 3,
+  keyPrefix: 'ratelimit:refresh',
+  failClosed: true,
+  keyGenerator: (req: Request) =>
+    normalizeRateLimitIp(req.ip || req.socket.remoteAddress || '127.0.0.1'),
+});
+
 export const mutationsRateLimiter = createRateLimiter({
   windowMs: config.rateLimitWindowMsMutations,
   max: config.rateLimitMaxMutations,
