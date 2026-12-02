@@ -73,151 +73,88 @@ const uploadSingleCsv = (req: Request, res: Response, next: NextFunction): void 
   });
 };
 
-// ============================================================================
-// IMPORT ROUTES
-// ============================================================================
+type DateRangeQuery = ReturnType<typeof exportDateRangeQuerySchema.parse>;
 
-/**
- * POST /facilities/:facilityId/import/customers
- */
-importExportRouter.post(
-  '/facilities/:facilityId/import/customers',
-  requirePermission('import:execute'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  mutationsRateLimiter,
-  uploadSingleCsv,
-  async (req: Request, res: Response): Promise<void> => {
-    const facilityId = getParamId(req.params.facilityId);
-    try {
-      const summary = await importService.importCustomers(facilityId, req.file!.buffer, req.user!.userId);
-      res.status(200).json(summary);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Customer import failed';
-      res.status(400).json({ error: message });
-    }
+const IMPORT_ROUTES: Array<{
+  path: string;
+  run: (facilityId: string, buffer: Buffer, userId: string) => Promise<unknown>;
+  fallbackError: string;
+}> = [
+  {
+    path: '/facilities/:facilityId/import/customers',
+    run: (facilityId, buffer, userId) => importService.importCustomers(facilityId, buffer, userId),
+    fallbackError: 'Customer import failed',
   },
-);
-
-/**
- * POST /facilities/:facilityId/import/grns
- */
-importExportRouter.post(
-  '/facilities/:facilityId/import/grns',
-  requirePermission('import:execute'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  mutationsRateLimiter,
-  uploadSingleCsv,
-  async (req: Request, res: Response): Promise<void> => {
-    const facilityId = getParamId(req.params.facilityId);
-    try {
-      const summary = await importService.importGrns(
-        facilityId,
-        req.file!.buffer,
-        req.user!.userId,
-      );
-      res.status(200).json(summary);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'GRN import failed';
-      res.status(400).json({ error: message });
-    }
+  {
+    path: '/facilities/:facilityId/import/grns',
+    run: (facilityId, buffer, userId) => importService.importGrns(facilityId, buffer, userId),
+    fallbackError: 'GRN import failed',
   },
-);
+];
 
-// ============================================================================
-// EXPORT ROUTES
-// ============================================================================
+for (const route of IMPORT_ROUTES) {
+  importExportRouter.post(
+    route.path,
+    requirePermission('import:execute'),
+    requireFacilityScope((req) => getParamId(req.params.facilityId)),
+    mutationsRateLimiter,
+    uploadSingleCsv,
+    async (req: Request, res: Response): Promise<void> => {
+      const facilityId = getParamId(req.params.facilityId);
+      try {
+        const summary = await route.run(facilityId, req.file!.buffer, req.user!.userId);
+        res.status(200).json(summary);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : route.fallbackError;
+        res.status(400).json({ error: message });
+      }
+    },
+  );
+}
 
-/**
- * GET /facilities/:facilityId/export/grns
- */
-importExportRouter.get(
-  '/facilities/:facilityId/export/grns',
-  requirePermission('export:execute'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  exportRateLimiter,
-  async (req: Request, res: Response): Promise<void> => {
-    const facilityId = getParamId(req.params.facilityId);
-    const parseResult = exportDateRangeQuerySchema.safeParse(req.query);
-    if (!parseResult.success) {
-      res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
-      return;
-    }
-    try {
-      await exportService.exportGrns(facilityId, parseResult.data, res, req.user!.userId);
-    } catch (err: unknown) {
-      if (!res.headersSent) sendInternalError(res, err, 'Export failed');
-    }
+const DATE_RANGE_EXPORT_ROUTES: Array<{
+  path: string;
+  run: (facilityId: string, query: DateRangeQuery, res: Response, userId: string) => Promise<void>;
+}> = [
+  {
+    path: '/facilities/:facilityId/export/grns',
+    run: (facilityId, query, res, userId) => exportService.exportGrns(facilityId, query, res, userId),
   },
-);
-
-/**
- * GET /facilities/:facilityId/export/deliveries
- */
-importExportRouter.get(
-  '/facilities/:facilityId/export/deliveries',
-  requirePermission('export:execute'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  exportRateLimiter,
-  async (req: Request, res: Response): Promise<void> => {
-    const facilityId = getParamId(req.params.facilityId);
-    const parseResult = exportDateRangeQuerySchema.safeParse(req.query);
-    if (!parseResult.success) {
-      res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
-      return;
-    }
-    try {
-      await exportService.exportDeliveries(facilityId, parseResult.data, res, req.user!.userId);
-    } catch (err: unknown) {
-      if (!res.headersSent) sendInternalError(res, err, 'Export failed');
-    }
+  {
+    path: '/facilities/:facilityId/export/deliveries',
+    run: (facilityId, query, res, userId) => exportService.exportDeliveries(facilityId, query, res, userId),
   },
-);
-
-/**
- * GET /facilities/:facilityId/export/inventory-ledger
- */
-importExportRouter.get(
-  '/facilities/:facilityId/export/inventory-ledger',
-  requirePermission('export:execute'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  exportRateLimiter,
-  async (req: Request, res: Response): Promise<void> => {
-    const facilityId = getParamId(req.params.facilityId);
-    const parseResult = exportDateRangeQuerySchema.safeParse(req.query);
-    if (!parseResult.success) {
-      res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
-      return;
-    }
-    try {
-      await exportService.exportInventoryLedger(facilityId, parseResult.data, res, req.user!.userId);
-    } catch (err: unknown) {
-      if (!res.headersSent) sendInternalError(res, err, 'Export failed');
-    }
+  {
+    path: '/facilities/:facilityId/export/inventory-ledger',
+    run: (facilityId, query, res, userId) => exportService.exportInventoryLedger(facilityId, query, res, userId),
   },
-);
-
-/**
- * GET /facilities/:facilityId/export/customers
- */
-importExportRouter.get(
-  '/facilities/:facilityId/export/customers',
-  requirePermission('export:execute'),
-  requireFacilityScope((req) => getParamId(req.params.facilityId)),
-  exportRateLimiter,
-  async (req: Request, res: Response): Promise<void> => {
-    const facilityId = getParamId(req.params.facilityId);
-    const parseResult = exportDateRangeQuerySchema.safeParse(req.query);
-    if (!parseResult.success) {
-      res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
-      return;
-    }
-    try {
-      await exportService.exportCustomers(facilityId, parseResult.data, res, req.user!.userId);
-    } catch (err: unknown) {
-      if (!res.headersSent) sendInternalError(res, err, 'Export failed');
-    }
+  {
+    path: '/facilities/:facilityId/export/customers',
+    run: (facilityId, query, res, userId) => exportService.exportCustomers(facilityId, query, res, userId),
   },
-);
+];
+
+for (const route of DATE_RANGE_EXPORT_ROUTES) {
+  importExportRouter.get(
+    route.path,
+    requirePermission('export:execute'),
+    requireFacilityScope((req) => getParamId(req.params.facilityId)),
+    exportRateLimiter,
+    async (req: Request, res: Response): Promise<void> => {
+      const facilityId = getParamId(req.params.facilityId);
+      const parseResult = exportDateRangeQuerySchema.safeParse(req.query);
+      if (!parseResult.success) {
+        res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
+        return;
+      }
+      try {
+        await route.run(facilityId, parseResult.data, res, req.user!.userId);
+      } catch (err: unknown) {
+        if (!res.headersSent) sendInternalError(res, err, 'Export failed');
+      }
+    },
+  );
+}
 
 /**
  * GET /facilities/:facilityId/export/stock-summary
