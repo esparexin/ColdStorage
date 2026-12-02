@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Trash2 } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { formatDisplayBagType, type Grn } from '@cold-storage/contracts';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { Badge, Button } from '@/components/ui';
@@ -15,14 +15,12 @@ export type { MergeInInfo };
 interface CreateGrnStockColumnsParams {
   onOpenMovement: (grn: Grn) => void;
   onMerge?: (grn: Grn) => void;
-  onDelete?: (grn: Grn) => void;
   mergeInMap?: Map<string, MergeInInfo>;
 }
 
 export function createGrnStockColumns({
   onOpenMovement,
   onMerge,
-  onDelete,
   mergeInMap,
 }: CreateGrnStockColumnsParams): DataTableColumn<Grn>[] {
   return [
@@ -222,18 +220,6 @@ export function createGrnStockColumns({
               aria-label={`Merge GRNs into ${row.grnNumber}`}
             >
               Merge
-            </Button>
-          )}
-          {row.status === 'OPEN' && onDelete && (
-            <Button
-              variant="dangerOutline"
-              size="sm"
-              onClick={(e) => { e.stopPropagation(); onDelete(row); }}
-              title={`Delete GRN ${row.grnNumber} (testing only)`}
-              aria-label={`Delete GRN ${row.grnNumber} (testing only)`}
-              leftIcon={<Trash2 size={14} aria-hidden="true" />}
-            >
-              Delete
             </Button>
           )}
         </div>
