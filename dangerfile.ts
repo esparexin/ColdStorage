@@ -37,6 +37,7 @@ async function run(): Promise<void> {
   const baselineIncreased = await detectBaselineIncrease(modifiedFiles);
 
   const pr = danger.github?.pr;
+  const reviewMetadataAvailable = Boolean(danger.github && Array.isArray(danger.github.reviews));
   const reviews = (danger.github?.reviews ?? []).map((review) => ({
     state: String(review.state ?? ''),
     commitId: String(review.commit_id ?? ''),
@@ -58,6 +59,7 @@ async function run(): Promise<void> {
       deletedFiles,
       baselineIncreased,
     },
+    reviewMetadataAvailable,
     reviews,
   });
 

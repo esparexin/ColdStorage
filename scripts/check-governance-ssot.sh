@@ -36,6 +36,7 @@ REQUIRED_GOVERNANCE_FILES=(
   "docs/00-p0-lock.md"
   "docs/governance/exception-approvals.md"
   "dangerfile.ts"
+  "scripts/governance-pr-declarations.cjs"
   "scripts/governance-pr-checks.cjs"
   "scripts/hygiene-audit.sh"
   "scripts/check-line-budget.sh"
