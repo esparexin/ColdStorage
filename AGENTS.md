@@ -1,6 +1,7 @@
 # ColdStorage Agent Instructions & Operational Rules
 
 These instructions and rules are permanent and mandatory for all agents operating in this repository.  
+Permanent architecture governance, business logic protection, change lifecycle, and owner approval gates are governed by [`.agents/rules/architecture-and-business-logic-protection.md`](./.agents/rules/architecture-and-business-logic-protection.md).  
 System architecture, canonical SSOT ownership, database isolation, and tiered line-budget governance are defined in [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 ---
@@ -46,6 +47,7 @@ System architecture, canonical SSOT ownership, database isolation, and tiered li
 ## 3. Permanent Rules Inventory
 
 All agents must strictly follow the rules declared in `.agents/rules/`:
+- `architecture-and-business-logic-protection.md`: Permanent Architecture Governance & Business Logic Protection SSOT (scope lock, behavioral parity, finding classification, before-and-after analysis, owner approval/acceptance gates, database safety, and PR 1.3A–1.3D hold).
 - `strict-evidence-and-zero-assumptions.md`: Evidence-based grounding, zero assumptions, no new words/info/features.
 - `anti-overengineering-and-form-integrity.md`: Anti-overengineering (YAGNI/KISS), minimal blast radius, HTML form & DOM integrity.
 - `shared-component-reuse.md`: Shared component reuse, no duplicate implementations, contracts SSOT.

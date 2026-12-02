@@ -2,6 +2,7 @@
 
 **Status**: AUTHORITATIVE LIVING ARCHITECTURE  
 **Entry Instructions**: [`AGENTS.md`](./AGENTS.md)  
+**Governance & Business Protection SSOT**: [`.agents/rules/architecture-and-business-logic-protection.md`](./.agents/rules/architecture-and-business-logic-protection.md)  
 **CI-Gated Architecture Locks**: [`docs/00-p0-lock.md`](./docs/00-p0-lock.md) (required by `.github/workflows/governance-health-check.yml`), [`docs/ui-backend-wiring-matrix.md`](./docs/ui-backend-wiring-matrix.md) & [`docs/architecture/inward-rent-delivery-grn-flow-audit.md`](./docs/architecture/inward-rent-delivery-grn-flow-audit.md) (checked by `scripts/check-endpoint-wiring.sh`).  
 Historic audit snapshots under `docs/governance/` and `docs/architecture/` are superseded for architectural reference by this file; do not duplicate rules into new standalone docs.
 
@@ -62,7 +63,7 @@ Every shared DTO, enum, validation rule, date helper, and pure billing calculati
 
 ## 3. Approved Business & Domain Invariants
 
-All code modifications must preserve these verified domain rules (from `docs/00-p0-lock.md`, `.agents/rules/cold-storage-ground-reality-and-anti-speculation.md`, `.agents/rules/seasonal-hamali-accounting-lock.md`, and `.agents/rules/shared-component-reuse.md`):
+All code modifications must preserve these verified domain rules (from `.agents/rules/architecture-and-business-logic-protection.md`, `docs/00-p0-lock.md`, `.agents/rules/cold-storage-ground-reality-and-anti-speculation.md`, `.agents/rules/seasonal-hamali-accounting-lock.md`, and `.agents/rules/shared-component-reuse.md`):
 
 1. **Facility & Chamber Model**: Facility is the tenancy and access-scope root only. `chamber` is an opaque free-text label (max 20 chars) captured at inward time with no sub-location hierarchy or storage-capacity denominator.
 2. **Bag Types & Weight Authority**: Controlled bag vocabulary is `S`, `B`, or `S+B`. Actual/weighbridge weight is authoritative over nominal calculated weight.
