@@ -13,7 +13,18 @@ const VALID_CLASSIFICATIONS = [
 const VALID_IMPACTS = ['NONE', 'POTENTIAL', 'CONFIRMED', 'UNKNOWN'];
 
 function stripHtmlComments(text) {
-  return String(text || '').replace(/<!--[\s\S]*?-->/g, '');
+  let out = String(text || '');
+  while (true) {
+    const start = out.indexOf('<!--');
+    if (start === -1) break;
+    const end = out.indexOf('-->', start + 4);
+    if (end === -1) {
+      out = out.slice(0, start);
+      break;
+    }
+    out = out.slice(0, start) + out.slice(end + 3);
+  }
+  return out.replaceAll('-->', '');
 }
 
 function parseSections(body) {
