@@ -3,6 +3,8 @@ name: DangerJS Governance
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  pull_request_review:
+    types: [submitted, dismissed, edited]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +15,7 @@ jobs:
   danger:
     name: DangerJS Governance
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'pull_request_review'
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

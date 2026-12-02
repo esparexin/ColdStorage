@@ -94,16 +94,25 @@ scan_dirs = [
     os.path.join(root, "packages", "frontend", "src"),
     os.path.join(root, "packages", "backend", "src"),
     os.path.join(root, "packages", "contracts", "src"),
+    os.path.join(root, "scripts"),
 ]
 
 seen_files: dict[str, tuple[str, int, int]] = {}
+
+dangerfile_path = os.path.join(root, "dangerfile.ts")
+if os.path.isfile(dangerfile_path):
+    with open(dangerfile_path, "r", encoding="utf-8", errors="ignore") as fp:
+        seen_files["dangerfile.ts"] = ("other_source", TIERS["other_source"], sum(1 for _ in fp))
+
 for s_dir in scan_dirs:
     if not os.path.exists(s_dir):
         continue
+    is_scripts_dir = os.path.basename(s_dir) == "scripts"
+    allowed_exts = (".ts", ".cjs", ".mjs") if is_scripts_dir else (".ts", ".tsx", ".css")
     for dirpath, dirnames, filenames in os.walk(s_dir):
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORED_DIRS)
         for fn in sorted(filenames):
-            if fn.endswith(".d.ts") or not fn.endswith((".ts", ".tsx", ".css")):
+            if fn.endswith(".d.ts") or not fn.endswith(allowed_exts):
                 continue
             full_path = os.path.join(dirpath, fn)
             rel_path = os.path.relpath(full_path, root).replace("\\", "/")
