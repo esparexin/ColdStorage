@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../database/models/delivery-reversal.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { seedControllerRates } from './helpers/lifecycle-testkit.js';
@@ -62,29 +61,6 @@ describe('Phase 7: ledger reconciliation invariants (ledger-reconciliation.test.
       grnNumber: 'GRN-26-27-RC02',
     });
 
-    const del = await deliveryService.createDelivery(
-      facilityId,
-      { grnId: mixedGrnId, smallBags: 20, bigBags: 30 },
-      USER_ID,
-    );
-    // Historical reversal
-    await DeliveryChallanModel.updateOne({ id: del.delivery.id }, { $set: { status: 'REVERSED' } });
-    await DeliveryReversalModel.create({
-      id: 'rev-rec-test-1',
-      facilityId,
-      deliveryId: del.delivery.id,
-      challanNumber: del.delivery.challanNumber,
-      grnId: mixedGrnId,
-      reason: 'Buyer rejected the lot at the gate',
-      reversedBy: USER_ID,
-      reversedAt: new Date(),
-    });
-    const inwardTx = await InventoryTransactionModel.findOne({ grnId: mixedGrnId, transactionType: 'INWARD_PUTAWAY' }).lean();
-    await InventoryTransactionModel.create({
-      ...inwardTx, _id: undefined, id: 'tx-rev-rec-1', transactionType: 'DELIVERY_REVERSAL',
-      smallQuantity: 20, bigQuantity: 30, referenceId: 'rev-rec-test-1',
-      referenceType: 'DELIVERY_REVERSAL', createdBy: USER_ID, createdAt: new Date(),
-    });
     await deliveryService.createDelivery(
       facilityId,
       { grnId: mixedGrnId, smallBags: 10, bigBags: 10 },
@@ -110,37 +86,24 @@ describe('Phase 7: ledger reconciliation invariants (ledger-reconciliation.test.
     }
   });
 
-  it('every outward row matches a live challan and every reversal row matches a reversal record', async () => {
+  it('every outward row matches a live challan', async () => {
     const outwardRows = await InventoryTransactionModel.find({
       facilityId,
       transactionType: 'OUTWARD_DELIVERY',
     })
       .lean()
       .exec();
-    // Two deliveries issued; the reversed one stays on record with REVERSED status.
-    expect(outwardRows).toHaveLength(2);
+    expect(outwardRows).toHaveLength(1);
     for (const row of outwardRows) {
       const challan = await DeliveryChallanModel.findOne({ id: row.referenceId }).lean().exec();
       expect(challan).not.toBeNull();
       expect(row.smallQuantity).toBe(challan!.smallBags);
       expect(row.bigQuantity).toBe(challan!.bigBags);
     }
-
-    const reversalRows = await InventoryTransactionModel.find({
-      facilityId,
-      transactionType: 'DELIVERY_REVERSAL',
-    })
-      .lean()
-      .exec();
-    expect(reversalRows).toHaveLength(1);
-    const reversal = await DeliveryReversalModel.findOne({ id: reversalRows[0].referenceId })
-      .lean()
-      .exec();
-    expect(reversal).not.toBeNull();
   });
 
   it('the ledger balance equals the receipt minus net outward, per bag type', async () => {
-    // Mixed GRN: 200 in, 20+30 out and reversed, then 10+10 out → 90 / 90 / 180.
+    // Mixed GRN: 200 in, 10+10 out → 90 / 90 / 180.
     await expect(readLedgerBalance(facilityId, mixedGrnId)).resolves.toEqual({
       smallBags: 90,
       bigBags: 90,

@@ -9,10 +9,9 @@ import { bagPriceSchema } from './pricing.js';
 export { isHybridBagCategory };
 
 /**
- * P6: Delivery + Outward Challan + Full Reversal + GRN Closure Contracts.
+ * P6: Delivery + Outward Challan + GRN Closure Contracts.
  * Strict SSOT:
  * - DeliveryChallan: Outward delivery record with independent FY challan numbering.
- * - DeliveryReversal: Operational full-reversal audit record.
  * - InventoryTransaction: Canonical immutable stock ledger event.
  */
 
@@ -190,22 +189,9 @@ export const deliveryChallanSchema = z.object({
 
 export type DeliveryChallan = z.infer<typeof deliveryChallanSchema>;
 
-export const deliveryReversalSchema = z.object({
-  id: z.string().min(1),
-  facilityId: z.string().min(1),
-  deliveryId: z.string().min(1),
-  challanNumber: challanNumberSchema,
-  grnId: z.string().min(1),
-  reason: z.string().min(1),
-  reversedBy: z.string().min(1),
-  reversedAt: z.date(),
-});
-
-export type DeliveryReversal = z.infer<typeof deliveryReversalSchema>;
-
 /**
  * Per-GRN outward position. The balance figures describe the bag composition of what was
- * received, what has left net of reversals, and what remains on hand.
+ * received, what has left, and what remains on hand.
  *
  * `remainingDeliveryBalance` is the primary business metric for stock remaining.
  * `physicallyStoredBags` is preserved as a backward-compatible alias.

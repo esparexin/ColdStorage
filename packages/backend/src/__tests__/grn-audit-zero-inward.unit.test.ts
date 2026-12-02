@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../database/models/delivery-reversal.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
@@ -48,7 +47,6 @@ describe('GRN Audit: Zero Old Inward Rule Reconciled Movement History (Unit)', (
       lean: () => ({ exec: async () => [m1, m2, m3, mRepack].filter((m) => filter?.id?.$in?.includes(m.id)) }),
     })) as never);
     vi.spyOn(DeliveryChallanModel, 'find').mockReturnValue({ lean: () => ({ exec: async () => [ch1, ch2] }) } as never);
-    vi.spyOn(DeliveryReversalModel, 'find').mockReturnValue({ lean: () => ({ exec: async () => [] }) } as never);
 
     const history = await getGrnMovementHistory(facilityId, grnId);
     expect(history).not.toBeNull();
@@ -123,7 +121,6 @@ describe('GRN Audit: Zero Old Inward Rule Reconciled Movement History (Unit)', (
     vi.spyOn(InventoryTransactionModel, 'find').mockReturnValue({ sort: () => ({ lean: () => ({ exec: async () => txList }) }) } as never);
     vi.spyOn(InternalMovementModel, 'find').mockReturnValue({ lean: () => ({ exec: async () => [mov1] }) } as never);
     vi.spyOn(DeliveryChallanModel, 'find').mockReturnValue({ lean: () => ({ exec: async () => [] }) } as never);
-    vi.spyOn(DeliveryReversalModel, 'find').mockReturnValue({ lean: () => ({ exec: async () => [] }) } as never);
 
     const history = await getGrnMovementHistory(facilityId, grnId);
     expect(history).not.toBeNull();

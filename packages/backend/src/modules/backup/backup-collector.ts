@@ -5,7 +5,6 @@ import { CommodityRateModel } from '../../database/models/commodity-rate.model.j
 import { CounterModel } from '../../database/models/counter.model.js';
 import { CustomerModel } from '../../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../database/models/delivery-reversal.model.js';
 import { FacilityModel } from '../../database/models/facility.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { GroupModel } from '../../database/models/group.model.js';
@@ -39,7 +38,6 @@ export const BACKUP_COLLECTOR_KEYS = [
   'grns',
   'inventoryTransactions',
   'deliveryChallans',
-  'deliveryReversals',
   'rentPayments',
   'rentExtensions',
   'assets',
@@ -60,7 +58,6 @@ export async function collectBackupEntities(): Promise<Record<string, unknown>> 
     grns,
     inventoryTransactions,
     deliveryChallans,
-    deliveryReversals,
     rentPayments,
     rentExtensions,
     assets,
@@ -78,7 +75,6 @@ export async function collectBackupEntities(): Promise<Record<string, unknown>> 
     GrnModel.find().lean().exec(),
     InventoryTransactionModel.find().lean().exec(),
     DeliveryChallanModel.find().lean().exec(),
-    DeliveryReversalModel.find().lean().exec(),
     RentPaymentModel.find().lean().exec(),
     RentExtensionModel.find().lean().exec(),
     AssetModel.find().lean().exec(),
@@ -98,7 +94,6 @@ export async function collectBackupEntities(): Promise<Record<string, unknown>> 
     grns,
     inventoryTransactions,
     deliveryChallans,
-    deliveryReversals,
     rentPayments,
     rentExtensions,
     assets,

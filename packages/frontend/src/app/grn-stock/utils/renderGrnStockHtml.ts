@@ -29,9 +29,7 @@ export function renderGrnStockHtml(
           ? '#f0fdf4'
           : p.badgeType === 'mergeIn'
             ? '#eff6ff'
-            : p.badgeType === 'reversal'
-              ? '#fffbeb'
-              : 'transparent';
+            : 'transparent';
 
       return `<tr style="background: ${rowBg};">
         <td>${escapeHtml(dStr)}</td>

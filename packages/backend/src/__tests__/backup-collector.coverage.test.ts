@@ -21,7 +21,6 @@ describe('BKP-04 backup collector coverage', () => {
       'Grn',
       'InventoryTransaction',
       'DeliveryChallan',
-      'DeliveryReversal',
       'RentPayment',
       'RentExtension',
       'Asset',
@@ -33,7 +32,7 @@ describe('BKP-04 backup collector coverage', () => {
     for (const m of expectedModels) {
       expect(excluded.has(m)).toBe(false);
     }
-    expect(BACKUP_COLLECTOR_KEYS.length).toBe(17);
+    expect(BACKUP_COLLECTOR_KEYS.length).toBe(16);
     expect(typeof collectBackupEntities).toBe('function');
   });
 

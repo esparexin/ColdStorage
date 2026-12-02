@@ -74,12 +74,6 @@ describe('P7 Dashboard Contracts', () => {
       ).toBe(true);
     });
 
-    it('accepts a valid DELIVERY_REVERSAL activity', () => {
-      expect(
-        recentActivityItemSchema.safeParse({ ...base, type: 'DELIVERY_REVERSAL' }).success,
-      ).toBe(true);
-    });
-
     it('rejects a position-era payload', () => {
       expect(
         recentActivityItemSchema.safeParse({ ...base, type: 'INWARD_PUTAWAY', positionCode: 'P-1' })

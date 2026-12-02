@@ -3,7 +3,6 @@ import { calculateHamaliAmount, type CorrectGrnInput, type Grn } from '@cold-sto
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { CustomerModel } from '../../../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../../database/models/delivery-reversal.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import { auditService } from '../../audit/audit.service.js';
@@ -56,9 +55,8 @@ export async function correctGrn(
         { facilityId, grnId, status: 'ISSUED' },
         { session },
       ).exec();
-      const [challanCount, reversalCount, movementCount] = await Promise.all([
+      const [challanCount, movementCount] = await Promise.all([
         DeliveryChallanModel.countDocuments({ facilityId, grnId }, { session }).exec(),
-        DeliveryReversalModel.countDocuments({ facilityId, grnId }, { session }).exec(),
         InternalMovementModel.countDocuments(
           { facilityId, $or: [{ grnId }, { targetGrnId: grnId }, { sourceGrnIds: grnId }] },
           { session },
@@ -67,7 +65,7 @@ export async function correctGrn(
 
       const bagsChanged = wantsBagsChange(input);
       assertCorrectionAllowed(grn, {
-        hasMovement: challanCount + reversalCount + movementCount > 0 || Boolean(grn.isSorted),
+        hasMovement: challanCount + movementCount > 0 || Boolean(grn.isSorted),
         activeChallans,
         structural: isStructuralEdit(input, bagsChanged),
       });

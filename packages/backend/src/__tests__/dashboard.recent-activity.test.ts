@@ -2,7 +2,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { connectToDatabase, disconnectDatabase } from '../database/connection.js';
 import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../database/models/delivery-reversal.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
@@ -46,7 +45,6 @@ describe('P7 DashboardService recentActivity projection', () => {
     await GrnModel.deleteMany({});
     await InventoryTransactionModel.deleteMany({});
     await DeliveryChallanModel.deleteMany({});
-    await DeliveryReversalModel.deleteMany({});
     await seedFacility({ id: facilityId, code: 'ACT' });
     await seedGrn({ facilityId, grnNumber, chamber: 'CH-1' });
     // The fixture receipt's own inward leg is removed: this suite builds its ledger scenarios
@@ -89,15 +87,13 @@ describe('P7 DashboardService recentActivity projection', () => {
     expect(summary.recentActivity[0].bags).toBe(20); // newest first
   });
 
-  it('only includes the three approved transaction types', async () => {
+  it('only includes the two approved transaction types', async () => {
     await seedLedgerEntries([
       { ...ledger, transactionType: 'INWARD_PUTAWAY', smallQuantity: 10, bigQuantity: 0 },
       { ...ledger, transactionType: 'OUTWARD_DELIVERY', smallQuantity: 5, bigQuantity: 0 },
-      { ...ledger, transactionType: 'DELIVERY_REVERSAL', smallQuantity: 5, bigQuantity: 0 },
     ]);
     const summary = await dashboardService.getSummary(facilityId);
     expect(summary.recentActivity.map((a) => a.type).sort()).toEqual([
-      'DELIVERY_REVERSAL',
       'INWARD_PUTAWAY',
       'OUTWARD_DELIVERY',
     ]);
@@ -152,30 +148,6 @@ describe('P7 DashboardService recentActivity projection', () => {
     const summary = await dashboardService.getSummary(facilityId);
     const activity = summary.recentActivity.find((a) => a.type === 'OUTWARD_DELIVERY');
     expect(activity?.referenceNumber).toBe('DC-26-27-001');
-  });
-
-  it('DELIVERY_REVERSAL: referenceNumber is challanNumber resolved via referenceId', async () => {
-    const reversalId = 'rev-ref-1';
-    await DeliveryReversalModel.create({
-      id: reversalId,
-      facilityId,
-      deliveryId: 'del-rev-1',
-      challanNumber: 'DC-26-27-002',
-      grnId,
-      reason: 'Test reason',
-      reversedBy: 'usr-fixture',
-      reversedAt: new Date(),
-    });
-    await seedLedgerEntry({
-      ...ledger,
-      transactionType: 'DELIVERY_REVERSAL',
-      smallQuantity: 30,
-      bigQuantity: 0,
-      referenceId: reversalId,
-    });
-    const summary = await dashboardService.getSummary(facilityId);
-    const activity = summary.recentActivity.find((a) => a.type === 'DELIVERY_REVERSAL');
-    expect(activity?.referenceNumber).toBe('DC-26-27-002');
   });
 
   it('chamber comes directly from the transaction (no entity lookup)', async () => {

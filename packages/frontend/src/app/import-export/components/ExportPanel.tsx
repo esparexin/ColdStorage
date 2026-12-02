@@ -119,7 +119,7 @@ export function ExportPanel({
             <div className={styles.exportInfo}>
               <span className={styles.exportTitle}>Immutable Stock Ledger</span>
               <span className={styles.exportSub}>
-                Full transaction audit trail (Put-Aways, Deliveries, Reversals).
+                Full transaction audit trail (Put-Aways and Deliveries).
               </span>
             </div>
             <Button

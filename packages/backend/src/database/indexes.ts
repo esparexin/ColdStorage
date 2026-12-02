@@ -7,7 +7,6 @@ import { CommodityRateModel } from './models/commodity-rate.model.js';
 import { CounterModel } from './models/counter.model.js';
 import { CustomerModel } from './models/customer.model.js';
 import { DeliveryChallanModel } from './models/delivery-challan.model.js';
-import { DeliveryReversalModel } from './models/delivery-reversal.model.js';
 import { FacilityModel } from './models/facility.model.js';
 import { GrnModel } from './models/grn.model.js';
 import { GroupModel } from './models/group.model.js';
@@ -37,7 +36,6 @@ const MONITORED_MODELS: Array<{ name: string; model: Model<unknown> }> = [
   { name: 'Counter', model: CounterModel as unknown as Model<unknown> },
   { name: 'Customer', model: CustomerModel as unknown as Model<unknown> },
   { name: 'DeliveryChallan', model: DeliveryChallanModel as unknown as Model<unknown> },
-  { name: 'DeliveryReversal', model: DeliveryReversalModel as unknown as Model<unknown> },
   { name: 'Facility', model: FacilityModel as unknown as Model<unknown> },
   // Display label 'GRN' maps to GrnModel/mongoose name 'Grn' (collection grns); kept for logs.
   { name: 'GRN', model: GrnModel as unknown as Model<unknown> },

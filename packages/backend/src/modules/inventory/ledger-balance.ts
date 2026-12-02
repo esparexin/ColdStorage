@@ -121,7 +121,7 @@ export async function readLedgerGroupedPairs(
   }));
 }
 
-/** Net delivered bags for one GRN (outward delivery minus reversal). */
+/** Net delivered bags for one GRN (outward deliveries). */
 export async function readLedgerNetDelivered(
   facilityId: string,
   grnId: string,
@@ -133,7 +133,7 @@ export async function readLedgerNetDelivered(
         $match: {
           facilityId,
           grnId,
-          transactionType: { $in: ['OUTWARD_DELIVERY', 'DELIVERY_REVERSAL'] },
+          transactionType: 'OUTWARD_DELIVERY',
           referenceId: { $not: /^mov-/ },
         },
       },
@@ -168,7 +168,7 @@ export async function readLedgerNetDeliveredMany(
         $match: {
           facilityId,
           grnId: { $in: grnIds },
-          transactionType: { $in: ['OUTWARD_DELIVERY', 'DELIVERY_REVERSAL'] },
+          transactionType: 'OUTWARD_DELIVERY',
           referenceId: { $not: /^mov-/ },
         },
       },

@@ -4,7 +4,7 @@ import { GrnModel } from '../../../database/models/grn.model.js';
 import { readLedgerBalance } from '../ledger-balance.js';
 
 /**
- * Available bags still on hand for a GRN after outward movement and reversals.
+ * Available bags still on hand for a GRN after outward movement.
  *
  * Read from the ledger, which carries the inward leg for every receipt. The `known` parameter
  * that used to skip re-reading the receipt is gone with the GRN-minus-challans formula it

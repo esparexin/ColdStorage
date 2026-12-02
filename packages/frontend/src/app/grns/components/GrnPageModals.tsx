@@ -84,9 +84,8 @@ export function GrnPageModals({
   onCommodityAdded,
   onCreateSuccess,
 }: GrnPageModalsProps) {
-  // Backend SSOT mirror for the correction guard: ANY challan/reversal history freezes
-  // bags/commodity (even after full reversal); an active ISSUED challan blocks every
-  // correction until reversed. Read from the existing movement-history API (grn:view,
+  // Backend SSOT mirror for the correction guard: any challan history freezes
+  // bags/commodity; an active ISSUED challan blocks structural modification. Read from the existing movement-history API (grn:view,
   // held by every grn:correct holder) — no new endpoint. Null = loading/failed, and the
   // modal falls back to the conservative receipt-level heuristic.
   const [correctionGuard, setCorrectionGuard] = useState<{
@@ -111,8 +110,7 @@ export function GrnPageModals({
         const outward = entries.filter(
           (e) => e.type === 'PARTIAL_OUTWARD' || e.type === 'FINAL_OUTWARD',
         ).length;
-        const reversed = entries.filter((e) => e.type === 'DELIVERY_REVERSAL').length;
-        setCorrectionGuard({ hasMovement: outward + reversed > 0, hasActiveIssued: outward > reversed });
+        setCorrectionGuard({ hasMovement: outward > 0, hasActiveIssued: outward > 0 });
       } catch {
         // History unavailable: CreateGrnModal keeps the receipt-level heuristic.
       }

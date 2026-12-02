@@ -5,7 +5,6 @@ import { CommodityRateModel } from '../../database/models/commodity-rate.model.j
 import { CounterModel } from '../../database/models/counter.model.js';
 import { CustomerModel } from '../../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../database/models/delivery-reversal.model.js';
 import { FacilityModel } from '../../database/models/facility.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
@@ -29,7 +28,7 @@ export async function resetAllFinancialCollections(): Promise<void> {
 export async function assertCollectionsEmpty(): Promise<void> {
   for (const [name, model] of [
     ['grn', GrnModel], ['inventory', InventoryTransactionModel],
-    ['challan', DeliveryChallanModel], ['reversal', DeliveryReversalModel],
+    ['challan', DeliveryChallanModel],
     ['rates', CommodityRateModel],
   ] as const) {
     expect(await model.countDocuments({}), `${name} not empty`).toBe(0);
@@ -87,7 +86,7 @@ export async function assertPersistedGrnState(grnId: string, expected: Persisted
   }
 }
 
-export interface LedgerExpectation { inward?: number; outward?: number; reversal?: number }
+export interface LedgerExpectation { inward?: number; outward?: number }
 
 /** Triple-assert leg 2: ledger rows conserve per movement type. */
 export async function assertLedgerConserves(facilityId: string, grnId: string, expected: LedgerExpectation): Promise<void> {
@@ -96,7 +95,6 @@ export async function assertLedgerConserves(facilityId: string, grnId: string, e
     .reduce((s, r) => s + r.smallQuantity + r.bigQuantity, 0);
   if (expected.inward !== undefined) expect(sum('INWARD_PUTAWAY'), 'inward total').toBe(expected.inward);
   if (expected.outward !== undefined) expect(sum('OUTWARD_DELIVERY'), 'outward total').toBe(expected.outward);
-  if (expected.reversal !== undefined) expect(sum('DELIVERY_REVERSAL'), 'reversal total').toBe(expected.reversal);
 }
 
 /** Frozen boundary dates: Monthly/3M/season/FY edges must use these, never wall clock. */

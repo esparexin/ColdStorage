@@ -5,7 +5,6 @@ import { RentPaymentModel } from '../../../database/models/rent-payment.model.js
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../../database/models/delivery-reversal.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import { auditService } from '../../audit/audit.service.js';
 
@@ -84,13 +83,12 @@ export async function deleteGrn(
   }
 
   // 5. Count all dependent records before deletion
-  const [rentPaymentsCount, rentExtensionsCount, inventoryTxCount, deliveryChallansCount, deliveryReversalsCount, internalMovementsCount] =
+  const [rentPaymentsCount, rentExtensionsCount, inventoryTxCount, deliveryChallansCount, internalMovementsCount] =
     await Promise.all([
       RentPaymentModel.countDocuments({ facilityId, grnId }).exec(),
       RentExtensionModel.countDocuments({ facilityId, grnId }).exec(),
       InventoryTransactionModel.countDocuments({ facilityId, grnId }).exec(),
       DeliveryChallanModel.countDocuments({ facilityId, grnId }).exec(),
-      DeliveryReversalModel.countDocuments({ facilityId, grnId }).exec(),
       InternalMovementModel.countDocuments({
         facilityId,
         $or: [{ grnId }, { targetGrnId: grnId }, { sourceGrnIds: grnId }],
@@ -114,9 +112,6 @@ export async function deleteGrn(
 
       // InventoryTransaction
       await InventoryTransactionModel.deleteMany({ facilityId, grnId }, { session }).exec();
-
-      // DeliveryReversal (before DeliveryChallan, since reversals reference challans)
-      await DeliveryReversalModel.deleteMany({ facilityId, grnId }, { session }).exec();
 
       // DeliveryChallan
       await DeliveryChallanModel.deleteMany({ facilityId, grnId }, { session }).exec();
@@ -160,7 +155,6 @@ export async function deleteGrn(
         rentExtensions: rentExtensionsCount,
         inventoryTransactions: inventoryTxCount,
         deliveryChallans: deliveryChallansCount,
-        deliveryReversals: deliveryReversalsCount,
         internalMovements: internalMovementsCount,
       },
       deletedBy: userId,
@@ -176,7 +170,6 @@ export async function deleteGrn(
       rentExtensions: rentExtensionsCount,
       inventoryTransactions: inventoryTxCount,
       deliveryChallans: deliveryChallansCount,
-      deliveryReversals: deliveryReversalsCount,
       internalMovements: internalMovementsCount,
     },
     auditLogged: true,

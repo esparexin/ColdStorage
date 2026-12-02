@@ -1,7 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../database/models/delivery-reversal.model.js';
-import { GrnModel } from '../database/models/grn.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { getGrnMovementHistory } from '../modules/common/grn-movement-history.js';
@@ -139,52 +136,6 @@ describe('GRN Movement History SSOT tests', () => {
     expect(e3.challanNumber).toBe(del2.delivery.challanNumber);
     expect(e3.deliveryId).toBe(del2.delivery.id);
     expect(e3.remarks).toBe('Final settlement withdrawal');
-  });
-
-  it('correctly audits delivery reversal with timeline balance restoration', async () => {
-    const del = await deliveryService.createDelivery(
-      facilityId,
-      { grnId, smallBags: 100, bigBags: 0, remarks: 'Full delivery', paymentAmount: 1000, paymentMode: 'Cash' },
-      userId,
-    );
-    expect(del.summary.grnStatus).toBe('CLOSED');
-    await DeliveryChallanModel.updateOne({ id: del.delivery.id }, { $set: { status: 'REVERSED' } });
-    await GrnModel.updateOne({ id: grnId }, { $set: { status: 'OPEN' } });
-    await DeliveryReversalModel.create({
-      id: 'rev-hist-1', facilityId, deliveryId: del.delivery.id,
-      challanNumber: del.delivery.challanNumber, grnId,
-      reason: 'Customer vehicle broke down outside gate', reversedBy: userId, reversedAt: new Date(),
-    });
-    const inwardTx = await InventoryTransactionModel.findOne({ grnId, transactionType: 'INWARD_PUTAWAY' }).lean();
-    await InventoryTransactionModel.create({
-      ...inwardTx, _id: undefined, id: 'tx-rev-hist-1', transactionType: 'DELIVERY_REVERSAL',
-      smallQuantity: 100, bigQuantity: 0, referenceId: 'rev-hist-1', referenceType: 'DELIVERY_REVERSAL',
-      createdBy: userId, createdAt: new Date(),
-    });
-
-    const history = await getGrnMovementHistory(facilityId, grnId);
-    expect(history).not.toBeNull();
-    expect(history!.status).toBe('OPEN');
-    expect(history!.netDeliveredBags).toBe(0);
-    expect(history!.currentClosingBags).toBe(100);
-    expect(history!.entries).toHaveLength(3);
-
-    const [inward, outward, reversal] = history!.entries;
-    expect(inward.type).toBe('INWARD');
-    expect(inward.closingBags).toBe(100);
-
-    // A reversed challan emptied the balance but was not a settlement, so it must not be
-    // labelled the final outward movement.
-    expect(outward.type).toBe('PARTIAL_OUTWARD');
-    expect(outward.openingBags).toBe(100);
-    expect(outward.deliveredBags).toBe(100);
-    expect(outward.closingBags).toBe(0);
-
-    expect(reversal.type).toBe('DELIVERY_REVERSAL');
-    expect(reversal.openingBags).toBe(0);
-    expect(reversal.deliveredBags).toBe(100);
-    expect(reversal.closingBags).toBe(100);
-    expect(reversal.remarks).toBe('Customer vehicle broke down outside gate');
   });
 
   it('correctly orders same-day merge-in and ownership transfer before delivery using movementDate', async () => {

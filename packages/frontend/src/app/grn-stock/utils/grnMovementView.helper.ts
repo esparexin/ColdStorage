@@ -2,7 +2,7 @@ import type { GrnMovementEntry } from '@cold-storage/contracts';
 
 export interface ParsedMovementRow {
   typeLabel: string;
-  badgeType: 'inward' | 'mergeIn' | 'mergeOut' | 'transfer' | 'outward' | 'reversal';
+  badgeType: 'inward' | 'mergeIn' | 'mergeOut' | 'transfer' | 'outward';
   refNumber: string;
   notes: string;
   smallDisplay: string;
@@ -82,13 +82,6 @@ export function parseMovementRow(
       }
       break;
     }
-
-    case 'DELIVERY_REVERSAL':
-      typeLabel = 'REVERSAL';
-      badgeType = 'reversal';
-      totalDisplay = (entry.receivedBags ?? 0).toLocaleString('en-IN');
-      isReceived = true;
-      break;
 
     case 'INTERNAL_SORTING':
     case 'INTERNAL_REPACK': {

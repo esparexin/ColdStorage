@@ -143,15 +143,15 @@ test.describe('PR 4 — Multi-Facility Data Isolation & RBAC Boundary Deep Dive'
     );
   });
 
-  test('TC-SEC-003: Non-Admin Role Restriction on Evidentiary GRN Correction & Delivery Reversal', async ({ page }, testInfo) => {
+  test('TC-SEC-003: Non-Admin Role Restriction on Evidentiary GRN Correction', async ({ page }, testInfo) => {
     annotateTest(testInfo, {
       testId: 'TC-SEC-003',
       module: 'Authentication & RBAC',
-      testCase: 'Non-Admin Role Restriction on Evidentiary GRN Correction & Delivery Reversal',
+      testCase: 'Non-Admin Role Restriction on Evidentiary GRN Correction',
       testType: 'UI Browser',
       priority: 'P0',
       preconditions: 'User authenticated with OPERATOR role',
-      expectedResult: 'Edit and reversal controls hidden; direct API mutations rejected with HTTP 403 Forbidden',
+      expectedResult: 'Edit controls hidden; direct API mutations rejected with HTTP 403 Forbidden',
     });
 
     await mockAuthenticatedSession(page, {

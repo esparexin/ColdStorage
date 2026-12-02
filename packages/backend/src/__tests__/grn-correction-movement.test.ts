@@ -76,19 +76,11 @@ describe('GRN Correction After Movement (grn-correction-movement.test.ts)', () =
       { grnId, amountPaid: 5000, paymentMode: 'Cash', paymentDate: new Date() },
       `usr-correct-move-${tag}`,
     );
-    const del = await deliveryService.createDelivery(
+    await deliveryService.createDelivery(
       facilityId,
       { grnId, smallBags: 40, bigBags: 0 },
       `usr-correct-move-${tag}`,
     );
-    // Historical reversal
-    await DeliveryChallanModel.updateOne({ id: del.delivery.id }, { $set: { status: 'REVERSED' } });
-    const inwardTx = await InventoryTransactionModel.findOne({ grnId, transactionType: 'INWARD_PUTAWAY' }).lean();
-    await InventoryTransactionModel.create({
-      ...inwardTx, _id: undefined, id: `tx-rev-correct-${tag}`, transactionType: 'DELIVERY_REVERSAL',
-      smallQuantity: 40, bigQuantity: 0, referenceId: del.delivery.id,
-      referenceType: 'DELIVERY_REVERSAL', createdBy: `usr-correct-move-${tag}`, createdAt: new Date(),
-    });
     return { facilityId, grnId, token };
   }
 
@@ -104,15 +96,15 @@ describe('GRN Correction After Movement (grn-correction-movement.test.ts)', () =
       .send(body);
   }
 
-  it('refuses structural changes once stock has moved, even after full reversal', async () => {
+  it('refuses structural changes once stock has moved', async () => {
     const { facilityId, grnId, token } = await seedMovedGrn();
 
     const res = await correctFor(facilityId, grnId, token, {
       bags: 180,
-      reason: 'Re-counting after a return',
+      reason: 'Re-counting after partial delivery',
     });
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('may still be corrected');
+    expect(res.body.error).toContain('stock has already been delivered');
 
     const descriptive = await correctFor(facilityId, grnId, token, {
       chamber: 'CH-07',
@@ -122,7 +114,7 @@ describe('GRN Correction After Movement (grn-correction-movement.test.ts)', () =
     expect(descriptive.status).toBe(200);
   });
 
-  it('propagates a chamber correction to the inward leg and the reversed challan', async () => {
+  it('propagates a chamber correction to the inward leg and the active challan', async () => {
     const { facilityId, grnId, token } = await seedMovedGrn();
 
     const res = await correctFor(facilityId, grnId, token, {
@@ -142,11 +134,17 @@ describe('GRN Correction After Movement (grn-correction-movement.test.ts)', () =
     expect(challan?.chamber).toBe('CH-07');
 
     const summary = await deliveryService.getDeliverySummary(facilityId, grnId);
-    expect(summary.remainingDeliveryBalance).toBe(200);
+    expect(summary.remainingDeliveryBalance).toBe(160);
   });
 
-  it('leaves settled outward/reversal ledger rows on the original chamber', async () => {
+  it('updates active outward ledger rows on chamber correction while leaving settled history on original chamber', async () => {
     const { facilityId, grnId, token } = await seedMovedGrn();
+
+    const settledChallan = await DeliveryChallanModel.findOne({ grnId }).lean().exec();
+    await DeliveryChallanModel.updateOne(
+      { id: settledChallan!.id },
+      { $set: { status: 'REVERSED' } },
+    );
 
     const res = await correctFor(facilityId, grnId, token, {
       chamber: 'CH-07',
@@ -154,11 +152,10 @@ describe('GRN Correction After Movement (grn-correction-movement.test.ts)', () =
     });
     expect(res.status).toBe(200);
 
-    // The chamber label moves with live rows only; settled history keeps the
-    // chamber the stock physically sat in when the event was recorded.
+    // Settled non-ISSUED outward history keeps the chamber the stock was recorded in.
     const settled = await InventoryTransactionModel.find({
       grnId,
-      transactionType: { $in: ['OUTWARD_DELIVERY', 'DELIVERY_REVERSAL'] },
+      transactionType: 'OUTWARD_DELIVERY',
     })
       .lean()
       .exec();

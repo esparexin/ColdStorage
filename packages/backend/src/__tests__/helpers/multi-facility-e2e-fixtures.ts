@@ -5,7 +5,6 @@ import { CommodityRateModel } from '../../database/models/commodity-rate.model.j
 import { CounterModel } from '../../database/models/counter.model.js';
 import { CustomerModel } from '../../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../database/models/delivery-reversal.model.js';
 import { FacilityModel } from '../../database/models/facility.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
@@ -138,7 +137,6 @@ export async function cleanupMultiFacilityScenario(scenario: MultiFacilityScenar
   await GrnModel.deleteMany({ facilityId: { $in: facilityIds } });
   await InventoryTransactionModel.deleteMany({ facilityId: { $in: facilityIds } });
   await DeliveryChallanModel.deleteMany({ facilityId: { $in: facilityIds } });
-  await DeliveryReversalModel.deleteMany({ facilityId: { $in: facilityIds } });
   await mongoose.connection
     .collection('rentpayments')
     .deleteMany({ facilityId: { $in: facilityIds } });

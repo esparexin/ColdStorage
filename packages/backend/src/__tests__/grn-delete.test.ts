@@ -9,7 +9,6 @@ import { RentPaymentModel } from '../database/models/rent-payment.model.js';
 import { RentExtensionModel } from '../database/models/rent-extension.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../database/models/delivery-reversal.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { AuditLogModel } from '../database/models/audit-log.model.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
@@ -77,7 +76,6 @@ describe('GRN Delete (Testing Only)', () => {
       rentExtensions: 0,
       inventoryTransactions: 1, // seedGrn creates an INWARD_PUTAWAY ledger row
       deliveryChallans: 0,
-      deliveryReversals: 0,
       internalMovements: 0,
     });
 
@@ -114,10 +112,6 @@ describe('GRN Delete (Testing Only)', () => {
       chamber: 'CH-01', smallBags: 50, bigBags: 0, status: 'REVERSED',
       issuedBy: 'usr-grn-delete-admin',
     });
-    await DeliveryReversalModel.create({
-      id: 'dr-dlt-01', facilityId, deliveryId: 'ch-dlt-01', challanNumber: 'CH-DLT-01',
-      grnId, reason: 'Test reversal', reversedBy: 'usr-grn-delete-admin', reversedAt: new Date(),
-    });
     await InternalMovementModel.create({
       id: 'mv-dlt-01', facilityId, movementType: 'MERGE', movementDate: new Date(),
       targetGrnId: null, targetGrnNumber: null, sourceGrnIds: [], sourceGrnNumbers: [],
@@ -143,7 +137,6 @@ describe('GRN Delete (Testing Only)', () => {
       rentExtensions: 1,
       inventoryTransactions: 1,
       deliveryChallans: 1,
-      deliveryReversals: 1,
       internalMovements: 1,
     });
 
@@ -152,7 +145,6 @@ describe('GRN Delete (Testing Only)', () => {
     expect(await RentExtensionModel.countDocuments({ grnId }).exec()).toBe(0);
     expect(await InventoryTransactionModel.countDocuments({ grnId }).exec()).toBe(0);
     expect(await DeliveryChallanModel.countDocuments({ grnId }).exec()).toBe(0);
-    expect(await DeliveryReversalModel.countDocuments({ grnId }).exec()).toBe(0);
     expect(await InternalMovementModel.countDocuments({ grnId }).exec()).toBe(0);
 
     // Verify audit log entry exists

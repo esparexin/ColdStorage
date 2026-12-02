@@ -1,6 +1,5 @@
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { DeliveryReversalModel } from '../../database/models/delivery-reversal.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
 import { ledgerBagQuantity, ledgerSignedQuantity } from '../inventory/ledger-polarity.js';
@@ -34,14 +33,13 @@ export function getIstMonthlyWindow(date: Date = new Date()): {
 export const APPROVED_RECENT_TYPES = [
   'INWARD_PUTAWAY',
   'OUTWARD_DELIVERY',
-  'DELIVERY_REVERSAL',
 ] as const;
 
-function monthlyLedgerCond(type: string, start: Date, end: Date, mult = 1) {
+function monthlyLedgerCond(type: string, start: Date, end: Date) {
   return {
     $cond: [
       { $and: [{ $eq: ['$transactionType', type] }, { $gte: ['$createdAt', start] }, { $lt: ['$createdAt', end] }] },
-      mult === 1 ? ledgerBagQuantity : { $multiply: [ledgerBagQuantity, mult] },
+      ledgerBagQuantity,
       0,
     ],
   };
@@ -78,12 +76,7 @@ async function fetchLedgerStockData(
               totalBags: { $sum: ledgerSignedQuantity },
               monthlyInward: { $sum: monthlyLedgerCond('INWARD_PUTAWAY', startOfMonth, startOfNextMonth) },
               monthlyDelivered: {
-                $sum: {
-                  $add: [
-                    monthlyLedgerCond('OUTWARD_DELIVERY', startOfMonth, startOfNextMonth),
-                    monthlyLedgerCond('DELIVERY_REVERSAL', startOfMonth, startOfNextMonth, -1),
-                  ],
-                },
+                $sum: monthlyLedgerCond('OUTWARD_DELIVERY', startOfMonth, startOfNextMonth),
               },
             },
           },
@@ -153,24 +146,14 @@ export async function fetchRecentActivityData(facilityId: string) {
   const deliveryIds = recentTxns
     .filter((t) => t.transactionType === 'OUTWARD_DELIVERY')
     .map((t) => t.referenceId);
-  const reversalIds = recentTxns
-    .filter((t) => t.transactionType === 'DELIVERY_REVERSAL')
-    .map((t) => t.referenceId);
 
-  const [challans, reversals] = await Promise.all([
+  const challans =
     deliveryIds.length > 0
-      ? DeliveryChallanModel.find({ facilityId, id: { $in: deliveryIds } })
+      ? await DeliveryChallanModel.find({ facilityId, id: { $in: deliveryIds } })
           .select('id challanNumber')
           .lean()
           .exec()
-      : Promise.resolve([]),
-    reversalIds.length > 0
-      ? DeliveryReversalModel.find({ facilityId, id: { $in: reversalIds } })
-          .select('id challanNumber')
-          .lean()
-          .exec()
-      : Promise.resolve([]),
-  ]);
+      : [];
 
-  return { recentTxns, challans, reversals };
+  return { recentTxns, challans };
 }

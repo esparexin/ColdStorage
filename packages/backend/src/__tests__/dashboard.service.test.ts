@@ -89,26 +89,6 @@ describe('P7 DashboardService stock derivation', () => {
       expect(summary.totalStockBags).toBe(200); // 300 − 100
     });
 
-    it('DELIVERY_REVERSAL restores bags (+quantity)', async () => {
-      await seedLedgerEntries([
-        { ...wheat, transactionType: 'INWARD_PUTAWAY', smallQuantity: 300, bigQuantity: 0 },
-        { ...wheat, transactionType: 'OUTWARD_DELIVERY', smallQuantity: 100, bigQuantity: 0 },
-        { ...wheat, transactionType: 'DELIVERY_REVERSAL', smallQuantity: 100, bigQuantity: 0 },
-      ]);
-      const summary = await dashboardService.getSummary(facilityId);
-      expect(summary.totalStockBags).toBe(300); // 300 − 100 + 100
-    });
-
-    it('does not double-count quantity (sum applied once)', async () => {
-      await seedLedgerEntries([
-        { ...wheat, transactionType: 'INWARD_PUTAWAY', smallQuantity: 100, bigQuantity: 0 },
-        { ...wheat, transactionType: 'OUTWARD_DELIVERY', smallQuantity: 40, bigQuantity: 0 },
-        { ...wheat, transactionType: 'DELIVERY_REVERSAL', smallQuantity: 40, bigQuantity: 0 },
-      ]);
-      const summary = await dashboardService.getSummary(facilityId);
-      expect(summary.totalStockBags).toBe(100);
-    });
-
     it('does not include ledger entries from other facilities', async () => {
       await GrnModel.deleteMany({});
       await seedLedgerEntry({

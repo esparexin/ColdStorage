@@ -33,7 +33,7 @@ const inventoryTransactionSchema = new Schema<InventoryTransactionDoc>(
     transactionType: {
       type: String,
       required: true,
-      enum: ['INWARD_PUTAWAY', 'OUTWARD_DELIVERY', 'DELIVERY_REVERSAL'],
+      enum: ['INWARD_PUTAWAY', 'OUTWARD_DELIVERY'],
       index: true,
     },
     smallQuantity: { type: Number, required: true, min: 0 },
@@ -41,7 +41,7 @@ const inventoryTransactionSchema = new Schema<InventoryTransactionDoc>(
     referenceType: {
       type: String,
       required: true,
-      enum: ['PUT_AWAY', 'DELIVERY', 'DELIVERY_REVERSAL'],
+      enum: ['PUT_AWAY', 'DELIVERY'],
     },
     referenceId: { type: String, required: true, index: true },
     notes: { type: String, trim: true, default: null },

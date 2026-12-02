@@ -212,12 +212,6 @@ export function calculateSeasonalOccupancy(input: SeasonalOccupancyCalculationIn
       if (remaining === 0) {
         finalOutwardDate = new Date(m.date);
       }
-    } else if (m.type === 'DELIVERY_REVERSAL') {
-      netDelivered = Math.max(0, netDelivered - m.deliveredBags);
-      remaining = remaining + m.deliveredBags;
-      if (remaining > 0) {
-        finalOutwardDate = null;
-      }
     }
   }
 

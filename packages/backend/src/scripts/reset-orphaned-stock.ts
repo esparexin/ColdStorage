@@ -3,7 +3,7 @@
  * Do not extend; kept for audit trail only. Requires reviewed migration + recovery plan.
  *
  * An orphaned GRN is a receipt that predates the inward ledger leg: it has no inventory
- * transactions, no delivery challans and no delivery reversals referencing it. Once the ledger
+ * transactions and no delivery challans referencing it. Once the ledger
  * is the balance authority such a receipt reads zero stock and fails reconciliation, so it must
  * be reset rather than migrated — there is no historical movement to backfill.
  *
@@ -85,12 +85,11 @@ async function main(): Promise<void> {
   const nonOrphans: string[] = [];
 
   for (const grn of grns) {
-    const [txnCount, challanCount, reversalCount] = await Promise.all([
+    const [txnCount, challanCount] = await Promise.all([
       db.collection('inventorytransactions').countDocuments({ grnId: grn.id }),
       db.collection('deliverychallans').countDocuments({ grnId: grn.id }),
-      db.collection('deliveryreversals').countDocuments({ grnId: grn.id }),
     ]);
-    if (txnCount + challanCount + reversalCount === 0) {
+    if (txnCount + challanCount === 0) {
       const payments = await db
         .collection('rentpayments')
         .find({ grnId: grn.id }, { projection: { id: 1 } })
@@ -149,12 +148,11 @@ async function main(): Promise<void> {
 
   const targets = orphans.filter((o) => confirmedIds.includes(o.id));
   for (const t of targets) {
-    const [txnCount, challanCount, reversalCount] = await Promise.all([
+    const [txnCount, challanCount] = await Promise.all([
       db.collection('inventorytransactions').countDocuments({ grnId: t.id }),
       db.collection('deliverychallans').countDocuments({ grnId: t.id }),
-      db.collection('deliveryreversals').countDocuments({ grnId: t.id }),
     ]);
-    if (txnCount + challanCount + reversalCount > 0) {
+    if (txnCount + challanCount > 0) {
       throw new Error(
         `Aborting: GRN '${t.grnNumber}' gained movement since the pre-flight. Nothing was deleted.`,
       );
