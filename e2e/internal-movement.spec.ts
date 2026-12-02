@@ -287,7 +287,6 @@ test.describe('Phase 6 — Internal Movement & Groups of Goods', () => {
           resultingBagType: 'S/B',
           repackedSmallBags: 60,
           repackedBigBags: 35,
-          repackVarianceReason: 'Culls and damaged produce removed during sorting',
           remarks: 'Sorted and repacked lot',
         }),
       });

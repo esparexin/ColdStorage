@@ -4,8 +4,8 @@ import { chamberTextSchema, rentalAmountSchema } from './common.js';
 import { facilitySubHeaderSchema, organizationHeaderSchema } from './documents.js';
 
 /**
- * Sorting, Grading & Repacking Labor & Bardana Service Invoice DTO (canonical SRT-INV format).
- * Represents official service invoicing for physical handling, grading, and packaging supplies.
+ * Sorting, Grading & Repacking Labor Service Invoice DTO (canonical SRT-INV format).
+ * Represents official service invoicing for physical handling and grading.
  */
 export const sortingInvoiceDocumentDtoSchema = z.object({
   organization: organizationHeaderSchema,
@@ -31,9 +31,6 @@ export const sortingInvoiceDocumentDtoSchema = z.object({
   varianceReason: z.string().nullable().optional(),
   sortingLaborRate: z.number().min(0).default(0),
   sortingLaborCharge: rentalAmountSchema.default(0),
-  newBagsSupplied: z.number().int().min(0).default(0),
-  newBagRate: z.number().min(0).default(0),
-  bardanaCharge: rentalAmountSchema.default(0),
   totalServiceCharge: rentalAmountSchema.default(0),
   remarks: z.string().nullable().optional(),
   generatedAt: z.coerce.date(),

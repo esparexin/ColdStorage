@@ -18,10 +18,6 @@ export function renderSortingInvoiceTemplate(dto: SortingInvoiceDocumentDto): st
     ? `₹${dto.sortingLaborCharge.toFixed(2)}${dto.sortingLaborRate > 0 ? ` (@ ₹${dto.sortingLaborRate}/bag)` : ''}`
     : '₹0.00 (Not Repacked)';
 
-  const bardanaDetailStr = dto.bardanaCharge > 0
-    ? `₹${dto.bardanaCharge.toFixed(2)} (${dto.newBagsSupplied} bags @ ₹${dto.newBagRate}/bag)`
-    : '₹0.00 (Own bags supplied)';
-
   const bodyContent = `
     <table class="data-table">
       <tr>
@@ -54,9 +50,7 @@ export function renderSortingInvoiceTemplate(dto: SortingInvoiceDocumentDto): st
       </tr>
       <tr>
         <th>Sorting &amp; Repacking Labor</th>
-        <td><strong>${laborDetailStr}</strong></td>
-        <th>New Bags (Bardana) Cost</th>
-        <td><strong>${bardanaDetailStr}</strong></td>
+        <td colspan="3"><strong>${laborDetailStr}</strong></td>
       </tr>
       <tr style="background-color: #f8f9fa;">
         <th>Total Service Invoice Amount</th>

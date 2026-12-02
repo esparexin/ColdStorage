@@ -70,11 +70,9 @@ export interface FormatRepackAuditRemarksParams {
   repackedBig: number;
   resultingBagType: string;
   repackVariance: number;
-  repackVarianceReason?: string | null;
   sortingInvoiceNumber: string;
   totalServiceCharge: number;
   sortingLaborCharge: number;
-  bardanaCharge: number;
   customRemarks: string;
 }
 
@@ -82,8 +80,8 @@ export function formatRepackAuditRemarks(params: FormatRepackAuditRemarksParams)
   const {
     dateStr, previousBags, previousSmall, previousBig, previousBagType,
     actualRepackedBags, repackedSmall, repackedBig, resultingBagType,
-    repackVariance, repackVarianceReason, sortingInvoiceNumber,
-    totalServiceCharge, sortingLaborCharge, bardanaCharge, customRemarks,
+    repackVariance, sortingInvoiceNumber,
+    totalServiceCharge, sortingLaborCharge, customRemarks,
   } = params;
 
   const isSourceHybrid = previousBagType === 'Hybrid' || isHybridBagCategory(previousBagType);
@@ -98,9 +96,8 @@ export function formatRepackAuditRemarks(params: FormatRepackAuditRemarksParams)
     : `${actualRepackedBags} bags (S: ${repackedSmall} • B: ${repackedBig}, BagType: ${resultingBagType})`;
 
   const variancePart = repackVariance !== 0
-    ? ` (Variance: ${repackVariance > 0 ? `+${repackVariance}` : repackVariance} bags${repackVarianceReason ? ` - ${repackVarianceReason}` : ''})`
+    ? ` (Variance: ${repackVariance > 0 ? `+${repackVariance}` : repackVariance} bags)`
     : '';
 
-  const bardanaPart = bardanaCharge > 0 ? `, Bardana: ₹${bardanaCharge}` : '';
-  return `[SORTED & REPACKED on ${dateStr}: ${outCompStr} ➔ ${inCompStr}${variancePart} | Inv #${sortingInvoiceNumber} | Service: ₹${totalServiceCharge} (Labor: ₹${sortingLaborCharge}${bardanaPart}) | ${customRemarks.trim()}]`;
+  return `[SORTED & REPACKED on ${dateStr}: ${outCompStr} ➔ ${inCompStr}${variancePart} | Inv #${sortingInvoiceNumber} | Service: ₹${totalServiceCharge} (Labor: ₹${sortingLaborCharge}) | ${customRemarks.trim()}]`;
 }

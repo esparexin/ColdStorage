@@ -59,8 +59,6 @@ export const mergeGrnInputSchema = z.object({
   referenceWeight: z.number().positive('Reference weight must be greater than zero').max(1000000).nullish(),
   sourcePaymentAmount: z.number().min(0, 'Payment amount cannot be negative').nullish(),
   sourcePaymentMode: paymentModeSchema.nullish(),
-  /** @deprecated Legacy field retained for schema compatibility; ignored on write. */
-  repackVarianceReason: z.string().trim().max(500).nullish(),
   /** Idempotency key for safe retries. Same key returns the existing movement result. */
   idempotencyKey: z.string().trim().min(1).max(100).nullish(),
 });
@@ -166,9 +164,6 @@ export const internalMovementRecordSchema = z.object({
   feePayer: z.enum(['BUYER', 'SELLER']).nullable().optional(),
   sortingInvoiceNumber: z.string().nullable().optional(),
   sortingLaborCharge: z.number().min(0).optional(),
-  bardanaCharge: z.number().min(0).optional(),
-  newBagsSupplied: z.number().int().min(0).optional(),
-  newBagRate: z.number().min(0).optional(),
   totalServiceCharge: z.number().min(0).optional(),
   mergeInvoiceNumber: z.string().nullable().optional(),
   shiftingFeeCharged: z.number().min(0).optional(),

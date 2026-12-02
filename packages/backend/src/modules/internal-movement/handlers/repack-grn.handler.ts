@@ -30,7 +30,6 @@ export async function executeRepackGrn(
   const session = await mongoose.startSession();
   let resultGrn!: Grn, resultMovement!: InternalMovementRecord;
   let repackVariance = 0, sortingLaborCharge = 0, totalServiceCharge = 0, sortingInvoiceNumber = '';
-  const bardanaCharge = 0;
   let previousStock = { total: 0, smallBags: 0, bigBags: 0 };
 
   try {
@@ -88,7 +87,7 @@ export async function executeRepackGrn(
         }
         repackVariance = actualRepackedBags - bal.total;
 
-        // Service Invoicing: Labor only (cold storage never sells bags/bardana)
+        // Service Invoicing: Labor only
         const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
         const isApplicable = commodity?.isHamaliApplicable ?? ((commodity?.hamaliRate ?? 0) > 0);
         let sortingLaborRate = 0;
@@ -183,7 +182,6 @@ export async function executeRepackGrn(
           sortingInvoiceNumber,
           totalServiceCharge,
           sortingLaborCharge,
-          bardanaCharge,
           customRemarks: input.remarks,
         });
         grn.remarks = grn.remarks ? `${grn.remarks} | ${authRemarks}` : authRemarks;
@@ -199,7 +197,7 @@ export async function executeRepackGrn(
           destinationChamber, resultingBagType: input.resultingBagType, sourceBagType: previousStock.total > 0 ? originalBagType : undefined,
           hamaliBags: actualRepackedBags, hamaliRate: sortingLaborRate, hamaliCharge: sortingLaborCharge,
           repackVariance, repackSourceBags: bal.total, referenceWeight: grn.totalBagsWeight,
-          sortingInvoiceNumber, sortingLaborCharge, bardanaCharge: 0, newBagsSupplied: 0, newBagRate: 0, totalServiceCharge,
+          sortingInvoiceNumber, sortingLaborCharge, totalServiceCharge,
           financialSnapshot: {
             rentAmount: rentBal.rentAmount, totalPaid: rentBal.totalPaid,
             remainingBalance: rentBal.remainingBalance, paymentStatus: rentBal.paymentStatus,

@@ -123,15 +123,14 @@ describe('Repack (Sorting) Movement History (Unit)', () => {
         resultingBagType: 'S/B',
         repackVariance: 0,
         sortingInvoiceNumber: 'SRT-2026-0001',
-        totalServiceCharge: 1500,
+        totalServiceCharge: 1000,
         sortingLaborCharge: 1000,
-        bardanaCharge: 500,
         customRemarks: 'Re-bagged into custom sizes',
       });
 
       expect(remarks).toContain('[SORTED & REPACKED on 2026-11-27: 21 bags (Small -5, Big -16, BagType: S/B) ➔ 21 bags (S: 10 • B: 11, BagType: S/B)');
       expect(remarks).toContain('Inv #SRT-2026-0001');
-      expect(remarks).toContain('Service: ₹1500 (Labor: ₹1000, Bardana: ₹500)');
+      expect(remarks).toContain('Service: ₹1000 (Labor: ₹1000)');
       expect(remarks).toContain('Re-bagged into custom sizes');
     });
 
@@ -150,7 +149,6 @@ describe('Repack (Sorting) Movement History (Unit)', () => {
         sortingInvoiceNumber: 'SRT-2026-0002',
         totalServiceCharge: 500,
         sortingLaborCharge: 500,
-        bardanaCharge: 0,
         customRemarks: 'Resorted hybrid lot',
       });
 
