@@ -35,29 +35,53 @@ describe('Database Safety Guard & Environment Isolation', () => {
     );
   });
 
-  it('allows connection strings targeting cold_storage_test or custom test database', () => {
+  it('allows local non-live test URIs and rejects Atlas URIs even when DB name ends in _test', () => {
     const testAtlasUri =
       'mongodb+srv://user:pass@cluster0.nmw9phs.mongodb.net/cold_storage_test?appName=Cluster0';
     const testLocalUri = 'mongodb://127.0.0.1:27017/cold_storage_test';
 
-    expect(() => assertSafeDatabaseTarget(testAtlasUri)).not.toThrow();
+    expect(() => assertSafeDatabaseTarget(testAtlasUri)).toThrow(
+      /FATAL SAFETY VIOLATION: Test process attempted to target a MongoDB Atlas cluster/,
+    );
     expect(() => assertSafeDatabaseTarget(testLocalUri)).not.toThrow();
   });
 
-  it('aborts connectToDatabase before connecting if target is cold_storage', async () => {
+  it('aborts connectToDatabase before connecting if target is cold_storage, Atlas, or missing test config', async () => {
     const liveUri = 'mongodb://127.0.0.1:27017/cold_storage';
+    const atlasTestUri =
+      'mongodb+srv://user:pass@cluster0.nmw9phs.mongodb.net/cold_storage_test?appName=Cluster0';
     await expect(connectToDatabase(liveUri)).rejects.toThrow(
       /FATAL SAFETY VIOLATION: Test process attempted to target live database "cold_storage"/,
     );
+    await expect(connectToDatabase(atlasTestUri)).rejects.toThrow(
+      /FATAL SAFETY VIOLATION: Test process attempted to target a MongoDB Atlas cluster/,
+    );
+    const prevUri = config.mongoUri;
+    config.mongoUri = undefined;
+    try {
+      await expect(connectToDatabase()).rejects.toThrow(
+        /FATAL SAFETY VIOLATION: Explicit isolated test database configuration/,
+      );
+    } finally {
+      config.mongoUri = prevUri;
+    }
   });
 
-  it('fails closed: NODE_ENV=test + Atlas live URI never resolves to cold_storage', () => {
+  it('fails closed: NODE_ENV=test + Atlas live URI never resolves to any DB when MONGODB_TEST_URI is unset', () => {
     expect(process.env.NODE_ENV).toBe('test');
-    const liveAtlasUri =
+    const prevTest = process.env.MONGODB_TEST_URI;
+    const prevUri = process.env.MONGODB_URI;
+    delete process.env.MONGODB_TEST_URI;
+    process.env.MONGODB_URI =
       'mongodb+srv://user:pass@cluster0.nmw9phs.mongodb.net/cold_storage?appName=Cluster0';
-    expect(() => assertSafeDatabaseTarget(liveAtlasUri)).toThrow(/FATAL SAFETY VIOLATION/);
-    // resolveMongoUri() rewrites any inherited live URI to the isolated test DB.
-    expect(resolveMongoUri()).not.toMatch(/\/cold_storage(\?|$)/);
+    try {
+      expect(resolveMongoUri()).toBeUndefined();
+    } finally {
+      if (prevTest === undefined) delete process.env.MONGODB_TEST_URI;
+      else process.env.MONGODB_TEST_URI = prevTest;
+      if (prevUri === undefined) delete process.env.MONGODB_URI;
+      else process.env.MONGODB_URI = prevUri;
+    }
   });
 
   it('rejects bypasses that the previous last-segment parser missed', () => {
@@ -124,7 +148,7 @@ describe('Database Safety Guard & Environment Isolation', () => {
     expect(isLiveDatabaseName('cold_storage_test')).toBe(false);
   });
 
-  it('keeps stock suites on an isolated database even when MONGODB_URI is Atlas', async () => {
+  it('fails closed in stockSuiteUri when MONGODB_URI is Atlas and MONGODB_TEST_URI is unset, and accepts explicit local test URI', async () => {
     const { stockSuiteUri } = await import('./helpers/stock-reset.js');
     const previousTestUri = process.env.MONGODB_TEST_URI;
     const previousUri = process.env.MONGODB_URI;
@@ -132,6 +156,8 @@ describe('Database Safety Guard & Environment Isolation', () => {
       'mongodb+srv://user:pass@cluster0.nmw9phs.mongodb.net/cold_storage?appName=Cluster0';
     delete process.env.MONGODB_TEST_URI;
     try {
+      expect(() => stockSuiteUri()).toThrow(/FATAL SAFETY VIOLATION/);
+      process.env.MONGODB_TEST_URI = 'mongodb://127.0.0.1:27017/cold_storage_test';
       const uri = stockSuiteUri();
       expect(uri).toContain('cold_storage_stock_test');
       expect(uri).not.toMatch(/\/cold_storage(\?|$)/);

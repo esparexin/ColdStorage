@@ -104,29 +104,45 @@ export function resolveJwtSecret(): string {
   );
 }
 
+export function isAtlasMongoUri(uri: string): boolean {
+  const trimmed = uri.trim();
+  return /^mongodb\+srv:\/\//i.test(trimmed) || /\.mongodb\.net(?:[:/?]|$)/i.test(trimmed);
+}
+
 /**
  * Resolves the MongoDB URI with strict environment isolation.
- * In test mode (NODE_ENV === 'test'), tests are strictly forbidden from targeting the live
- * database ('cold_storage'). If MONGODB_TEST_URI is set, it is used; otherwise, the database
- * path of MONGODB_URI (or default fallback) is rewritten to 'cold_storage_test'.
+ * In test mode (NODE_ENV === 'test'), automated tests never inherit or rewrite a live
+ * database ('cold_storage') or MongoDB Atlas cluster URI. Callers must supply either
+ * MONGODB_TEST_URI or a non-Atlas isolated test MONGODB_URI; otherwise fail closed.
  */
 export function resolveMongoUri(): string | undefined {
   if (process.env.NODE_ENV === 'test') {
-    if (process.env.MONGODB_TEST_URI) {
-      return process.env.MONGODB_TEST_URI;
+    const explicitTestUri = process.env.MONGODB_TEST_URI?.trim();
+    if (explicitTestUri) {
+      return explicitTestUri;
     }
-    const baseUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cold_storage_test';
-    const [withoutQuery, query] = baseUri.split('?');
+    const envUri = process.env.MONGODB_URI?.trim();
+    if (!envUri || isAtlasMongoUri(envUri)) {
+      return undefined;
+    }
+    const [withoutQuery] = envUri.split('?');
     const lastSlash = withoutQuery.lastIndexOf('/');
-    const server = lastSlash === -1 ? withoutQuery : withoutQuery.slice(0, lastSlash);
-    return `${server}/cold_storage_test${query ? `?${query}` : ''}`;
+    const dbName = lastSlash === -1 ? '' : withoutQuery.slice(lastSlash + 1).toLowerCase();
+    if (!dbName || dbName === 'cold_storage') {
+      return undefined;
+    }
+    return envUri;
   }
   return process.env.MONGODB_URI;
 }
 
 const resolvedMongoUri = resolveMongoUri();
-if (process.env.NODE_ENV === 'test' && resolvedMongoUri) {
-  process.env.MONGODB_URI = resolvedMongoUri;
+if (process.env.NODE_ENV === 'test') {
+  if (resolvedMongoUri) {
+    process.env.MONGODB_URI = resolvedMongoUri;
+  } else {
+    delete process.env.MONGODB_URI;
+  }
 }
 
 export const config: AppConfig = {

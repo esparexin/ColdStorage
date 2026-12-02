@@ -4,6 +4,9 @@ import {
   MONGO_SERVER_SELECTION_TIMEOUT_MS,
   MONGO_SOCKET_TIMEOUT_MS,
   assertSafeDatabaseTarget,
+  extractDatabaseName,
+  isAtlasUri,
+  isLiveDatabaseName,
 } from '../../database/connection.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
@@ -47,11 +50,21 @@ export async function resetStockCollections(): Promise<void> {
 const STOCK_SUITE_DB = 'cold_storage_stock_test';
 
 export function stockSuiteUri(): string {
-  // Test isolation: never inherit a live Atlas server. Prefer the explicit
-  // test override, otherwise use localhost. The live `cold_storage` database
-  // (Atlas or local) is never a valid stock-suite target.
-  const candidate =
-    process.env.MONGODB_TEST_URI || 'mongodb://127.0.0.1:27017/cold_storage_test';
+  // Test isolation: require an explicit isolated non-Atlas test URI and never inherit Atlas/live.
+  const explicit = process.env.MONGODB_TEST_URI?.trim();
+  const envUri = process.env.MONGODB_URI?.trim();
+  let candidate = explicit;
+  if (!candidate && envUri && !isAtlasUri(envUri)) {
+    const dbName = extractDatabaseName(envUri);
+    if (dbName && !isLiveDatabaseName(dbName)) {
+      candidate = envUri;
+    }
+  }
+  if (!candidate) {
+    throw new Error(
+      'FATAL SAFETY VIOLATION: Stock test suite requires an explicit isolated test database URI (MONGODB_TEST_URI or safe local test MONGODB_URI).',
+    );
+  }
   const [withoutQuery, query] = candidate.split('?');
   const lastSlash = withoutQuery.lastIndexOf('/');
   const server = lastSlash === -1 ? withoutQuery : withoutQuery.slice(0, lastSlash);

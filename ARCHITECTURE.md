@@ -38,7 +38,7 @@ Every shared DTO, enum, validation rule, date helper, and pure billing calculati
 - **Database Access (SSOT)**:
   - `database/connection.ts` is the sole permitted database connection entrypoint (enforced by `scripts/check-db-connection-governance.sh`).
   - `database/indexes.ts` inspects and reconciles database indexes.
-  - 20 Mongoose models under `database/models/`: `asset.model.ts`, `audit-log.model.ts`, `backup-log.model.ts`, `commodity-rate.model.ts`, `commodity.model.ts`, `counter.model.ts`, `customer.model.ts`, `delivery-challan.model.ts`, `delivery-reversal.model.ts`, `facility.model.ts`, `grn.model.ts`, `group.model.ts`, `internal-movement.model.ts`, `inventory-transaction.model.ts`, `rent-extension.model.ts`, `rent-payment.model.ts`, `role.model.ts`, `session.model.ts`, `system-settings.model.ts`, `user.model.ts`.
+  - 19 Mongoose models under `database/models/`: `asset.model.ts`, `audit-log.model.ts`, `backup-log.model.ts`, `commodity-rate.model.ts`, `commodity.model.ts`, `counter.model.ts`, `customer.model.ts`, `delivery-challan.model.ts`, `facility.model.ts`, `grn.model.ts`, `group.model.ts`, `internal-movement.model.ts`, `inventory-transaction.model.ts`, `rent-extension.model.ts`, `rent-payment.model.ts`, `role.model.ts`, `session.model.ts`, `system-settings.model.ts`, `user.model.ts`. (`DeliveryReversal` has been decommissioned; backup/restore covers all 16 persisted business collections.)
 - **Cross-Cutting Middleware (`middleware/`)**:
   - `auth.middleware.ts`, `rbac.middleware.ts`, `facility.middleware.ts`
   - `security.middleware.ts`, `compression.middleware.ts`, `rate-limiter.middleware.ts`, `memory-rate-limit.store.ts`, `rate-limit-ip.helper.ts`.
@@ -68,7 +68,7 @@ All code modifications must preserve these verified domain rules (from `docs/00-
 2. **Bag Types & Weight Authority**: Controlled bag vocabulary is `S`, `B`, or `S+B`. Actual/weighbridge weight is authoritative over nominal calculated weight.
 3. **Document & Numbering Separation**: Inward Receipt Number (`RCPT-<FY>-<GRN Number>`) derives from GR Number; Delivery Challan (`CHL-...`), Rent Receipt (`RRCPT-...`), and Sorting/Merge invoices remain separate document families; `G.P. Number` has no automatic sequence.
 4. **Cold Storage Ground Reality Invariants** (checked automatically by `scripts/check-anti-speculation.sh`):
-   - **Storage Rent & Hamali Only**: Zero merchandise or bardana/gunny bag charges in repack UI forms.
+   - **Storage Rent & Hamali Only**: Zero merchandise or gunny-bag supply charges in contracts, models, invoices, or UI forms.
    - **No Small/Big Classification at Inward Intake**: Grading happens downstream at sorting/repack/dispatch, not on `CreateGrnModal`.
    - **No Bureaucratic Repack Variance Gates**: Do not force 1:1 count equality or variance reason inputs.
    - **No Synthetic Carry-Forward on Lot Merge**: `finalCarriedRent = 0` in `merge-grn.handler.ts` — surviving target GRNs do not inherit artificial historical rent debt.
@@ -81,10 +81,10 @@ All code modifications must preserve these verified domain rules (from `docs/00-
 
 ## 4. Database Safety & Isolated Testing Architecture
 
-- **Environment Loading Hazard & Safeguard**: `packages/backend/src/config.ts` loads root `.env.local` before reading `process.env`. When `MONGODB_TEST_URI` is unset, `resolveMongoUri()` (`config.ts#L113-L125`) rewrites the database path of `MONGODB_URI` to `cold_storage_test`. If `.env.local` sets `MONGODB_URI` to an Atlas cluster (`mongodb+srv://.../cold_storage`), running backend tests **without** setting `MONGODB_TEST_URI` will rewrite `.env.local`'s URI to `<Atlas>/cold_storage_test` instead of local MongoDB.
+- **Fail-Closed Isolated Test Configuration**: `packages/backend/src/config.ts` loads `.env.local` (`override: false`), but under `NODE_ENV === 'test'`, `resolveMongoUri()` never inherits or rewrites a MongoDB Atlas URI (`mongodb+srv://` / `.mongodb.net`) or live `cold_storage` database. When `MONGODB_TEST_URI` is unset and `.env.local` targets Atlas or live `cold_storage`, `resolveMongoUri()` returns `undefined` (clearing inherited `process.env.MONGODB_URI`), and `connectToDatabase()` fails closed with `FATAL SAFETY VIOLATION`.
 - **Required Local Test Target**: Run backend tests locally with `MONGODB_TEST_URI=mongodb://127.0.0.1:27017/cold_storage_test` against the local MongoDB replica set (`rs0` on `127.0.0.1:27017`), which isolates both `cold_storage_test` and `cold_storage_stock_test` (`packages/backend/src/__tests__/helpers/stock-reset.ts`) from Atlas and live `cold_storage`.
-- **Test Mode Fail-Closed Guard**: `assertSafeDatabaseTarget()` in `packages/backend/src/database/connection.ts` aborts connection attempts targeting `cold_storage` whenever `NODE_ENV === 'test'`.
-- **Open Phase 1 Safety Scope**: Production/staging destructive operations, testing-only routes/UI gated solely on `NODE_ENV !== 'production'`, and unguarded maintenance scripts require fail-closed non-`NODE_ENV` database-target checks and explicit opt-in guards (slated for Phase 1).
+- **Test Mode Fail-Closed Guard**: `assertSafeDatabaseTarget()` in `packages/backend/src/database/connection.ts` aborts any test connection targeting live `cold_storage`, an unnamed database, or a MongoDB Atlas URI (`mongodb+srv://` / `.mongodb.net`).
+- **Destructive Route Hardening**: Testing-only `DELETE /api/facilities/:facilityId/grns/:grnId` and its frontend delete dialog have been removed. Migration/reset scripts (`migrate-free-text-chamber.ts`, `reset-orphaned-stock.ts`) retain `assertSafeDatabaseTarget` + `--apply` + `--allow-live` safeguards; Phase 1 RBAC/auth/financial bypass guards remain slated for follow-up PRs.
 
 ---
 

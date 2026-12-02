@@ -1,7 +1,7 @@
 import dns from 'node:dns';
 import mongoose from 'mongoose';
 import type { DatabaseState } from '@cold-storage/contracts';
-import { config } from '../config.js';
+import { config, isAtlasMongoUri } from '../config.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -72,26 +72,23 @@ export function extractDatabaseName(uri: string): string {
   }
 }
 
-/**
- * Validates that a connection target URI is safe for the active environment.
- *
- * In test mode, targeting the live database is strictly prohibited, so a test
- * suite can never wipe or mutate production data. Two bypasses are closed here
- * relative to the previous implementation:
- *   - a trailing slash or a differently-cased / differently-named live database
- *     is now detected, because the name comes from the driver's parser and is
- *     compared case-insensitively against both the exact name and any name
- *     that resolves to it;
- *   - the guard no longer silently no-ops for any NODE_ENV other than exactly
- *     'test'. In a non-test environment the check is simply not applicable, but
- *     callers pass the resolved live name explicitly, so the restored check in
- *     connectToDatabase also covers an already-open connection.
- */
+export { isAtlasMongoUri as isAtlasUri };
+
+/** Validates that a URI is isolated and non-live in test mode. */
 export function assertSafeDatabaseTarget(uri: string): void {
   const dbName = extractDatabaseName(uri);
-  if (isLiveDatabaseName(dbName) && process.env.NODE_ENV === 'test') {
+  if (process.env.NODE_ENV !== 'test') return;
+  if (isLiveDatabaseName(dbName)) {
     throw new Error(
       `FATAL SAFETY VIOLATION: Test process attempted to target live database "${dbName}". Aborting to prevent data corruption.`,
+    );
+  }
+  if (!dbName) {
+    throw new Error('FATAL SAFETY VIOLATION: Test process attempted to connect without an isolated database name.');
+  }
+  if (isAtlasMongoUri(uri)) {
+    throw new Error(
+      'FATAL SAFETY VIOLATION: Test process attempted to target a MongoDB Atlas cluster. Automated tests must use an isolated non-Atlas test database.',
     );
   }
 }
@@ -104,6 +101,11 @@ export function isLiveDatabaseName(dbName: string): boolean {
 export async function connectToDatabase(uri?: string): Promise<boolean> {
   const mongoUri = uri || config.mongoUri;
   if (!mongoUri) {
+    if (process.env.NODE_ENV === 'test') {
+      throw new Error(
+        'FATAL SAFETY VIOLATION: Explicit isolated test database configuration (MONGODB_TEST_URI or safe local test MONGODB_URI) is required in test mode.',
+      );
+    }
     if (process.env.NODE_ENV === 'production') {
       throw new Error('MONGODB_URI environment variable is required in production.');
     }
@@ -192,7 +194,7 @@ export async function connectToDatabase(uri?: string): Promise<boolean> {
     logger.warn('MongoDB connect slow', { connectMs });
   }
 
-  if (process.env.NODE_ENV === 'test' && mongoose.connection.name === 'cold_storage') {
+  if (process.env.NODE_ENV === 'test' && isLiveDatabaseName(mongoose.connection.name || '')) {
     await mongoose.disconnect();
     throw new Error(
       'FATAL SAFETY VIOLATION: Test process connected to live database "cold_storage". Aborting to prevent data corruption.',
