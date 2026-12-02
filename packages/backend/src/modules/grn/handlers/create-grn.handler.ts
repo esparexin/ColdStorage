@@ -7,9 +7,7 @@ import {
   isBagCompositionVerified,
   normalizeBagComposition,
   rentMonthsForType,
-  type CreateGrnInput,
-  type Grn,
-  type GrnAcknowledgement,
+  type CreateGrnInput, type Grn, type GrnAcknowledgement,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { CustomerModel } from '../../../database/models/customer.model.js';
@@ -22,6 +20,7 @@ import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { commodityRateService } from '../../commodities/commodity-rate.service.js';
 import { toGrnAcknowledgement, toGrnEntity } from '../grn.mappers.js';
 import { withMongoRetry } from '../../common/mongo-retry.helper.js';
+import { toEqId } from '../../../utils/query-sanitizer.js';
 
 export interface CreateGrnOptions {
   /** Fail closed when true (interactive writes). False keeps the CSV legacy path. */
@@ -35,7 +34,7 @@ export async function createGrn(
   opts?: CreateGrnOptions,
 ): Promise<{ grn: Grn; acknowledgement: GrnAcknowledgement }> {
   // 1. Verify Facility exists and is active
-  const facility = await FacilityModel.findOne({ id: facilityId }).lean().exec();
+  const facility = await FacilityModel.findOne({ id: toEqId(facilityId) }).lean().exec();
   if (!facility) {
     throw new Error(`Facility '${facilityId}' not found`);
   }
@@ -44,7 +43,7 @@ export async function createGrn(
   }
 
   // 2. Verify Customer exists, is active, and is assigned to facility
-  const customer = await CustomerModel.findOne({ id: input.customerId }).lean().exec();
+  const customer = await CustomerModel.findOne({ id: toEqId(input.customerId) }).lean().exec();
   if (!customer) {
     throw new Error(`Customer '${input.customerId}' not found`);
   }
@@ -56,7 +55,7 @@ export async function createGrn(
   }
 
   // 3. Verify Commodity exists and is active
-  const commodity = await CommodityModel.findOne({ id: input.commodityId }).lean().exec();
+  const commodity = await CommodityModel.findOne({ id: toEqId(input.commodityId) }).lean().exec();
   if (!commodity) {
     throw new Error(`Commodity '${input.commodityId}' not found`);
   }
@@ -130,7 +129,7 @@ export async function createGrn(
         // GR Number is operator-entered (four digits, contract-validated) and is the sole business key.
         // Uniqueness is per facility; the unique index is the concurrent-write backstop.
         const grnNumber = input.grnNumber;
-        const existingGrn = await GrnModel.findOne({ facilityId, grnNumber }, null, { session });
+        const existingGrn = await GrnModel.findOne({ facilityId: toEqId(facilityId), grnNumber: toEqId(grnNumber) }, null, { session });
         if (existingGrn) {
           throw new Error(`GRN '${grnNumber}' already exists for this facility.`);
         }

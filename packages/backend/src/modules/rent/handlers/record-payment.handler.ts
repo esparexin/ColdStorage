@@ -19,6 +19,7 @@ import { rentRepository } from '../rent.repository.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
 import { withMongoRetry } from '../../common/mongo-retry.helper.js';
+import { toEqId } from '../../../utils/query-sanitizer.js';
 
 export function toPaymentEntity(doc: RentPaymentDoc): RentPayment {
   return {
@@ -59,12 +60,10 @@ export async function executeRecordPayment(
       session.withTransaction(async () => {
               // 1. Acquire exclusive write-lock on the canonical GRN inside transaction
               const grn = await GrnModel.findOneAndUpdate(
-                { id: input.grnId, facilityId },
+                { id: toEqId(input.grnId), facilityId: toEqId(facilityId) },
                 { $set: { updatedAt: new Date() } },
                 { session, new: true },
-              )
-                .lean<GrnDoc>()
-                .exec();
+              ).lean<GrnDoc>().exec();
 
               if (!grn) {
                 throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
@@ -119,7 +118,7 @@ export async function executeRecordPayment(
 
               if (input.deliveryId) {
                 targetedDeliveryDoc = await DeliveryChallanModel.findOne(
-                  { id: input.deliveryId, facilityId, grnId: grn.id, status: 'ISSUED' },
+                  { id: toEqId(input.deliveryId), facilityId: toEqId(facilityId), grnId: grn.id, status: 'ISSUED' },
                   null,
                   { session },
                 );

@@ -10,6 +10,8 @@ import { BackupLogModel } from '../database/models/backup-log.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
 import { SystemSettingsModel } from '../database/models/system-settings.model.js';
 import { UserModel } from '../database/models/user.model.js';
+import { readBackupArchive } from '../modules/backup/backup-restore.service.js';
+import { commodityRateService } from '../modules/commodities/commodity-rate.service.js';
 import { seedAuditBackupMasterData, seedAuditBackupTokens } from './helpers/audit-backup-fixtures.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 
@@ -85,5 +87,13 @@ describe('BKP-03 backup download/inspect/restore', () => {
       .set('Authorization', `Bearer ${superAdminToken}`)
       .send({ backupId, confirm: 'wrong', dryRun: true });
     expect(bad.status).toBe(400);
+  });
+
+  it('rejects MongoDB operator-injection objects on hardened read queries', async () => {
+    const trigger = await request(app).post('/api/backups/trigger').set('Authorization', `Bearer ${superAdminToken}`).send({});
+    expect(trigger.status).toBe(201);
+
+    await expect(readBackupArchive({ $ne: '' } as unknown as string)).rejects.toThrow('BACKUP_NOT_FOUND');
+    await expect(commodityRateService.getRate({ $ne: '' } as unknown as string, 'Seasonal')).resolves.toBeNull();
   });
 });

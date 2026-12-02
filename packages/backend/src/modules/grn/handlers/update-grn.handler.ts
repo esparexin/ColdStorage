@@ -18,6 +18,7 @@ import {
 } from './grn-edit-audit.js';
 import { assertCorrectionAllowed, isStructuralEdit } from './grn-edit-guards.js';
 import { applyDescriptiveEdits, persistCorrection } from './grn-edit-persist.js';
+import { toEqId } from '../../../utils/query-sanitizer.js';
 
 /**
  * Full edit of an inward receipt.
@@ -40,7 +41,7 @@ export async function correctGrn(
   try {
     await session.withTransaction(async () => {
       const grn = await GrnModel.findOneAndUpdate(
-        { id: grnId, facilityId },
+        { id: toEqId(grnId), facilityId: toEqId(facilityId) },
         { $set: { updatedAt: new Date() } },
         { session, new: true },
       )
@@ -75,9 +76,7 @@ export async function correctGrn(
       const inwardUpdate: Record<string, unknown> = {};
 
       if (input.customerId !== undefined) {
-        const customer = await CustomerModel.findOne({ id: input.customerId })
-          .lean()
-          .exec();
+        const customer = await CustomerModel.findOne({ id: toEqId(input.customerId) }).lean().exec();
         if (!customer) {
           throw new Error(`Customer '${input.customerId}' not found`);
         }
@@ -98,7 +97,7 @@ export async function correctGrn(
       }
 
       if (input.commodityId !== undefined) {
-        const commodity = await CommodityModel.findOne({ id: input.commodityId })
+        const commodity = await CommodityModel.findOne({ id: toEqId(input.commodityId) })
           .lean()
           .exec();
         if (!commodity) {
@@ -164,7 +163,7 @@ export async function correctGrn(
 
       if (input.commodityId !== undefined || bagEdit.wantsBagsChange) {
         const commId = input.commodityId ?? grn.commodityId;
-        const comm = await CommodityModel.findOne({ id: commId }).lean().exec();
+        const comm = await CommodityModel.findOne({ id: toEqId(commId) }).lean().exec();
         const commodityChanged = input.commodityId !== undefined && input.commodityId !== grn.commodityId;
         const rate = resolveEffectiveHamaliRate(commodityChanged ? null : grn.hamaliRate, comm);
         update.hamaliRate = rate;
