@@ -1,0 +1,126 @@
+import { randomUUID } from 'node:crypto';
+import type mongoose from 'mongoose';
+import type { PaymentMode, RentPayment } from '@cold-storage/contracts';
+import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
+import { counterService } from '../common/counter.service.js';
+import { computeRentBalance, type RentBalance } from '../common/rent-balance.js';
+import { rentRepository, toPaymentEntity } from '../rent/rent.repository.js';
+
+export interface InsertMovementChallanParams {
+  idPrefix: string;
+  facilityId: string;
+  grnId: string;
+  grnNumber: string;
+  customerId: string;
+  customerName: string;
+  commodityId: string;
+  commodityName: string;
+  chamber: string;
+  bagType: string;
+  smallBags: number;
+  bigBags: number;
+  marks: string | null;
+  rentCharge: number;
+  remarks: string;
+  date: Date;
+  userId: string;
+  session: mongoose.ClientSession;
+}
+
+/** Inserts an ISSUED internal-movement settlement or billing delivery challan inside the session. */
+export async function insertInternalMovementChallanBill(
+  params: InsertMovementChallanParams,
+): Promise<{ deliveryId: string; challanNumber: string }> {
+  const challanNumber = await counterService.generateDeliveryChallanNumber(
+    params.facilityId,
+    params.date,
+    params.session,
+  );
+  const deliveryId = `${params.idPrefix}-${randomUUID()}`;
+
+  await DeliveryChallanModel.create(
+    [
+      {
+        id: deliveryId,
+        facilityId: params.facilityId,
+        challanNumber,
+        date: params.date,
+        grnId: params.grnId,
+        grnNumber: params.grnNumber,
+        customerId: params.customerId,
+        customerName: params.customerName,
+        commodityId: params.commodityId,
+        commodityName: params.commodityName,
+        chamber: params.chamber,
+        bagType: params.bagType,
+        smallBags: params.smallBags,
+        bigBags: params.bigBags,
+        marks: params.marks,
+        gpNumber: null,
+        rentCharge: params.rentCharge,
+        status: 'ISSUED',
+        issuedBy: params.userId,
+        remarks: params.remarks,
+      },
+    ],
+    { session: params.session, ordered: true },
+  );
+
+  return { deliveryId, challanNumber };
+}
+
+/** Records a transfer settlement receipt inside the transaction session. */
+export async function recordTransferSettlementPayment(params: {
+  facilityId: string;
+  grnId: string;
+  grnNumber: string;
+  billedCustomerId: string;
+  billedCustomerName: string;
+  newCustomerName: string;
+  deliveryId: string;
+  challanNumber: string;
+  amountPaid: number;
+  paymentMode: PaymentMode;
+  paymentNotes?: string | null;
+  movementDate: Date;
+  totalDue: number;
+  totalPaid: number;
+  remainingBalance: number;
+  userId: string;
+  session: mongoose.ClientSession;
+}): Promise<{ paymentRecord: RentPayment; effectiveRentBal: RentBalance }> {
+  const {
+    facilityId, grnId, grnNumber, billedCustomerId, billedCustomerName, newCustomerName,
+    deliveryId, challanNumber, amountPaid, paymentMode, paymentNotes, movementDate,
+    totalDue, totalPaid, remainingBalance, userId, session,
+  } = params;
+  if (amountPaid > remainingBalance) {
+    throw new Error(
+      `Requested settlement ₹${amountPaid} exceeds remaining rent balance of ₹${remainingBalance}`,
+    );
+  }
+  const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, movementDate, session);
+  const paymentDoc = await rentRepository.createPayment(
+    {
+      id: `rp-${randomUUID()}`,
+      facilityId,
+      grnId,
+      grnNumber,
+      customerId: billedCustomerId,
+      customerName: billedCustomerName,
+      deliveryId,
+      challanNumber,
+      receiptNumber,
+      amountPaid,
+      paymentMode,
+      paymentDate: movementDate,
+      notes: paymentNotes?.trim() || `Settled upon ownership transfer to ${newCustomerName}`,
+      createdBy: userId,
+    },
+    session,
+  );
+  return {
+    paymentRecord: toPaymentEntity(paymentDoc),
+    effectiveRentBal: computeRentBalance(totalDue, totalPaid + amountPaid),
+  };
+}

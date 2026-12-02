@@ -135,5 +135,25 @@ describe('validateMergeRepackedCounts (Unit)', () => {
       }),
     ).toThrow('Confirmed small and big bag counts are required when merging lots with unverified composition');
   });
+
+  it('rejects merge dates predating target receipt and future-season sources via extracted guard', () => {
+    expect(() =>
+      validateMergeRepackedCounts({
+        targetGrn: { ...targetGrn, date: new Date('2026-05-10'), isCompositionVerified: true },
+        sourceGrns: [{ ...sourceGrn, date: new Date('2026-04-10'), isCompositionVerified: true }],
+        totalMovedBags: 96,
+        movementDate: new Date('2026-05-01'),
+      }),
+    ).toThrow('Merge date cannot predate target GRN');
+
+    expect(() =>
+      validateMergeRepackedCounts({
+        targetGrn: { ...targetGrn, date: new Date('2024-05-10'), isCompositionVerified: true },
+        sourceGrns: [{ ...sourceGrn, date: new Date('2026-04-10'), isCompositionVerified: true }],
+        totalMovedBags: 96,
+        movementDate: new Date('2026-06-01'),
+      }),
+    ).toThrow('Season incompatibility: cannot merge future Season');
+  });
 });
 

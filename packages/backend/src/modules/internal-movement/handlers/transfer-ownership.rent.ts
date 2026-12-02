@@ -1,17 +1,14 @@
 import mongoose from 'mongoose';
-import { randomUUID } from 'node:crypto';
 import type { RentPayment, RentType, TransferOwnershipInput } from '@cold-storage/contracts';
 import { toExcludedPeriodKeys } from '@cold-storage/contracts';
-import { counterService } from '../../common/counter.service.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { rentRepository } from '../../rent/rent.repository.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
-import { toPaymentEntity } from '../../rent/handlers/record-payment.handler.js';
 import { computeExpectedDeliveryRent } from '../../delivery/handlers/delivery-rent.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
+import { insertInternalMovementChallanBill, recordTransferSettlementPayment } from '../movement-challan.helper.js';
 
 export interface CalculateTransferDuesParams {
   facilityId: string;
@@ -122,28 +119,9 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
   settlementChallanNumber?: string | null;
 }> {
   const {
-    facilityId,
-    grnId,
-    grnNumber,
-    sourceCustomerId,
-    sourceCustomerName,
-    newCustomerId,
-    newCustomerName,
-    commodityId,
-    commodityName,
-    chamber,
-    resultingBagType,
-    confSmall,
-    confBig,
-    movementDate,
-    totalDue,
-    totalPaid,
-    rentBal,
-    effectiveObligation,
-    transferHamaliShare,
-    input,
-    userId,
-    session,
+    facilityId, grnId, grnNumber, sourceCustomerId, sourceCustomerName, newCustomerId, newCustomerName,
+    commodityId, commodityName, chamber, resultingBagType, confSmall, confBig, movementDate,
+    totalDue, totalPaid, rentBal, effectiveObligation, transferHamaliShare, input, userId, session,
   } = params;
 
   let effectiveRentBal = rentBal;
@@ -157,82 +135,52 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
     const roleLabel = isPayLater ? `Transferee: ${newCustomerName}` : `Transferor: ${sourceCustomerName}`;
     const remarks = `Ownership Transfer Settlement (Assigned to ${roleLabel}) for GRN ${grnNumber}`;
 
-    const challanNumber = await counterService.generateDeliveryChallanNumber(
+    const { deliveryId, challanNumber } = await insertInternalMovementChallanBill({
+      idPrefix: 'del-trf',
       facilityId,
-      movementDate,
+      grnId,
+      grnNumber,
+      customerId: billedCustomerId,
+      customerName: billedCustomerName,
+      commodityId,
+      commodityName: commodityName || 'Commodity',
+      chamber: chamber || 'N/A',
+      bagType: resultingBagType,
+      smallBags: confSmall,
+      bigBags: confBig,
+      marks: null,
+      rentCharge: effectiveObligation !== undefined ? Math.min(rentBal.remainingBalance, effectiveObligation + (transferHamaliShare ?? 0)) : rentBal.remainingBalance,
+      remarks,
+      date: movementDate,
+      userId,
       session,
-    );
-    const deliveryId = `del-trf-${randomUUID()}`;
+    });
     settlementChallanNumber = challanNumber;
-
-    await DeliveryChallanModel.create(
-      [
-        {
-          id: deliveryId,
-          facilityId,
-          challanNumber,
-          date: movementDate,
-          grnId,
-          grnNumber,
-          customerId: billedCustomerId,
-          customerName: billedCustomerName,
-          commodityId,
-          commodityName: commodityName || 'Commodity',
-          chamber: chamber || 'N/A',
-          bagType: resultingBagType,
-          smallBags: confSmall,
-          bigBags: confBig,
-          marks: null,
-          gpNumber: null,
-          rentCharge: effectiveObligation !== undefined ? Math.min(rentBal.remainingBalance, effectiveObligation + (transferHamaliShare ?? 0)) : rentBal.remainingBalance,
-          status: 'ISSUED',
-          issuedBy: userId,
-          remarks,
-        },
-      ],
-      { session, ordered: true },
-    );
 
     if (
       input.paymentDecision === 'SETTLE_NOW' &&
       input.settlementDetails &&
       input.settlementDetails.amountPaid > 0
     ) {
-      const { amountPaid, paymentMode, paymentNotes } = input.settlementDetails;
-      if (amountPaid > rentBal.remainingBalance) {
-        throw new Error(
-          `Requested settlement ₹${amountPaid} exceeds remaining rent balance of ₹${rentBal.remainingBalance}`,
-        );
-      }
-
-      const receiptNumber = await counterService.generateRentReceiptNumber(
+      ({ paymentRecord, effectiveRentBal } = await recordTransferSettlementPayment({
         facilityId,
+        grnId,
+        grnNumber,
+        billedCustomerId,
+        billedCustomerName,
+        newCustomerName,
+        deliveryId,
+        challanNumber,
+        amountPaid: input.settlementDetails.amountPaid,
+        paymentMode: input.settlementDetails.paymentMode,
+        paymentNotes: input.settlementDetails.paymentNotes,
         movementDate,
+        totalDue,
+        totalPaid,
+        remainingBalance: rentBal.remainingBalance,
+        userId,
         session,
-      );
-      const paymentDoc = await rentRepository.createPayment(
-        {
-          id: `rp-${randomUUID()}`,
-          facilityId,
-          grnId,
-          grnNumber,
-          customerId: billedCustomerId,
-          customerName: billedCustomerName,
-          deliveryId,
-          challanNumber,
-          receiptNumber,
-          amountPaid,
-          paymentMode,
-          paymentDate: movementDate,
-          notes: paymentNotes?.trim() || `Settled upon ownership transfer to ${newCustomerName}`,
-          createdBy: userId,
-        },
-        session,
-      );
-      paymentRecord = toPaymentEntity(paymentDoc);
-
-      const updatedTotalPaid = totalPaid + amountPaid;
-      effectiveRentBal = computeRentBalance(totalDue, updatedTotalPaid);
+      }));
     }
   }
 
