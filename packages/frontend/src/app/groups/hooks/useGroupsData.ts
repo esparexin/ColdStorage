@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Customer, Group } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { requestWithAuth } from '@/lib/api-client';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
+import { parseApiResponse, requestApiJson } from '@/lib/api-response';
 
 export const GROUP_PAGE_SIZE = 20;
 
@@ -29,9 +29,9 @@ export function useGroupsData(selectedFacilityId: string | null) {
       const res = await cachedRequestWithAuth(
         `/api/customers?facilityId=${encodeURIComponent(selectedFacilityId)}`,
       );
-      if (res.ok) {
-        const data = (await res.json()) as { items?: Customer[] };
-        setCustomers((data.items ?? []).filter((c) => c.isActive));
+      const parsed = await parseApiResponse<{ items?: Customer[] }>(res);
+      if (parsed.ok) {
+        setCustomers((parsed.data.items ?? []).filter((c) => c.isActive));
       }
     } catch {
       // Lookups fail gracefully without halting UI
@@ -58,13 +58,7 @@ export function useGroupsData(selectedFacilityId: string | null) {
       }
 
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups?${params.toString()}`;
-      const res = await requestWithAuth(url);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
-      }
-
-      const data = (await res.json()) as { items?: Group[]; total?: number };
+      const data = await requestApiJson<{ items?: Group[]; total?: number }>(url);
       if (!isCurrent()) return;
 
       setGroups(data.items ?? []);

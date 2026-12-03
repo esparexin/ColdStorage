@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import type { DeliveryChallan, Grn } from '@cold-storage/contracts';
 import { Badge, DataTable, type DataTableColumn } from '@/components/ui';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import { formatDisplayDate } from '@/lib/date-format';
 import { formatOutwardCompositionText } from './grnOutwardDetails.helper';
 import styles from './GrnMergedDetailsTable.module.css';
@@ -71,16 +71,12 @@ export function GrnOutwardDetailsTable({ currentGrn }: GrnOutwardDetailsTablePro
     let active = true;
     if (!currentGrn.facilityId || !currentGrn.id || (currentGrn.netDeliveredBags ?? 0) <= 0) return;
 
-    requestWithAuth(
+    requestApiJson<{ deliveries?: DeliveryChallan[] }>(
       `/api/facilities/${encodeURIComponent(currentGrn.facilityId)}/grns/${encodeURIComponent(currentGrn.id)}/deliveries`,
     )
-      .then(async (res) => {
-        if (!active) return;
-        if (res.ok) {
-          const data = (await res.json()) as { deliveries?: DeliveryChallan[] };
-          if (Array.isArray(data.deliveries)) {
-            setDeliveries(data.deliveries);
-          }
+      .then((data) => {
+        if (active && Array.isArray(data.deliveries)) {
+          setDeliveries(data.deliveries);
         }
       })
       .catch(() => {

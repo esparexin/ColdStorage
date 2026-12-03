@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import type { RentSummaryDto } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 
 export interface RentGateState {
   rentSummary: RentSummaryDto | null;
@@ -27,14 +27,9 @@ export function useRentGate(): RentGateState {
     }
     setRentLoading(true);
     try {
-      const res = await requestWithAuth(
+      const summary = await requestApiJson<RentSummaryDto>(
         `/api/facilities/${encodeURIComponent(facilityId)}/rent/grn/${encodeURIComponent(grnId)}`,
       );
-      if (!res.ok) {
-        setRentSummary(null);
-        return null;
-      }
-      const summary = (await res.json()) as RentSummaryDto;
       setRentSummary(summary);
       return summary;
     } catch {

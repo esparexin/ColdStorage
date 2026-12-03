@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState, use
 import type { SystemSettings } from '@cold-storage/contracts';
 import { useAuth } from './AuthContext';
 import { cachedRequestWithAuth, invalidateCache } from '@/lib/api-cache';
+import { parseApiResponse } from '@/lib/api-response';
 
 interface SettingsContextValue {
   settings: SystemSettings | null;
@@ -33,15 +34,13 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('/api/settings');
       }
       const res = await cachedRequestWithAuth('/api/settings', { force });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          settings?: SystemSettings;
-          isConfigured?: boolean;
-        };
-        if (data.settings) {
-          setSettings(data.settings);
-          setIsConfigured(Boolean(data.isConfigured));
-        }
+      const parsed = await parseApiResponse<{
+        settings?: SystemSettings;
+        isConfigured?: boolean;
+      }>(res);
+      if (parsed.ok && parsed.data.settings) {
+        setSettings(parsed.data.settings);
+        setIsConfigured(Boolean(parsed.data.isConfigured));
       }
     } catch {
       // Non-blocking fallback

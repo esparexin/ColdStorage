@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DashboardSummary } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
+import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
 
 const DASHBOARD_CACHE_TTL_MS = 30 * 1000;
 
@@ -25,13 +26,12 @@ export function useDashboardSummary(facilityId: string | null) {
           `/api/facilities/${facilityId}/dashboard/summary`,
           { ttlMs: DASHBOARD_CACHE_TTL_MS, force },
         );
-        if (!res.ok) {
-          const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error ?? `HTTP ${res.status}`);
+        const parsed = await parseApiResponse<{ summary: DashboardSummary }>(res);
+        if (!parsed.ok) {
+          throw new Error(formatApiErrorMessage(parsed));
         }
-        const data = (await res.json()) as { summary: DashboardSummary };
         if (!isCurrent()) return;
-        setSummary(data.summary);
+        setSummary(parsed.data.summary);
       } catch (e) {
         if (!isCurrent()) return;
         setError(e instanceof Error ? e.message : 'Failed to load dashboard');

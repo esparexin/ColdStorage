@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 
 const MAX_LOGO_BYTES = 1024 * 1024;
 const ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -50,12 +50,10 @@ export function useLogoUpload(onAssetIdChange: (assetId: string | null) => void)
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await requestWithAuth('/api/settings/logo', { method: 'POST', body: formData });
-      if (!res.ok) {
-        const err = (await res.json()) as { error?: string };
-        throw new Error(err.error ?? `Upload failed with HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as { asset: { id: string } };
+      const data = await requestApiJson<{ asset: { id: string } }>('/api/settings/logo', {
+        method: 'POST',
+        body: formData,
+      });
       onAssetIdChange(data.asset.id);
       setLogoSuccess('Brand logo uploaded and bound to organization settings.');
     } catch (err: unknown) {
@@ -78,11 +76,7 @@ export function useLogoUpload(onAssetIdChange: (assetId: string | null) => void)
     setLogoSuccess(null);
 
     try {
-      const res = await requestWithAuth('/api/settings/logo', { method: 'DELETE' });
-      if (!res.ok) {
-        const err = (await res.json()) as { error?: string };
-        throw new Error(err.error ?? `Deletion failed with HTTP ${res.status}`);
-      }
+      await requestApiJson('/api/settings/logo', { method: 'DELETE' });
       onAssetIdChange(null);
       setLogoSuccess('Logo removed successfully.');
     } catch (err: unknown) {

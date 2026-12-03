@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import type { Group } from '@cold-storage/contracts';
 import { Banner, Button, Modal, Select } from '@/components/ui';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import { fetchAllPaginatedItems } from '@/lib/fetch-facility-grns';
 import styles from '../page.module.css';
 
@@ -65,19 +65,13 @@ export function MoveGrnsModal({
 
     try {
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups/${encodeURIComponent(sourceGroup.id)}/move`;
-      const res = await requestWithAuth(url, {
+      await requestApiJson(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        jsonBody: {
           targetGroupId,
           grnIds,
-        }),
+        },
       });
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `Error ${res.status}`);
-      }
 
       onSuccess();
     } catch (err: unknown) {

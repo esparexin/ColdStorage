@@ -11,7 +11,7 @@ import {
 import { usePermissions } from '@/hooks/usePermissions';
 import { useFacility } from '@/context/FacilityContext';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import { resolveAuditDisplayPagination } from './auditPagination.helper';
 
 export const AUDIT_PAGE_SIZE = 50;
@@ -51,13 +51,7 @@ export function useAuditLogs(canViewAudit: boolean) {
       if (severityFilter) params.set('severity', severityFilter);
       if (eventTypeFilter) params.set('eventType', eventTypeFilter);
 
-      const res = await requestWithAuth(`/api/audit-logs?${params.toString()}`);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
-      }
-
-      const data = (await res.json()) as AuditLogsResponse;
+      const data = await requestApiJson<AuditLogsResponse>(`/api/audit-logs?${params.toString()}`);
       if (!isCurrent()) return;
       setLogs(data.logs ?? []);
       setTotalLogs(data.totalCount ?? 0);

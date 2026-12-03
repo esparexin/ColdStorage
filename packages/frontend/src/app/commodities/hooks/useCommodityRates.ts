@@ -5,6 +5,7 @@ import type { CommodityRate } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { requestWithAuth } from '@/lib/api-client';
 import { cachedRequestWithAuth, invalidateCache } from '@/lib/api-cache';
+import { formatApiErrorMessage, parseApiResponse, requestApiJson } from '@/lib/api-response';
 import type { RateUpsertPayload } from '../components/commodityRates.helper';
 
 /**
@@ -34,11 +35,11 @@ export function useCommodityRates(commodityId: string | null) {
     const isCurrent = beginRequest();
     try {
       const res = await cachedRequestWithAuth(`/api/commodities/${encodeURIComponent(commodityId)}/rates`);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
+      const parsed = await parseApiResponse<{ items?: CommodityRate[]; hamaliRate?: number }>(res);
+      if (!parsed.ok) {
+        throw new Error(formatApiErrorMessage(parsed));
       }
-      const data = (await res.json()) as { items?: CommodityRate[]; hamaliRate?: number };
+      const data = parsed.data;
       if (!isCurrent()) return;
       setRates(data.items ?? []);
       setHamaliRate(typeof data.hamaliRate === 'number' ? data.hamaliRate : null);
@@ -69,28 +70,20 @@ export function useCommodityRates(commodityId: string | null) {
             body: JSON.stringify({ rates: payloads }),
           },
         );
-        if (batchRes.ok) {
+        const batchParsed = await parseApiResponse(batchRes);
+        if (batchParsed.ok) {
           invalidateCache('/api/commodities');
           await fetchRates();
           return;
         }
-        if (batchRes.status !== 404) {
-          const err = (await batchRes.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error ?? 'Failed to save rates as one operation');
+        if (batchParsed.status !== 404) {
+          throw new Error(formatApiErrorMessage(batchParsed));
         }
         for (const payload of payloads) {
-          const res = await requestWithAuth(
-            `/api/commodities/${encodeURIComponent(commodityId)}/rates`,
-            {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload),
-            },
-          );
-          if (!res.ok) {
-            const err = (await res.json().catch(() => ({}))) as { error?: string };
-            throw new Error(err.error ?? `Failed to save ${payload.rentType} rates`);
-          }
+          await requestApiJson(`/api/commodities/${encodeURIComponent(commodityId)}/rates`, {
+            method: 'PUT',
+            jsonBody: payload,
+          });
         }
         invalidateCache('/api/commodities');
         await fetchRates();

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
 import { useRouter } from 'next/navigation';
 import type { Grn } from '@cold-storage/contracts';
 import { useFacility } from '@/context/FacilityContext';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 
 export function useGlobalGrnSearch(onSelect?: (grn: Grn) => void) {
   const router = useRouter();
@@ -36,13 +36,8 @@ export function useGlobalGrnSearch(onSelect?: (grn: Grn) => void) {
       setLoading(true);
       try {
         const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?search=${encodeURIComponent(searchTerm.trim())}&limit=8`;
-        const res = await requestWithAuth(url);
-        if (res.ok) {
-          const data = (await res.json()) as { items?: Grn[] };
-          setResults(data.items ?? []);
-        } else {
-          setResults([]);
-        }
+        const data = await requestApiJson<{ items?: Grn[] }>(url);
+        setResults(data.items ?? []);
       } catch {
         setResults([]);
       } finally {

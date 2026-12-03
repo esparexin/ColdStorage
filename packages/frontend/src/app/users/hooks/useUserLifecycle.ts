@@ -2,18 +2,13 @@
 
 import { useCallback, useState } from 'react';
 import type { Role, UserStatus, UserSummary } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import {
   buildUserEditPatch,
   type UserEditDraft,
 } from './userEditPayload.helper';
 
 export { toUserEditDraft, type UserEditDraft } from './userEditPayload.helper';
-
-async function readError(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { error?: string };
-  return new Error(body.error ?? `${fallback} (HTTP ${res.status})`);
-}
 
 /**
  * Owns the user lifecycle mutations (profile/role/scope update, activation toggle, and
@@ -40,15 +35,10 @@ export function useUserLifecycle(onMutated: () => void) {
       setSaving(true);
       setActionError(null);
       try {
-        const res = await requestWithAuth(`/api/users/${encodeURIComponent(userId)}`, {
+        const data = await requestApiJson<{ user: UserSummary }>(`/api/users/${encodeURIComponent(userId)}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(patch),
+          jsonBody: patch,
         });
-        if (!res.ok) {
-          throw await readError(res, 'User update failed');
-        }
-        const data = (await res.json()) as { user: UserSummary };
         onMutated();
         return data.user;
       } catch (err: unknown) {
@@ -77,17 +67,10 @@ export function useUserLifecycle(onMutated: () => void) {
       setSaving(true);
       setActionError(null);
       try {
-        const res = await requestWithAuth(
-          `/api/users/${encodeURIComponent(userId)}/reset-password`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ temporaryPassword }),
-          },
-        );
-        if (!res.ok) {
-          throw await readError(res, 'Password reset failed');
-        }
+        await requestApiJson(`/api/users/${encodeURIComponent(userId)}/reset-password`, {
+          method: 'POST',
+          jsonBody: { temporaryPassword },
+        });
         onMutated();
         return true;
       } catch (err: unknown) {

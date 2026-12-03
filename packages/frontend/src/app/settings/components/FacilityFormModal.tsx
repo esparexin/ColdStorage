@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import type { Facility } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import { Button, Input, Modal } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 // OWNERSHIP (UI-01): shares FacilitySection.module.css by design (non-breaking);
@@ -39,21 +39,15 @@ export function FacilityFormModal({
 
     setSaving(true);
     try {
-      const res = await requestWithAuth(facility ? `/api/facilities/${facility.id}` : '/api/facilities', {
+      await requestApiJson(facility ? `/api/facilities/${facility.id}` : '/api/facilities', {
         method: facility ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        jsonBody: {
           name: name.trim(),
           code: code.trim().toUpperCase(),
           address: address.trim() || null,
           isActive,
-        }),
+        },
       });
-
-      if (!res.ok) {
-        const err = (await res.json()) as { error?: string };
-        throw new Error(err.error ?? (facility ? 'Failed to update facility' : 'Failed to create facility'));
-      }
       onSaved();
     } catch (err: unknown) {
       setModalError(err instanceof Error ? err.message : 'Operation failed');

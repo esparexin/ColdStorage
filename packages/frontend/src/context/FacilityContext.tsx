@@ -12,6 +12,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState, use
 import type { Facility } from '@cold-storage/contracts';
 import { useAuth } from './AuthContext';
 import { cachedRequestWithAuth, invalidateCache } from '@/lib/api-cache';
+import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
 
 interface FacilityContextValue {
   /** Currently selected facility ID (UI state only — not authorization) */
@@ -47,12 +48,11 @@ export function FacilityProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('/api/facilities');
       }
       const res = await cachedRequestWithAuth('/api/facilities', { force });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
+      const parsed = await parseApiResponse<{ items?: Facility[] }>(res);
+      if (!parsed.ok) {
+        throw new Error(formatApiErrorMessage(parsed));
       }
-      const data = (await res.json()) as { items?: Facility[] };
-      const facilities = data.items ?? [];
+      const facilities = parsed.data.items ?? [];
       setAvailableFacilities(facilities);
       setFacilitiesError(null);
       const validIds = facilities.map((f) => f.id);

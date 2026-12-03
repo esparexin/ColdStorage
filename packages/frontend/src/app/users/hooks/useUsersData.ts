@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { RoleDefinition, UserSummary } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import { useFacility } from '@/context/FacilityContext';
 import { hasUserClientFilters, resolveUserDisplayPagination } from './userPagination.helper';
 
@@ -42,15 +42,10 @@ export function useUsersData(canManage: boolean, roles: RoleDefinition[] = []) {
     setLoadError(null);
     const isCurrent = beginRequest();
     try {
-      const res = await requestWithAuth(`/api/users?page=${page}&limit=${PAGE_SIZE}`);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `Failed to load users (HTTP ${res.status})`);
-      }
-      const data = (await res.json()) as {
-        items: UserSummary[];
-        total: number;
-      };
+      const data = await requestApiJson<{
+        items?: UserSummary[];
+        total?: number;
+      }>(`/api/users?page=${page}&limit=${PAGE_SIZE}`);
       if (!isCurrent()) return;
       setUsers(data.items || []);
       setTotalUsers(data.total || 0);

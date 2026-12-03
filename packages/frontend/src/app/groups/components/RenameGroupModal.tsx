@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import type { Group } from '@cold-storage/contracts';
 import { Banner, Button, Modal } from '@/components/ui';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import styles from '../page.module.css';
 
 interface RenameGroupModalProps {
@@ -37,19 +37,13 @@ export function RenameGroupModal({
 
     try {
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups/${encodeURIComponent(group.id)}`;
-      const res = await requestWithAuth(url, {
+      await requestApiJson(url, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        jsonBody: {
           name: trimmedName,
           remarks: remarks.trim() || null,
-        }),
+        },
       });
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `Error ${res.status}`);
-      }
 
       onSuccess();
     } catch (err: unknown) {

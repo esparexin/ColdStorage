@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Edit2 } from 'lucide-react';
 import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
 import { Badge, Button, Modal } from '@/components/ui';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import { GrnDetailAttributesGrid } from './GrnDetailAttributesGrid';
 import { GrnDetailModalFooter } from './GrnDetailModalFooter';
 import { GrnMergedDetailsTable } from './GrnMergedDetailsTable';
@@ -50,16 +50,12 @@ export function GrnDetailModal({
     let active = true;
     if (!grn.facilityId || !grn.id) return;
 
-    requestWithAuth(
+    requestApiJson<{ movements?: InternalMovementRecord[] }>(
       `/api/facilities/${encodeURIComponent(grn.facilityId)}/internal-movements/grn/${encodeURIComponent(grn.id)}`,
     )
-      .then(async (res) => {
-        if (!active) return;
-        if (res.ok) {
-          const data = (await res.json()) as { movements?: InternalMovementRecord[] };
-          if (Array.isArray(data.movements)) {
-            setMovements(data.movements);
-          }
+      .then((data) => {
+        if (active && Array.isArray(data.movements)) {
+          setMovements(data.movements);
         }
       })
       .catch(() => {});
