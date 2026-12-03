@@ -288,6 +288,7 @@ test.describe('PR 2 — Field-by-Field Validation Audit & Form Invariants', () =
 
     const smallRateInput = page.locator('input#rate-seasonal-small');
     const saveBtn = page.getByRole('button', { name: /Save Rates/i });
+    await expect(smallRateInput).toHaveValue('120');
 
     // 1. Zero rate rejection
     await smallRateInput.fill('0');
