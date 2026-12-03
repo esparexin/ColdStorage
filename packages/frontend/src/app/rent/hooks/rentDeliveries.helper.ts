@@ -3,7 +3,10 @@ import {
   seasonYearForInwardDate,
   type DeliveryChallan,
   type OutwardBagCategory,
+  type RentSummaryDto,
 } from '@cold-storage/contracts';
+
+export type RentSummaryPayment = RentSummaryDto['payments'][number];
 
 // OutwardBagCategory is the contracts SSOT and was previously re-declared here
 // with only 3 of its 8 values, so a Hybrid, Modern, Modern Size, Mixed or S/B
@@ -93,4 +96,111 @@ export {
   parseMergedGrnNotes,
   type MergedGrnNote,
 } from '../../grns/components/internalMovementNotes.helper';
+
+export interface GatePassBillState {
+  deliveryCharge: number;
+  remainingDue: number;
+  totalPaid: number;
+  isSettled: boolean;
+  isPartiallyPaid: boolean;
+  isRepackingBill: boolean;
+  billLabel: string;
+  dateLabel: string;
+}
+
+/**
+ * Derives display labels and settlement status for a Gate Pass rent bill card.
+ */
+export function resolveGatePassBillState(
+  account: Pick<RentSummaryDto, 'remainingBalance' | 'totalPaid'>,
+  delivery: Pick<
+    DeliveryChallan,
+    'id' | 'date' | 'challanNumber' | 'gpNumber' | 'remarks' | 'rentCharge' | 'rentRemainingBalance' | 'rentTotalPaid'
+  >,
+): GatePassBillState {
+  const isGrnSettled = account.remainingBalance <= 0 && account.totalPaid > 0;
+  const deliveryCharge = delivery.rentCharge ?? 0;
+  const remainingDue = isGrnSettled ? 0 : (delivery.rentRemainingBalance ?? deliveryCharge);
+  const totalPaid = isGrnSettled ? deliveryCharge : (delivery.rentTotalPaid ?? 0);
+  const isSettled = remainingDue <= 0 && (totalPaid > 0 || isGrnSettled);
+  const isPartiallyPaid = !isSettled && totalPaid > 0;
+
+  const isRepackingBill = Boolean(
+    delivery.id.startsWith('del-rpk-') || delivery.remarks?.startsWith('Repacking'),
+  );
+  const isTransferSettlement = Boolean(delivery.remarks?.includes('Transfer Settlement'));
+  const isMergeSettlement = Boolean(delivery.remarks?.includes('Merge Settlement'));
+  const isRepackSettlement = Boolean(
+    delivery.remarks?.includes('Repack Settlement') || delivery.remarks?.includes('Sorting & Repack'),
+  );
+
+  const billLabel = isRepackingBill
+    ? `Repacking · ${delivery.challanNumber}`
+    : isTransferSettlement
+      ? `Transfer Settlement ${delivery.challanNumber}`
+      : isMergeSettlement
+        ? `Merge Settlement ${delivery.challanNumber}`
+        : isRepackSettlement
+          ? `Repack Settlement ${delivery.challanNumber}`
+          : `Gate Pass ${delivery.challanNumber}${delivery.gpNumber ? ` (${delivery.gpNumber})` : ''}`;
+
+  const dateLabel = new Date(delivery.date).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  return {
+    deliveryCharge,
+    remainingDue,
+    totalPaid,
+    isSettled,
+    isPartiallyPaid,
+    isRepackingBill,
+    billLabel,
+    dateLabel,
+  };
+}
+
+/**
+ * Finds payments linked directly to a delivery bill, falling back to unallocated lump-sum receipts.
+ */
+export function findLinkedGatePassPayments(
+  payments: RentSummaryPayment[] | undefined,
+  delivery: Pick<DeliveryChallan, 'id' | 'challanNumber' | 'gpNumber'>,
+  totalPaid: number,
+): RentSummaryPayment[] {
+  const allPayments = payments ?? [];
+  const direct = allPayments.filter(
+    (p) =>
+      p.deliveryId === delivery.id ||
+      (p.challanNumber && p.challanNumber === delivery.challanNumber) ||
+      (p.gpNumber && delivery.gpNumber && p.gpNumber === delivery.gpNumber),
+  );
+  if (direct.length > 0) return direct;
+  if (totalPaid > 0) {
+    return allPayments.filter((p) => !p.deliveryId && !p.challanNumber && !p.gpNumber);
+  }
+  return [];
+}
+
+/**
+ * Computes the applied amount and whether a payment is a lump-sum receipt across bills.
+ */
+export function computeLinkedPaymentApplied(
+  payment: Pick<RentSummaryPayment, 'deliveryId' | 'challanNumber' | 'gpNumber' | 'amountPaid'>,
+  delivery: Pick<DeliveryChallan, 'id' | 'challanNumber' | 'gpNumber'>,
+  totalPaid: number,
+  deliveryCharge: number,
+): { appliedAmount: number; isLumpSumReceipt: boolean } {
+  const isDirectMatch =
+    payment.deliveryId === delivery.id ||
+    (Boolean(payment.challanNumber) && payment.challanNumber === delivery.challanNumber) ||
+    (Boolean(payment.gpNumber) && Boolean(delivery.gpNumber) && payment.gpNumber === delivery.gpNumber);
+  const appliedAmount = isDirectMatch ? payment.amountPaid : Math.min(totalPaid, deliveryCharge);
+  return {
+    appliedAmount,
+    isLumpSumReceipt: !isDirectMatch && payment.amountPaid > appliedAmount,
+  };
+}
 

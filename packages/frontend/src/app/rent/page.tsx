@@ -1,48 +1,18 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
-import {
-  EMPTY_MESSAGES,
-  ERROR_TITLES,
-  LOADING_LABELS,
-  emptyForFacility,
-} from '@/components/ui/stateCopy';
+import { EMPTY_MESSAGES } from '@/components/ui/stateCopy';
 import { usePermissions } from '@/hooks/usePermissions';
-import { CollectPaymentModal } from './components/CollectPaymentModal';
-import { RentFilterToolbar } from './components/RentFilterToolbar';
-import { RentHistoryModal } from './components/RentHistoryModal';
-import { RentKpiCards } from './components/RentKpiCards';
-import { RentStatusTabs } from './components/RentStatusTabs';
-import { RentTable } from './components/RentTable';
+import { RentLedgerSection } from './components/RentLedgerSection';
+import { RentPageModals } from './components/RentPageModals';
 import { useRentData } from './hooks/useRentData';
 import styles from './page.module.css';
 
 export default function RentPage() {
   const { hasPermission } = usePermissions();
-  const {
-    selectedFacilityId,
-    currentFacilityName,
-    rentSummaries,
-    allBillRows,
-    loading,
-    error,
-    searchTerm,
-    setSearchTerm,
-    statusFilter,
-    setStatusFilter,
-    typeFilter,
-    setTypeFilter,
-    metrics,
-    pagedBillRows,
-    totalRecords,
-    totalPages,
-    page,
-    setPage,
-    pageSize,
-    fetchRentAccounts,
-  } = useRentData();
+  const rent = useRentData();
 
   const [collectAccount, setCollectAccount] = useState<RentSummaryDto | null>(null);
   const [collectDelivery, setCollectDelivery] = useState<DeliveryChallan | null>(null);
@@ -51,31 +21,10 @@ export default function RentPage() {
   const canCollect = hasPermission('rent:collect');
   const canPrint = hasPermission('rent:print');
 
-  const tabCounts = useMemo(() => {
-    let unpaid = 0;
-    let partiallyPaid = 0;
-    let settled = 0;
-
-    for (const r of allBillRows) {
-      if (r.remainingBalance === 0 && r.totalPaid > 0) settled++;
-      else if (r.remainingBalance > 0 && r.totalPaid > 0) partiallyPaid++;
-      else if (r.totalPaid === 0 && r.remainingBalance > 0) unpaid++;
-    }
-
-    return {
-      all: allBillRows.length,
-      unpaid,
-      partiallyPaid,
-      settled,
-    };
-  }, [allBillRows]);
-
   const handlePaymentSuccess = (summary?: RentSummaryDto) => {
     setCollectAccount(null);
-    void fetchRentAccounts();
-    if (summary) {
-      setHistoryAccount(summary);
-    }
+    void rent.fetchRentAccounts();
+    if (summary) setHistoryAccount(summary);
   };
 
   return (
@@ -86,113 +35,41 @@ export default function RentPage() {
         </div>
       </div>
 
-      {!selectedFacilityId ? (
+      {!rent.selectedFacilityId ? (
         <FeedbackStates.Empty message={EMPTY_MESSAGES.noFacilityRent} />
       ) : (
-        <>
-          <RentKpiCards metrics={metrics} />
-
-          <RentStatusTabs
-            statusFilter={statusFilter}
-            onStatusChange={(status) => {
-              setStatusFilter(status);
-              setPage(1);
-            }}
-            counts={tabCounts}
-          />
-
-          <RentFilterToolbar
-            searchTerm={searchTerm}
-            onSearchChange={setSearchTerm}
-            statusFilter={statusFilter}
-            typeFilter={typeFilter}
-            onTypeChange={setTypeFilter}
-            onReset={() => {
-              setStatusFilter('');
-              setTypeFilter('');
-              setSearchTerm('');
-            }}
-          />
-
-          {loading ? (
-            <FeedbackStates.Loading label={LOADING_LABELS.rent} />
-          ) : error ? (
-            <FeedbackStates.Error
-              title={ERROR_TITLES.rent}
-              message={error}
-              onRetry={() => void fetchRentAccounts()}
-            />
-          ) : rentSummaries.length === 0 ? (
-            <FeedbackStates.Empty message={emptyForFacility(currentFacilityName, 'rent')} />
-          ) : pagedBillRows.length === 0 ? (
-            <FeedbackStates.Empty
-              message={
-                searchTerm || statusFilter || typeFilter
-                  ? 'No rent accounts matching the selected filter criteria.'
-                  : 'No rent accounts available.'
-              }
-            />
-          ) : (
-            <RentTable
-              rows={pagedBillRows}
-              canCollect={canCollect}
-              page={page}
-              pageSize={pageSize}
-              totalPages={totalPages}
-              totalAccounts={totalRecords}
-              onPageChange={setPage}
-              onOpenCollect={(acc, del) => {
-                setCollectAccount(acc);
-                setCollectDelivery(
-                  del
-                    ? ({
-                        ...del,
-                        id: del.deliveryId,
-                      } as unknown as DeliveryChallan)
-                    : null,
-                );
-              }}
-              onOpenHistory={(acc, delId) => {
-                setHistoryAccount(acc);
-                setHistoryDeliveryId(delId ?? null);
-              }}
-            />
-          )}
-        </>
-      )}
-
-      {collectAccount && selectedFacilityId && (
-        <CollectPaymentModal
-          account={collectAccount}
-          delivery={collectDelivery}
-          selectedFacilityId={selectedFacilityId}
-          onClose={() => {
-            setCollectAccount(null);
-            setCollectDelivery(null);
-          }}
-          onPaymentSuccess={handlePaymentSuccess}
-        />
-      )}
-
-      {historyAccount && selectedFacilityId && (
-        <RentHistoryModal
-          account={historyAccount}
-          selectedDeliveryId={historyDeliveryId ?? undefined}
-          selectedFacilityId={selectedFacilityId}
-          canPrint={canPrint}
+        <RentLedgerSection
+          rent={rent}
           canCollect={canCollect}
-          onClose={() => {
-            setHistoryAccount(null);
-            setHistoryDeliveryId(null);
-          }}
           onOpenCollect={(acc, del) => {
-            setHistoryAccount(null);
-            setHistoryDeliveryId(null);
-            setCollectDelivery(del ?? null);
             setCollectAccount(acc);
+            setCollectDelivery(del ? ({ ...del, id: del.deliveryId } as unknown as DeliveryChallan) : null);
+          }}
+          onOpenHistory={(acc, delId) => {
+            setHistoryAccount(acc);
+            setHistoryDeliveryId(delId ?? null);
           }}
         />
       )}
+
+      <RentPageModals
+        selectedFacilityId={rent.selectedFacilityId}
+        collectAccount={collectAccount}
+        collectDelivery={collectDelivery}
+        historyAccount={historyAccount}
+        historyDeliveryId={historyDeliveryId}
+        canPrint={canPrint}
+        canCollect={canCollect}
+        onCloseCollect={() => { setCollectAccount(null); setCollectDelivery(null); }}
+        onPaymentSuccess={handlePaymentSuccess}
+        onCloseHistory={() => { setHistoryAccount(null); setHistoryDeliveryId(null); }}
+        onOpenCollectFromHistory={(acc, del) => {
+          setHistoryAccount(null);
+          setHistoryDeliveryId(null);
+          setCollectDelivery(del ?? null);
+          setCollectAccount(acc);
+        }}
+      />
     </div>
   );
 }

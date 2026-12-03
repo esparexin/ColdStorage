@@ -99,26 +99,12 @@ export function PricingExplainerSection() {
             4 · Total due, paid &amp; remaining
           </h3>
           <dl className={styles.amounts}>
-            <div>
-              <dt>Original rent</dt>
-              <dd>{ex.inr(ex.seasonalOriginal)}</dd>
-            </div>
-            <div>
-              <dt>Additional / extension rent</dt>
-              <dd>{ex.inr(ex.januaryExtension)}</dd>
-            </div>
-            <div>
-              <dt>Total due</dt>
-              <dd>{ex.inr(ex.totalDueExample)}</dd>
-            </div>
-            <div>
-              <dt>Amount paid</dt>
-              <dd>{ex.inr(ex.paidExample)}</dd>
-            </div>
-            <div>
-              <dt>Remaining balance</dt>
-              <dd>{ex.inr(ex.remainingExample)}</dd>
-            </div>
+            {ex.summaryRows.map((item) => (
+              <div key={item.label}>
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
+            ))}
           </dl>
           <p className={styles.formula}>{ex.totalFormula}</p>
           <p className={styles.formula}>{ex.remainingFormula}</p>
@@ -131,14 +117,7 @@ export function PricingExplainerSection() {
           </h3>
           <DataTable
             columns={deliveryColumns}
-            rows={[
-              {
-                opening: '100 bags',
-                delivered: '60 bags',
-                remaining: '40 bags',
-                originalRent: `${ex.inr(ex.seasonalOriginal)} (unchanged)`,
-              },
-            ]}
+            rows={ex.deliveryRows}
             rowKey={() => 'delivery-effect-row'}
             caption="Delivery reduces bags, not original rent"
           />

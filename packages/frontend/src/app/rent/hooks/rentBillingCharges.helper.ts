@@ -1,5 +1,6 @@
 import {
   resolveOutwardRates,
+  type CommodityRate,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { formatAgreedRates } from './rentDisplay.helper';
@@ -193,5 +194,28 @@ export function buildRentCalculationRows(params: BuildRentCalculationRowsParams)
   }
 
   return list;
+}
+
+/**
+ * Selects the matching active commodity rate for the account's rent type and the
+ * monthly commodity rate fallback for outward gate-pass breakdown cards.
+ */
+export function selectBillingCommodityRates(
+  commodityRates: CommodityRate[],
+  rentType: RentSummaryDto['rentType'],
+): {
+  activeCommodityRate: CommodityRate | null;
+  monthlyCommodityRate: CommodityRate | null;
+} {
+  const targetType = rentType === 'Monthly' ? 'Monthly' : 'Seasonal';
+  const activeCommodityRate =
+    commodityRates.find((r) => r.rentType === targetType && r.isActive) ??
+    commodityRates.find((r) => r.isActive) ??
+    commodityRates[0] ??
+    null;
+  const monthlyCommodityRate =
+    commodityRates.find((r) => r.rentType === 'Monthly' && r.isActive) ?? activeCommodityRate;
+
+  return { activeCommodityRate, monthlyCommodityRate };
 }
 

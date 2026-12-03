@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { CommodityRate } from '@cold-storage/contracts';
 import {
   buildRatePayloads,
   EMPTY_RATES_FORM,
+  formatCommodityRateValue,
+  getCommodityRateValue,
+  getRateMatrixRows,
   hydrateRatesDraft,
   hydrateRatesForm,
   parseRateInput,
@@ -105,5 +109,29 @@ describe('commodityRates.helper', () => {
       monthlySmall: '',
       monthlyBig: '',
     });
+  });
+
+  it('builds matrix rows for 10-month and 3-month seasonal commodities', () => {
+    const full = getRateMatrixRows({ seasonDuration: 'Seasonal' });
+    expect(full[0].subtitle).toBe('March–December (₹/bag)');
+    expect(full[0].smallId).toBe('rate-seasonal-small');
+    expect(full[1].bigId).toBe('rate-monthly-big');
+
+    const short = getRateMatrixRows({ seasonDuration: 'Seasonal_3M' });
+    expect(short[0].subtitle).toBe('3 Months (₹/bag)');
+  });
+
+  it('looks up and formats commodity rate cells', () => {
+    const ratesMap = {
+      c1: [
+        { rentType: 'Seasonal', smallRate: 120, bigRate: 150.5 },
+        { rentType: 'Monthly', smallRate: 15, bigRate: 20 },
+      ] as CommodityRate[],
+    };
+    expect(getCommodityRateValue(ratesMap, 'c1', 'seasonalSmall')).toBe(120);
+    expect(getCommodityRateValue(ratesMap, 'c1', 'seasonalBig')).toBe(150.5);
+    expect(getCommodityRateValue(ratesMap, 'missing', 'seasonalSmall')).toBe('');
+    expect(formatCommodityRateValue(120)).toBe('₹120');
+    expect(formatCommodityRateValue(150.5)).toBe('₹150.50');
   });
 });

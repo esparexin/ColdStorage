@@ -68,5 +68,20 @@ export const pricingExamples = {
   paidExample,
   remainingExample,
   remainingFormula: `${inr(totalDueExample)} due − ${inr(paidExample)} paid = ${inr(remainingExample)} remaining`,
+  summaryRows: [
+    { label: 'Original rent', value: inr(seasonalOriginal) },
+    { label: 'Additional / extension rent', value: inr(januaryExtension) },
+    { label: 'Total due', value: inr(totalDueExample) },
+    { label: 'Amount paid', value: inr(paidExample) },
+    { label: 'Remaining balance', value: inr(remainingExample) },
+  ],
+  deliveryRows: [
+    {
+      opening: '100 bags',
+      delivered: '60 bags',
+      remaining: '40 bags',
+      originalRent: `${inr(seasonalOriginal)} (unchanged)`,
+    },
+  ],
   inr,
 };

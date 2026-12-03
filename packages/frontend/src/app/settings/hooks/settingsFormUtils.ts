@@ -1,3 +1,4 @@
+import type React from 'react';
 import type { SystemSettings } from '@cold-storage/contracts';
 
 /** Server state that the form mirrors. Kept as a primitive so the hook has a single comparison source. */
@@ -11,6 +12,82 @@ export interface FormSnapshot {
   timezone: string;
   retentionDays: number;
   backupEnabled: boolean;
+}
+
+export const INITIAL_FORM_SNAPSHOT: FormSnapshot = {
+  orgName: '',
+  address: '',
+  contact: '',
+  gstin: '',
+  logoAssetId: null,
+  printFooter: '',
+  timezone: 'Asia/Kolkata',
+  retentionDays: 30,
+  backupEnabled: true,
+};
+
+export function isSnapshotDirty(current: FormSnapshot, baseline: FormSnapshot | null): boolean {
+  return baseline !== null && JSON.stringify(current) !== JSON.stringify(baseline);
+}
+
+export function isOrgSnapshotDirty(current: FormSnapshot, baseline: FormSnapshot | null): boolean {
+  return (
+    baseline !== null &&
+    (baseline.orgName !== current.orgName ||
+      baseline.address !== current.address ||
+      baseline.contact !== current.contact ||
+      baseline.gstin !== current.gstin ||
+      baseline.printFooter !== current.printFooter ||
+      baseline.timezone !== current.timezone)
+  );
+}
+
+export function isBackupSnapshotDirty(current: FormSnapshot, baseline: FormSnapshot | null): boolean {
+  return (
+    baseline !== null &&
+    (baseline.retentionDays !== current.retentionDays ||
+      baseline.backupEnabled !== current.backupEnabled)
+  );
+}
+
+export function revertOrgSnapshot(current: FormSnapshot, baseline: FormSnapshot): FormSnapshot {
+  return {
+    ...current,
+    orgName: baseline.orgName,
+    address: baseline.address,
+    contact: baseline.contact,
+    gstin: baseline.gstin,
+    printFooter: baseline.printFooter,
+    timezone: baseline.timezone,
+  };
+}
+
+export function revertBackupSnapshot(current: FormSnapshot, baseline: FormSnapshot): FormSnapshot {
+  return {
+    ...current,
+    retentionDays: baseline.retentionDays,
+    backupEnabled: baseline.backupEnabled,
+  };
+}
+
+export function createSnapshotFieldSetters(
+  setSnapshot: React.Dispatch<React.SetStateAction<FormSnapshot>>,
+) {
+  const setField =
+    <K extends keyof FormSnapshot>(key: K) =>
+    (value: FormSnapshot[K]) =>
+      setSnapshot((prev) => ({ ...prev, [key]: value }));
+
+  return {
+    setOrgName: setField('orgName'),
+    setAddress: setField('address'),
+    setContact: setField('contact'),
+    setGstin: setField('gstin'),
+    setPrintFooter: setField('printFooter'),
+    setTimezone: setField('timezone'),
+    setRetentionDays: setField('retentionDays'),
+    setBackupEnabled: setField('backupEnabled'),
+  };
 }
 
 export function toSnapshot(settings: SystemSettings): FormSnapshot {

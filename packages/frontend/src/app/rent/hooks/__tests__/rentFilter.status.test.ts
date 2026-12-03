@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterRentAccounts } from '../rentFilter.helper';
+import { computeRentTabCounts, filterRentAccounts } from '../rentFilter.helper';
 import { createStandardAccounts } from './rentFilter.test-fixtures';
 
 describe('rentFilter.helper - status filtering', () => {
@@ -72,5 +72,20 @@ describe('rentFilter.helper - status filtering', () => {
     });
     expect(result).toHaveLength(1);
     expect(result[0].grnNumber).toBe('GRN-103');
+  });
+
+  it('computes mutually exclusive tab counts for status tabs', () => {
+    const counts = computeRentTabCounts([
+      { remainingBalance: 500, totalPaid: 0 },
+      { remainingBalance: 300, totalPaid: 200 },
+      { remainingBalance: 0, totalPaid: 400 },
+      { remainingBalance: 0, totalPaid: 0 },
+    ]);
+    expect(counts).toEqual({
+      all: 4,
+      unpaid: 1,
+      partiallyPaid: 1,
+      settled: 1,
+    });
   });
 });

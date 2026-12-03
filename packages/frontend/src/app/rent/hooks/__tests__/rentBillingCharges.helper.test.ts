@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { RentSummaryDto } from '@cold-storage/contracts';
+import type { CommodityRate, RentSummaryDto } from '@cold-storage/contracts';
 import {
   buildRentCalculationRows,
   resolveBillingHamaliRate,
   resolveBillingOutwardRates,
+  selectBillingCommodityRates,
 } from '../rentBillingCharges.helper';
 
 function makeMockAccount(overrides: Partial<RentSummaryDto> = {}): RentSummaryDto {
@@ -163,6 +164,42 @@ describe('rentBillingCharges.helper', () => {
       expect(hamaliRow).toBeDefined();
       expect(hamaliRow?.details).toBe('2 bags × ₹25.00 / bag');
       expect(hamaliRow?.amount).toBe(50);
+    });
+  });
+
+  describe('selectBillingCommodityRates', () => {
+    const seasonalRate = {
+      id: 'rate-s',
+      rentType: 'Seasonal',
+      isActive: true,
+      smallRate: 120,
+      bigRate: 200,
+    } as CommodityRate;
+    const monthlyRate = {
+      id: 'rate-m',
+      rentType: 'Monthly',
+      isActive: true,
+      smallRate: 20,
+      bigRate: 30,
+    } as CommodityRate;
+
+    it('selects matching active rate for Seasonal and preserves monthly rate', () => {
+      const result = selectBillingCommodityRates([monthlyRate, seasonalRate], 'Seasonal');
+      expect(result.activeCommodityRate?.id).toBe('rate-s');
+      expect(result.monthlyCommodityRate?.id).toBe('rate-m');
+    });
+
+    it('falls back to activeCommodityRate when no active Monthly rate exists', () => {
+      const result = selectBillingCommodityRates([seasonalRate], 'Seasonal');
+      expect(result.activeCommodityRate?.id).toBe('rate-s');
+      expect(result.monthlyCommodityRate?.id).toBe('rate-s');
+    });
+
+    it('returns nulls when commodityRates is empty', () => {
+      expect(selectBillingCommodityRates([], 'Monthly')).toEqual({
+        activeCommodityRate: null,
+        monthlyCommodityRate: null,
+      });
     });
   });
 });
