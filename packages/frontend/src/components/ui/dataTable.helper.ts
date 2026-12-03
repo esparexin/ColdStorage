@@ -1,3 +1,5 @@
+import type React from 'react';
+
 /**
  * Shared DataTable interaction, sorting and accessibility helpers.
  */
@@ -11,6 +13,67 @@ export interface SortableColumn<T> {
   sortable?: boolean;
   sortAccessor?: (row: T) => string | number | Date | null | undefined;
   sortType?: SortType;
+}
+
+export interface DataTableColumnGroup {
+  key: string;
+  header: React.ReactNode;
+  align?: 'left' | 'right' | 'center';
+  borderLeft?: boolean;
+}
+
+export interface DataTableColumn<T> extends SortableColumn<T> {
+  key: string;
+  header: React.ReactNode;
+  /** Renders the cell content. Return value must be renderable (string, number, ReactNode). */
+  render: (row: T, index: number) => React.ReactNode;
+  /** Optional alignment override. Defaults to 'left'. */
+  align?: 'left' | 'right' | 'center';
+  /** Optional group key linking this column to a DataTableColumnGroup */
+  group?: string;
+  /** Optional left border to visually partition column groups */
+  borderLeft?: boolean;
+}
+
+export interface DataTablePagination {
+  page: number;
+  /** Rows per page; drives the "Showing X-Y of Z" range. */
+  pageSize: number;
+  totalPages: number;
+  totalRecords: number;
+  onPageChange: (newPage: number) => void;
+}
+
+export interface DataTableProps<T> {
+  columns: DataTableColumn<T>[];
+  groups?: DataTableColumnGroup[];
+  rows: T[];
+  /** Unique key extractor for each row */
+  rowKey: (row: T, index: number) => string;
+  caption?: string;
+  loading?: boolean;
+  loadingLabel?: string;
+  error?: string | null;
+  onRetry?: () => void;
+  emptyMessage?: string;
+  emptyAction?: {
+    label: string;
+    onClick: () => void;
+    id?: string;
+  };
+  pagination?: DataTablePagination;
+  onRowClick?: (row: T, index: number) => void;
+  footer?: React.ReactNode;
+  /** Active sort column key (controlled sorting) */
+  sortBy?: string;
+  /** Active sort direction (controlled sorting) */
+  sortDirection?: SortDirection;
+  /** Callback fired when a sortable column header is clicked */
+  onSortChange?: (sortKey: string, direction: SortDirection) => void;
+  /** Default sort column key (uncontrolled sorting) */
+  defaultSortBy?: string;
+  /** Default sort direction (uncontrolled sorting) */
+  defaultSortDirection?: SortDirection;
 }
 
 /**
@@ -132,4 +195,25 @@ export function sortRows<T>(
     if (cmp === 0) return 0;
     return direction === 'asc' ? cmp : -cmp;
   });
+}
+
+/**
+ * Resolves rows to render for uncontrolled sorting while keeping controlled sorting untouched.
+ */
+export function resolveDisplayRows<T>(params: {
+  rows: T[];
+  columns: SortableColumn<T>[];
+  controlledSortBy?: string;
+  activeSortKey?: string;
+  activeSortDir?: SortDirection;
+}): T[] {
+  const { rows, columns, controlledSortBy, activeSortKey, activeSortDir } = params;
+  if (controlledSortBy !== undefined || !activeSortKey || !activeSortDir) {
+    return rows;
+  }
+  const targetCol = columns.find((c) => c.key === activeSortKey);
+  if (!targetCol || !targetCol.sortable) {
+    return rows;
+  }
+  return sortRows(rows, targetCol, activeSortDir);
 }

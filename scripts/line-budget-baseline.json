@@ -75,12 +75,5 @@
   "packages/frontend/src/app/users/components/EditUserModal.tsx": 208,
   "packages/frontend/src/app/users/components/ProvisionUserModal.tsx": 213,
   "packages/frontend/src/app/users/components/UserTable.tsx": 217,
-  "packages/frontend/src/app/users/page.tsx": 216,
-  "packages/frontend/src/components/layout/AppHeader.tsx": 181,
-  "packages/frontend/src/components/layout/GlobalGrnSearch.tsx": 182,
-  "packages/frontend/src/components/layout/ResponsiveShell.tsx": 246,
-  "packages/frontend/src/components/layout/SidebarNav.tsx": 230,
-  "packages/frontend/src/components/ui/DataTable.tsx": 237,
-  "packages/frontend/src/components/ui/Modal.tsx": 172,
-  "packages/frontend/src/components/ui/OverflowMenu.tsx": 218
+  "packages/frontend/src/app/users/page.tsx": 216
 }

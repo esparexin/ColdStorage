@@ -3,6 +3,7 @@ import {
   compareValues,
   getNextSortDirection,
   isInteractiveTarget,
+  resolveDisplayRows,
   shouldTriggerRowClickOnKey,
   sortRows,
 } from '../dataTable.helper';
@@ -201,5 +202,27 @@ describe('sortRows', () => {
       'desc',
     );
     expect(desc.map((r) => r.optional)).toEqual([10, 5, null, undefined]);
+  });
+
+  it('resolveDisplayRows leaves controlled sorting untouched and sorts uncontrolled sortable columns', () => {
+    const columns = [{ key: 'bags', sortable: true, sortType: 'number' as const }];
+    expect(
+      resolveDisplayRows({
+        rows: sampleData,
+        columns,
+        controlledSortBy: 'bags',
+        activeSortKey: 'bags',
+        activeSortDir: 'asc',
+      }).map((r) => r.bags),
+    ).toEqual([100, 20, 500, 5]);
+
+    expect(
+      resolveDisplayRows({
+        rows: sampleData,
+        columns,
+        activeSortKey: 'bags',
+        activeSortDir: 'asc',
+      }).map((r) => r.bags),
+    ).toEqual([5, 20, 100, 500]);
   });
 });
