@@ -1,6 +1,7 @@
 import {
   deriveHybridRateVisibility,
   isHybridBagCategory,
+  resolveSeasonalElapsedPeriods,
   shouldEvaluateSeasonalBreakdown,
   type Grn,
   type GrnInventorySummary,
@@ -116,9 +117,22 @@ export function deriveCreateDeliveryFormState(params: {
       perSideValid && hasValidPrice,
   );
 
+  const isSeasonalScope = selectedGrn?.rentType === 'Seasonal' || isSeasonalTransitioned;
+  const elapsedForSettledCheck =
+    isSeasonalScope && selectedGrn?.date && excludePeriodKeys.length > 0
+      ? resolveSeasonalElapsedPeriods(selectedGrn.date, deliveryDateVal)
+      : [];
+  const firstElapsedSeasonKey = elapsedForSettledCheck.find((p) => p.period === 'SEASON')?.key;
+  const hasUnsettledSeason = elapsedForSettledCheck.some(
+    (p) => p.period === 'SEASON' && !excludePeriodKeys.includes(p.key),
+  );
+  const inwardHamaliAlreadySettled = Boolean(
+    firstElapsedSeasonKey && excludePeriodKeys.includes(firstElapsedSeasonKey) && hasUnsettledSeason,
+  );
+
   return {
     isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty,
-    totalWithdrawingBags, rateVisibility, outwardRent, isFormValid,
+    totalWithdrawingBags, rateVisibility, outwardRent, inwardHamaliAlreadySettled, isFormValid,
   };
 }
 

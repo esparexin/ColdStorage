@@ -118,8 +118,8 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     expect(renewedSummary.remainingBalance).toBe(3000 + allExtTotal + 400);
   }, 30000);
 
-  it('recovers uncollected hamali share pro-rata across partial outward deliveries spanning Season 1 and Season 2', async () => {
-    // 100 bags, ₹400 inward hamali
+  it('bills inclusive rates across partial outward deliveries spanning Season 1 and Season 2 without double-charging', async () => {
+    // 100 bags @ ₹30 inclusive (₹26 net + ₹4 inward hamali = ₹30)
     const grn = await makeGrn(100, 30);
 
     // Delivery 1 in Season 1: 30 bags withdrawn
@@ -128,8 +128,7 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     const { delivery: d1 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d1Date, smallBags: 30, bigBags: 0, rentCharge: rentOnly1, gpNumber: 'GP-9501' }, userId,
     );
-    // 30 / 100 of 400 = 120 hamali allocated
-    expect(d1.rentCharge).toBeCloseTo(rentOnly1 + 120, 2);
+    expect(d1.rentCharge).toBeCloseTo(rentOnly1, 2);
 
     // Transition lot into Season 2 via SEASON renewal
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2026, period: 'SEASON' }, userId);
@@ -140,8 +139,7 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     const { delivery: d2 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d2Date, smallBags: 40, bigBags: 0, rentCharge: rentOnly2, gpNumber: 'GP-9502' }, userId,
     );
-    // 40 / 100 of 400 = 160 hamali allocated
-    expect(d2.rentCharge).toBeCloseTo(rentOnly2 + 160, 2);
+    expect(d2.rentCharge).toBeCloseTo(rentOnly2, 2);
 
     // Delivery 3 in Season 2: remaining 30 bags withdrawn
     const d3Date = new Date('2026-06-20');
@@ -149,12 +147,11 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     const { delivery: d3 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d3Date, smallBags: 30, bigBags: 0, rentCharge: rentOnly3, gpNumber: 'GP-9503' }, userId,
     );
-    // 30 / 100 of 400 = 120 hamali allocated (prior: 120 + 160 = 280, cap: 400 - 280 = 120)
-    expect(d3.rentCharge).toBeCloseTo(rentOnly3 + 120, 2);
+    expect(d3.rentCharge).toBeCloseTo(rentOnly3, 2);
 
-    // Total inward hamali allocated across all three deliveries across seasons: exactly 400
-    const totalHamaliAllocated = (d1.rentCharge! - rentOnly1) + (d2.rentCharge! - rentOnly2) + (d3.rentCharge! - rentOnly3);
-    expect(totalHamaliAllocated).toBeCloseTo(400, 2);
+    // Total charged equals exact inclusive sum without double-charging ₹400 hamali
+    const totalCharged = (d1.rentCharge ?? 0) + (d2.rentCharge ?? 0) + (d3.rentCharge ?? 0);
+    expect(totalCharged).toBeCloseTo(rentOnly1 + rentOnly2 + rentOnly3, 2);
   }, 30000);
 
   it('supports multi-season lot with pre-settled hamali and final balance payment', async () => {

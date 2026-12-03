@@ -3,7 +3,6 @@ import {
   calculateMonthlyElapsedCycles,
   calculateOutwardSeasonalBreakdown,
   calculateRentAmount,
-  deriveNetStorageRate,
   isHybridBagCategory,
   resolveOutwardRates,
   shouldEvaluateSeasonalBreakdown,
@@ -118,7 +117,7 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
       rentType,
       bags: qty,
       bagCategory,
-      bagPrice: deriveNetStorageRate(rentType === 'Monthly' ? mRate : sRate, params.hamaliRate),
+      bagPrice: rentType === 'Monthly' ? mRate : sRate,
       rentMonths: months,
     });
   }

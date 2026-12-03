@@ -108,7 +108,7 @@ describe('Outward Rent Regression: screenshot 50k vs 48k + mismatch guard', () =
     expect(del.delivery.rentCharge).toBe(4800);
   });
 
-  it('Option A Path 2: derives net storage rent (1,380) from inclusive rates (125/205) with hamali (25)', async () => {
+  it('Option A Path 2: keeps inclusive rates (125/205) with hamali (25) at ₹1,330 without double-charging', async () => {
     await CommodityModel.updateOne({ id: 'cmd-wheat' }, { $set: { hamaliRate: 25, isHamaliApplicable: true } });
     await CommodityRateModel.updateOne({ id: 'crt-cmd-wheat-s' }, { $set: { smallRate: 125, bigRate: 205 } });
     await CommodityRateModel.updateOne({ id: 'crt-cmd-wheat-m' }, { $set: { smallRate: 45, bigRate: 65 } });
@@ -134,6 +134,6 @@ describe('Outward Rent Regression: screenshot 50k vs 48k + mismatch guard', () =
       },
       USER_ID,
     );
-    expect(del.delivery.rentCharge).toBe(1380);
+    expect(del.delivery.rentCharge).toBe(1330);
   });
 });

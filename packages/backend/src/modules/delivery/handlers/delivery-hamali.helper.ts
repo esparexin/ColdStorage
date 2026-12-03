@@ -25,6 +25,7 @@ export async function resolveFirstSeasonOutwardShare(input: {
   };
   withdrawnTotal: number;
   expectedRentCharge: number;
+  hamaliIncludedInExpectedRent?: boolean;
   session: mongoose.ClientSession;
 }): Promise<{ share: number; hamaliRate: number }> {
   const [commodity, netBefore] = await Promise.all([
@@ -53,5 +54,5 @@ export async function resolveFirstSeasonOutwardShare(input: {
       );
     }
   }
-  return { share, hamaliRate };
+  return { share: input.hamaliIncludedInExpectedRent ? 0 : share, hamaliRate };
 }

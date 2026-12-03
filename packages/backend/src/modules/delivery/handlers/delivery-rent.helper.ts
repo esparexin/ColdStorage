@@ -48,8 +48,9 @@ export interface ComputeDeliveryRentParams {
  */
 export async function computeExpectedDeliveryRent(
   params: ComputeDeliveryRentParams,
-): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number } }> {
+): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number }; hamaliIncludedInExpectedRent: boolean }> {
   const { grn, withdrawal, deliveryDate, session } = params;
+  const isInclusive = params.isRatesInclusiveOfHamali ?? true;
   const isHybrid = params.bagType === 'Hybrid' || isHybridBagCategory(params.bagCategory);
   const withdrawnTotal =
     isHybrid && typeof params.quantity === 'number' && params.quantity > 0
@@ -140,7 +141,8 @@ export async function computeExpectedDeliveryRent(
         bigBagPrice: monthlyRates.big,
         rentMonths: extraMonths,
       }) : 0;
-      return { expectedRentCharge: baseRent + extraRent, effectiveRates: seasonalRates };
+      const total = baseRent + extraRent;
+      return { expectedRentCharge: total, effectiveRates: seasonalRates, hamaliIncludedInExpectedRent: isInclusive && total > 0 };
     }
 
     const breakdown = calculateOutwardSeasonalBreakdown({
@@ -155,7 +157,7 @@ export async function computeExpectedDeliveryRent(
       isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
     });
 
-    return { expectedRentCharge: breakdown.totalRent, effectiveRates: seasonalRates };
+    return { expectedRentCharge: breakdown.totalRent, effectiveRates: seasonalRates, hamaliIncludedInExpectedRent: breakdown.hamaliAmount === 0 };
   }
 
   const hasAgreedRates = grn.smallBagPrice != null || grn.bigBagPrice != null || grn.bagPrice != null;
@@ -184,5 +186,5 @@ export async function computeExpectedDeliveryRent(
     rentMonths: billableMonths,
   });
 
-  return { expectedRentCharge, effectiveRates: monthlyEffectiveRates };
+  return { expectedRentCharge, effectiveRates: monthlyEffectiveRates, hamaliIncludedInExpectedRent: isInclusive && expectedRentCharge > 0 };
 }

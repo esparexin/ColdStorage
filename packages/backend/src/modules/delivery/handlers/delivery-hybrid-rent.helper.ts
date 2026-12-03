@@ -30,8 +30,9 @@ export interface ComputeHybridDeliveryRentParams {
 
 export async function computeHybridDeliveryRent(
   params: ComputeHybridDeliveryRentParams,
-): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number } }> {
+): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number }; hamaliIncludedInExpectedRent: boolean }> {
   const { grn, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, session } = params;
+  const isInclusive = params.isRatesInclusiveOfHamali ?? true;
   let sRate = params.seasonalBagPrice ?? params.bagPrice ?? grn.bagPrice ?? 0;
   let mRate = params.monthlyBagPrice ?? params.bagPrice ?? grn.bagPrice ?? 0;
 
@@ -72,7 +73,8 @@ export async function computeHybridDeliveryRent(
       bagPrice: mRate,
       rentMonths: extraMonths,
     }) : 0;
-    return { expectedRentCharge: baseRent + extraRent, effectiveRates: { small: sRate, big: sRate } };
+    const total = baseRent + extraRent;
+    return { expectedRentCharge: total, effectiveRates: { small: sRate, big: sRate }, hamaliIncludedInExpectedRent: isInclusive && total > 0 };
   }
 
   if (isSeasonalEval) {
@@ -87,7 +89,7 @@ export async function computeHybridDeliveryRent(
       hamaliRate: effectiveHamaliRate ?? undefined,
       isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
     });
-    return { expectedRentCharge: breakdown.totalRent, effectiveRates: { small: sRate, big: sRate } };
+    return { expectedRentCharge: breakdown.totalRent, effectiveRates: { small: sRate, big: sRate }, hamaliIncludedInExpectedRent: breakdown.hamaliAmount === 0 };
   }
 
   const billableMonths = calculateMonthlyElapsedCycles(grn.date, deliveryDate);
@@ -98,5 +100,5 @@ export async function computeHybridDeliveryRent(
     bagPrice: mRate,
     rentMonths: billableMonths,
   });
-  return { expectedRentCharge, effectiveRates: { small: mRate, big: mRate } };
+  return { expectedRentCharge, effectiveRates: { small: mRate, big: mRate }, hamaliIncludedInExpectedRent: isInclusive && expectedRentCharge > 0 };
 }

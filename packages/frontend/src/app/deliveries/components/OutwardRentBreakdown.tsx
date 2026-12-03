@@ -1,11 +1,10 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import {
-  calculateHamaliAmount,
-  type BagType,
-  type OutwardBagCategory,
-  type RentType,
+import type {
+  BagType,
+  OutwardBagCategory,
+  RentType,
 } from '@cold-storage/contracts';
 import { DataTable } from '@/components/ui';
 import { breakdownColumns } from './outwardRentBreakdown.helper';
@@ -45,7 +44,7 @@ export function OutwardRentBreakdown({
 }: OutwardRentBreakdownProps) {
   const totalWithdrawing = smallBags + bigBags;
 
-  const { storageRent, rows } = useMemo(
+  const { netStorageRent, hamaliAmount, totalAmount, rows } = useMemo(
     () =>
       buildOutwardBreakdownState({
         rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
@@ -61,8 +60,6 @@ export function OutwardRentBreakdown({
     ],
   );
 
-  const effectiveHamaliAmount = calculateHamaliAmount(totalWithdrawing, hamaliRate);
-
   if (totalWithdrawing <= 0) {
     return null;
   }
@@ -75,26 +72,43 @@ export function OutwardRentBreakdown({
         rowKey={(r) => r.id}
         caption={hideHeader ? undefined : (caption ?? 'Outward Rent Calculation Breakdown')}
         footer={
-          <>
-            <tr className={styles.totalRow}>
-              <td colSpan={2} style={{ textAlign: 'left' }}>
-                {effectiveHamaliAmount > 0 ? 'Total Storage Rent' : 'Total Rent Payable'}
-              </td>
-              <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                ₹{storageRent.toLocaleString('en-IN')}
-              </td>
-            </tr>
-            {effectiveHamaliAmount > 0 && (
+          hamaliAmount > 0 ? (
+            <>
+              <tr className={styles.totalRow}>
+                <td colSpan={2} style={{ textAlign: 'left' }}>
+                  Total Storage Rent (Net)
+                </td>
+                <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
+                  ₹{netStorageRent.toLocaleString('en-IN')}
+                </td>
+              </tr>
+              <tr className={styles.totalRow}>
+                <td colSpan={2} style={{ textAlign: 'left' }}>
+                  One-Time Inward Hamali
+                </td>
+                <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
+                  ₹{hamaliAmount.toLocaleString('en-IN')}
+                </td>
+              </tr>
               <tr className={styles.totalRow}>
                 <td colSpan={2} style={{ textAlign: 'left' }}>
                   Total Amount to Pay
                 </td>
                 <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                  ₹{(storageRent + effectiveHamaliAmount).toLocaleString('en-IN')}
+                  ₹{totalAmount.toLocaleString('en-IN')}
                 </td>
               </tr>
-            )}
-          </>
+            </>
+          ) : (
+            <tr className={styles.totalRow}>
+              <td colSpan={2} style={{ textAlign: 'left' }}>
+                Total Rent Payable
+              </td>
+              <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
+                ₹{totalAmount.toLocaleString('en-IN')}
+              </td>
+            </tr>
+          )
         }
       />
     </div>

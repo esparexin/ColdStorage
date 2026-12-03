@@ -137,7 +137,7 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
     expect((await rentService.getRentSummary(facilityId, grn.id)).totalDue).toBe(3400);
   });
 
-  it('allocates partial outward shares that never exceed the original amount', async () => {
+  it('bills inclusive first-season outward shares without double-charging hamali', async () => {
     const grn = await makeGrn(100);
     const d1Date = new Date('2025-07-10');
     const rentOnly1 = await expectedRentOnly(grn.id, 30, d1Date);
@@ -146,13 +146,13 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
     );
     expect('hamaliRate' in d1).toBe(false);
     expect('hamaliCharge' in d1).toBe(false);
-    expect(d1.rentCharge).toBeCloseTo(rentOnly1 + 120, 2); // 30/100 of 400
+    expect(d1.rentCharge).toBeCloseTo(rentOnly1, 2); // 30 * ₹30 inclusive (includes ₹120 hamali)
     const d2Date = new Date('2025-07-20');
     const rentOnly2 = await expectedRentOnly(grn.id, 70, d2Date);
     const { delivery: d2 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d2Date, smallBags: 70, bigBags: 0, rentCharge: rentOnly2 }, userId,
     );
-    expect(d2.rentCharge).toBeCloseTo(rentOnly2 + 280, 2); // capped: 120 + 280 = 400
+    expect(d2.rentCharge).toBeCloseTo(rentOnly2, 2); // 70 * ₹30 inclusive (includes ₹280 hamali)
     const summary = await rentService.getRentSummary(facilityId, grn.id);
     expect(summary.totalDue).toBe(3000 + 400);
   });
@@ -198,7 +198,7 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
     expect(transferred.grn.customerId).toBe(customerB);
   });
 
-  it('counts hamali once for zero-rent GRNs across partial deliveries (BUG-1)', async () => {
+  it('counts hamali once for zero-rent GRNs across partial deliveries without double-charging', async () => {
     const grn = await makeGrn(100, 0);
     const d1Date = new Date('2025-07-10');
     const rentOnly1 = await expectedRentOnly(grn.id, 30, d1Date);
@@ -206,16 +206,33 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
       facilityId, { grnId: grn.id, date: d1Date, smallBags: 30, bigBags: 0, rentCharge: rentOnly1 }, userId,
     );
     const afterFirst = await rentService.getRentSummary(facilityId, grn.id);
-    // Base already embeds the first share: no full-share top-up (would double).
-    expect(afterFirst.totalDue).toBeCloseTo(rentOnly1 + 120, 2);
+    expect(afterFirst.totalDue).toBeCloseTo(rentOnly1, 2); // ₹900 inclusive (no extra +120)
     const d2Date = new Date('2025-07-20');
     const rentOnly2 = await expectedRentOnly(grn.id, 70, d2Date);
     await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d2Date, smallBags: 70, bigBags: 0, rentCharge: rentOnly2 }, userId,
     );
     const afterSecond = await rentService.getRentSummary(facilityId, grn.id);
-    // Lifetime hamali across both deliveries equals the original 400 exactly.
-    expect(afterSecond.totalDue).toBeCloseTo(rentOnly1 + rentOnly2 + 400, 2);
+    expect(afterSecond.totalDue).toBeCloseTo(rentOnly1 + rentOnly2, 2); // ₹3,000 inclusive (includes ₹400 hamali)
+  });
+
+  it('matches GRN #0006 multi-season outward challan total of ₹880 without double-charging hamali', async () => {
+    await CommodityModel.create({
+      id: 'cmd-fs-mirchi', name: 'FS Mirchi', normalizedName: 'fs mirchi',
+      seasonDuration: 'Seasonal', isHamaliApplicable: true, hamaliRate: 20, isActive: true,
+    });
+    await CommodityRateModel.create({
+      id: 'crt-fs-mirchi-m', commodityId: 'cmd-fs-mirchi', rentType: 'Monthly', smallRate: 40, bigRate: 60, isActive: true,
+    });
+    const { grn } = await createGrn(facilityId, {
+      grnNumber: '0006', date: new Date('2025-04-17'), customerId, commodityId: 'cmd-fs-mirchi',
+      chamber: 'CH-1', bags: 29, bagType: 'S/B', smallBags: 15, bigBags: 14, rentType: 'Seasonal',
+      smallBagPrice: 135, bigBagPrice: 225, rentAmount: 0,
+    }, userId, { requireRates: false });
+    const { delivery } = await createDeliveryWithRetry(facilityId, {
+      grnId: grn.id, date: new Date('2026-12-03'), smallBags: 1, bigBags: 1, bagCategory: 'S/B', rentCharge: 880,
+    }, userId);
+    expect(delivery.rentCharge).toBe(880); // 360 (S1) + 200 (Jan-Feb) + 320 (S2) = 880; NOT 920
   });
 
   it('collects first-season hamali through rent payment to Settled (BUG-2)', async () => {

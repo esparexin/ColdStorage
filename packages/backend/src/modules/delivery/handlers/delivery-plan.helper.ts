@@ -21,6 +21,7 @@ export interface DeliveryPlanResult {
   expectedRentCharge: number;
   available: LedgerBalance;
   hasUnclassifiedGenesis?: boolean;
+  hamaliIncludedInExpectedRent: boolean;
 }
 
 export async function resolveDeliveryPlan(params: {
@@ -87,6 +88,7 @@ export async function resolveDeliveryPlan(params: {
       expectedRentCharge: rentRes.expectedRentCharge,
       available,
       hasUnclassifiedGenesis,
+      hamaliIncludedInExpectedRent: rentRes.hamaliIncludedInExpectedRent,
     };
   }
 
@@ -168,7 +170,7 @@ export async function resolveDeliveryPlan(params: {
   const finalBig = withdrawal.bigBags;
   const withdrawnTotal = isHybrid && !hasSpecificBags ? reqQty : finalSmall + finalBig;
 
-  const { expectedRentCharge } = await computeExpectedDeliveryRent({
+  const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
     grn,
     withdrawal,
     deliveryDate,
@@ -190,5 +192,6 @@ export async function resolveDeliveryPlan(params: {
     expectedRentCharge,
     available,
     hasUnclassifiedGenesis,
+    hamaliIncludedInExpectedRent,
   };
 }

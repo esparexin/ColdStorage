@@ -46,6 +46,7 @@ export function IssueDeliveryConfirmDialogs({
               gpNumber={form.createGpNumber}
               originalBags={form.selectedGrn.bags}
               totalHamaliAmount={form.selectedGrn.hamaliAmount}
+              inwardHamaliAlreadySettled={form.inwardHamaliAlreadySettled}
               priorDeliveredBags={
                 form.grnSummary
                   ? Math.max(0, form.selectedGrn.bags - (form.grnSummary.availableSmallBags + form.grnSummary.availableBigBags))

@@ -62,6 +62,7 @@ describe('dual-section validation and Hybrid ledger allocation', () => {
       expectedRentCharge: 1200,
       unclassifiedRent: 1200,
       confirmedRent: 0,
+      hamaliIncludedInExpectedRent: true,
     });
 
     const plan = await resolveDeliveryPlan({
