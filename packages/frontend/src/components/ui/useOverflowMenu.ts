@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useOutsideDismiss } from '../../hooks/useOutsideDismiss';
 import { getNextMenuFocusIndex, shouldMenuOpenUpward } from './overflowMenu.helper';
 
 export function useOverflowMenu(visibleCount: number) {
@@ -38,15 +39,11 @@ export function useOverflowMenu(visibleCount: number) {
     triggerRef.current?.focus();
   }, []);
 
+  useOutsideDismiss(containerRef, open, () => setOpen(false));
+
   useEffect(() => {
     if (!open) return;
     checkPosition();
-
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -55,13 +52,11 @@ export function useOverflowMenu(visibleCount: number) {
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideClick);
     document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('resize', checkPosition);
     window.addEventListener('scroll', checkPosition, true);
 
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', checkPosition);
       window.removeEventListener('scroll', checkPosition, true);

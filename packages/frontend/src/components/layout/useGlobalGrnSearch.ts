@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
 import { useRouter } from 'next/navigation';
 import type { Grn } from '@cold-storage/contracts';
 import { useFacility } from '@/context/FacilityContext';
+import { useOutsideDismiss } from '../../hooks/useOutsideDismiss';
 import { requestApiJson } from '@/lib/api-response';
 
 export function useGlobalGrnSearch(onSelect?: (grn: Grn) => void) {
@@ -16,15 +17,7 @@ export function useGlobalGrnSearch(onSelect?: (grn: Grn) => void) {
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
+  useOutsideDismiss(containerRef, isOpen, () => setIsOpen(false));
 
   const searchGrns = useCallback(
     async (searchTerm: string) => {

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Customer } from '@cold-storage/contracts';
+import { useOutsideDismiss } from '../../../hooks/useOutsideDismiss';
 
 export interface UseCustomerComboboxOptions {
   showAllByDefault?: boolean;
@@ -42,15 +43,7 @@ export function useCustomerCombobox(
   const [highlightIdx, setHighlightIdx] = useState(-1);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
+  useOutsideDismiss(wrapperRef, isOpen, () => setIsOpen(false));
 
   const matches = useMemo(
     () => filterCustomerMatches(customers, query, showAllByDefault),
