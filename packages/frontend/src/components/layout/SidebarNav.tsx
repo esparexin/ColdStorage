@@ -1,75 +1,15 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import {
-  ArrowUpDown,
-  Boxes,
-  Database,
-  Layers,
-  LayoutDashboard,
-  Link2,
-  Menu,
-  PackageSearch,
-  Receipt,
-  Settings,
-  ShieldCheck,
-  Truck,
-  UserCog,
-  Users,
-  Warehouse,
-  X,
-} from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { PermissionKey } from '@cold-storage/contracts';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useSettings } from '@/context/SettingsContext';
 import { ORG_NAME_FALLBACK } from '@/lib/branding';
+import { NAV_SECTIONS } from './sidebarNav.helper';
 import styles from './SidebarNav.module.css';
-
-interface NavItem {
-  href: string;
-  label: string;
-  icon: React.ElementType;
-  permission: PermissionKey;
-}
-
-interface NavSection {
-  title: string;
-  items: NavItem[];
-}
-
-const NAV_SECTIONS: NavSection[] = [
-  {
-    title: 'Operations',
-    items: [
-      { href: '/', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard:view' },
-      { href: '/grns', label: 'Inward of Goods', icon: Warehouse, permission: 'grn:view' },
-      { href: '/deliveries', label: 'Outward of Goods', icon: Truck, permission: 'delivery:view' },
-      { href: '/groups', label: 'Groups', icon: Layers, permission: 'group:view' },
-      { href: '/grn-stock', label: 'GRN Stock', icon: PackageSearch, permission: 'grn:view' },
-      { href: '/bonds', label: 'Bonds', icon: Link2, permission: 'grn:view' },
-      { href: '/rent', label: 'Rent Billing', icon: Receipt, permission: 'rent:view' },
-    ],
-  },
-  {
-    title: 'Master Data',
-    items: [
-      { href: '/customers', label: 'Customers', icon: Users, permission: 'customer:view' },
-      { href: '/commodities', label: 'Commodities', icon: Boxes, permission: 'commodity:view' },
-    ],
-  },
-  {
-    title: 'Administration',
-    items: [
-      { href: '/settings', label: 'System Settings', icon: Settings, permission: 'settings:manage' },
-      { href: '/import-export', label: 'Import / Export', icon: ArrowUpDown, permission: 'export:execute' },
-      { href: '/audit', label: 'Audit Logs', icon: ShieldCheck, permission: 'audit:view' },
-      { href: '/backup', label: 'Backup', icon: Database, permission: 'backup:manage' },
-      { href: '/users', label: 'User Management', icon: UserCog, permission: 'user:manage' },
-    ],
-  },
-];
 
 interface SidebarNavProps {
   isOpen?: boolean;
@@ -118,36 +58,7 @@ export function SidebarNav({
     };
   }, [isOpen]);
 
-  // Trap focus inside mobile drawer
-  useEffect(() => {
-    if (!isOpen || !navRef.current) return;
-    const navEl = navRef.current;
-    const focusable = navEl.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    );
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-
-    const handleTabKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else {
-        if (document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    first.focus();
-    navEl.addEventListener('keydown', handleTabKey);
-    return () => navEl.removeEventListener('keydown', handleTabKey);
-  }, [isOpen]);
+  useFocusTrap(navRef, isOpen, { focusTarget: 'first', listenOn: 'element' });
 
   return (
     <>
