@@ -50,7 +50,7 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
       </div>
 
       <div className={lotStyles.repackSectionCol}>
-        <span className={lotStyles.sectionLabelXs}>Hamali Charge Generation *</span>
+        <span className={lotStyles.sectionLabelXs}>Repacking Hamali Generation *</span>
         <div className={lotStyles.flexRowGap2}>
           <Button type="button" size="sm" variant={repackMode ? 'primary' : 'outline'} onClick={() => onRepackModeChange?.(true)} disabled={submitting}>
             Generate Hamali Charge
@@ -61,7 +61,7 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         </div>
         {repackMode && (
           <Banner
-            message="Hamali charge will be generated now. Once billed, it will not be charged again during Outward Delivery, Merge, Sorting, or Ownership Transfer."
+            message="Repacking Hamali charge will be generated now on confirmed repacked bags. Once billed, it will not be charged again during Outward Delivery, Merge, Sorting, or Ownership Transfer."
             id="generate-merge-hamali-banner"
           />
         )}
@@ -100,13 +100,15 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
           </div>
 
           <div className={`${lotStyles.summaryStatBox} ${lotStyles.summaryStatMuted}`}>
-            <span>Hamali charges:</span>
+            <span>Repacking Hamali charges:</span>
             {repackMode && repackHamaliCharge > 0 ? (
               <span>
                 <strong style={{ color: 'var(--color-text-primary)' }}>₹{repackHamaliCharge}</strong> ({actualRepackedBags} bags @ ₹{commodityHamaliRate}/bag)
               </span>
             ) : (
-              <span style={{ color: 'var(--color-text-muted)' }}>₹0 (Deferred)</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>
+                {repackMode ? '₹0 (Exempt / ₹0 Commodity Rate)' : '₹0 (Not Generated Now)'}
+              </span>
             )}
           </div>
         </div>

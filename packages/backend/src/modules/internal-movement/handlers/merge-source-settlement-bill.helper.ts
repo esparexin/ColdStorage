@@ -25,15 +25,10 @@ export interface CreateMergeSourceSettlementBillParams {
   confirmedBigBags?: number;
 }
 
-/**
- * Creates an authoritative settlement delivery challan / rent bill for a merged-out source GRN.
- * This ensures that historical expired storage rent dues appear on the Rent ledger as an actionable
- * 'Pending Due' with an interactive 'Collect Rent / Pay Now' card, leading directly to official
- * Cash Memo (#RRCPT) issuance.
- */
+/** Creates a settlement delivery challan / rent bill for a merged-out source GRN. */
 export async function createMergeSourceSettlementBill(
   params: CreateMergeSourceSettlementBillParams,
-): Promise<string | null> {
+): Promise<{ deliveryId: string; challanNumber: string } | null> {
   const {
     facilityId,
     sourceGrn,
@@ -75,7 +70,7 @@ export async function createMergeSourceSettlementBill(
     session,
   });
 
-  return created.challanNumber;
+  return created;
 }
 
 /**

@@ -25,12 +25,12 @@ export interface MergeSourceGrn {
 export interface SourceRentResolution {
   effectiveRentAmount: number; totalPaid: number; sourceTotalDue: number; rentBal: RentBalance;
   isSameSeason: boolean; isPendingVerification: boolean; verificationReason?: string | null;
-  paidAmount: number; paymentDoc?: RentPayment;
+  paidAmount: number;
 }
 
 export interface ResolveSourceRentParams {
   facilityId: string; sourceGrn: MergeSourceGrn; targetGrnDate: Date; movementDate: Date; targetGrnNumber?: string;
-  sourcePaymentAmount?: number | null; sourcePaymentMode?: PaymentMode | null; userId: string; session: mongoose.ClientSession;
+  sourcePaymentAmount?: number | null; session: mongoose.ClientSession;
   sourceBagType?: BagType | null; sourceBagCategory?: string | null; sourceQuantity?: number | null;
   sourceBagPrice?: number | null; sourceSeasonalBagPrice?: number | null; sourceMonthlyBagPrice?: number | null;
   confirmedSmallBags?: number | null; confirmedBigBags?: number | null; isSingleSource?: boolean; isRepackSelected?: boolean;
@@ -39,7 +39,7 @@ export interface ResolveSourceRentParams {
 export async function resolveSourceRentObligation(
   params: ResolveSourceRentParams,
 ): Promise<SourceRentResolution> {
-  const { facilityId, sourceGrn, targetGrnDate, movementDate, sourcePaymentAmount, sourcePaymentMode, userId, session } = params;
+  const { facilityId, sourceGrn, targetGrnDate, movementDate, sourcePaymentAmount, session } = params;
 
   const targetSeason = seasonYearForInwardDate(targetGrnDate);
   const sourceSeason = seasonYearForInwardDate(sourceGrn.date);
@@ -100,8 +100,7 @@ export async function resolveSourceRentObligation(
   const remainingSourceBalance = Math.max(0, Number((sourceTotalDue - totalPaid).toFixed(2)));
 
   let paidAmount = 0;
-  let paymentDoc: RentPayment | undefined;
-  // If source inline payment was provided (Scenario B: Previous season merge settlement)
+  // Compute planned payment; persisted after closing the source lot so deliveryId/challanNumber link to del-mrg-.
   if (sourcePaymentAmount != null && sourcePaymentAmount > 0) {
     if (params.isSingleSource && !params.isRepackSelected && sourcePaymentAmount > remainingSourceBalance) {
       throw new Error(
@@ -110,16 +109,8 @@ export async function resolveSourceRentObligation(
     }
     const payThisSource = Math.min(sourcePaymentAmount, remainingSourceBalance);
     if (payThisSource > 0) {
-      const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, movementDate, session);
-      const createdRecord = await rentRepository.createPayment({
-        id: `rent-pay-${randomUUID()}`, facilityId, grnId: sourceGrn.id, grnNumber: sourceGrn.grnNumber,
-        customerId: sourceGrn.customerId, customerName: sourceGrn.customerName,
-        receiptNumber, amountPaid: payThisSource, paymentMode: (sourcePaymentMode ?? 'Cash') as 'Cash' | 'UPI',
-        paymentDate: movementDate, notes: `Pre-merge settlement: GRN ${sourceGrn.grnNumber}${params.targetGrnNumber ? ` (merged into ${params.targetGrnNumber})` : ''}`, createdBy: userId,
-      }, session);
       totalPaid += payThisSource;
       paidAmount = payThisSource;
-      paymentDoc = toPaymentEntity(createdRecord);
     }
   }
 
@@ -140,8 +131,40 @@ export async function resolveSourceRentObligation(
     isPendingVerification,
     verificationReason,
     paidAmount,
-    paymentDoc,
   };
+}
+
+/** Inserts an immutable settlement Cash Memo linked to the source GRN's del-mrg- challan. */
+export async function createSourceMergeSettlementPayment(params: {
+  facilityId: string;
+  sourceGrn: MergeSourceGrn;
+  targetGrnNumber?: string;
+  movementDate: Date;
+  amountPaid: number;
+  paymentMode?: PaymentMode | null;
+  settlementBill?: { deliveryId: string; challanNumber: string } | null;
+  userId: string;
+  session: mongoose.ClientSession;
+}): Promise<RentPayment | undefined> {
+  if (params.amountPaid <= 0) return undefined;
+  const receiptNumber = await counterService.generateRentReceiptNumber(params.facilityId, params.movementDate, params.session);
+  const createdRecord = await rentRepository.createPayment({
+    id: `rent-pay-${randomUUID()}`,
+    facilityId: params.facilityId,
+    grnId: params.sourceGrn.id,
+    grnNumber: params.sourceGrn.grnNumber,
+    customerId: params.sourceGrn.customerId,
+    customerName: params.sourceGrn.customerName,
+    deliveryId: params.settlementBill?.deliveryId ?? null,
+    challanNumber: params.settlementBill?.challanNumber ?? null,
+    receiptNumber,
+    amountPaid: params.amountPaid,
+    paymentMode: (params.paymentMode ?? 'Cash') as 'Cash' | 'UPI',
+    paymentDate: params.movementDate,
+    notes: `Pre-merge settlement: GRN ${params.sourceGrn.grnNumber}${params.targetGrnNumber ? ` (merged into ${params.targetGrnNumber})` : ''}`,
+    createdBy: params.userId,
+  }, params.session);
+  return toPaymentEntity(createdRecord);
 }
 
 export {

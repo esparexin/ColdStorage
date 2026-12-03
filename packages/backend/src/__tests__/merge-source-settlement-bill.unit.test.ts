@@ -76,7 +76,10 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
       session: mockSession,
     });
 
-    expect(result).toBe('CHL-26-27-0099');
+    expect(result).toEqual({
+      deliveryId: expect.stringMatching(/^del-mrg-/),
+      challanNumber: 'CHL-26-27-0099',
+    });
     expect(createSpy).toHaveBeenCalledTimes(1);
     const rawCalls = createSpy.mock.calls as unknown as [Record<string, unknown>[]][];
     const payload = rawCalls[0][0][0];
@@ -109,7 +112,10 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
       session: mockSession,
     });
 
-    expect(result).toBe('CHL-26-27-0100');
+    expect(result).toEqual({
+      deliveryId: expect.stringMatching(/^del-mrg-/),
+      challanNumber: 'CHL-26-27-0100',
+    });
     const rawCalls = createSpy.mock.calls as unknown as [Record<string, unknown>[]][];
     const payload = rawCalls[0][0][0];
     expect(payload.bagType).toBe('Hybrid');
