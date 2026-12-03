@@ -1,8 +1,5 @@
 import React, { useMemo } from 'react';
 import {
-  isHybridBagCategory,
-  resolveOutwardRates,
-  shouldEvaluateSeasonalBreakdown,
   toExcludedPeriodKeys,
   type BagType,
   type GrnInventorySummary,
@@ -11,7 +8,11 @@ import {
   type RentType,
 } from '@cold-storage/contracts';
 import type { GrnWithdrawal } from '../types';
-import { clampBagAllocation } from '../hooks/eligibleGrn.helper';
+import {
+  applyClampedSideInput,
+  applyClampedTotalInput,
+  deriveBagCompositionState,
+} from './deliveryBagComposition.helper';
 import styles from './DeliveryBagCompositionFields.module.css';
 import { OutwardRentBreakdown } from './OutwardRentBreakdown';
 import { DeliveryHybridFields } from './DeliveryHybridFields';
@@ -49,136 +50,39 @@ interface DeliveryBagCompositionFieldsProps {
 }
 
 export function DeliveryBagCompositionFields({
-  summary,
-  bagType,
-  rentType,
-  rentMonths,
-  smallBagPrice,
-  bigBagPrice,
-  bagPrice,
-  manualBagPrice,
-  onManualBagPriceChange,
-  seasonalBagPrice,
-  monthlyBagPrice,
-  onSeasonalBagPriceChange,
-  onMonthlyBagPriceChange,
-  showSeasonalRate,
-  showMonthlyRate,
-  inwardDate,
-  deliveryDate,
-  seasonalRates,
-  monthlyRates,
-  withdrawal,
-  bagCategory,
-  onQuantityChange,
-  onSmallBagsChange,
-  onBigBagsChange,
-  outwardRent = 0,
-  hamaliRate,
-  fieldErrors = {},
-  rentSummary,
+  summary, bagType, rentType, rentMonths, smallBagPrice, bigBagPrice, bagPrice,
+  manualBagPrice, onManualBagPriceChange, seasonalBagPrice, monthlyBagPrice,
+  onSeasonalBagPriceChange, onMonthlyBagPriceChange, showSeasonalRate, showMonthlyRate,
+  inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
+  onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0,
+  hamaliRate, fieldErrors = {}, rentSummary,
 }: DeliveryBagCompositionFieldsProps) {
   const { bags: bagsError, smallBags: smallError, bigBags: bigError } = fieldErrors;
-  const availableTotal = summary.availableSmallBags + summary.availableBigBags;
-  const isSegregated = summary.availableSmallBags > 0 && summary.availableBigBags > 0;
-  const isHybrid = bagCategory ? isHybridBagCategory(bagCategory) : (bagType === 'Hybrid' || isHybridBagCategory(bagType));
-  const isUnsegregatedSb = bagType === 'S/B' && !isSegregated;
-  const isCombinedPool = isUnsegregatedSb;
-
-  const smallQty = typeof withdrawal.smallBags === 'number' ? withdrawal.smallBags : 0;
-  const bigQty = typeof withdrawal.bigBags === 'number' ? withdrawal.bigBags : 0;
-  const hybridQty = typeof withdrawal.quantity === 'number' ? withdrawal.quantity : 0;
-  const currentTotalWithdrawn = isHybrid ? hybridQty : smallQty + bigQty;
-  const remainingStock = Math.max(0, availableTotal - currentTotalWithdrawn);
-
-  const maxAllowedSmall = isCombinedPool
-    ? Math.max(0, availableTotal - bigQty)
-    : Math.min(summary.availableSmallBags, Math.max(0, availableTotal - bigQty));
-  const maxAllowedBig = isCombinedPool
-    ? Math.max(0, availableTotal - smallQty)
-    : Math.min(summary.availableBigBags, Math.max(0, availableTotal - smallQty));
-
-  const isSeasonalTransitioned = shouldEvaluateSeasonalBreakdown({
-    rentType,
-    inwardDate,
-    deliveryDate,
-    hasSeasonalRates: Boolean(seasonalRates?.small || seasonalRates?.big),
+  const state = deriveBagCompositionState({
+    summary, bagType, rentType, bagCategory, withdrawal, smallBagPrice, bigBagPrice, bagPrice,
+    inwardDate, deliveryDate, seasonalRates, monthlyRates,
   });
-  const rates = resolveOutwardRates(rentType, { smallBagPrice, bigBagPrice, bagPrice });
-  const hasExplicitRates = smallBagPrice != null || bigBagPrice != null || bagPrice != null;
-  const effectiveSeasonalRates = isSeasonalTransitioned && seasonalRates ? seasonalRates : rates;
-  const effectiveMonthlyRates =
-    rentType === 'Monthly' && isSeasonalTransitioned && hasExplicitRates ? rates : (monthlyRates ?? rates);
   const excludePeriodKeys = useMemo(
     () => toExcludedPeriodKeys(rentSummary?.extensions ?? []),
     [rentSummary?.extensions],
   );
 
-  const handleSmallChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.trim();
-    if (!val) {
-      onSmallBagsChange('');
-      return;
-    }
-    const parsed = parseInt(val, 10);
-    if (!isNaN(parsed) && parsed >= 0) {
-      const clamped = clampBagAllocation(
-        parsed,
-        bigQty,
-        availableTotal,
-        isCombinedPool ? undefined : summary.availableSmallBags,
-      );
-      onSmallBagsChange(clamped);
-    }
-  };
-
-  const handleBigChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.trim();
-    if (!val) {
-      onBigBagsChange('');
-      return;
-    }
-    const parsed = parseInt(val, 10);
-    if (!isNaN(parsed) && parsed >= 0) {
-      const clamped = clampBagAllocation(
-        parsed,
-        smallQty,
-        availableTotal,
-        isCombinedPool ? undefined : summary.availableBigBags,
-      );
-      onBigBagsChange(clamped);
-    }
-  };
-
-  const handleQuantityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.trim();
-    if (!val) {
-      onQuantityChange?.('');
-      return;
-    }
-    const parsed = parseInt(val, 10);
-    if (!isNaN(parsed) && parsed >= 0) onQuantityChange?.(Math.min(availableTotal, parsed));
-  };
-
   const handleRateInput =
     (fn?: (v: number | '') => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
       const val = e.target.value.trim();
-      if (!val) {
-        fn?.('');
-        return;
-      }
+      if (!val) { fn?.(''); return; }
       const parsed = parseFloat(val);
       if (!isNaN(parsed) && parsed >= 0) fn?.(parsed);
     };
 
   return (
     <>
-      {isHybrid ? (
+      {state.isHybrid ? (
         <DeliveryHybridFields
-          availableTotal={availableTotal}
+          availableTotal={state.availableTotal}
           withdrawal={withdrawal}
           bagsError={bagsError}
-          onQuantityChange={handleQuantityChange}
+          onQuantityChange={(e) => applyClampedTotalInput(e.target.value, state.availableTotal, onQuantityChange)}
           showSeasonalRate={showSeasonalRate}
           showMonthlyRate={showMonthlyRate}
           seasonalBagPrice={seasonalBagPrice}
@@ -189,28 +93,32 @@ export function DeliveryBagCompositionFields({
           onMonthlyBagPriceChange={onMonthlyBagPriceChange}
           onManualBagPriceChange={onManualBagPriceChange}
           fieldErrors={fieldErrors}
-          remainingStock={remainingStock}
+          remainingStock={state.remainingStock}
         />
       ) : (
         <DeliveryStandardSbFields
           summary={summary}
-          rentType={isSeasonalTransitioned ? 'Seasonal' : rentType}
-          rates={effectiveSeasonalRates}
-          availableTotal={availableTotal}
-          maxAllowedSmall={maxAllowedSmall}
-          maxAllowedBig={maxAllowedBig}
-          isCombinedPool={isCombinedPool}
+          rentType={state.isSeasonalTransitioned ? 'Seasonal' : rentType}
+          rates={state.effectiveSeasonalRates}
+          availableTotal={state.availableTotal}
+          maxAllowedSmall={state.maxAllowedSmall}
+          maxAllowedBig={state.maxAllowedBig}
+          isCombinedPool={state.isCombinedPool}
           withdrawal={withdrawal}
           bagsError={bagsError}
           smallError={smallError}
           bigError={bigError}
-          onSmallChange={handleSmallChange}
-          onBigChange={handleBigChange}
-          remainingStock={remainingStock}
+          onSmallChange={(e) =>
+            applyClampedSideInput(e.target.value, state.bigQty, state.availableTotal, state.isCombinedPool ? undefined : summary.availableSmallBags, onSmallBagsChange)
+          }
+          onBigChange={(e) =>
+            applyClampedSideInput(e.target.value, state.smallQty, state.availableTotal, state.isCombinedPool ? undefined : summary.availableBigBags, onBigBagsChange)
+          }
+          remainingStock={state.remainingStock}
         />
       )}
 
-      {bagsError && !smallError && !bigError && !isHybrid && (
+      {bagsError && !smallError && !bigError && !state.isHybrid && (
         <span id="delivery-bags-error" className={styles.fieldErrorText} role="alert">
           {bagsError}
         </span>
@@ -220,15 +128,15 @@ export function DeliveryBagCompositionFields({
         rentType={rentType}
         inwardDate={inwardDate}
         deliveryDate={deliveryDate || new Date().toISOString().split('T')[0]}
-        smallBags={isHybrid ? hybridQty : smallQty}
-        bigBags={isHybrid ? 0 : bigQty}
-        bagType={isHybrid ? 'Hybrid' : bagType}
+        smallBags={state.isHybrid ? state.hybridQty : state.smallQty}
+        bigBags={state.isHybrid ? 0 : state.bigQty}
+        bagType={state.isHybrid ? 'Hybrid' : bagType}
         bagCategory={bagCategory}
-        bagPrice={isHybrid ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
-        seasonalBagPrice={isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined}
-        monthlyBagPrice={isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined}
-        seasonalRates={effectiveSeasonalRates}
-        monthlyRates={effectiveMonthlyRates}
+        bagPrice={state.isHybrid ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
+        seasonalBagPrice={state.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined}
+        monthlyBagPrice={state.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined}
+        seasonalRates={state.effectiveSeasonalRates}
+        monthlyRates={state.effectiveMonthlyRates}
         rentMonths={rentMonths}
         totalRent={outwardRent}
         hamaliRate={hamaliRate}

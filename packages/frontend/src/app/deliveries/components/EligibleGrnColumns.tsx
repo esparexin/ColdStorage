@@ -5,6 +5,7 @@ import { Badge, Button } from '@/components/ui';
 import {
   formatGrnDate,
   getAvailableStockBags,
+  getEligibleGrnActionMeta,
   getEligibleGrnMarks,
   parseMergedSourceGrns,
 } from '../hooks/eligibleGrn.helper';
@@ -32,16 +33,10 @@ export function createEligibleGrnColumns({
           <div className={styles.grnCell}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)', flexWrap: 'wrap' }}>
               <span className={styles.grnNumber}>{row.grnNumber}</span>
-              {mergedFrom && (
-                <Badge variant="primary">
-                  Merged (from {mergedFrom})
-                </Badge>
-              )}
+              {mergedFrom && <Badge variant="primary">Merged (from {mergedFrom})</Badge>}
             </div>
             {row.loanStatus === 'TAKEN' && (
-              <Badge variant="danger" icon={<span aria-hidden="true">🔒</span>}>
-                Loan Hold
-              </Badge>
+              <Badge variant="danger" icon={<span aria-hidden="true">🔒</span>}>Loan Hold</Badge>
             )}
           </div>
         );
@@ -56,37 +51,23 @@ export function createEligibleGrnColumns({
       render: (row) => <span className={styles.dateCell}>{formatGrnDate(row.date)}</span>,
     },
     {
-      key: 'customerName',
-      header: 'Customer',
-      sortable: true,
-      sortType: 'text',
+      key: 'customerName', header: 'Customer', sortable: true, sortType: 'text',
       sortAccessor: (row) => row.customerName,
       render: (row) => <span className={styles.customerName}>{row.customerName}</span>,
     },
     {
-      key: 'commodityName',
-      header: 'Commodity',
-      sortable: true,
-      sortType: 'text',
+      key: 'commodityName', header: 'Commodity', sortable: true, sortType: 'text',
       sortAccessor: (row) => row.commodityName,
       render: (row) => <span className={styles.commodityName}>{row.commodityName}</span>,
     },
     {
-      key: 'chamber',
-      header: 'Chamber',
-      sortable: true,
-      sortType: 'text',
+      key: 'chamber', header: 'Chamber', sortable: true, sortType: 'text',
       sortAccessor: (row) => row.chamber,
       render: (row) => <span className={styles.chamberCell}>Ch {row.chamber}</span>,
     },
     {
-      key: 'rentType',
-      header: 'Rent Type',
-      render: (row) => (
-        <div className={styles.rentTypeGroup}>
-          <Badge variant="neutral">{row.rentType}</Badge>
-        </div>
-      ),
+      key: 'rentType', header: 'Rent Type',
+      render: (row) => <div className={styles.rentTypeGroup}><Badge variant="neutral">{row.rentType}</Badge></div>,
     },
     {
       key: 'mark',
@@ -112,9 +93,7 @@ export function createEligibleGrnColumns({
         const availableBags = getAvailableStockBags(row);
         return (
           <div className={styles.stockCell}>
-            <span className={styles.stockQuantity}>
-              {availableBags.toLocaleString('en-IN')} bags
-            </span>
+            <span className={styles.stockQuantity}>{availableBags.toLocaleString('en-IN')} bags</span>
             {row.bagType && (
               <span className={styles.bagTypeSub}>
                 {formatDisplayBagType({
@@ -134,30 +113,22 @@ export function createEligibleGrnColumns({
       header: 'Action',
       align: 'right',
       render: (row) => {
-        const isLoanHold = row.loanStatus === 'TAKEN';
-        const isExhausted = getAvailableStockBags(row) <= 0;
-        const isDisabled = isLoanHold || isExhausted;
+        const action = getEligibleGrnActionMeta(row);
         return (
           <div className={styles.actionsCell}>
             <Button
               id={`outward-grn-select-${row.id}`}
               type="button"
-              variant={isLoanHold ? 'danger' : 'primary'}
+              variant={action.isLoanHold ? 'danger' : 'primary'}
               size="sm"
-              disabled={isDisabled}
+              disabled={action.isDisabled}
               onClick={(e) => {
                 e.stopPropagation();
-                if (!isDisabled) onSelectGrn(row.id);
+                if (!action.isDisabled) onSelectGrn(row.id);
               }}
-              aria-label={
-                isLoanHold
-                  ? `Loan hold active for GRN ${row.grnNumber}`
-                  : isExhausted
-                    ? `Stock exhausted for GRN ${row.grnNumber}`
-                    : `Issue outward delivery for GRN ${row.grnNumber}`
-              }
+              aria-label={action.ariaLabel}
             >
-              {isLoanHold ? 'Loan Hold' : isExhausted ? 'Exhausted' : 'Outward →'}
+              {action.label}
             </Button>
           </div>
         );
