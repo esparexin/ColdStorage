@@ -36,17 +36,14 @@ export async function loadTransferGrnAndCustomer(
 export function formatTransferAuditNote(params: {
   transferDateStr: string; fromName: string; fromId: string; toName: string; toId: string;
   totalBags: number; smallBags: number; bigBags: number; bagType: string;
-  transferInvoiceNumber?: string | null; transferFeeCharged?: number; feePayer?: 'BUYER' | 'SELLER' | null;
+  transferInvoiceNumber?: string | null;
   paymentRecord?: RentPayment; effectiveRentBal: RentBalance; remarks: string;
 }): string {
-  const { transferDateStr, fromName, fromId, toName, toId, totalBags, smallBags, bigBags, bagType, transferInvoiceNumber, transferFeeCharged, feePayer, paymentRecord, effectiveRentBal, remarks } = params;
+  const { transferDateStr, fromName, fromId, toName, toId, totalBags, smallBags, bigBags, bagType, transferInvoiceNumber, paymentRecord, effectiveRentBal, remarks } = params;
   const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagType);
   const compositionDetail = isHybrid ? `+${totalBags} bags (Hybrid)` : `+${totalBags} bags (S: ${smallBags} • B: ${bigBags}, BagType: ${bagType})`;
   const invoiceDetail = transferInvoiceNumber ? ` Invoice: #${transferInvoiceNumber}` : '';
-  const feeDetail = typeof transferFeeCharged === 'number' && transferFeeCharged > 0
-    ? ` Transfer Fee: ₹${transferFeeCharged}${feePayer ? ` (Paid by ${feePayer})` : ''}`
-    : '';
-  const prefix = `[OWNERSHIP TRANSFERRED on ${transferDateStr}: ${compositionDetail}${invoiceDetail}${feeDetail} from ${fromName} (ID: ${fromId}) to ${toName} (ID: ${toId}).`;
+  const prefix = `[OWNERSHIP TRANSFERRED on ${transferDateStr}: ${compositionDetail}${invoiceDetail} from ${fromName} (ID: ${fromId}) to ${toName} (ID: ${toId}).`;
   if (paymentRecord) {
     return `${prefix} Settled at transfer: ₹${paymentRecord.amountPaid} (Receipt #${paymentRecord.receiptNumber}). Rent obligation: ₹${effectiveRentBal.rentAmount} (Status: Settled). Reason: ${remarks.trim()}]`;
   }
@@ -104,12 +101,11 @@ export async function logTransferAuditEvent(params: {
       sourceBagCategory: input.sourceBagCategory ?? null, sourceQuantity: input.sourceQuantity ?? null, previousStock,
       confirmedBagComposition: { smallBags: input.confirmedSmallBags ?? null, bigBags: input.confirmedBigBags ?? null, quantity: input.sourceQuantity ?? null },
       newStockComposition: { total: movementRecord.totalBagsMoved, smallBags: movementRecord.smallBagsMoved, bigBags: movementRecord.bigBagsMoved, bagType: movementRecord.resultingBagType },
-      transferInvoiceNumber: movementRecord.transferInvoiceNumber ?? null, transferFeeCharged: movementRecord.transferFeeCharged ?? 0,
-      feePayer: movementRecord.feePayer ?? null,
+      transferInvoiceNumber: movementRecord.transferInvoiceNumber ?? null,
       billReferences: {
         receiptNumber: resultPayment?.receiptNumber ?? null, amountPaid: resultPayment?.amountPaid ?? 0,
         paymentDecision: input.paymentDecision, hamaliCharge: movementRecord.hamaliCharge ?? 0,
-        transferInvoiceNumber: movementRecord.transferInvoiceNumber ?? null, transferFeeCharged: movementRecord.transferFeeCharged ?? 0,
+        transferInvoiceNumber: movementRecord.transferInvoiceNumber ?? null,
       },
       pendingRent: movementRecord.financialSnapshot.remainingBalance, paymentDecision: input.paymentDecision,
       receiptNumber: resultPayment?.receiptNumber ?? null, amountPaidAtTransfer: resultPayment?.amountPaid ?? 0, remarks: input.remarks,

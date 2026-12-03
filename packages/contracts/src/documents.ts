@@ -224,8 +224,6 @@ export const transferDeedDocumentDtoSchema = z.object({
   bigBags: z.number().int().min(0),
   bagType: bagTypeSchema,
   isHybrid: z.boolean().default(false),
-  transferFeeCharged: z.number().min(0).default(0),
-  feePayer: z.enum(['BUYER', 'SELLER']).nullable().optional(),
   repackHamaliCharge: z.number().min(0).default(0),
   repackHamaliRate: z.number().min(0).default(0),
   repackHamaliBags: z.number().int().min(0).default(0),

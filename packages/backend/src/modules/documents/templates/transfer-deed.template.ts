@@ -6,11 +6,6 @@ export function renderTransferDeedTemplate(dto: TransferDeedDocumentDto): string
     ? `${dto.transferredBags.toLocaleString('en-IN')} bags (Hybrid)`
     : `${dto.transferredBags.toLocaleString('en-IN')} bags (Small: ${dto.smallBags.toLocaleString('en-IN')} · Big: ${dto.bigBags.toLocaleString('en-IN')})`;
 
-  const feePayerDisplay = dto.feePayer ? ` (Paid by ${dto.feePayer})` : '';
-  const transferFeeStr = dto.transferFeeCharged > 0
-    ? `₹${dto.transferFeeCharged.toFixed(2)}${feePayerDisplay}`
-    : '₹0.00 (Exempted)';
-
   const rentSettlementStr = dto.paymentDecision === 'SETTLE_NOW'
     ? (dto.carriedRentAmount > 0 && dto.settledAmount === 0
         ? `Bill Generated Against Seller: ₹${dto.carriedRentAmount.toFixed(2)}${dto.rentReceiptNumber ? ` (Bill #${escapeHtml(dto.rentReceiptNumber)})` : ''}`
@@ -42,12 +37,6 @@ export function renderTransferDeedTemplate(dto: TransferDeedDocumentDto): string
         <td><strong style="color: #0056b3;">${compositionStr}</strong></td>
         <th>Bag Classification</th>
         <td>${escapeHtml(dto.bagType)}</td>
-      </tr>
-      <tr>
-        <th>Transfer Service Fee</th>
-        <td><strong>${transferFeeStr}</strong></td>
-        <th>Fee Status</th>
-        <td>${dto.transferFeeCharged > 0 ? '<span style="color: #28a745;">Assessed / Billed</span>' : 'Waived'}</td>
       </tr>
       ${dto.repackHamaliCharge > 0 ? `
       <tr>

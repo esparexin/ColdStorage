@@ -5,7 +5,7 @@ import { renderTransferDeedTemplate } from '../modules/documents/templates/trans
 
 describe('Transfer Ownership Deed & Invoice (Unit)', () => {
   describe('formatTransferAuditNote', () => {
-    it('serializes explicit bag breakdown, transfer invoice number, and transfer fee with payer', () => {
+    it('serializes explicit bag breakdown and transfer invoice number without transfer fee text', () => {
       const note = formatTransferAuditNote({
         transferDateStr: '2026-11-05',
         fromName: 'Ramu Patel',
@@ -17,8 +17,6 @@ describe('Transfer Ownership Deed & Invoice (Unit)', () => {
         bigBags: 40,
         bagType: 'S/B',
         transferInvoiceNumber: 'TRF-INV-2026-0001',
-        transferFeeCharged: 500,
-        feePayer: 'BUYER',
         paymentRecord: undefined,
         effectiveRentBal: {
           rentAmount: 15000,
@@ -31,7 +29,8 @@ describe('Transfer Ownership Deed & Invoice (Unit)', () => {
         remarks: 'Sale deed executed between parties',
       });
 
-      expect(note).toContain('[OWNERSHIP TRANSFERRED on 2026-11-05: +100 bags (S: 60 • B: 40, BagType: S/B) Invoice: #TRF-INV-2026-0001 Transfer Fee: ₹500 (Paid by BUYER)');
+      expect(note).toContain('[OWNERSHIP TRANSFERRED on 2026-11-05: +100 bags (S: 60 • B: 40, BagType: S/B) Invoice: #TRF-INV-2026-0001');
+      expect(note).not.toContain('Transfer Fee:');
       expect(note).toContain('from Ramu Patel (ID: cust-ramu) to Somu Agro (ID: cust-somu)');
       expect(note).toContain('Rent obligation: ₹15000 previously settled');
       expect(note).toContain('Reason: Sale deed executed between parties]');
@@ -49,8 +48,6 @@ describe('Transfer Ownership Deed & Invoice (Unit)', () => {
         bigBags: 0,
         bagType: 'Hybrid',
         transferInvoiceNumber: 'TRF-INV-2026-0002',
-        transferFeeCharged: 0,
-        feePayer: null,
         paymentRecord: undefined,
         effectiveRentBal: {
           rentAmount: 8000,
@@ -70,7 +67,7 @@ describe('Transfer Ownership Deed & Invoice (Unit)', () => {
   });
 
   describe('renderTransferDeedTemplate', () => {
-    it('renders complete legal tripartite deed HTML with invoice number, seller, buyer, fees, and signatures', () => {
+    it('renders complete legal tripartite deed HTML with invoice number, seller, buyer, and signatures', () => {
       const dto: TransferDeedDocumentDto = {
         organization: {
           orgName: 'Apex Cold Chain Systems',
@@ -102,8 +99,6 @@ describe('Transfer Ownership Deed & Invoice (Unit)', () => {
         bigBags: 40,
         bagType: 'S/B',
         isHybrid: false,
-        transferFeeCharged: 500,
-        feePayer: 'BUYER',
         repackHamaliCharge: 0,
         repackHamaliRate: 0,
         repackHamaliBags: 0,
@@ -126,7 +121,7 @@ describe('Transfer Ownership Deed & Invoice (Unit)', () => {
       expect(html).toContain('Dry Red Chilli');
       expect(html).toContain('GRN-007');
       expect(html).toContain('Small: 60 · Big: 40');
-      expect(html).toContain('₹500.00 (Paid by BUYER)');
+      expect(html).not.toContain('Transfer Service Fee');
       expect(html).toContain('RCPT-2026-0088');
       expect(html).toContain('Transferor (Seller) Signature');
       expect(html).toContain('Transferee (Buyer) Signature');
@@ -165,8 +160,6 @@ describe('Transfer Ownership Deed & Invoice (Unit)', () => {
         bigBags: 50,
         bagType: 'S/B',
         isHybrid: false,
-        transferFeeCharged: 0,
-        feePayer: null,
         repackHamaliCharge: 900,
         repackHamaliRate: 7.5,
         repackHamaliBags: 120,

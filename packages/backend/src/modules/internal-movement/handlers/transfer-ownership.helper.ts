@@ -71,8 +71,6 @@ export interface CreateTransferMovementParams {
   bal: { total: number }; finalSmall: number; finalBig: number;
   finalChamber: string; resultingBagType: string;
   transferInvoiceNumber?: string | null;
-  transferFeeCharged?: number;
-  feePayer?: 'BUYER' | 'SELLER' | null;
   effectiveRentBal: RentBalance; userId: string; session: mongoose.ClientSession;
   repackHamaliCharge?: number; repackHamaliRate?: number; repackedCount?: number; isExplicitRepack?: boolean;
 }
@@ -84,7 +82,7 @@ export async function createTransferMovement(
     movementId, facilityId, input, grn, newCustomer, bal,
     finalSmall, finalBig, finalChamber, resultingBagType,
     transferInvoiceNumber,
-    transferFeeCharged, feePayer, effectiveRentBal,
+    effectiveRentBal,
     repackHamaliCharge = 0,
     repackHamaliRate = 0,
     repackedCount = finalSmall + finalBig,
@@ -102,8 +100,6 @@ export async function createTransferMovement(
         totalBagsMoved: bal.total, smallBagsMoved: finalSmall, bigBagsMoved: finalBig,
         destinationChamber: finalChamber, resultingBagType,
         transferInvoiceNumber: transferInvoiceNumber ?? null,
-        transferFeeCharged: transferFeeCharged ?? 0,
-        feePayer: feePayer ?? null,
         hamaliBags: isExplicitRepack ? repackedCount : undefined,
         hamaliRate: isExplicitRepack ? repackHamaliRate : undefined,
         hamaliCharge: isExplicitRepack ? repackHamaliCharge : undefined,

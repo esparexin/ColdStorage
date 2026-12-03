@@ -112,8 +112,6 @@ export async function buildTransferDeedDto(
     bigBags: movement.bigBagsMoved || 0,
     bagType: movement.resultingBagType || grn.bagType,
     isHybrid,
-    transferFeeCharged: movement.transferFeeCharged || 0,
-    feePayer: movement.feePayer || null,
     repackHamaliCharge: movement.hamaliCharge ?? 0,
     repackHamaliRate: movement.hamaliRate ?? 0,
     repackHamaliBags: movement.hamaliBags ?? 0,

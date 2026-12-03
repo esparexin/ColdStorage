@@ -72,16 +72,6 @@ export function TransferStep4Success({
         </div>
       )}
 
-      {movement.transferFeeCharged != null && movement.transferFeeCharged > 0 && (
-        <div className={styles.detailRow}>
-          <span className={styles.detailLabel}>Transfer Service Fee:</span>
-          <span className={styles.detailValue}>
-            ₹{movement.transferFeeCharged.toFixed(2)}
-            {movement.feePayer ? ` (${movement.feePayer})` : ''}
-          </span>
-        </div>
-      )}
-
       <div className={styles.actions}>
         <Button
           id="print-transfer-receipt-btn"

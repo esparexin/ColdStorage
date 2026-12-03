@@ -109,12 +109,6 @@ export async function transferOwnership(
         movementDate,
         session,
       );
-      const transferFeePerBag = input.transferFeePerBag ?? 0;
-      const transferFeeCharged =
-        input.totalTransferFee != null
-          ? input.totalTransferFee
-          : (transferFeePerBag > 0 ? transferFeePerBag * bal.total : 0);
-      const feePayer = input.feePaidBy ?? null;
 
       const transferDateStr = movementDate.toISOString().split('T')[0];
       const transferNote = formatTransferAuditNote({
@@ -128,8 +122,6 @@ export async function transferOwnership(
         bigBags: finalBig,
         bagType: resultingBagType,
         transferInvoiceNumber,
-        transferFeeCharged,
-        feePayer,
         paymentRecord,
         effectiveRentBal,
         remarks: input.remarks,
@@ -153,7 +145,7 @@ export async function transferOwnership(
       const movementDoc = await createTransferMovement({
         movementId, facilityId, input, grn, newCustomer, bal,
         finalSmall, finalBig, finalChamber, resultingBagType,
-        transferInvoiceNumber, transferFeeCharged, feePayer,
+        transferInvoiceNumber,
         effectiveRentBal,
         repackHamaliCharge, repackHamaliRate, repackedCount, isExplicitRepack,
         userId, session,
