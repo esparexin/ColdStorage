@@ -7,36 +7,43 @@ import { useRentGate } from '@/hooks/useRentGate';
 import { clearWithdrawalCounts } from './eligibleGrn.helper';
 import { buildDeliveryPayload } from './deliveryPayload.helper';
 import { submitDeliveryRequest } from './deliverySubmit.helper';
-import { fetchAvailableOpenGrns, fetchNextDeliveryGpNumber, loadGrnDeliveryContext } from './deliveryFormLoader.helper';
+import {
+  EMPTY_WITHDRAWAL, applyLoadedGrnContext, createDeliveryIdempotencyKey,
+  fetchAvailableOpenGrns, fetchNextDeliveryGpNumber, findInitialDeliveryGrn, loadGrnDeliveryContext,
+} from './deliveryFormLoader.helper';
 import { buildDeliverySubmitInputs, deriveCreateDeliveryFormState, runDeliveryFormValidation } from './deliveryFormDerived.helper';
 import type { GrnWithdrawal } from '../types';
 
-export function useCreateDeliveryForm(
-  facilityId: string,
-  onSuccess: (newDelivery: DeliveryChallan, summary?: DeliverySummary) => void,
-  initialGrnId?: string,
-) {
-  const [availableGrns, setAvailableGrns] = useState<Grn[]>([]); const [createGrnId, setCreateGrnId] = useState('');
-  const [grnSummary, setGrnSummary] = useState<GrnInventorySummary | null>(null); const [loadingGrnSummary, setLoadingGrnSummary] = useState(false);
+export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDelivery: DeliveryChallan, summary?: DeliverySummary) => void, initialGrnId?: string) {
+  const [availableGrns, setAvailableGrns] = useState<Grn[]>([]); const [loadingGrns, setLoadingGrns] = useState(false); const [grnsError, setGrnsError] = useState<string | null>(null);
+  const [createGrnId, setCreateGrnId] = useState(''); const [grnSummary, setGrnSummary] = useState<GrnInventorySummary | null>(null); const [loadingGrnSummary, setLoadingGrnSummary] = useState(false);
   const [createDate, setCreateDate] = useState(() => new Date().toISOString().split('T')[0]); const [bagCategory, setBagCategory] = useState<OutwardBagCategory>('S/B');
   const [manualBagPrice, setManualBagPrice] = useState<number | ''>(''); const [seasonalBagPrice, setSeasonalBagPrice] = useState<number | ''>(''); const [monthlyBagPrice, setMonthlyBagPrice] = useState<number | ''>('');
-  const [withdrawal, setWithdrawal] = useState<GrnWithdrawal>({ availableSmall: 0, availableBig: 0, smallBags: '', bigBags: '', quantity: '' });
+  const [withdrawal, setWithdrawal] = useState<GrnWithdrawal>(EMPTY_WITHDRAWAL);
   const [createVehicleNumber, setCreateVehicleNumber] = useState(''); const [createDriverName, setCreateDriverName] = useState('');
   const [createWeight, setCreateWeight] = useState<number | ''>(''); const [createGpNumber, setCreateGpNumber] = useState('');
-  const [createRemarks, setCreateRemarks] = useState(''); const [idempotencyKey, setIdempotencyKey] = useState(() => `del-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+  const [createRemarks, setCreateRemarks] = useState(''); const [idempotencyKey, setIdempotencyKey] = useState(createDeliveryIdempotencyKey);
   const [modalError, setModalError] = useState<string | null>(null); const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false); const [hamaliRate, setHamaliRate] = useState<number>(0);
   const [seasonalCommodityRates, setSeasonalCommodityRates] = useState<{ small: number; big: number } | null>(null); const [monthlyCommodityRates, setMonthlyCommodityRates] = useState<{ small: number; big: number } | null>(null);
   const rentGate = useRentGate();
+  const grnRequestSeqRef = useRef(0); const activeFacilityRef = useRef(facilityId);
+  useEffect(() => {
+    activeFacilityRef.current = facilityId; grnRequestSeqRef.current += 1;
+    setAvailableGrns([]); setGrnsError(null); setCreateGrnId(''); setGrnSummary(null); setLoadingGrns(Boolean(facilityId));
+  }, [facilityId]);
 
-  const clearFieldError = (key: string) => {
-    setFieldErrors((prev) => (!prev[key] ? prev : Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key))));
-  };
+  const clearFieldError = (key: string) => setFieldErrors((prev) => (!prev[key] ? prev : Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key))));
 
   const fetchAvailableGrns = useCallback(async () => {
-    if (!facilityId) return;
-    const items = await fetchAvailableOpenGrns(facilityId);
-    if (items) setAvailableGrns(items);
+    if (!facilityId) { setAvailableGrns([]); setGrnsError(null); setLoadingGrns(false); return; }
+    const reqId = ++grnRequestSeqRef.current;
+    setLoadingGrns(true); setGrnsError(null);
+    const result = await fetchAvailableOpenGrns(facilityId);
+    if (reqId !== grnRequestSeqRef.current || activeFacilityRef.current !== facilityId) return;
+    if (result.ok) { setAvailableGrns(result.items); setGrnsError(null); }
+    else { setAvailableGrns([]); setGrnsError(result.error); }
+    setLoadingGrns(false);
   }, [facilityId]);
 
   const fetchNextGpNumber = useCallback(async () => {
@@ -48,10 +55,8 @@ export function useCreateDeliveryForm(
   useEffect(() => { void fetchNextGpNumber(); }, [fetchNextGpNumber]);
 
   const handleSelectGrn = useCallback(async (grnId: string) => {
-    setCreateGrnId(grnId); setGrnSummary(null);
-    setWithdrawal({ availableSmall: 0, availableBig: 0, smallBags: '', bigBags: '', quantity: '' });
-    setFieldErrors({}); setSeasonalCommodityRates(null); setMonthlyCommodityRates(null); setHamaliRate(0);
-    rentGate.resetRentGate();
+    setCreateGrnId(grnId); setGrnSummary(null); setWithdrawal(EMPTY_WITHDRAWAL);
+    setFieldErrors({}); setSeasonalCommodityRates(null); setMonthlyCommodityRates(null); setHamaliRate(0); rentGate.resetRentGate();
     if (!facilityId || !grnId) return;
 
     setModalError(null);
@@ -68,13 +73,7 @@ export function useCreateDeliveryForm(
 
     try {
       const ctx = await loadGrnDeliveryContext({ facilityId, targetId, matched, isHybridGrn, grnPrice, refreshRentGate: rentGate.refreshRentGate });
-      if (ctx.summary) setGrnSummary(ctx.summary);
-      if (ctx.withdrawal) setWithdrawal(ctx.withdrawal);
-      if (ctx.hamaliRate !== undefined) setHamaliRate(ctx.hamaliRate);
-      if (ctx.seasonalCommodityRates) setSeasonalCommodityRates(ctx.seasonalCommodityRates);
-      if (ctx.monthlyCommodityRates) setMonthlyCommodityRates(ctx.monthlyCommodityRates);
-      if (ctx.seasonalBagPriceOverride !== undefined) setSeasonalBagPrice(ctx.seasonalBagPriceOverride);
-      if (ctx.monthlyBagPriceOverride !== undefined) setMonthlyBagPrice(ctx.monthlyBagPriceOverride);
+      applyLoadedGrnContext(ctx, { setGrnSummary, setWithdrawal, setHamaliRate, setSeasonalCommodityRates, setMonthlyCommodityRates, setSeasonalBagPrice, setMonthlyBagPrice });
     } catch { setModalError('Failed to load GRN stock summary'); }
     finally { setLoadingGrnSummary(false); }
   }, [facilityId, rentGate, availableGrns]);
@@ -82,7 +81,7 @@ export function useCreateDeliveryForm(
   const autoSelectedGrnRef = useRef<string | null>(null);
   useEffect(() => {
     if (initialGrnId && availableGrns.length > 0 && !createGrnId && autoSelectedGrnRef.current !== initialGrnId) {
-      const match = availableGrns.find((g) => g.id === initialGrnId || g.grnNumber === initialGrnId) ?? availableGrns.find((g) => g.remarks?.includes(`GRN ${initialGrnId}`) || g.remarks?.includes(initialGrnId));
+      const match = findInitialDeliveryGrn(availableGrns, initialGrnId);
       if (match) { autoSelectedGrnRef.current = initialGrnId; void handleSelectGrn(match.id); }
     }
   }, [initialGrnId, availableGrns, createGrnId, handleSelectGrn]);
@@ -120,14 +119,14 @@ export function useCreateDeliveryForm(
         createGrnId, createDate, bagCategory, derived, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
         createVehicleNumber, createDriverName, createWeight, createGpNumber, createRemarks, idempotencyKey,
       })));
-      setIdempotencyKey(`del-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+      setIdempotencyKey(createDeliveryIdempotencyKey());
       onSuccess(responseData.delivery, responseData.summary);
     } catch (err: unknown) { setModalError(err instanceof Error ? err.message : 'Failed to issue delivery challan'); }
     finally { setSubmitting(false); }
   };
 
   return {
-    availableGrns, createGrnId, grnSummary, loadingGrnSummary, createDate, bagCategory, outwardRent: derived.outwardRent, withdrawal,
+    availableGrns, loadingGrns, grnsError, createGrnId, grnSummary, loadingGrnSummary, createDate, bagCategory, outwardRent: derived.outwardRent, withdrawal,
     setCreateDate: (v: string) => { setCreateDate(v); clearFieldError('date'); }, setBagCategory: handleBagCategoryChange,
     manualBagPrice, seasonalBagPrice, monthlyBagPrice, rateVisibility: derived.rateVisibility,
     setManualBagPrice: (v: number | '') => { setManualBagPrice(v); clearFieldError('bagPrice'); },

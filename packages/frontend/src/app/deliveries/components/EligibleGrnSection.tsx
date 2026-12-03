@@ -5,6 +5,7 @@ import type { Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
+import { ERROR_TITLES, LOADING_LABELS } from '@/components/ui/stateCopy';
 import { DataTable } from '@/components/ui/DataTable';
 import {
   INWARD_STOCK_PAGE_SIZE,
@@ -17,11 +18,17 @@ import styles from './EligibleGrnSection.module.css';
 
 interface EligibleGrnSectionProps {
   grns: Grn[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onSelectGrn: (grnId: string) => void;
 }
 
 export function EligibleGrnSection({
   grns,
+  loading = false,
+  error = null,
+  onRetry,
   onSelectGrn,
 }: EligibleGrnSectionProps) {
   const [filterQuery, setFilterQuery] = useState('');
@@ -46,6 +53,26 @@ export function EligibleGrnSection({
     () => createEligibleGrnColumns({ onSelectGrn }),
     [onSelectGrn],
   );
+
+  if (loading) {
+    return (
+      <div className={styles.emptyArea}>
+        <FeedbackStates.Loading label={LOADING_LABELS.grns} />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className={styles.emptyArea}>
+        <FeedbackStates.Error
+          title={ERROR_TITLES.grns}
+          message={error}
+          onRetry={onRetry}
+        />
+      </div>
+    );
+  }
 
   if (grns.length === 0) {
     return (
