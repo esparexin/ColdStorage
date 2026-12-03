@@ -26,25 +26,27 @@ interface CommodityRatesModalProps {
 
 export function CommodityRatesModal({ commodity, onClose, onSaved }: CommodityRatesModalProps) {
   const matrixRows = getRateMatrixRows(commodity);
-  const { rates, loading, error, retry, saving, saveRates } = useCommodityRates(commodity.id);
+  const { rates, loadedCommodityId, loading, error, retry, saving, saveRates } = useCommodityRates(commodity.id);
   const [form, setForm] = useState<CommodityRatesDraftState>(EMPTY_RATES_DRAFT);
+  const [hydratedId, setHydratedId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [modalError, setModalError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  // Fresh state per commodity so switching rows never shows stale values.
+  // Fresh state per commodity so switching rows never shows stale values or overwrites user edits.
   useEffect(() => {
     setForm(EMPTY_RATES_DRAFT);
+    setHydratedId(null);
     setFieldErrors({});
     setModalError(null);
     setSaved(false);
   }, [commodity.id]);
 
   useEffect(() => {
-    if (loading) return;
-    const hydrated = hydrateRatesDraft(rates);
-    if (hydrated) setForm(hydrated);
-  }, [rates, loading]);
+    if (loading || loadedCommodityId !== commodity.id) return;
+    setForm(hydrateRatesDraft(rates) ?? EMPTY_RATES_DRAFT);
+    setHydratedId(commodity.id);
+  }, [commodity.id, loadedCommodityId, loading, rates]);
 
   const setField = (key: keyof CommodityRatesDraftState, raw: string) => {
     setForm((prev) => ({ ...prev, [key]: sanitizeRateDraftInput(raw, prev[key]) }));
@@ -94,6 +96,8 @@ export function CommodityRatesModal({ commodity, onClose, onSaved }: CommodityRa
             </Button>
           </div>
         </div>
+      ) : hydratedId !== commodity.id ? (
+        <FeedbackStates.Loading label="Loading rates…" />
       ) : (
         <form onSubmit={handleSubmit} className={styles.modalForm}>
           {modalError && <Banner message={modalError} id="rates-modal-error" />}

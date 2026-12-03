@@ -15,8 +15,9 @@ import type { RateUpsertPayload } from '../components/commodityRates.helper';
  */
 export function useCommodityRates(commodityId: string | null) {
   const [rates, setRates] = useState<CommodityRate[]>([]);
+  const [loadedCommodityId, setLoadedCommodityId] = useState<string | null>(null);
   const [hamaliRate, setHamaliRate] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(commodityId));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -27,6 +28,7 @@ export function useCommodityRates(commodityId: string | null) {
   const fetchRates = useCallback(async () => {
     if (!commodityId) {
       setRates([]);
+      setLoadedCommodityId(null);
       setHamaliRate(null);
       return;
     }
@@ -42,10 +44,12 @@ export function useCommodityRates(commodityId: string | null) {
       const data = parsed.data;
       if (!isCurrent()) return;
       setRates(data.items ?? []);
+      setLoadedCommodityId(commodityId);
       setHamaliRate(typeof data.hamaliRate === 'number' ? data.hamaliRate : null);
     } catch (e) {
       if (!isCurrent()) return;
       setRates([]);
+      setLoadedCommodityId(commodityId);
       setHamaliRate(null);
       setError(e instanceof Error ? e.message : 'Failed to load rates');
     } finally {
@@ -94,5 +98,5 @@ export function useCommodityRates(commodityId: string | null) {
     [commodityId, fetchRates],
   );
 
-  return { rates, hamaliRate, loading, error, retry, saving, saveRates };
+  return { rates, loadedCommodityId, hamaliRate, loading, error, retry, saving, saveRates };
 }
