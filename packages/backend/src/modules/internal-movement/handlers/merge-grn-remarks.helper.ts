@@ -22,6 +22,8 @@ export interface BuildMergeTargetUpdatesParams {
   repackHamaliCharge: number;
   repackHamaliBags: number;
   repackHamaliRate: number;
+  lockTargetHamaliRate?: number;
+  lockTargetHamaliAmount?: number;
   finalCarriedRent: number;
   totalSourcePendingRent: number;
   sourceSummaries: string[];
@@ -33,6 +35,7 @@ export interface BuildMergeTargetUpdatesParams {
     hamaliAmount?: number | null;
     hamaliRate?: number | null;
     bags?: number | null;
+    rentType?: string | null;
   };
   input: MergeGrnInput;
 }
@@ -59,6 +62,8 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     repackHamaliCharge,
     repackHamaliBags,
     repackHamaliRate,
+    lockTargetHamaliRate,
+    lockTargetHamaliAmount,
     finalCarriedRent,
     totalSourcePendingRent,
     sourceSummaries,
@@ -109,6 +114,22 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     remarks: updatedTargetRemarks,
     updatedAt: new Date(),
   };
+
+  if (lockTargetHamaliAmount != null && targetGrn.hamaliAmount == null) {
+    targetUpdateFields.hamaliAmount = lockTargetHamaliAmount;
+    if (lockTargetHamaliRate != null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
+  }
+
+  if (input.isRepackSelected && isHybrid) {
+    const hybridRate = targetGrn.rentType === 'Monthly'
+      ? (input.repackMonthlyBagPrice ?? input.repackBagPrice ?? input.repackSeasonalBagPrice)
+      : (input.repackSeasonalBagPrice ?? input.repackBagPrice ?? input.repackMonthlyBagPrice);
+    if (typeof hybridRate === 'number' && hybridRate > 0) {
+      targetUpdateFields.bagPrice = hybridRate;
+      targetUpdateFields.smallBagPrice = null;
+      targetUpdateFields.bigBagPrice = null;
+    }
+  }
 
   if (input.partyMark?.trim()) targetUpdateFields.partyMark = input.partyMark.trim();
   if (input.storageMark?.trim()) targetUpdateFields.storageMark = input.storageMark.trim();

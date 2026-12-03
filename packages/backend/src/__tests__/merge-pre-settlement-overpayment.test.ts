@@ -148,28 +148,33 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
   });
 
   it('resolves multi-source unverified lots with sourceConfirmations and settles payment cleanly', async () => {
-    // 2 unverified source GRNs with rentAmount: 0
+    const seasonalTargetId = await seedGrn({
+      facilityId, customerId: customerA, customerName: 'Farmer Overpay Test',
+      commodityId, commodityName: 'Onion', chamber: 'CH-01', bags: 100, bagType: 'S',
+      rentAmount: 1000, grnNumber: 'GRN-MOP-TARGET-S26', date: new Date('2026-03-10'),
+    });
+    // 2 unverified Feb 2026 source GRNs (1 completed monthly extension period before Mar-Dec Season 2026) with rentAmount: 0
     const src1 = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Overpay Test',
       commodityId, commodityName: 'Onion', chamber: 'CH-01', bags: 10,
       bagType: 'S/B', smallBags: 5, bigBags: 5, rentAmount: 0,
-      grnNumber: 'GRN-MOP-MULTI-01',
+      grnNumber: 'GRN-MOP-MULTI-01', date: new Date('2026-02-10'),
     });
     const src2 = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Overpay Test',
       commodityId, commodityName: 'Onion', chamber: 'CH-01', bags: 10,
       bagType: 'S/B', smallBags: 5, bigBags: 5, rentAmount: 0,
-      grnNumber: 'GRN-MOP-MULTI-02',
+      grnNumber: 'GRN-MOP-MULTI-02', date: new Date('2026-02-10'),
     });
     await GrnModel.updateMany({ id: { $in: [src1, src2] } }, { $set: { isCompositionVerified: false, rentAmount: 0 } });
 
-    // Small rate = 10, Big rate = 15. For 5 small + 5 big = 50 + 75 = 125 rent per source.
+    // Small rate = 10, Big rate = 15. For 5 small + 5 big = 50 + 75 = 125 completed Feb rent per source.
     // 2 sources * 125 = 250 total.
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/merge`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        targetGrnId: targetId,
+        targetGrnId: seasonalTargetId,
         sourceGrnIds: [src1, src2],
         movementDate: new Date(),
         repackedSmallBags: 10,

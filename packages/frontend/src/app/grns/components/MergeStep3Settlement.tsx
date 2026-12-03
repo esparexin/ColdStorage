@@ -29,17 +29,8 @@ export interface MergeStep3SettlementProps {
 }
 
 export function MergeStep3Settlement({
-  targetGrn,
-  targetConfirmation,
-  selectedSources,
-  sourceConfirmations,
-  sourceRentSummaries,
-  movementDate,
-  commodities,
-  commodityHamaliRate = 0,
-  submitting,
-  onBack,
-  onNext,
+  targetGrn, targetConfirmation, selectedSources, sourceConfirmations, sourceRentSummaries,
+  movementDate, commodities, commodityHamaliRate = 0, submitting, onBack, onNext,
 }: MergeStep3SettlementProps) {
   const { targetSeason, targetSummary, targetSeasonalRates, targetMonthlyRates, targetCalc } = useMemo(
     () => deriveStep3TargetContext({

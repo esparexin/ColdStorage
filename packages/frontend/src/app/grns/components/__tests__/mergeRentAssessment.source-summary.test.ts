@@ -144,7 +144,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.hamaliAmount).toBe(500);
   });
 
-  it('exempts current-year live subscription target GRN from rent and hamali dues calculation', () => {
+  it('keeps active subscription storage rent at ₹0 while retaining real inward hamali calculation for live target GRN', () => {
     const target = makeSourceGrn({
       id: 'grn-target-2026',
       grnNumber: '5001',
@@ -164,8 +164,8 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     });
 
     expect(result.totalRent).toBe(0);
-    expect(result.hamaliAmount).toBe(0);
-    expect(result.totalAmountToPay).toBe(0);
+    expect(result.hamaliAmount).toBe(2500);
+    expect(result.totalAmountToPay).toBe(2500);
     expect(result.isConfirmed).toBe(true);
     expect(result.bagCountLabel).toBe('100 Bags');
   });

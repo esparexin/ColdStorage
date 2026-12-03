@@ -230,7 +230,8 @@ describe('Merge Step 3 Settlement - Outward Rent Calculation Breakdown & Destina
     });
 
     expect(targetCalc.totalRent).toBe(0);
-    expect(targetCalc.hamaliAmount).toBe(0);
+    // Live target retains real inward hamali calculation (70 bags * ₹25 = ₹1750) while storage rent stays ₹0
+    expect(targetCalc.hamaliAmount).toBe(1750);
     expect(targetCalc.excludePeriodKeys).toContain('SEASON_2026');
     expect(deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)).toBe('(2026) Mar - Dec');
   });

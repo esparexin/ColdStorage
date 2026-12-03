@@ -51,8 +51,9 @@ export async function createMergeSourceSettlementBill(
   const isHybrid = resolvedBagType === 'Hybrid' || isHybridBagCategory(resolvedBagType);
   const smallBags = isHybrid ? ledgerBalance.total : (params.confirmedSmallBags ?? ledgerBalance.smallBags);
   const bigBags = isHybrid ? 0 : (params.confirmedBigBags ?? ledgerBalance.bigBags);
+  const billAmount = Math.max(rentResolution.sourceTotalDue, rentResolution.effectiveRentAmount);
 
-  if (smallBags + bigBags <= 0) return null;
+  if (smallBags + bigBags <= 0 || billAmount <= 0) return null;
   const created = await insertInternalMovementChallanBill({
     idPrefix: 'del-mrg',
     facilityId,
@@ -61,13 +62,13 @@ export async function createMergeSourceSettlementBill(
     customerId: sourceGrn.customerId || '',
     customerName: sourceGrn.customerName || 'N/A',
     commodityId: sourceGrn.commodityId,
-    commodityName: 'Commodity',
+    commodityName: sourceGrn.commodityName || 'Commodity',
     chamber: sourceGrn.chamber || 'N/A',
     bagType: resolvedBagType,
     smallBags,
     bigBags,
     marks: sourceGrn.remarks || null,
-    rentCharge: rentResolution.effectiveRentAmount,
+    rentCharge: billAmount,
     remarks: `Consignment Merge Settlement into GRN ${targetGrnNumber}`,
     date: movementDate,
     userId,

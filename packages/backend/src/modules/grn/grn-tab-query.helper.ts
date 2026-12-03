@@ -78,7 +78,8 @@ export async function resolveGrnFacilityTabSummaries(
 ): Promise<GrnFacilityTabResolution> {
   const isRepackId = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
   const isTransferId = { $regexMatch: { input: '$id', regex: '^del-trf-' } };
-  const isNonDeliveryId = { $or: [isRepackId, isTransferId] };
+  const isMergeId = { $regexMatch: { input: '$id', regex: '^del-mrg-' } };
+  const isNonDeliveryId = { $or: [isRepackId, isTransferId, isMergeId] };
   const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg, commodities] = await Promise.all([
     DeliveryChallanModel.aggregate<{
       _id: string; totalDelivered: number; totalRentCharge: number; totalTransferCharge: number; totalRepackCharge: number;

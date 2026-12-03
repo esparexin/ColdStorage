@@ -82,14 +82,6 @@ export function calculateMergeSourceRentSummary(params: {
     asOfDate: movementDate,
     rentType: source.rentType,
   });
-  if (isLiveSubTarget && !hasCompletedPeriods) {
-    return {
-      isHybrid, bagTypeLabel: isHybrid ? 'Hybrid' : 'S/B',
-      smallBags, bigBags, totalBags: sourceBags,
-      totalRent: 0, hamaliAmount: 0, totalAmountToPay: 0,
-      isConfirmed: true, bagCountLabel: `${sourceBags} Bags`, excludePeriodKeys,
-    };
-  }
 
   const manualBagPrice = typeof confirmation?.bagPrice === 'number' && confirmation.bagPrice > 0 ? confirmation.bagPrice : source.bagPrice;
   const seasonalBagPrice = typeof confirmation?.seasonalBagPrice === 'number' && confirmation.seasonalBagPrice > 0 ? confirmation.seasonalBagPrice : undefined;
@@ -98,7 +90,7 @@ export function calculateMergeSourceRentSummary(params: {
   const { seasonalRates, monthlyRates } = resolveTransferRates(source, commodity);
 
   let calculatedRent = 0;
-  if (isConfirmed) {
+  if (isConfirmed && !(isLiveSubTarget && !hasCompletedPeriods)) {
     calculatedRent = computeOutwardRentCharge({
       rentType: source.rentType,
       bagCategory,
@@ -117,6 +109,7 @@ export function calculateMergeSourceRentSummary(params: {
       bagPrice: source.bagPrice,
       excludePeriodKeys,
       hamaliRate: commodityHamaliRate,
+      isRatesInclusiveOfHamali: false,
     });
   }
 
@@ -134,10 +127,9 @@ export function calculateMergeSourceRentSummary(params: {
     (typeof confirmation?.monthlyBagPrice === 'number' && confirmation.monthlyBagPrice > 0);
 
   let totalRent: number;
-  if (!hasCompletedPeriods) {
-    // When all elapsed periods are uncompleted/active:
-    // - For pre-merge settlement: storage rent is strictly ₹0 (carried by target subscription)
-    // - For transfer: retain existing stored rent obligation if set, otherwise ₹0
+  if (isLiveSubTarget && !hasCompletedPeriods) {
+    totalRent = 0;
+  } else if (!hasCompletedPeriods) {
     totalRent = isTransfer && storedRent > 0 ? storedRent : 0;
   } else if (resetRentState || hasManualRateOverride) {
     totalRent = calculatedRent;

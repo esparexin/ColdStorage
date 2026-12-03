@@ -78,12 +78,12 @@ describe('mergeStepValidation.helper', () => {
       closingBags: 50,
     } as unknown as Grn;
 
-    it('allows proceeding without target composition confirmation when target is current-year live subscription', () => {
+    it('requires target composition confirmation when target is unverified even on current-year live subscription', () => {
       const liveTarget = {
         id: 'tgt-live', grnNumber: '5001', date: new Date('2026-04-01'),
         bags: 100, closingBags: 100, bagType: 'S/B', isCompositionVerified: false, rentType: 'Seasonal',
       } as unknown as Grn;
-      const res = validateStep3Proceed({
+      const missingRes = validateStep3Proceed({
         selectedSources: [sampleSource],
         sourceConfirmations: { 'src-1': { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: 25, bigBags: 25 } },
         targetGrn: liveTarget,
@@ -91,7 +91,17 @@ describe('mergeStepValidation.helper', () => {
         targetCurrentRemaining: 100,
         movementDate: '2026-08-01',
       });
-      expect(res).toBeNull();
+      expect(missingRes).toBe("Target GRN '5001': Confirmed Small (0) and Big (0) bags must equal 100 bags.");
+
+      const confirmedRes = validateStep3Proceed({
+        selectedSources: [sampleSource],
+        sourceConfirmations: { 'src-1': { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: 25, bigBags: 25 } },
+        targetGrn: liveTarget,
+        targetConfirmation: { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: 60, bigBags: 40 },
+        targetCurrentRemaining: 100,
+        movementDate: '2026-08-01',
+      });
+      expect(confirmedRes).toBeNull();
     });
 
     it('requires target composition confirmation when target belongs to historical season', () => {

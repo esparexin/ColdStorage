@@ -120,23 +120,25 @@ export async function validateProspectiveMergeMove(params: {
     prospectiveSmall += bal.smallBags;
     prospectiveBig += bal.bigBags;
   }
+  const hasExplicitRepack = Boolean(input.isRepackSelected && (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null || input.sourceQuantity != null));
+  const targetBal = await readLedgerBalance(facilityId, targetGrn.id, session);
+  const poolDefaultSmall = hasExplicitRepack ? prospectiveSmall + (input.targetSmallBags ?? targetBal.smallBags) : prospectiveSmall;
+  const poolDefaultBig = hasExplicitRepack ? prospectiveBig + (input.targetBigBags ?? targetBal.bigBags) : prospectiveBig;
   const confirmed = validateMergeRepackedCounts({
     targetGrn: {
-      bagType: targetGrn.bagType, bags: targetGrn.bags, smallBags: targetGrn.smallBags,
-      bigBags: targetGrn.bigBags, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice,
-      date: targetGrn.date, grnNumber: targetGrn.grnNumber,
-      isCompositionVerified: targetGrn.isCompositionVerified ?? null,
-      rentType: targetGrn.rentType,
+      bagType: targetGrn.bagType, bags: targetGrn.bags, smallBags: targetGrn.smallBags, bigBags: targetGrn.bigBags,
+      smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice, date: targetGrn.date,
+      grnNumber: targetGrn.grnNumber, isCompositionVerified: targetGrn.isCompositionVerified ?? null, rentType: targetGrn.rentType,
     },
-    sourceGrns,
-    repackedSmallBags: input.repackedSmallBags, repackedBigBags: input.repackedBigBags,
-    repackedBagCount: input.repackedBagCount,
-    sourceBagType: input.sourceBagType ?? null,
+    sourceGrns, repackedSmallBags: input.repackedSmallBags, repackedBigBags: input.repackedBigBags,
+    repackedBagCount: input.repackedBagCount, sourceBagType: input.sourceBagType ?? null,
     sourceBagCategory: input.sourceBagCategory ?? null, sourceQuantity: input.sourceQuantity ?? null,
     sourceBagPrice: input.sourceBagPrice ?? null, sourceSeasonalBagPrice: input.sourceSeasonalBagPrice ?? null,
-    sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null,
-    totalMovedBags: prospectiveBags, defaultSmallMoved: prospectiveSmall, defaultBigMoved: prospectiveBig,
+    sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null, repackBagPrice: input.repackBagPrice ?? null,
+    repackSeasonalBagPrice: input.repackSeasonalBagPrice ?? null, repackMonthlyBagPrice: input.repackMonthlyBagPrice ?? null,
+    totalMovedBags: prospectiveBags, defaultSmallMoved: poolDefaultSmall, defaultBigMoved: poolDefaultBig,
     movementDate: moveDate, isRepackSelected: input.isRepackSelected,
+    targetConfirmation: { smallBags: input.targetSmallBags, bigBags: input.targetBigBags, bagType: input.targetBagType, bagCategory: input.targetBagCategory, quantity: input.targetQuantity, bagPrice: input.targetBagPrice, seasonalBagPrice: input.targetSeasonalBagPrice, monthlyBagPrice: input.targetMonthlyBagPrice, currentBags: targetBal.total },
   });
   return { totalMovedBags: prospectiveBags, ...confirmed };
 }
@@ -147,12 +149,8 @@ export function assertSourceMergeable(sourceGrn: MergeSourceGrn, targetGrn: Merg
   if (s.status === 'CLOSED') throw new Error(`Source GRN '${s.grnNumber}' is already CLOSED`);
   if (s.commodityId !== targetGrn.commodityId) throw new Error(`Commodity mismatch: Source GRN '${s.grnNumber}' does not match Target GRN '${targetGrn.grnNumber}'`);
   if (s.loanStatus === 'TAKEN') throw new Error(`Source GRN '${s.grnNumber}' has an active loan hold`);
-  const effectiveSourceRentType = resolveEffectiveGrnRentType({
-    rentType: s.rentType, inwardDate: s.date, asOfDate: moveDate ?? new Date(),
-  });
-  const effectiveTargetRentType = resolveEffectiveGrnRentType({
-    rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: moveDate ?? new Date(),
-  });
+  const effectiveSourceRentType = resolveEffectiveGrnRentType({ rentType: s.rentType, inwardDate: s.date, asOfDate: moveDate ?? new Date() });
+  const effectiveTargetRentType = resolveEffectiveGrnRentType({ rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: moveDate ?? new Date() });
   if (effectiveSourceRentType !== effectiveTargetRentType) {
     throw new Error(`Rent type mismatch: Source GRN '${s.grnNumber}' (${effectiveSourceRentType}) cannot merge into Target '${targetGrn.grnNumber}' (${effectiveTargetRentType}). Same rent type required.`);
   }
@@ -171,10 +169,10 @@ export async function processMergeSource(params: {
   const effectivePayment = allocatedPayment !== undefined ? allocatedPayment : input.sourcePaymentAmount;
   const sourceConf = input.sourceConfirmations?.[s.id];
   const isSourceHybrid = s.bagType === 'Hybrid' || isHybridBagCategory(s.bagType) || sourceConf?.category === 'Hybrid' || isHybridBagCategory(sourceConf?.category);
-  const effectiveCategory = sourceConf?.category ?? (input.sourceGrnIds.length === 1 ? (input.sourceBagCategory ?? (isSourceHybrid ? 'Hybrid' : undefined)) : (isSourceHybrid ? 'Hybrid' : undefined));
+  const effectiveCategory = sourceConf?.category ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? (input.sourceBagCategory ?? (isSourceHybrid ? 'Hybrid' : undefined)) : (isSourceHybrid ? 'Hybrid' : undefined));
 
-  const confirmedSmall = sourceConf?.smallBags ?? (input.sourceGrnIds.length === 1 ? input.repackedSmallBags : undefined) ?? (bal.smallBags > 0 ? bal.smallBags : undefined);
-  const confirmedBig = sourceConf?.bigBags ?? (input.sourceGrnIds.length === 1 ? input.repackedBigBags : undefined) ?? (bal.bigBags > 0 ? bal.bigBags : undefined);
+  const confirmedSmall = sourceConf?.smallBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedSmallBags : undefined) ?? (bal.smallBags > 0 ? bal.smallBags : undefined);
+  const confirmedBig = sourceConf?.bigBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedBigBags : undefined) ?? (bal.bigBags > 0 ? bal.bigBags : undefined);
 
   const rentResolution = await resolveSourceRentObligation({
     facilityId, sourceGrn: s, targetGrnDate: targetGrn.date, movementDate: moveDate,

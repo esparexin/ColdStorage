@@ -57,14 +57,24 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
     expect(res.resultingBagType).toBe('S/B');
   });
 
-  it('omits target composition overrides when verified or live subscription, and builds execute tuple', () => {
-    const skipped = buildTargetMergeExecutionFields({
+  it('sends target composition overrides whenever target is unverified (even if live subscription) and omits only when verified', () => {
+    const sentWhenUnverifiedLive = buildTargetMergeExecutionFields({
       isTargetLiveSubscription: true,
       targetGrn: { isCompositionVerified: false },
       targetConfirmation: { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: 60, bigBags: 40 },
       targetCurrentRemaining: 100,
     });
-    expect(skipped).toEqual({
+    expect(sentWhenUnverifiedLive.tSmall).toBe(60);
+    expect(sentWhenUnverifiedLive.tBig).toBe(40);
+    expect(sentWhenUnverifiedLive.tCat).toBe('S/B');
+
+    const skippedWhenVerified = buildTargetMergeExecutionFields({
+      isTargetLiveSubscription: true,
+      targetGrn: { isCompositionVerified: true },
+      targetConfirmation: { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: 60, bigBags: 40 },
+      targetCurrentRemaining: 100,
+    });
+    expect(skippedWhenVerified).toEqual({
       tSmall: undefined, tBig: undefined, tCat: undefined, tQty: undefined,
       tPrice: undefined, tSeasonalPrice: undefined, tMonthlyPrice: undefined,
     });

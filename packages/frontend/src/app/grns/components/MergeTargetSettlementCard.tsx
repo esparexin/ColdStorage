@@ -24,15 +24,8 @@ export interface MergeTargetSettlementCardProps {
 }
 
 export function MergeTargetSettlementCard({
-  targetGrn,
-  targetSeason,
-  targetCalc,
-  targetConfirmation,
-  targetSeasonalRates,
-  targetMonthlyRates,
-  commodityHamaliRate,
-  movementDate,
-  targetSummary,
+  targetGrn, targetSeason, targetCalc, targetConfirmation, targetSeasonalRates,
+  targetMonthlyRates, commodityHamaliRate, movementDate, targetSummary,
 }: MergeTargetSettlementCardProps) {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,

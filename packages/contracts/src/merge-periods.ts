@@ -1,5 +1,5 @@
 import { SEASON_START_MONTH_INDEX } from './rent-extension.js';
-import { resolveSeasonalElapsedPeriods } from './seasonal-periods.js';
+import { resolveSeasonalElapsedPeriods, type SeasonalElapsedPeriod } from './seasonal-periods.js';
 import { seasonYearForInwardDate } from './rent-extension.js';
 import type { RentType } from './grn-rent.js';
 import { shouldEvaluateSeasonalBreakdown } from './outward-seasonal-transition.js';
@@ -157,12 +157,7 @@ export function isEligibleCurrentLiveSubscriptionGrn(params: {
     return inParts.year >= opParts.year;
   }
   const uncompleted = resolveUncompletedPeriodKeys(inDate, opDate);
-  const completedHistoricalPeriods = elapsed.filter((p) => {
-    if (uncompleted.includes(p.key)) return false;
-    // Intra-year periods from the same calendar year as inward/operation are not historical prior-year subscriptions
-    if (inParts.year === opParts.year && p.calendarYear === opParts.year) return false;
-    return true;
-  });
+  const completedHistoricalPeriods = elapsed.filter((p) => !uncompleted.includes(p.key));
   if (completedHistoricalPeriods.length > 0) {
     return false;
   }
@@ -177,4 +172,27 @@ export function isEligibleCurrentLiveSubscriptionGrn(params: {
   }
 
   return false;
+}
+
+/**
+ * Resolves all completed (past) seasonal and Jan/Feb extension periods up to `movementDate`,
+ * strictly excluding the active running period and any already-billed extension keys.
+ */
+export function resolveCompletedMergePeriods(params: {
+  inwardDate: Date | string;
+  movementDate: Date | string;
+  billedExtensionKeys?: string[];
+}): {
+  completedPeriods: SeasonalElapsedPeriod[];
+  excludePeriodKeys: string[];
+} {
+  const { inwardDate, movementDate, billedExtensionKeys = [] } = params;
+  const elapsed = resolveSeasonalElapsedPeriods(inwardDate, movementDate);
+  const uncompleted = resolveUncompletedPeriodKeys(inwardDate, movementDate);
+  const excludeSet = new Set<string>([...billedExtensionKeys, ...uncompleted]);
+  const completedPeriods = elapsed.filter((p) => !excludeSet.has(p.key));
+  return {
+    completedPeriods,
+    excludePeriodKeys: Array.from(excludeSet),
+  };
 }

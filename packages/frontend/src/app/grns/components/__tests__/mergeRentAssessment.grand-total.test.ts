@@ -64,8 +64,8 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       commodityHamaliRate: 25,
     });
 
-    // Grand Total: Storage Rent with Option A net deduction (first season) + renewal full rate + Hamali = 5,580
-    expect(grandTotal).toBe(5720);
+    // Grand Total matches backend isRatesInclusiveOfHamali: false (full seasonal rent + renewal + hamali = 5,970)
+    expect(grandTotal).toBe(5970);
   });
 
   it('updates dynamically when a source confirmation rate or split changes', () => {
@@ -97,7 +97,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(initialTotal).toBe(5000); // Net storage rent (first season) + renewal full rate + hamali
+    expect(initialTotal).toBe(5250); // Full seasonal rent + renewal + hamali (matches backend)
 
     // Increase seasonal rate from 110 to 120
     const updatedTotal = calculateMergeGrandTotal({
@@ -118,8 +118,8 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       commodityHamaliRate: 25,
     });
 
-    // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (5,000 + 200 = 5,200)
-    expect(updatedTotal).toBe(5200);
+    // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (5,250 + 200 = 5,450)
+    expect(updatedTotal).toBe(5450);
   });
 
   it('preserves authoritative stored seasonal obligations for GRN 0010 and GRN 0012 totaling ₹39,700 without manual rate overrides', () => {

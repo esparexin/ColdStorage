@@ -37,6 +37,9 @@ export const mergeGrnInputSchema = z.object({
   repackedSmallBags: z.number().int().min(0).nullish(),
   repackedBigBags: z.number().int().min(0).nullish(),
   repackedBagCount: z.number().int().min(0).max(100000).nullish(),
+  repackBagPrice: bagPriceSchema.nullish(),
+  repackSeasonalBagPrice: bagPriceSchema.nullish(),
+  repackMonthlyBagPrice: bagPriceSchema.nullish(),
   // Target bag type / category confirmation when target composition is unverified:
   targetBagType: bagTypeSchema.nullish(),
   targetBagCategory: outwardBagCategorySchema.nullish(),

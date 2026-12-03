@@ -16,6 +16,7 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
     customerId: 'cust-balaji',
     customerName: 'Balaji',
     commodityId: 'cmd-mirchi',
+    commodityName: 'Guntur Mirchi',
     chamber: 'CH-02',
     bagType: 'S/B',
     rentType: 'Seasonal',
@@ -84,9 +85,10 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
     expect(payload.grnId).toBe('grn-src-5010');
     expect(payload.grnNumber).toBe('5010');
     expect(payload.customerName).toBe('Balaji');
+    expect(payload.commodityName).toBe('Guntur Mirchi');
     expect(payload.smallBags).toBe(2);
     expect(payload.bigBags).toBe(0);
-    expect(payload.rentCharge).toBe(860);
+    expect(payload.rentCharge).toBe(910);
     expect(payload.status).toBe('ISSUED');
     expect(payload.remarks).toBe('Consignment Merge Settlement into GRN 5009');
   });
@@ -101,7 +103,7 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
       targetGrnNumber: '5009',
       movementDate: new Date('2026-11-28'),
       ledgerBalance: { total: 5, smallBags: 0, bigBags: 0 },
-      rentResolution: { ...mockRentResolution, effectiveRentAmount: 1250 },
+      rentResolution: { ...mockRentResolution, effectiveRentAmount: 1250, sourceTotalDue: 1250 },
       resolvedBagType: 'Hybrid',
       userId: 'usr-admin',
       session: mockSession,
@@ -114,5 +116,22 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
     expect(payload.smallBags).toBe(5);
     expect(payload.bigBags).toBe(0);
     expect(payload.rentCharge).toBe(1250);
+  });
+
+  it('skips creating an empty ₹0 del-mrg- challan when total billable charge is zero', async () => {
+    const createSpy = vi.spyOn(DeliveryChallanModel, 'create').mockClear();
+    const result = await createMergeSourceSettlementBill({
+      facilityId: 'fac-1',
+      sourceGrn: { ...mockSourceGrn, rentAmount: 0 },
+      targetGrnNumber: '5009',
+      movementDate: new Date('2026-11-28'),
+      ledgerBalance: { total: 2, smallBags: 2, bigBags: 0 },
+      rentResolution: { ...mockRentResolution, effectiveRentAmount: 0, sourceTotalDue: 0 },
+      resolvedBagType: 'S/B',
+      userId: 'usr-admin',
+      session: mockSession,
+    });
+    expect(result).toBeNull();
+    expect(createSpy).not.toHaveBeenCalled();
   });
 });

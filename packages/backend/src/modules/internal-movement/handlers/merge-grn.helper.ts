@@ -15,7 +15,7 @@ import { computeMergeSourceEffectiveRent } from '../merge-persistence.helper.js'
 
 export interface MergeSourceGrn {
   id: string; grnNumber: string; inwardReceiptNumber: string; date: Date; customerId?: string; customerName: string;
-  chamber: string; commodityId: string; bagType: BagType; rentType: RentType; rentAmount: number;
+  chamber: string; commodityId: string; commodityName?: string | null; bagType: BagType; rentType: RentType; rentAmount: number;
   bags: number; closingBags?: number | null; smallBags: number; bigBags: number; bagPrice?: number | null;
   smallBagPrice?: number | null; bigBagPrice?: number | null; remarks?: string | null;
   hamaliRate?: number | null; hamaliAmount?: number | null;

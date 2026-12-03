@@ -69,7 +69,7 @@ export function GrnOutwardDetailsTable({ currentGrn }: GrnOutwardDetailsTablePro
 
   useEffect(() => {
     let active = true;
-    if (!currentGrn.facilityId || !currentGrn.id || (currentGrn.netDeliveredBags ?? 0) <= 0) return;
+    if (!currentGrn.facilityId || !currentGrn.id) return;
 
     requestApiJson<{ deliveries?: DeliveryChallan[] }>(
       `/api/facilities/${encodeURIComponent(currentGrn.facilityId)}/grns/${encodeURIComponent(currentGrn.id)}/deliveries`,
@@ -86,7 +86,7 @@ export function GrnOutwardDetailsTable({ currentGrn }: GrnOutwardDetailsTablePro
     return () => {
       active = false;
     };
-  }, [currentGrn.facilityId, currentGrn.id, currentGrn.netDeliveredBags]);
+  }, [currentGrn.facilityId, currentGrn.id]);
 
   if (!deliveries || deliveries.length === 0) return null;
 

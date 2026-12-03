@@ -1,0 +1,119 @@
+import { randomUUID } from 'node:crypto';
+import type mongoose from 'mongoose';
+import {
+  deriveBagPrice,
+  extensionSnapshotDate,
+  isHybridBagCategory,
+  resolveCompletedMergePeriods,
+  resolvePeriodEffectiveRate,
+  seasonYearForInwardDate,
+  toExcludedPeriodKeys,
+  type BagType,
+  type ExtensionPeriod,
+  type MergeGrnInput,
+} from '@cold-storage/contracts';
+import { CommodityModel } from '../../../database/models/commodity.model.js';
+import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
+import { commodityRateService } from '../../commodities/commodity-rate.service.js';
+import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
+import { calculateHamaliAmount } from '@cold-storage/contracts';
+import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
+import type { MergeSourceGrn } from './merge-grn.helper.js';
+
+export interface FinalizeTargetCompletedPeriodsParams {
+  facilityId: string;
+  targetGrn: MergeSourceGrn & { rentMonths?: number | null; commodityName?: string | null };
+  input: MergeGrnInput;
+  confirmedSmallBags: number;
+  confirmedBigBags: number;
+  confirmedTotalBags: number;
+  moveDate: Date;
+  userId: string;
+  session: mongoose.ClientSession;
+}
+
+/** Idempotently finalizes completed pre-merge periods on the surviving Target GRN before updating stock/rates. */
+export async function finalizeTargetCompletedMergePeriods(
+  params: FinalizeTargetCompletedPeriodsParams,
+): Promise<{ createdCount: number; totalExtensionAmount: number; lockHamaliRate?: number; lockHamaliAmount?: number }> {
+  const {
+    facilityId, targetGrn, input, confirmedSmallBags, confirmedBigBags, confirmedTotalBags,
+    moveDate, userId, session,
+  } = params;
+
+  const isTargetHybrid =
+    targetGrn.bagType === 'Hybrid' ||
+    input.targetBagType === 'Hybrid' ||
+    isHybridBagCategory(input.targetBagCategory);
+  const effectiveBagType: BagType = isTargetHybrid ? 'Hybrid' : (input.targetBagType ?? targetGrn.bagType);
+  const snapshotSmallBags = isTargetHybrid ? confirmedTotalBags : confirmedSmallBags;
+  const snapshotBigBags = isTargetHybrid ? 0 : confirmedBigBags;
+
+  let createdCount = 0;
+  let totalExtensionAmount = 0;
+
+  if (targetGrn.rentType === 'Seasonal' && confirmedTotalBags > 0) {
+    const existing = await rentExtensionRepository.findExtensionsByGrn(facilityId, targetGrn.id, session);
+    const billedKeys = toExcludedPeriodKeys(existing);
+    const { completedPeriods } = resolveCompletedMergePeriods({
+      inwardDate: targetGrn.date, movementDate: moveDate, billedExtensionKeys: billedKeys,
+    });
+    const originSeason = seasonYearForInwardDate(targetGrn.date);
+    const legacySingle =
+      targetGrn.bagPrice ??
+      deriveBagPrice({
+        rentType: targetGrn.rentType, bags: targetGrn.bags, bagPrice: targetGrn.bagPrice,
+        rentMonths: targetGrn.rentMonths ?? null, rentAmount: targetGrn.rentAmount,
+      }) ??
+      null;
+
+    for (const p of completedPeriods) {
+      if (p.period === 'SEASON' && p.seasonYear === originSeason && (targetGrn.rentAmount ?? 0) > 0) continue;
+      if (existing.some((e) => e.seasonYear === p.seasonYear && e.period === p.period)) continue;
+
+      const overrideRate =
+        p.period === 'SEASON'
+          ? (input.targetSeasonalBagPrice ?? input.targetBagPrice ?? null)
+          : (input.targetMonthlyBagPrice ?? input.targetBagPrice ?? null);
+      let pair: { smallRate: number; bigRate: number } | null =
+        isTargetHybrid && typeof overrideRate === 'number' && overrideRate > 0
+          ? { smallRate: overrideRate, bigRate: overrideRate }
+          : await commodityRateService.resolvePeriodPair(targetGrn.commodityId, p.period, legacySingle);
+      if (!pair && (targetGrn.smallBagPrice != null || targetGrn.bigBagPrice != null)) {
+        const sR = targetGrn.smallBagPrice ?? targetGrn.bigBagPrice ?? 0;
+        const bR = targetGrn.bigBagPrice ?? targetGrn.smallBagPrice ?? 0;
+        if (sR > 0 || bR > 0) pair = { smallRate: sR, bigRate: bR };
+      }
+      if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) continue;
+
+      const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({
+        period: p.period as ExtensionPeriod, bagType: effectiveBagType,
+        snapshotSmallBags, snapshotBigBags, smallRate: pair.smallRate, bigRate: pair.bigRate,
+      });
+      if (calculatedAmount <= 0) continue;
+
+      await RentExtensionModel.create([{
+        id: `re-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
+        seasonYear: p.seasonYear, period: p.period as ExtensionPeriod,
+        snapshotDate: extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod),
+        snapshotBags: confirmedTotalBags, bagRate, calculatedAmount, manualAmount: null, finalAmount: calculatedAmount,
+        overrideReason: null, overriddenBy: null, overriddenAt: null, finalizedBy: userId, finalizedAt: moveDate,
+      }], { session });
+      createdCount += 1;
+      totalExtensionAmount = Number((totalExtensionAmount + calculatedAmount).toFixed(2));
+    }
+  }
+
+  let lockHamaliRate: number | undefined;
+  let lockHamaliAmount: number | undefined;
+  if (targetGrn.hamaliAmount == null && confirmedTotalBags > 0) {
+    const commodity = await CommodityModel.findOne({ id: targetGrn.commodityId }, null, { session }).lean().exec();
+    const rate = resolveEffectiveHamaliRate(targetGrn.hamaliRate, commodity);
+    if (rate > 0) {
+      lockHamaliRate = rate;
+      lockHamaliAmount = calculateHamaliAmount(confirmedTotalBags, rate);
+    }
+  }
+
+  return { createdCount, totalExtensionAmount, lockHamaliRate, lockHamaliAmount };
+}
