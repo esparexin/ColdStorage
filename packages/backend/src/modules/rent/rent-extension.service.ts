@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
 import {
   resolvePeriodEffectiveRate,
   deriveBagPrice,
@@ -17,6 +16,7 @@ import { auditService } from '../audit/audit.service.js';
 import { readLedgerBalanceAsOf } from '../inventory/ledger-balance-asof.js';
 import { commodityRateService } from '../commodities/commodity-rate.service.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
+import { runInTransaction } from '../common/mongo-retry.helper.js';
 import { toExtensionEntity, rentExtensionRepository } from './rent-extension.repository.js';
 
 export class RentExtensionService {
@@ -68,10 +68,8 @@ export class RentExtensionService {
       );
     }
 
-    const session = await mongoose.startSession();
     try {
-      let created: RentExtensionDoc | null = null;
-      await session.withTransaction(async () => {
+      const created = await runInTransaction<RentExtensionDoc>(async (session) => {
         const existing = await RentExtensionModel.findOne(
           { facilityId: toEqId(facilityId), grnId: grn.id, seasonYear: { $eq: Number(input.seasonYear) }, period: toEqId(input.period) },
           null,
@@ -80,8 +78,7 @@ export class RentExtensionService {
           .lean<RentExtensionDoc>()
           .exec();
         if (existing) {
-          created = existing;
-          return;
+          return existing;
         }
 
         const snapshot = await readLedgerBalanceAsOf(facilityId, grn.id, snapshotDate, session);
@@ -147,10 +144,10 @@ export class RentExtensionService {
           ],
           { session },
         );
-        created = docs[0];
+        return docs[0];
       });
 
-      const entity = toExtensionEntity(created!);
+      const entity = toExtensionEntity(created);
       await auditService.log({
         eventType: 'RENT_EXTENSION_FINALIZED',
         severity: 'INFO',
@@ -182,8 +179,6 @@ export class RentExtensionService {
         if (existing) return toExtensionEntity(existing);
       }
       throw err;
-    } finally {
-      await session.endSession();
     }
   }
 

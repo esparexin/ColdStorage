@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
 import {
   buildInwardReceiptNumber,
   getFinancialYearKey,
@@ -10,7 +9,7 @@ import { InventoryTransactionModel } from '../../../database/models/inventory-tr
 import { auditService } from '../../audit/audit.service.js';
 import { toGrnAcknowledgement, toGrnEntity } from '../grn.mappers.js';
 import { prepareCreateGrnValues } from '../grn-deps.helper.js';
-import { withMongoRetry } from '../../common/mongo-retry.helper.js';
+import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 
 export interface CreateGrnOptions {
@@ -33,12 +32,8 @@ export async function createGrn(
   const id = `grn-${randomUUID()}`;
 
   // 7. Atomic transaction for counter increments and GRN persistence
-  const session = await mongoose.startSession();
-  let createdDoc: GrnDoc;
-
-  try {
-    await withMongoRetry(() =>
-      session.withTransaction(async () => {
+  const createdDoc: GrnDoc = await runInTransaction(
+    async (session) => {
         // GR Number is operator-entered (four digits, contract-validated) and is the sole business key.
         // Uniqueness is per facility; the unique index is the concurrent-write backstop.
         const grnNumber = input.grnNumber;
@@ -115,7 +110,7 @@ export async function createGrn(
           { session },
         );
 
-        createdDoc = docs[0];
+        const created = docs[0];
 
         // Physical intake tracking: unsegregated inward bags enter available chamber stock
         const inSmall = isCompositionVerified ? composition.smallBags : input.bags;
@@ -142,13 +137,12 @@ export async function createGrn(
           ],
           { session, ordered: true },
         );
-      }),
-    );
-  } finally {
-    await session.endSession();
-  }
+        return created;
+    },
+    { retry: true },
+  );
 
-  const grn = toGrnEntity(createdDoc!);
+  const grn = toGrnEntity(createdDoc);
   const acknowledgement = toGrnAcknowledgement(grn);
 
   await auditService.log({

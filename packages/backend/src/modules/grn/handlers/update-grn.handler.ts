@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { calculateHamaliAmount, type CorrectGrnInput, type Grn } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
@@ -8,6 +7,7 @@ import { assertCommodityActive, assertCustomerActiveInFacility } from '../grn-de
 import { auditService } from '../../audit/audit.service.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
+import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toGrnEntity } from '../grn.mappers.js';
 import { resolveBagEdit, wantsBagsChange } from './grn-edit-bags.js';
 import { resolveRentEdit, wantsRentChange } from './grn-edit-rent.js';
@@ -34,12 +34,7 @@ export async function correctGrn(
   input: CorrectGrnInput,
   userId: string,
 ): Promise<Grn> {
-  const session = await mongoose.startSession();
-  let corrected!: Grn;
-  let record!: CorrectionRecord;
-
-  try {
-    await session.withTransaction(async () => {
+  const { corrected, record } = await runInTransaction(async (session) => {
       const grn = await GrnModel.findOneAndUpdate(
         { id: toEqId(grnId), facilityId: toEqId(facilityId) },
         { $set: { updatedAt: new Date() } },
@@ -166,18 +161,16 @@ export async function correctGrn(
         userId,
       });
 
-      corrected = toGrnEntity(updated!);
-      record = {
+      const correctedEntity = toGrnEntity(updated!);
+      const correctionRecord: CorrectionRecord = {
         grnId: grn.id,
         grnNumber: grn.grnNumber,
         before,
-        after: buildCorrectionAfter(corrected),
+        after: buildCorrectionAfter(correctedEntity),
         reason: input.reason,
       };
-    });
-  } finally {
-    await session.endSession();
-  }
+      return { corrected: correctedEntity, record: correctionRecord };
+  });
 
   await auditService.log({
     eventType: 'GRN_CORRECTED',

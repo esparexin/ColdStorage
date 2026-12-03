@@ -1,7 +1,7 @@
-import mongoose from 'mongoose';
 import type { Grn, UpdateGrnLoanStatusInput } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { auditService } from '../../audit/audit.service.js';
+import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { readLedgerBalance, readLedgerNetDelivered } from '../../inventory/ledger-balance.js';
 import { toGrnEntity } from '../grn.mappers.js';
 
@@ -11,19 +11,14 @@ export async function updateGrnLoanStatus(
   input: UpdateGrnLoanStatusInput,
   userId: string,
 ): Promise<Grn> {
-  const session = await mongoose.startSession();
-  let previousStatus = '';
-  let savedId = '';
-  try {
-    await session.withTransaction(async () => {
-      const grn = await GrnModel.findOne({ id: grnId, facilityId }).session(session).exec();
-      if (!grn) {
-        throw new Error(`GRN '${grnId}' not found in facility '${facilityId}'`);
-      }
-      previousStatus = grn.loanStatus;
-      savedId = grn.id;
-      grn.isBondForLoan = true;
-      grn.loanStatus = input.loanStatus;
+  const { previousStatus, savedId } = await runInTransaction(async (session) => {
+    const grn = await GrnModel.findOne({ id: grnId, facilityId }).session(session).exec();
+    if (!grn) {
+      throw new Error(`GRN '${grnId}' not found in facility '${facilityId}'`);
+    }
+    const prev = grn.loanStatus;
+    grn.isBondForLoan = true;
+    grn.loanStatus = input.loanStatus;
       if (input.bondNumber !== undefined && input.bondNumber !== null) {
         grn.bondNumber = input.bondNumber.trim() || null;
       }
@@ -58,10 +53,8 @@ export async function updateGrnLoanStatus(
       }
       grn.updatedAt = new Date();
       await grn.save({ session });
-    });
-  } finally {
-    await session.endSession();
-  }
+      return { previousStatus: prev, savedId: grn.id };
+  });
 
   const latest = await GrnModel.findOne({ id: savedId, facilityId }).lean().exec();
   if (!latest) throw new Error(`GRN '${grnId}' not found in facility '${facilityId}'`);

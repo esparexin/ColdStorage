@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { isTransientError, withMongoRetry } from '../modules/common/mongo-retry.helper.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import mongoose from 'mongoose';
+import { isTransientError, runInTransaction, withMongoRetry } from '../modules/common/mongo-retry.helper.js';
 
 describe('Concurrency & Transaction Retry Governance', () => {
   it('correctly classifies transient MongoDB transaction errors', () => {
@@ -57,5 +58,76 @@ describe('Concurrency & Transaction Retry Governance', () => {
     ).rejects.toEqual(transientErr);
 
     expect(callCount).toBe(2);
+  });
+});
+
+describe('runInTransaction lifecycle & retry parity', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function mockSession() {
+    const session = {
+      withTransaction: vi.fn(async (cb: () => Promise<void>) => cb()),
+      endSession: vi.fn(async () => undefined),
+    };
+    const startSpy = vi.spyOn(mongoose, 'startSession').mockResolvedValueOnce(session as never);
+    return { session, startSpy };
+  }
+
+  it('does not retry transient errors by default (retry: false) and always ends session', async () => {
+    const { session, startSpy } = mockSession();
+    const transientErr = { code: 112, message: 'WriteConflict' };
+    let attempts = 0;
+
+    await expect(
+      runInTransaction(async () => {
+        attempts += 1;
+        throw transientErr;
+      }),
+    ).rejects.toEqual(transientErr);
+
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    expect(attempts).toBe(1);
+    expect(session.endSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries transient errors when retry: true and returns committed result before ending session', async () => {
+    const { session } = mockSession();
+    const transientErr = { code: 112, message: 'WriteConflict' };
+    let attempts = 0;
+
+    const result = await runInTransaction(
+      async (s) => {
+        expect(s).toBe(session);
+        attempts += 1;
+        if (attempts === 1) throw transientErr;
+        return { ok: true, attempt: attempts };
+      },
+      { retry: true },
+    );
+
+    expect(result).toEqual({ ok: true, attempt: 2 });
+    expect(session.withTransaction).toHaveBeenCalledTimes(2);
+    expect(session.endSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry E11000 duplicate-key errors even when retry: true and still ends session', async () => {
+    const { session } = mockSession();
+    const dupErr = { code: 11000, message: 'E11000 duplicate key error' };
+    let attempts = 0;
+
+    await expect(
+      runInTransaction(
+        async () => {
+          attempts += 1;
+          throw dupErr;
+        },
+        { retry: true },
+      ),
+    ).rejects.toEqual(dupErr);
+
+    expect(attempts).toBe(1);
+    expect(session.endSession).toHaveBeenCalledTimes(1);
   });
 });

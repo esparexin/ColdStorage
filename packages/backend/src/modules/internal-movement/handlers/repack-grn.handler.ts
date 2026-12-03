@@ -1,9 +1,7 @@
-import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
   toOperationalBagType,
-  type Grn,
   type InternalMovementRecord,
   type RepackGrnInput,
   type RepackGrnResult,
@@ -15,7 +13,7 @@ import { counterService } from '../../common/counter.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
-import { withMongoRetry } from '../../common/mongo-retry.helper.js';
+import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import {
   createRepackLedgerTransactions,
@@ -31,21 +29,13 @@ export async function executeRepackGrn(
   input: RepackGrnInput,
   userId: string,
 ): Promise<RepackGrnResult> {
-  const session = await mongoose.startSession();
-  let resultGrn!: Grn, resultMovement!: InternalMovementRecord;
-  let repackVariance = 0, sortingLaborCharge = 0, totalServiceCharge = 0, sortingInvoiceNumber = '';
-  let previousStock = { total: 0, smallBags: 0, bigBags: 0 };
-
-  try {
-    await withMongoRetry(() =>
-      session.withTransaction(async () => {
-        if (input.idempotencyKey) {
-          const hit = await findIdempotentRepack(facilityId, input.idempotencyKey, session);
-          if (hit) {
-            ({ grn: resultGrn, movement: resultMovement, repackVariance, sortingLaborCharge, totalServiceCharge, sortingInvoiceNumber } = hit);
-            return;
-          }
-        }
+  const txOut = await runInTransaction(
+    async (session) => {
+      let repackVariance = 0, sortingLaborCharge = 0, totalServiceCharge = 0;
+      if (input.idempotencyKey) {
+        const hit = await findIdempotentRepack(facilityId, input.idempotencyKey, session);
+        if (hit) return { ...hit, previousStock: { total: 0, smallBags: 0, bigBags: 0 } };
+      }
 
         const grn = await GrnModel.findOne({ id: toEqId(input.grnId), facilityId: toEqId(facilityId) }, null, { session });
         if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
@@ -55,7 +45,7 @@ export async function executeRepackGrn(
 
         const bal = await readLedgerBalance(facilityId, grn.id, session);
         if (bal.total <= 0) throw new Error(`Cannot repack GRN '${grn.grnNumber}': No stock remaining`);
-        previousStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
+        const prevStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
         const originalBagType = grn.bagType;
         const expectedBagType = toOperationalBagType(originalBagType);
@@ -97,7 +87,7 @@ export async function executeRepackGrn(
         }
 
         const movementDate = new Date();
-        sortingInvoiceNumber = await counterService.generateSortingInvoiceNumber(facilityId, movementDate, session);
+        const sortingInvoiceNumber = await counterService.generateSortingInvoiceNumber(facilityId, movementDate, session);
 
         // Weight Synchronization across established locations
         if (typeof input.referenceWeight === 'number' && input.referenceWeight > 0) {
@@ -160,7 +150,7 @@ export async function executeRepackGrn(
           sourceGrnIds: [grn.id], sourceGrnNumbers: [grn.grnNumber], totalBagsMoved: actualRepackedBags,
           smallBagsMoved: isHybrid ? 0 : inSmall,
           bigBagsMoved: isHybrid ? 0 : inBig,
-          destinationChamber, resultingBagType: input.resultingBagType, sourceBagType: previousStock.total > 0 ? originalBagType : undefined,
+          destinationChamber, resultingBagType: input.resultingBagType, sourceBagType: prevStock.total > 0 ? originalBagType : undefined,
           hamaliBags: actualRepackedBags, hamaliRate: sortingLaborRate, hamaliCharge: sortingLaborCharge,
           repackVariance, repackSourceBags: bal.total, referenceWeight: grn.totalBagsWeight,
           sortingInvoiceNumber, sortingLaborCharge, totalServiceCharge,
@@ -173,21 +163,26 @@ export async function executeRepackGrn(
           idempotencyKey: input.idempotencyKey ?? null, performedBy: userId,
         }], { session, ordered: true });
 
-        resultGrn = toGrnEntity(grn.toObject());
-        resultMovement = {
-          ...movementDoc[0].toObject(), id: movementDoc[0].id,
-          movementDate: new Date(movementDoc[0].movementDate), createdAt: new Date(movementDoc[0].createdAt),
-        } as InternalMovementRecord;
-      }),
-    );
-  } finally {
-    await session.endSession();
-  }
+        return {
+          grn: toGrnEntity(grn.toObject()),
+          movement: {
+            ...movementDoc[0].toObject(), id: movementDoc[0].id,
+            movementDate: new Date(movementDoc[0].movementDate), createdAt: new Date(movementDoc[0].createdAt),
+          } as InternalMovementRecord,
+          repackVariance, sortingLaborCharge, totalServiceCharge, sortingInvoiceNumber, previousStock: prevStock,
+        };
+    },
+    { retry: true },
+  );
 
   await logRepackAuditEvent({
-    userId, facilityId, resultGrn, resultMovement, previousStock, input,
-    sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, repackVariance,
+    userId, facilityId, resultGrn: txOut.grn, resultMovement: txOut.movement, previousStock: txOut.previousStock, input,
+    sortingInvoiceNumber: txOut.sortingInvoiceNumber, totalServiceCharge: txOut.totalServiceCharge,
+    sortingLaborCharge: txOut.sortingLaborCharge, repackVariance: txOut.repackVariance,
   });
 
-  return { grn: resultGrn, movement: resultMovement, repackVariance, hamaliCharge: sortingLaborCharge, sortingInvoiceNumber, totalServiceCharge };
+  return {
+    grn: txOut.grn, movement: txOut.movement, repackVariance: txOut.repackVariance,
+    hamaliCharge: txOut.sortingLaborCharge, sortingInvoiceNumber: txOut.sortingInvoiceNumber, totalServiceCharge: txOut.totalServiceCharge,
+  };
 }
