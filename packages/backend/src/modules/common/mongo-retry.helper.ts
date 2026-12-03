@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+
 /**
  * MongoDB transient-failure classification SSOT.
  *
@@ -62,5 +64,39 @@ export async function withMongoRetry<T>(fn: () => Promise<T>, maxAttempts = MONG
       const delayMs = 50 * 2 ** attempt + Math.floor(Math.random() * 25);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
+  }
+}
+
+export interface RunInTransactionOptions {
+  /** Retry transient write conflicts via withMongoRetry. Defaults to false (no retry). */
+  retry?: boolean;
+  maxAttempts?: number;
+}
+
+/**
+ * Executes a callback inside a dedicated Mongoose ClientSession transaction and
+ * ends the session on completion or error. Retries only when `retry: true`.
+ */
+export async function runInTransaction<T>(
+  fn: (session: mongoose.ClientSession) => Promise<T>,
+  options: RunInTransactionOptions = {},
+): Promise<T> {
+  const { retry = false, maxAttempts = MONGO_MAX_ATTEMPTS } = options;
+  const session = await mongoose.startSession();
+  let result!: T;
+
+  try {
+    const executeAttempt = () =>
+      session.withTransaction(async () => {
+        result = await fn(session);
+      });
+    if (retry) {
+      await withMongoRetry(executeAttempt, maxAttempts);
+    } else {
+      await executeAttempt();
+    }
+    return result;
+  } finally {
+    await session.endSession();
   }
 }

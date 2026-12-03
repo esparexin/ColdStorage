@@ -1,8 +1,5 @@
-import mongoose from 'mongoose';
 import {
   toOperationalBagType,
-  type Grn,
-  type RentPayment,
   type SortGrnInput,
   type SortGrnResult,
 } from '@cold-storage/contracts';
@@ -10,7 +7,7 @@ import { GrnModel } from '../../../database/models/grn.model.js';
 import { auditService } from '../../audit/audit.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
-import { withMongoRetry } from '../../common/mongo-retry.helper.js';
+import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { settleSortHistoricalDue } from '../sort-grn.helper.js';
 
@@ -19,16 +16,9 @@ export async function executeSortGrn(
   input: SortGrnInput,
   userId: string,
 ): Promise<SortGrnResult> {
-  const session = await mongoose.startSession();
-  let resultGrn!: Grn;
-  let resultPayment: RentPayment | undefined = undefined;
-  let resultReceiptNumber: string | undefined = undefined;
-  let billedAmount = 0;
-  let previousStock = { total: 0, smallBags: 0, bigBags: 0 };
-
-  try {
-    await withMongoRetry(() =>
-      session.withTransaction(async () => {
+  const { resultGrn, resultPayment, resultReceiptNumber, billedAmount, previousStock } =
+    await runInTransaction(
+      async (session) => {
         const grn = await GrnModel.findOne({ id: toEqId(input.grnId), facilityId: toEqId(facilityId) }, null, { session });
         if (!grn) {
           throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
@@ -40,8 +30,13 @@ export async function executeSortGrn(
           throw new Error(`Cannot perform sorting: Active loan hold against GRN '${grn.grnNumber}'`);
         }
         if (grn.isSorted) {
-          resultGrn = toGrnEntity(grn.toObject());
-          return;
+          return {
+            resultGrn: toGrnEntity(grn.toObject()),
+            resultPayment: undefined,
+            resultReceiptNumber: undefined,
+            billedAmount: 0,
+            previousStock: { total: 0, smallBags: 0, bigBags: 0 },
+          };
         }
 
         // 1. Mandatory Confirmation Check
@@ -49,7 +44,7 @@ export async function executeSortGrn(
         if (bal.total <= 0) {
           throw new Error(`Cannot perform sorting: No stock remaining in GRN '${grn.grnNumber}'`);
         }
-        previousStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
+        const previousStockSnapshot = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
         if (input.confirmedBags !== bal.total) {
           throw new Error(
             `CONFIRMATION_MISMATCH: Confirmed bags (${input.confirmedBags}) does not match existing stock (${bal.total})`,
@@ -102,9 +97,6 @@ export async function executeSortGrn(
           facilityId, grn, balTotal: bal.total, balSmall: bal.smallBags, balBig: bal.bigBags,
           input, userId, session,
         });
-        billedAmount = settled.billedAmount;
-        resultPayment = settled.resultPayment;
-        resultReceiptNumber = settled.resultReceiptNumber;
 
         // 3. Mark sorting confirmation complete (active subscription continues post-repack)
         grn.isSorted = true;
@@ -112,12 +104,16 @@ export async function executeSortGrn(
         grn.updatedAt = new Date();
         await grn.save({ session });
 
-        resultGrn = toGrnEntity(grn.toObject());
-      }),
+        return {
+          resultGrn: toGrnEntity(grn.toObject()),
+          resultPayment: settled.resultPayment,
+          resultReceiptNumber: settled.resultReceiptNumber,
+          billedAmount: settled.billedAmount,
+          previousStock: previousStockSnapshot,
+        };
+      },
+      { retry: true },
     );
-  } finally {
-    await session.endSession();
-  }
 
   await auditService.log({
     eventType: 'GRN_SORTED',

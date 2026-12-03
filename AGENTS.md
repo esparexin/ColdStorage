@@ -1,56 +1,67 @@
-# ColdStorage Agent Instructions & Operational Rules
+# ColdStorage — Agent Instructions
 
-These instructions and rules are permanent and mandatory for all agents operating in this repository.  
-Permanent architecture governance, business logic protection, change lifecycle, and owner approval gates are governed by [`.agents/rules/architecture-and-business-logic-protection.md`](./.agents/rules/architecture-and-business-logic-protection.md).  
-System architecture, canonical SSOT ownership, database isolation, and tiered line-budget governance are defined in [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+These instructions are mandatory for all agents operating in this repository.
 
----
+## 1. Canonical Sources
 
-## 1. Core Operating Mandate
+- `ARCHITECTURE.md`: System architecture, SSOT ownership, database isolation, and line-budget governance.
+- `.agents/rules/`: Canonical development, business protection, security, UI/UX, and governance rules.
 
-1. **No New Words**:
-   - Zero invented terminology, labels, abbreviations, or nomenclature.
-   - All variable names, schema keys, database fields, route paths, UI labels, and statuses must strictly match verbatim existing definitions in `packages/contracts/src`, database models, or live UI components.
+Read applicable rules only. Do not duplicate their definitions, requirements, or implementations.
 
-2. **No New Information**:
-   - Zero fabricated data, hallucinated facts, synthetic calculations, or ungrounded claims.
-   - All statements, configurations, and logic must be grounded strictly in live repository code and verified records.
+## 2. Core Operating Rules
 
-3. **No New Features and Functions**:
-   - Solve exclusively the single problem commanded.
-   - Absolutely zero unrequested features, "nice-to-have" capabilities, speculative helper functions, utility wrappers, or premature abstractions.
+- Preserve canonical business terminology, contracts, schemas, database fields, routes, UI labels, and statuses.
+- Never fabricate requirements, data, calculations, findings, root causes, or verification results.
+- Implement only the approved scope. Reuse existing centralized responsibilities before introducing new abstractions.
+- Avoid unnecessary code, files, dependencies, wrappers, duplication, and speculative features.
+- Business requirements may evolve through practical examples, iterative discovery, owner feedback, and explicit approval.
+- Resolve routine technical decisions independently within approved scope.
+- Request clarification only for material ambiguity affecting business behavior, security, contracts, data integrity, protected boundaries, or scope.
+- Continue independent approved work when unrelated requirements remain unresolved.
 
-4. **No Assumptions**:
-   - Zero guesswork. Never assume user intent, architectural patterns, schema definitions, or bug root causes.
-   - If an instruction or context is ambiguous, STOP and ask the user or cite what the live code proves.
+## 3. Change & Verification Governance
 
-5. **Always on Live Source Code & Git Source with Evidence Only**:
-   - Every claim, diagnostic, bug report, proposal, and explanation must cite concrete verifiable evidence:
-     - **Live Source Code**: Exact file paths, line ranges (`file:///path/to/file#Lxx-Lyy`), and quoted code snippets.
-     - **Git Source**: Commit hashes, commit messages, and diffs (`git log`, `git show`, `git blame`).
-   - No assertions without direct citations.
+- One PR per cohesive problem category.
+- Preserve existing business behavior, API contracts, UI/UX, accessibility, database integrity, transaction semantics, and security unless explicitly authorized otherwise.
+- Follow canonical architecture, shared contracts, line budgets, and ratchet policies.
+- Never introduce new line-budget violations or increase the baseline.
+- Run targeted tests during implementation and all applicable mandatory checks at the completed batch boundary.
+- Re-run checks only when relevant changes, failures, or mandatory policies require them.
+- Never weaken tests, security, governance, or protected locks to obtain passing results.
+- Follow canonical owner approval, acceptance, merge, and deployment requirements without repeating already granted authorization.
 
----
+## 4. Applicable Canonical Rules
 
-## 2. Pull Request & Change Constraints
+- `architecture-and-business-logic-protection.md`
+- `strict-evidence-and-zero-assumptions.md`
+- `anti-overengineering-and-form-integrity.md`
+- `shared-component-reuse.md`
+- `ui-ssot.md`
+- `seasonal-hamali-accounting-lock.md`
+- `cold-storage-ground-reality-and-anti-speculation.md`
 
-- **One PR = One Problem Category**: Keep changes minimal, isolated, and strictly within scope.
-- **No Cross-Cutting Refactors**: Never modify files outside the immediate problem scope.
-- **No Business Logic Changes**: Do not change business rules unless explicitly instructed.
-- **No API Contract Changes**: Preserve contracts unless explicitly instructed.
-- **No UI Redesigns**: Preserve established design and canonical UI components.
-- **Mandatory Verification**: Every change must pass `npm run build` and `npm run hygiene`.
-- If a task exceeds one reviewable change, STOP and ask.
+All protected delivery files, seasonal-periods.ts, and PR 1.3A–1.3D remain on HOLD until separately authorized under the applicable canonical rules.
 
----
+## 5. Execution Efficiency
 
-## 3. Permanent Rules Inventory
+- Reuse approved plans, existing context, and verified evidence. Revalidate only affected information.
+- Read relevant files and dependencies. Avoid repeated repository-wide discovery.
+- Execute related changes in cohesive batches. Parallelize independent work where beneficial and safe.
+- Match reasoning, investigation, and verification effort to actual risk and complexity.
+- Avoid redundant audits, plans, builds, tests, CI polling, and documentation.
+- If execution exceeds 30 minutes, provide a concise progress update at the next safe opportunity.
+- Report only material changes, verification results, business impact, blockers, and required approvals.
 
-All agents must strictly follow the rules declared in `.agents/rules/`:
-- `architecture-and-business-logic-protection.md`: Permanent Architecture Governance & Business Logic Protection SSOT (scope lock, behavioral parity, finding classification, before-and-after analysis, owner approval/acceptance gates, database safety, and PR 1.3A–1.3D hold).
-- `strict-evidence-and-zero-assumptions.md`: Evidence-based grounding, zero assumptions, no new words/info/features.
-- `anti-overengineering-and-form-integrity.md`: Anti-overengineering (YAGNI/KISS), minimal blast radius, HTML form & DOM integrity.
-- `shared-component-reuse.md`: Shared component reuse, no duplicate implementations, contracts SSOT.
-- `ui-ssot.md`: UI SSOT, canonical UI primitives from `packages/frontend/src/components/ui/`, design tokens from `tokens.css`.
-- `seasonal-hamali-accounting-lock.md`: Permanent lock on single-season Hamali deduction in seasonal-periods.ts; requires confirmation code CONFIRM_UNLOCK_HAMALI_2026.
-- `cold-storage-ground-reality-and-anti-speculation.md`: Strict cold storage ground reality mandate; zero tolerance for flawed developer assumptions (no merchandise/bardana sales, no inward bag-type classification, no synthetic carry-forward rent, in-situ ownership transfer, storage mark vs party mark SSOT).
+## 6. Completion & Stop Conditions
+
+- Complete the approved scope and verify requirements, behavioral parity, and mandatory governance.
+- Do not treat passing tests or reduced line counts alone as proof of completion.
+- Stop after completing the approved task and reaching its required acceptance boundary.
+- Do not automatically start another audit, refactoring batch, investigation, or roadmap.
+- Report unrelated findings once without expanding the current scope.
+- If blocked, identify the specific blocker and required decision instead of repeating unsuccessful work.
+
+## Core Principle
+
+Flexible Business Requirements. Strict Architecture Governance. Centralized Responsibilities. Verified Business Correctness. Efficient Execution.

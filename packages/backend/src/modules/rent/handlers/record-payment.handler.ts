@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
 import {
   type RecordRentPaymentInput,
   type RecordRentPaymentResult,
@@ -14,7 +13,7 @@ import { counterService } from '../../common/counter.service.js';
 import { computeRentBalance } from '../../common/rent-balance.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { rentRepository, toPaymentEntity } from '../rent.repository.js';
-import { withMongoRetry } from '../../common/mongo-retry.helper.js';
+import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { loadPaymentObligationAndDelivery } from '../record-payment.helper.js';
 
@@ -26,16 +25,14 @@ export async function executeRecordPayment(
   userId: string,
   getRentSummary: (facilityId: string, grnId: string) => Promise<RentSummaryDto>,
 ): Promise<RecordRentPaymentResult> {
-  const session = await mongoose.startSession();
-  let createdPaymentDoc: RentPaymentDoc;
-  let lockedGrn: GrnDoc;
-  let computedRemainingBalance: number;
-  let computedPaymentStatus: 'Settled' | 'Not Settled' = 'Not Settled';
-  let targetedDeliveryDoc: DeliveryChallanDoc | null = null;
-
-  try {
-    await withMongoRetry(() =>
-      session.withTransaction(async () => {
+  const {
+    createdPaymentDoc,
+    lockedGrn,
+    computedRemainingBalance,
+    computedPaymentStatus,
+    targetedDeliveryDoc,
+  } = await runInTransaction(
+    async (session) => {
               // 1. Acquire exclusive write-lock on the canonical GRN inside transaction
               const grn = await GrnModel.findOneAndUpdate(
                 { id: toEqId(input.grnId), facilityId: toEqId(facilityId) },
@@ -46,17 +43,15 @@ export async function executeRecordPayment(
               if (!grn) {
                 throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
               }
-              lockedGrn = grn;
 
               // 2. Authoritative ledger aggregation inside transaction session.
               const paymentContext = await loadPaymentObligationAndDelivery(
                 facilityId, grn, input.deliveryId, session,
               );
-              const { totalDue, totalPaidBefore, remainingBalance, deliveryRemaining } = paymentContext;
-              targetedDeliveryDoc = paymentContext.targetedDeliveryDoc;
-              if (targetedDeliveryDoc && deliveryRemaining !== null && input.amountPaid > deliveryRemaining) {
+              const { totalDue, totalPaidBefore, remainingBalance, deliveryRemaining, targetedDeliveryDoc: resolvedDelivery } = paymentContext;
+              if (resolvedDelivery && deliveryRemaining !== null && input.amountPaid > deliveryRemaining) {
                 throw new Error(
-                  `Requested payment ₹${input.amountPaid} exceeds remaining rent balance of ₹${deliveryRemaining} for Delivery Challan '${targetedDeliveryDoc.challanNumber}'`,
+                  `Requested payment ₹${input.amountPaid} exceeds remaining rent balance of ₹${deliveryRemaining} for Delivery Challan '${resolvedDelivery.challanNumber}'`,
                 );
               }
 
@@ -85,17 +80,17 @@ export async function executeRecordPayment(
 
               // 6. Insert RentPayment document inside the session
               const paymentId = `rp-${randomUUID()}`;
-              createdPaymentDoc = await rentRepository.createPayment(
+              const paymentDoc: RentPaymentDoc = await rentRepository.createPayment(
                 {
                   id: paymentId,
                   facilityId,
                   grnId: grn.id,
                   grnNumber: grn.grnNumber,
-                  customerId: targetedDeliveryDoc?.customerId || grn.customerId,
-                  customerName: targetedDeliveryDoc?.customerName || grn.customerName,
-                  deliveryId: targetedDeliveryDoc?.id ?? null,
-                  challanNumber: targetedDeliveryDoc?.challanNumber ?? input.challanNumber ?? null,
-                  gpNumber: targetedDeliveryDoc?.gpNumber ?? null,
+                  customerId: resolvedDelivery?.customerId || grn.customerId,
+                  customerName: resolvedDelivery?.customerName || grn.customerName,
+                  deliveryId: resolvedDelivery?.id ?? null,
+                  challanNumber: resolvedDelivery?.challanNumber ?? input.challanNumber ?? null,
+                  gpNumber: resolvedDelivery?.gpNumber ?? null,
                   receiptNumber,
                   amountPaid: input.amountPaid,
                   paymentMode: input.paymentMode,
@@ -110,11 +105,9 @@ export async function executeRecordPayment(
                 totalDue,
                 totalPaidBefore + input.amountPaid,
               );
-              computedRemainingBalance = computedBalance.remainingBalance;
-              computedPaymentStatus = computedBalance.paymentStatus;
 
               // Closure invariant: A GRN is CLOSED only when both remainingBags === 0 AND remainingBalance === 0
-              if (computedRemainingBalance === 0) {
+              if (computedBalance.remainingBalance === 0) {
                 // Direct ledger read breaks the rent->delivery static cycle (F10);
                 // semantics identical to readAvailableBags (balance.total).
                 const balance = await readLedgerBalance(facilityId, grn.id, session);
@@ -122,13 +115,18 @@ export async function executeRecordPayment(
                   await GrnModel.updateOne({ id: grn.id }, { $set: { status: 'CLOSED' } }, { session });
                 }
               }
-      }),
-    );
-  } finally {
-    await session.endSession();
-  }
+              return {
+                createdPaymentDoc: paymentDoc,
+                lockedGrn: grn,
+                computedRemainingBalance: computedBalance.remainingBalance,
+                computedPaymentStatus: computedBalance.paymentStatus,
+                targetedDeliveryDoc: resolvedDelivery as DeliveryChallanDoc | null,
+              };
+    },
+    { retry: true },
+  );
 
-  const paymentEntity = toPaymentEntity(createdPaymentDoc!);
+  const paymentEntity = toPaymentEntity(createdPaymentDoc);
 
   // 7. Post-commit non-blocking audit logging (aligned strictly with P10)
   await auditService.log({
@@ -139,21 +137,21 @@ export async function executeRecordPayment(
     resource: 'rent-payment',
     resourceId: paymentEntity.id,
     details: {
-      grnId: lockedGrn!.id,
-      grnNumber: lockedGrn!.grnNumber,
+      grnId: lockedGrn.id,
+      grnNumber: lockedGrn.grnNumber,
       receiptNumber: paymentEntity.receiptNumber,
       amountPaid: paymentEntity.amountPaid,
       paymentMode: paymentEntity.paymentMode,
-      remainingBalance: computedRemainingBalance!,
+      remainingBalance: computedRemainingBalance,
       paymentStatus: computedPaymentStatus,
-      deliveryId: (targetedDeliveryDoc as DeliveryChallanDoc | null)?.id ?? null,
-      challanNumber: (targetedDeliveryDoc as DeliveryChallanDoc | null)?.challanNumber ?? null,
-      gpNumber: (targetedDeliveryDoc as DeliveryChallanDoc | null)?.gpNumber ?? null,
+      deliveryId: targetedDeliveryDoc?.id ?? null,
+      challanNumber: targetedDeliveryDoc?.challanNumber ?? null,
+      gpNumber: targetedDeliveryDoc?.gpNumber ?? null,
       isConsolidated: !targetedDeliveryDoc,
     },
   });
 
-  const summary = await getRentSummary(facilityId, lockedGrn!.id);
+  const summary = await getRentSummary(facilityId, lockedGrn.id);
   return {
     payment: paymentEntity,
     summary,

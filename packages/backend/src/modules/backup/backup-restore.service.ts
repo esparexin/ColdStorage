@@ -6,6 +6,7 @@ import { config } from '../../config.js';
 import { assertSafeDatabaseTarget } from '../../database/connection.js';
 import { BackupLogModel } from '../../database/models/backup-log.model.js';
 import { auditService } from '../audit/audit.service.js';
+import { runInTransaction } from '../common/mongo-retry.helper.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
 import { decryptBackupArchive, getValidEncryptionKey } from './backup-crypto.js';
 import { COMPOUND_IDENTITY_FIELDS, RESTORE_TARGETS, type RestorableSchema } from './backup-restore-targets.js';
@@ -138,22 +139,16 @@ export async function restoreBackup(
     });
     return { backupId, dryRun: true, targetDatabase: targetDb, entityCounts };
   }
-  const upsertedCounts: Record<string, number> = {};
-  // The restore writes to up to 17 collections. Without a transaction a
-  // failure part-way through (for example the immutability guard on
-  // RentPaymentModel, which throws for every updateOne including an upsert)
-  // left the database partially restored with no compensating action and no
-  // way back other than a separate backup. One transaction makes the whole
-  // restore all-or-nothing.
-  const session = await mongoose.startSession();
-  try {
-    await session.withTransaction(async () => {
-      for (const target of RESTORE_TARGETS) {
-        const docs = entities[target.key];
-        if (!Array.isArray(docs) || docs.length === 0) {
-          upsertedCounts[target.key] = 0;
-          continue;
-        }
+  // The restore writes to up to 17 collections atomically; native-driver
+  // updates bypass RentPaymentModel immutability hooks inside the transaction.
+  const upsertedCounts = await runInTransaction<Record<string, number>>(async (session) => {
+    const counts: Record<string, number> = {};
+    for (const target of RESTORE_TARGETS) {
+      const docs = entities[target.key];
+      if (!Array.isArray(docs) || docs.length === 0) {
+        counts[target.key] = 0;
+        continue;
+      }
         const { modelRef, identity, key } = target;
         let upserted = 0;
         for (const doc of docs as Array<Record<string, unknown>>) {
@@ -202,12 +197,10 @@ export async function restoreBackup(
           }
           upserted += 1;
         }
-        upsertedCounts[key] = upserted;
+        counts[key] = upserted;
       }
-    });
-  } finally {
-    await session.endSession();
-  }
+    return counts;
+  });
   await auditService.log({
     eventType: 'BACKUP_TRIGGERED',
     severity: 'CRITICAL',

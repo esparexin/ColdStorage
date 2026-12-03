@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   appendGrnRemarks, calculateHamaliAmount, isHybridBagCategory,
@@ -8,7 +7,7 @@ import {
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
-import { withMongoRetry } from '../../common/mongo-retry.helper.js';
+import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { counterService } from '../../common/counter.service.js';
 import {
   alignTransferLedger,
@@ -26,22 +25,15 @@ export async function transferOwnership(
   input: TransferOwnershipInput,
   userId: string,
 ): Promise<{ grn: Grn; movement: InternalMovementRecord; payment?: RentPayment }> {
-  const session = await mongoose.startSession();
-  let resultGrnDoc!: unknown;
-  let resultMovementDoc!: unknown;
-  let resultPayment: RentPayment | undefined;
-  let previousStock = { total: 0, smallBags: 0, bigBags: 0 };
-
-  try {
-    await withMongoRetry(() =>
-      session.withTransaction(async () => {
+  const { resultGrnDoc, resultMovementDoc, resultPayment, previousStock } = await runInTransaction(
+    async (session) => {
       const { grn, newCustomer } = await loadTransferGrnAndCustomer(facilityId, input, session);
 
       const bal = await readLedgerBalance(facilityId, grn.id, session);
       if (bal.total <= 0) {
         throw new Error(`Cannot transfer ownership: No stock remaining in GRN '${grn.grnNumber}'`);
       }
-      previousStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
+      const prevStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
       // Unverified lots must not transfer silently; verified lots stay compatible.
       const isVerified = resolveStoredCompositionVerified({
@@ -158,10 +150,7 @@ export async function transferOwnership(
         { session, new: true },
       ).lean().exec();
 
-      resultGrnDoc = updatedGrn;
-      resultPayment = paymentRecord;
-
-      resultMovementDoc = await createTransferMovement({
+      const movementDoc = await createTransferMovement({
         movementId, facilityId, input, grn, newCustomer, bal,
         finalSmall, finalBig, finalChamber, resultingBagType,
         transferInvoiceNumber, transferFeeCharged, feePayer,
@@ -169,11 +158,16 @@ export async function transferOwnership(
         repackHamaliCharge, repackHamaliRate, repackedCount, isExplicitRepack,
         userId, session,
       });
-    }),
-    );
-  } finally {
-    await session.endSession();
-  }
+
+      return {
+        resultGrnDoc: updatedGrn as unknown,
+        resultMovementDoc: movementDoc as unknown,
+        resultPayment: paymentRecord,
+        previousStock: prevStock,
+      };
+    },
+    { retry: true },
+  );
 
   const movementRecord = resultMovementDoc as InternalMovementRecord;
   const grnEntity = toGrnEntity(resultGrnDoc as import('../../../database/models/grn.model.js').GrnDoc);
