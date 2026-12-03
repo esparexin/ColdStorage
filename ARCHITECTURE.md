@@ -39,6 +39,7 @@ Every shared DTO, enum, validation rule, date helper, and pure billing calculati
 - **Database Access (SSOT)**:
   - `database/connection.ts` is the sole permitted database connection entrypoint (enforced by `scripts/check-db-connection-governance.sh`).
   - `database/indexes.ts` inspects and reconciles database indexes.
+  - `modules/common/mongo-retry.helper.ts` exports `runInTransaction(fn, { retry })` encapsulating Mongoose session lifecycle and `session.withTransaction` (with opt-in `withMongoRetry` when `retry: true`, preserving native transaction semantics when `retry: false`) across unlocked multi-document writes (`grn`, `internal-movement`, `rent`, `backup`).
   - 19 Mongoose models under `database/models/`: `asset.model.ts`, `audit-log.model.ts`, `backup-log.model.ts`, `commodity-rate.model.ts`, `commodity.model.ts`, `counter.model.ts`, `customer.model.ts`, `delivery-challan.model.ts`, `facility.model.ts`, `grn.model.ts`, `group.model.ts`, `internal-movement.model.ts`, `inventory-transaction.model.ts`, `rent-extension.model.ts`, `rent-payment.model.ts`, `role.model.ts`, `session.model.ts`, `system-settings.model.ts`, `user.model.ts`. (`DeliveryReversal` has been decommissioned; backup/restore covers all 16 persisted business collections.)
 - **Cross-Cutting Middleware (`middleware/`)**:
   - `auth.middleware.ts`, `rbac.middleware.ts`, `facility.middleware.ts`
@@ -53,10 +54,10 @@ Every shared DTO, enum, validation rule, date helper, and pure billing calculati
 - **App Router Pages (`packages/frontend/src/app/`)**: 16 route entrypoints (`page.tsx` at `/`, `/audit`, `/backup`, `/bonds`, `/commodities`, `/customers`, `/deliveries`, `/grn-stock`, `/grns`, `/grns/merge`, `/groups`, `/import-export`, `/login`, `/rent`, `/settings`, `/users`). Page files act strictly as thin coordinator shells delegating data fetching/state to `hooks/` and UI rendering to `components/`.
 - **Canonical State & API Layer**:
   - Contexts: `context/AuthContext.tsx`, `FacilityContext.tsx`, `SettingsContext.tsx`.
-  - Transport & Utilities: `lib/api-client.ts`, `api-cache.ts`, `api-response.ts`, `auth-errors.ts`, `branding.ts`, `date-format.ts`, `escape-html.ts`, `fetch-facility-grns.ts`, `loanStatusFormat.ts`, `print-document.ts`, `safe-url.ts`.
-  - Shared hooks: `hooks/usePermissions.ts`, `useRentGate.ts`, `useRequestGuard.ts`, `useUnsavedChanges.ts`, `useNumberInputWheel.ts`, plus feature-scoped `use*.ts` hooks.
+  - Transport & Utilities: `lib/api-client.ts`, `api-cache.ts`, `api-response.ts` (`requestApiJson`, `parseApiResponse`, `formatApiErrorMessage`), `auth-errors.ts`, `branding.ts`, `date-format.ts`, `escape-html.ts`, `fetch-facility-grns.ts`, `loanStatusFormat.ts`, `print-document.ts`, `safe-url.ts`.
+  - Shared hooks: `hooks/useFocusTrap.ts`, `hooks/useOutsideDismiss.ts`, `hooks/usePermissions.ts`, `hooks/useRentGate.ts`, `hooks/useRequestGuard.ts`, `hooks/useUnsavedChanges.ts`, `hooks/useNumberInputWheel.ts`, plus feature-scoped `use*.ts` hooks.
 - **Canonical UI Primitives (`packages/frontend/src/components/ui/`) & Tokens (`packages/frontend/src/styles/tokens.css`)**:
-  - `Badge`, `Banner`, `Button`, `Card`, `ConfirmDialog`, `DataTable`, `DataTableHead`, `FeedbackStates`, `FilterToolbar`, `Input`, `Modal`, `OverflowMenu`, `PageHeader`, `Pagination`, `SearchBar`, `Select`, `StatCard` (plus `ResponsiveShell.tsx` & `SidebarNav.tsx` in `components/layout/`).
+  - `Badge`, `Banner`, `Button`, `Card`, `ConfirmDialog`, `DataTable`, `DataTableHead`, `DataTableBody`, `FeedbackStates`, `FilterToolbar`, `Input`, `Modal`, `OverflowMenu`, `PageHeader`, `Pagination`, `SearchBar`, `Select`, `StatCard` (plus `AppHeader`, `GlobalGrnSearch`, `ResponsiveShell`, `SidebarNav` in `components/layout/`).
   - Enforced by `.agents/rules/ui-ssot.md`, `.agents/rules/shared-component-reuse.md`, `scripts/check-architecture-boundaries.sh`, `scripts/check-dead-css.sh`, and `scripts/check-spacing-tokens.sh`.
 
 ---
