@@ -7,7 +7,7 @@ These instructions are mandatory for all agents operating in this repository.
 - `ARCHITECTURE.md`: System architecture, SSOT ownership, database isolation, and line-budget governance.
 - `.agents/rules/`: Canonical development, business protection, security, UI/UX, and governance rules.
 
-Read applicable rules only. Do not duplicate their definitions, requirements, or implementations.
+Read applicable rules only. Do not duplicate their definitions, requirements, or implementations. Update `ARCHITECTURE.md` only when relevant technical information changes.
 
 ## 2. Core Operating Rules
 
@@ -56,6 +56,7 @@ All protected delivery files, seasonal-periods.ts, and PR 1.3A–1.3D remain on 
 ## 6. Completion & Stop Conditions
 
 - Complete the approved scope and verify requirements, behavioral parity, and mandatory governance.
+- Inspect the actual Git diff before completion to prevent unauthorized additions and unrelated changes.
 - Do not treat passing tests or reduced line counts alone as proof of completion.
 - Stop after completing the approved task and reaching its required acceptance boundary.
 - Do not automatically start another audit, refactoring batch, investigation, or roadmap.
