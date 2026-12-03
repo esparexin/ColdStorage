@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import type { Grn, LoanStatus } from '@cold-storage/contracts';
 import { Badge, Button, Modal, Select } from '@/components/ui';
 import { getLoanStatusDisplay } from '@/lib/loanStatusFormat';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import styles from '../page.module.css';
 
 interface UpdateLoanStatusModalProps {
@@ -31,23 +31,13 @@ export function UpdateLoanStatusModal({
     setError(null);
     setSubmitting(true);
     try {
-      const payload: Record<string, unknown> = { loanStatus: targetStatus };
-
-      const res = await requestWithAuth(
+      const data = await requestApiJson<{ grn: Grn }>(
         `/api/facilities/${encodeURIComponent(facilityId)}/grns/${encodeURIComponent(grn.id)}/loan-status`,
         {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          jsonBody: { loanStatus: targetStatus },
         },
       );
-
-      if (!res.ok) {
-        const body = (await res.json()) as { error?: string };
-        throw new Error(body.error || 'Failed to update loan status');
-      }
-
-      const data = (await res.json()) as { grn: Grn };
       onSuccess(data.grn);
       onClose();
     } catch (err: unknown) {

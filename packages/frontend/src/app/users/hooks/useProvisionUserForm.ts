@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Facility, RoleDefinition } from '@cold-storage/contracts';
 import { indianMobileSchema } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 
 interface UseProvisionUserFormProps {
   availableFacilities: Facility[];
@@ -85,10 +85,9 @@ export function useProvisionUserForm({
 
     setCreating(true);
     try {
-      const res = await requestWithAuth('/api/users', {
+      await requestApiJson('/api/users', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        jsonBody: {
           fullName: fullName.trim(),
           username: username.trim(),
           employeeId: employeeId.trim(),
@@ -100,13 +99,8 @@ export function useProvisionUserForm({
             : undefined,
           facilityIds: selectedFacilityIds,
           temporaryPassword,
-        }),
+        },
       });
-
-      if (!res.ok) {
-        const err = (await res.json()) as { error?: string; details?: unknown };
-        throw new Error(err.error || `Failed to create user (HTTP ${res.status})`);
-      }
 
       onSuccess(`User "${username}" provisioned successfully with temporary password.`);
       onClose();

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { RentSummaryDto } from '@cold-storage/contracts';
 import { useFacility } from '@/context/FacilityContext';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import {
   isBilledRentAccount,
   type RentStatusFilter,
@@ -61,14 +61,9 @@ export function useRentData() {
       // One request for the whole facility. This used to fetch the GRN list and
       // then call /rent/grn/:id once per GRN, which cost ~100 requests and
       // roughly 400 MongoDB round trips per page view.
-      const res = await requestWithAuth(
+      const data = await requestApiJson<{ summaries?: RentSummaryDto[] }>(
         `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/summaries`,
       );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as { summaries?: RentSummaryDto[] };
       if (!isCurrent()) return;
       const allSummaries = data.summaries ?? [];
       setRentSummaries(allSummaries.filter(isBilledRentAccount));

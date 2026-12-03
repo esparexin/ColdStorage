@@ -1,5 +1,6 @@
 import type { Grn } from '@cold-storage/contracts';
 import { requestWithAuth } from './api-client';
+import { formatApiErrorMessage, parseApiResponse } from './api-response';
 
 const DEFAULT_PAGE_LIMIT = 500;
 const DEFAULT_MAX_PAGES = 20;
@@ -17,14 +18,18 @@ export async function fetchAllPaginatedItems<T>(
   const collected: T[] = [];
   for (let page = 1; page <= maxPages; page += 1) {
     const res = await requestWithAuth(buildUrl(page, pageLimit));
-    if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: string };
+    const parsed = await parseApiResponse<{ items?: T[]; grns?: T[]; total?: number }>(res);
+    if (!parsed.ok) {
+      const message = formatApiErrorMessage(parsed);
       return {
         ok: false,
-        error: err.error ?? options?.fallbackError ?? `Error ${res.status}`,
+        error:
+          options?.fallbackError && message.startsWith('Request failed with HTTP')
+            ? options.fallbackError
+            : message || options?.fallbackError || `Error ${parsed.status}`,
       };
     }
-    const data = (await res.json()) as { items?: T[]; grns?: T[]; total?: number };
+    const data = parsed.data;
     const pageItems = data.items ?? data.grns ?? [];
     collected.push(...pageItems);
 

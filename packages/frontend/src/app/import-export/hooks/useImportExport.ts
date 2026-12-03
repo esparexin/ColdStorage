@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { requestWithAuth } from '@/lib/api-client';
+import { formatApiErrorMessage, parseApiResponse, requestApiJson } from '@/lib/api-response';
 import type { ImportSummaryResult } from '../types';
 
 export function useImportExport(selectedFacilityId: string | null) {
@@ -44,20 +45,13 @@ export function useImportExport(selectedFacilityId: string | null) {
       const formData = new FormData();
       formData.append('file', selectedFile);
 
-      const res = await requestWithAuth(
+      const summary = await requestApiJson<ImportSummaryResult>(
         `/api/facilities/${encodeURIComponent(selectedFacilityId)}/import/${importTarget}`,
         {
           method: 'POST',
           body: formData,
         },
       );
-
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `Import failed with HTTP ${res.status}`);
-      }
-
-      const summary = (await res.json()) as ImportSummaryResult;
       setImportResult(summary);
       setSelectedFile(null);
     } catch (err: unknown) {
@@ -78,8 +72,10 @@ export function useImportExport(selectedFacilityId: string | null) {
       );
 
       if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `Export failed with HTTP ${res.status}`);
+        const parsed = await parseApiResponse(res);
+        throw new Error(
+          !parsed.ok ? formatApiErrorMessage(parsed) : `Export failed with HTTP ${res.status}`,
+        );
       }
 
       const blob = await res.blob();

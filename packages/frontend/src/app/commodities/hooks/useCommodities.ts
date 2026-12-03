@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Commodity, CommodityRate } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { requestWithAuth } from '@/lib/api-client';
 import { cachedRequestWithAuth, invalidateCache } from '@/lib/api-cache';
+import { formatApiErrorMessage, parseApiResponse, requestApiJson } from '@/lib/api-response';
 
 export const COMMODITY_PAGE_SIZE = 20;
 
@@ -32,13 +32,12 @@ export function useCommodities() {
     const isCurrent = beginRequest();
     try {
       const res = await cachedRequestWithAuth('/api/commodities');
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
+      const parsed = await parseApiResponse<{ items?: Commodity[] }>(res);
+      if (!parsed.ok) {
+        throw new Error(formatApiErrorMessage(parsed));
       }
-      const data = (await res.json()) as { items?: Commodity[] };
       if (!isCurrent()) return;
-      const items = data.items ?? [];
+      const items = parsed.data.items ?? [];
       setCommodities(items);
       setLoading(false);
 
@@ -78,18 +77,10 @@ export function useCommodities() {
     togglingRef.current = commodity.id;
     setTogglingId(commodity.id);
     try {
-      const res = await requestWithAuth(`/api/commodities/${commodity.id}`, {
+      await requestApiJson(`/api/commodities/${commodity.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          isActive: !commodity.isActive,
-        }),
+        jsonBody: { isActive: !commodity.isActive },
       });
-
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? 'Failed to update commodity status');
-      }
 
       invalidateCache('/api/commodities');
       await fetchCommodities();

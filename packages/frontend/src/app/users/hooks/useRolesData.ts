@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { CreateRole, RoleDefinition, UpdateRole } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 
 export function useRolesData(enabled: boolean) {
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
@@ -16,12 +16,7 @@ export function useRolesData(enabled: boolean) {
     setLoading(true);
     setError(null);
     try {
-      const res = await requestWithAuth('/api/roles');
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `Failed to load roles (HTTP ${res.status})`);
-      }
-      const data = (await res.json()) as { roles: RoleDefinition[] };
+      const data = await requestApiJson<{ roles?: RoleDefinition[] }>('/api/roles');
       setRoles(data.roles ?? []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load roles');
@@ -40,16 +35,10 @@ export function useRolesData(enabled: boolean) {
       setSaving(true);
       setActionError(null);
       try {
-        const res = await requestWithAuth('/api/roles', {
+        const data = await requestApiJson<{ role: RoleDefinition }>('/api/roles', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(input),
+          jsonBody: input,
         });
-        if (!res.ok) {
-          const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error ?? `Failed to create role (HTTP ${res.status})`);
-        }
-        const data = (await res.json()) as { role: RoleDefinition };
         await fetchRoles();
         return data.role;
       } catch (err: unknown) {
@@ -67,16 +56,10 @@ export function useRolesData(enabled: boolean) {
       setSaving(true);
       setActionError(null);
       try {
-        const res = await requestWithAuth(`/api/roles/${encodeURIComponent(id)}`, {
+        const data = await requestApiJson<{ role: RoleDefinition }>(`/api/roles/${encodeURIComponent(id)}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(input),
+          jsonBody: input,
         });
-        if (!res.ok) {
-          const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error ?? `Failed to update role (HTTP ${res.status})`);
-        }
-        const data = (await res.json()) as { role: RoleDefinition };
         await fetchRoles();
         return data.role;
       } catch (err: unknown) {
@@ -94,13 +77,9 @@ export function useRolesData(enabled: boolean) {
       setSaving(true);
       setActionError(null);
       try {
-        const res = await requestWithAuth(`/api/roles/${encodeURIComponent(id)}`, {
+        await requestApiJson(`/api/roles/${encodeURIComponent(id)}`, {
           method: 'DELETE',
         });
-        if (!res.ok) {
-          const err = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(err.error ?? `Failed to delete role (HTTP ${res.status})`);
-        }
         await fetchRoles();
         return true;
       } catch (err: unknown) {

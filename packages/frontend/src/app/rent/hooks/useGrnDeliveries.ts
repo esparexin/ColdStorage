@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DeliveryChallan } from '@cold-storage/contracts';
 import { useRequestGuard } from '../../../hooks/useRequestGuard';
-import { requestWithAuth } from '../../../lib/api-client';
+import { requestApiJson } from '../../../lib/api-response';
 import { summarizeOutwardRent } from './rentDeliveries.helper';
 
 export {
@@ -34,17 +34,11 @@ export function useGrnDeliveries(facilityId: string, grnId: string) {
     setError(null);
     const isCurrent = beginRequest();
     try {
-      const res = await requestWithAuth(
+      const data = await requestApiJson<{ deliveries?: DeliveryChallan[] }>(
         `/api/facilities/${encodeURIComponent(facilityId)}/grns/${encodeURIComponent(grnId)}/deliveries`,
       );
       if (!isCurrent()) return;
-      if (res.ok) {
-        const data = (await res.json()) as { deliveries: DeliveryChallan[] };
-        setDeliveries(data.deliveries ?? []);
-      } else {
-        const errData = (await res.json().catch(() => ({}))) as { message?: string };
-        setError(errData.message || 'Failed to fetch outward deliveries');
-      }
+      setDeliveries(data.deliveries ?? []);
     } catch (err: unknown) {
       if (!isCurrent()) return;
       setError(err instanceof Error ? err.message : 'Network error loading deliveries');

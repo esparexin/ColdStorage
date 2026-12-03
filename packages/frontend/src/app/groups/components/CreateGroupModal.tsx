@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import type { Customer } from '@cold-storage/contracts';
 import { Banner, Button, Modal, Select } from '@/components/ui';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import styles from '../page.module.css';
 
 interface CreateGroupModalProps {
@@ -38,20 +38,14 @@ export function CreateGroupModal({
 
     try {
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups`;
-      const res = await requestWithAuth(url, {
+      await requestApiJson(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        jsonBody: {
           name: trimmedName,
           customerId: customerId || undefined,
           remarks: remarks.trim() || undefined,
-        }),
+        },
       });
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `Error ${res.status}`);
-      }
 
       onSuccess();
     } catch (err: unknown) {

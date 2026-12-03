@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import type { Group } from '@cold-storage/contracts';
 import { Banner, ConfirmDialog } from '@/components/ui';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 
 interface DeleteGroupConfirmModalProps {
   selectedFacilityId: string;
@@ -34,12 +34,7 @@ export function DeleteGroupConfirmModal({
 
     try {
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups/${encodeURIComponent(group.id)}`;
-      const res = await requestWithAuth(url, { method: 'DELETE' });
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `Error ${res.status}`);
-      }
+      await requestApiJson(url, { method: 'DELETE' });
 
       onSuccess();
     } catch (err: unknown) {

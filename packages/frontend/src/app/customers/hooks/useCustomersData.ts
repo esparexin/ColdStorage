@@ -5,6 +5,7 @@ import type { Customer } from '@cold-storage/contracts';
 import { useFacility } from '@/context/FacilityContext';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
+import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
 
 export const CUSTOMER_PAGE_SIZE = 20;
 
@@ -32,13 +33,12 @@ export function useCustomersData() {
         ? `/api/customers?facilityId=${encodeURIComponent(selectedFacilityId)}`
         : '/api/customers';
       const res = await cachedRequestWithAuth(url);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
+      const parsed = await parseApiResponse<{ items?: Customer[] }>(res);
+      if (!parsed.ok) {
+        throw new Error(formatApiErrorMessage(parsed));
       }
-      const data = (await res.json()) as { items?: Customer[] };
-            if (!isCurrent()) return;
-setCustomers(data.items ?? []);
+      if (!isCurrent()) return;
+      setCustomers(parsed.data.items ?? []);
     } catch (e) {
       if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : 'Failed to load customers');
