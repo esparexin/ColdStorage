@@ -3,9 +3,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BackupLogRecord, BackupStatus, BackupStatusResponse } from '@cold-storage/contracts';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 
 export const BACKUP_PAGE_SIZE = 15;
+
+function buildBackupLogsUrl(page: number, limit: number, statusFilter: '' | BackupStatus): string {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (statusFilter) params.set('status', statusFilter);
+  return `/api/backups?${params.toString()}`;
+}
 
 export function useBackupData(canManage: boolean) {
   const [backupStatus, setBackupStatus] = useState<BackupStatusResponse | null>(null);
@@ -50,12 +56,7 @@ export function useBackupData(canManage: boolean) {
     setStatusError(null);
     const isCurrent = beginStatusRequest();
     try {
-      const res = await requestWithAuth('/api/backups/status');
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `Failed to load backup status (HTTP ${res.status})`);
-      }
-      const data = (await res.json()) as BackupStatusResponse;
+      const data = await requestApiJson<BackupStatusResponse>('/api/backups/status');
       if (!isCurrent()) return;
       setBackupStatus(data);
     } catch (err: unknown) {
@@ -72,23 +73,12 @@ export function useBackupData(canManage: boolean) {
     setLogsError(null);
     const isCurrent = beginLogsRequest();
     try {
-      const params = new URLSearchParams();
-      params.set('page', String(page));
-      params.set('limit', String(limit));
-      if (statusFilter) {
-        params.set('status', statusFilter);
-      }
-      const res = await requestWithAuth(`/api/backups?${params.toString()}`);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `Failed to load backup logs (HTTP ${res.status})`);
-      }
-      const data = (await res.json()) as {
+      const data = await requestApiJson<{
         items: BackupLogRecord[];
         total: number;
         page: number;
         limit: number;
-      };
+      }>(buildBackupLogsUrl(page, limit, statusFilter));
       if (!isCurrent()) return;
       setLogs(data.items || []);
       setTotalLogs(data.total || 0);
@@ -116,18 +106,10 @@ export function useBackupData(canManage: boolean) {
     setActionError(null);
 
     try {
-      const res = await requestWithAuth('/api/backups/trigger', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ backupType: 'MANUAL' }),
-      });
-
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || `Backup trigger failed (HTTP ${res.status})`);
-      }
-
-      const data = (await res.json()) as { message?: string; filename?: string };
+      const data = await requestApiJson<{ message?: string; filename?: string }>(
+        '/api/backups/trigger',
+        { method: 'POST', jsonBody: { backupType: 'MANUAL' } },
+      );
       setActionSuccess(data.message || `Encrypted backup completed: ${data.filename || ''}`);
       void fetchStatus();
       void fetchLogs();

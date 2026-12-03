@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { DeliveryChallan, PaymentMode, RentSummaryDto } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
-import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
+import { requestApiJson } from '@/lib/api-response';
 
 interface UseCollectPaymentFormProps {
   account: RentSummaryDto;
@@ -14,8 +13,10 @@ interface UseCollectPaymentFormProps {
 }
 
 import {
+  buildCollectPaymentPayload,
   calculatePendingAfterPayment,
   isCollectPaymentFormDirty,
+  resolveTargetRemainingBalance,
   validateCollectPayment,
   type CollectPaymentFormValues,
 } from './collectPayment.helper';
@@ -34,15 +35,10 @@ export function useCollectPaymentForm({
   consolidatedTotal,
   onPaymentSuccess,
 }: UseCollectPaymentFormProps) {
-  const targetRemainingBalance = useMemo(() => {
-    if (delivery) {
-      return delivery.rentRemainingBalance ?? delivery.rentCharge ?? 0;
-    }
-    if (consolidatedTotal != null && consolidatedTotal > 0) {
-      return Math.min(consolidatedTotal, account.remainingBalance);
-    }
-    return account.remainingBalance;
-  }, [delivery, consolidatedTotal, account.remainingBalance]);
+  const targetRemainingBalance = useMemo(
+    () => resolveTargetRemainingBalance(account.remainingBalance, delivery, consolidatedTotal),
+    [delivery, consolidatedTotal, account.remainingBalance],
+  );
 
   const initialAmount = targetRemainingBalance > 0 ? targetRemainingBalance : '';
   const initialDate = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -104,42 +100,24 @@ export function useCollectPaymentForm({
     setCollectSubmitting(true);
     setCollectError(null);
 
-    const trimmedNotes = collectNotes.trim();
-    const effectiveNotes = [
-      collectMode === 'UPI' ? `UPI Ref: ${upiReference.trim()}` : null,
-      trimmedNotes || null,
-    ]
-      .filter(Boolean)
-      .join(' - ') || undefined;
-
     try {
-      const res = await requestWithAuth(
-        `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/collect`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            grnId: account.grnId,
-            deliveryId: delivery?.id ?? undefined,
-            challanNumber: delivery?.challanNumber ?? undefined,
-            amountPaid: collectAmount,
-            paymentMode: collectMode,
-            paymentDate: new Date(collectDate),
-            notes: effectiveNotes,
-          }),
-        },
-      );
-
-      const parsed = await parseApiResponse<{
+      const data = await requestApiJson<{
         payment: { receiptNumber: string };
         summary: RentSummaryDto;
-      }>(res);
+      }>(`/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/collect`, {
+        method: 'POST',
+        jsonBody: buildCollectPaymentPayload({
+          grnId: account.grnId,
+          delivery,
+          amountPaid: collectAmount,
+          paymentMode: collectMode,
+          paymentDate: collectDate,
+          notes: collectNotes,
+          upiReference,
+        }),
+      });
 
-      if (!parsed.ok) {
-        throw new Error(formatApiErrorMessage(parsed));
-      }
-
-      onPaymentSuccess(parsed.data.summary);
+      onPaymentSuccess(data.summary);
     } catch (err: unknown) {
       setCollectError(err instanceof Error ? err.message : 'Failed to collect payment');
     } finally {

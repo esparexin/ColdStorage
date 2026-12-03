@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { formatApiErrorMessage, parseApiResponse } from '../api-response';
+import { describe, expect, it, vi } from 'vitest';
+import { formatApiErrorMessage, parseApiResponse, requestApiJson } from '../api-response';
+import * as apiClient from '../api-client';
 
 describe('Frontend API Response & Error Parser SSOT', () => {
   it('parses successful 200 JSON responses', async () => {
@@ -87,5 +88,45 @@ describe('Frontend API Response & Error Parser SSOT', () => {
     if (!parsed409.ok) {
       expect(parsed409.error).toBe('A conflicting record already exists.');
     }
+  });
+
+  describe('requestApiJson', () => {
+    it('serializes jsonBody with Content-Type and returns parsed JSON on 200', async () => {
+      const spy = vi.spyOn(apiClient, 'requestWithAuth').mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'ok', count: 2 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+      const data = await requestApiJson<{ message: string; count: number }>('/api/backups/trigger', {
+        method: 'POST',
+        jsonBody: { backupType: 'MANUAL' },
+      });
+
+      expect(data).toEqual({ message: 'ok', count: 2 });
+      expect(spy).toHaveBeenCalledTimes(1);
+      const [, init] = spy.mock.calls[0];
+      expect(init?.body).toBe('{"backupType":"MANUAL"}');
+      expect((init?.headers as Headers).get('Content-Type')).toBe('application/json');
+      spy.mockRestore();
+    });
+
+    it('throws formatted validation error on non-OK response', async () => {
+      const spy = vi.spyOn(apiClient, 'requestWithAuth').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: 'Validation failed',
+            details: { fieldErrors: { amountPaid: ['Too large'] }, formErrors: [] },
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+      await expect(requestApiJson('/api/facilities/fac-1/rent/collect')).rejects.toThrow(
+        'Validation failed: amountPaid: Too large',
+      );
+      spy.mockRestore();
+    });
   });
 });
