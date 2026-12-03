@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { Grn } from '@cold-storage/contracts';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { useOutsideDismiss } from '../../../hooks/useOutsideDismiss';
 import { DestinationGrnDropdown } from './DestinationGrnDropdown';
 import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
 import styles from './DestinationGrnCombobox.module.css';
@@ -29,16 +30,10 @@ export function DestinationGrnCombobox({
 
   const selectedGrn = useMemo(() => targetOptions.find((g) => g.id === targetGrnId), [targetOptions, targetGrnId]);
 
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-        setQuery('');
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
+  useOutsideDismiss(wrapperRef, isOpen, () => {
+    setIsOpen(false);
+    setQuery('');
+  });
 
   const term = query.trim().toLowerCase();
   const matches = useMemo(() => {
