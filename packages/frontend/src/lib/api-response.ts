@@ -1,4 +1,5 @@
 import type { ErrorCode, ValidationDetails } from '@cold-storage/contracts';
+import { requestWithAuth } from './api-client';
 
 export interface ParsedApiSuccess<T> {
   ok: true;
@@ -102,4 +103,35 @@ export function formatApiErrorMessage(err: ParsedApiError): string {
     return `${err.error}: ${err.formErrors.join(' | ')}`;
   }
   return err.error;
+}
+
+export interface ApiJsonRequestOptions extends RequestInit {
+  jsonBody?: unknown;
+}
+
+/**
+ * Issues an authenticated request via requestWithAuth, parses the JSON response
+ * with parseApiResponse, and throws a formatted Error on non-OK responses.
+ */
+export async function requestApiJson<T = unknown>(
+  url: string,
+  options: ApiJsonRequestOptions = {},
+): Promise<T> {
+  const { jsonBody, headers: rawHeaders, body, ...rest } = options;
+  const headers = new Headers(rawHeaders);
+  let resolvedBody = body;
+
+  if (jsonBody !== undefined) {
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    resolvedBody = JSON.stringify(jsonBody);
+  }
+
+  const res = await requestWithAuth(url, { ...rest, headers, body: resolvedBody });
+  const parsed = await parseApiResponse<T>(res);
+  if (!parsed.ok) {
+    throw new Error(formatApiErrorMessage(parsed));
+  }
+  return parsed.data;
 }

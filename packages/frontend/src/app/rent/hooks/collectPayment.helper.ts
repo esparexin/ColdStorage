@@ -79,3 +79,52 @@ export function getDeliveryRemainingDue(delivery: DeliveryChallan): number {
   if (delivery.status === 'REVERSED') return 0;
   return Number((delivery.rentRemainingBalance ?? delivery.rentCharge ?? 0).toFixed(2));
 }
+
+/**
+ * Resolves the target remaining balance for single-delivery, consolidated, or full-account collection.
+ */
+export function resolveTargetRemainingBalance(
+  accountRemainingBalance: number,
+  delivery?: DeliveryChallan | null,
+  consolidatedTotal?: number,
+): number {
+  if (delivery) {
+    return delivery.rentRemainingBalance ?? delivery.rentCharge ?? 0;
+  }
+  if (consolidatedTotal != null && consolidatedTotal > 0) {
+    return Math.min(consolidatedTotal, accountRemainingBalance);
+  }
+  return accountRemainingBalance;
+}
+
+/**
+ * Builds the request payload for rent payment collection, combining UPI ref and free-text notes.
+ */
+export function buildCollectPaymentPayload(params: {
+  grnId: string;
+  delivery?: DeliveryChallan | null;
+  amountPaid: number | '';
+  paymentMode: PaymentMode;
+  paymentDate: string;
+  notes: string;
+  upiReference: string;
+}) {
+  const trimmedNotes = params.notes.trim();
+  const effectiveNotes =
+    [
+      params.paymentMode === 'UPI' ? `UPI Ref: ${params.upiReference.trim()}` : null,
+      trimmedNotes || null,
+    ]
+      .filter(Boolean)
+      .join(' - ') || undefined;
+
+  return {
+    grnId: params.grnId,
+    deliveryId: params.delivery?.id ?? undefined,
+    challanNumber: params.delivery?.challanNumber ?? undefined,
+    amountPaid: params.amountPaid,
+    paymentMode: params.paymentMode,
+    paymentDate: new Date(params.paymentDate),
+    notes: effectiveNotes,
+  };
+}

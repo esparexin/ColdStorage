@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { DeliveryChallan } from '@cold-storage/contracts';
 import {
+  buildCollectPaymentPayload,
   calculateConsolidatedGrandTotal,
   calculatePendingAfterPayment,
   getDeliveryRemainingDue,
   isCollectPaymentFormDirty,
+  resolveTargetRemainingBalance,
   validateCollectPayment,
   type CollectPaymentFormValues,
 } from '../collectPayment.helper';
@@ -153,6 +155,57 @@ describe('collectPayment.helper', () => {
     it('returns 0 if delivery is REVERSED', () => {
       const d = { id: 'd-1', status: 'REVERSED', rentCharge: 100, rentRemainingBalance: 100 } as DeliveryChallan;
       expect(getDeliveryRemainingDue(d)).toBe(0);
+    });
+  });
+
+  describe('resolveTargetRemainingBalance', () => {
+    it('prefers delivery remaining balance over account balance', () => {
+      const d = { id: 'd-1', status: 'ISSUED', rentCharge: 200, rentRemainingBalance: 80 } as DeliveryChallan;
+      expect(resolveTargetRemainingBalance(500, d, 300)).toBe(80);
+    });
+
+    it('caps consolidated total to account remaining balance', () => {
+      expect(resolveTargetRemainingBalance(250, null, 400)).toBe(250);
+      expect(resolveTargetRemainingBalance(500, null, 300)).toBe(300);
+    });
+
+    it('falls back to account remaining balance when no delivery or consolidated total', () => {
+      expect(resolveTargetRemainingBalance(500, null, undefined)).toBe(500);
+    });
+  });
+
+  describe('buildCollectPaymentPayload', () => {
+    it('combines UPI reference and notes cleanly', () => {
+      const d = { id: 'd-1', challanNumber: 'DC-001' } as DeliveryChallan;
+      const payload = buildCollectPaymentPayload({
+        grnId: 'grn-1',
+        delivery: d,
+        amountPaid: 1000,
+        paymentMode: 'UPI',
+        paymentDate: '2026-10-12',
+        notes: ' Counter receipt ',
+        upiReference: ' UTR123 ',
+      });
+
+      expect(payload.grnId).toBe('grn-1');
+      expect(payload.deliveryId).toBe('d-1');
+      expect(payload.challanNumber).toBe('DC-001');
+      expect(payload.notes).toBe('UPI Ref: UTR123 - Counter receipt');
+    });
+
+    it('sets notes undefined when Cash and notes empty', () => {
+      const payload = buildCollectPaymentPayload({
+        grnId: 'grn-1',
+        amountPaid: 500,
+        paymentMode: 'Cash',
+        paymentDate: '2026-10-12',
+        notes: '   ',
+        upiReference: '',
+      });
+
+      expect(payload.deliveryId).toBeUndefined();
+      expect(payload.challanNumber).toBeUndefined();
+      expect(payload.notes).toBeUndefined();
     });
   });
 });
