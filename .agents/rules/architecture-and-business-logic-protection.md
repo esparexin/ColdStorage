@@ -115,7 +115,7 @@ Before proposing changes affecting business behavior:
 - Identify conflicts between documented requirements and existing implementation.
 - Explain all uncertainties to the business owner in plain language.
 
-Do not invent missing business requirements. The business owner must resolve conflicting or undocumented business requirements before implementation.
+Existing code alone is not evidence of an approved business requirement. Do not invent missing business requirements. The business owner must resolve conflicting or undocumented business requirements before implementation.
 
 ---
 
@@ -221,7 +221,7 @@ Never remove business-critical logic merely to reduce complexity, file counts, o
 
 ## 11. Prevent Endless Auditing & Speculative Work
 
-Do not perform unnecessary repeated audits, speculative refactoring, unapproved feature removal, or scope expansion.
+Do not perform unnecessary repeated audits, speculative refactoring, unapproved feature removal, or scope expansion. Do not remove pre-existing functionality based on assumptions or perceived improvements.
 
 Reuse verified audit evidence unless:
 - Relevant code has changed.
