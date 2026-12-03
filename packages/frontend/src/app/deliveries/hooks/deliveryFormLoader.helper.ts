@@ -3,12 +3,26 @@ import { requestWithAuth } from '@/lib/api-client';
 import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import type { GrnWithdrawal } from '../types';
 
-export async function fetchAvailableOpenGrns(facilityId: string): Promise<Grn[] | null> {
+export type AvailableOpenGrnsResult =
+  | { ok: true; items: Grn[] }
+  | { ok: false; error: string };
+
+export async function fetchAvailableOpenGrns(facilityId: string): Promise<AvailableOpenGrnsResult> {
   try {
     const result = await fetchAllFacilityGrns(facilityId, { status: 'OPEN' });
-    return result.ok ? result.items.filter((g) => (g.closingBags ?? g.bags) > 0) : null;
-  } catch {
-    return null;
+    if (!result.ok) {
+      return result;
+    }
+    return {
+      ok: true,
+      items: result.items.filter((g) => (g.closingBags ?? g.bags) > 0),
+    };
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error && err.message.trim().length > 0
+        ? err.message
+        : 'Network error while loading Inward stock. Please check your connection and try again.';
+    return { ok: false, error: message };
   }
 }
 
@@ -112,4 +126,38 @@ export async function loadGrnDeliveryContext(params: {
     seasonalBagPriceOverride,
     monthlyBagPriceOverride,
   };
+}
+
+export const EMPTY_WITHDRAWAL: GrnWithdrawal = { availableSmall: 0, availableBig: 0, smallBags: '', bigBags: '', quantity: '' };
+
+export function createDeliveryIdempotencyKey(): string {
+  return `del-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function findInitialDeliveryGrn(availableGrns: Grn[], initialGrnId: string): Grn | undefined {
+  return (
+    availableGrns.find((g) => g.id === initialGrnId || g.grnNumber === initialGrnId) ??
+    availableGrns.find((g) => g.remarks?.includes(`GRN ${initialGrnId}`) || g.remarks?.includes(initialGrnId))
+  );
+}
+
+export function applyLoadedGrnContext(
+  ctx: LoadedGrnDeliveryContext,
+  setters: {
+    setGrnSummary: (v: GrnInventorySummary | null) => void;
+    setWithdrawal: (v: GrnWithdrawal) => void;
+    setHamaliRate: (v: number) => void;
+    setSeasonalCommodityRates: (v: { small: number; big: number } | null) => void;
+    setMonthlyCommodityRates: (v: { small: number; big: number } | null) => void;
+    setSeasonalBagPrice: (v: number | '') => void;
+    setMonthlyBagPrice: (v: number | '') => void;
+  },
+): void {
+  if (ctx.summary) setters.setGrnSummary(ctx.summary);
+  if (ctx.withdrawal) setters.setWithdrawal(ctx.withdrawal);
+  if (ctx.hamaliRate !== undefined) setters.setHamaliRate(ctx.hamaliRate);
+  if (ctx.seasonalCommodityRates) setters.setSeasonalCommodityRates(ctx.seasonalCommodityRates);
+  if (ctx.monthlyCommodityRates) setters.setMonthlyCommodityRates(ctx.monthlyCommodityRates);
+  if (ctx.seasonalBagPriceOverride !== undefined) setters.setSeasonalBagPrice(ctx.seasonalBagPriceOverride);
+  if (ctx.monthlyBagPriceOverride !== undefined) setters.setMonthlyBagPrice(ctx.monthlyBagPriceOverride);
 }

@@ -64,7 +64,11 @@ export function IssueDeliveryChallanPanel({
       {form.modalError && <Banner message={form.modalError} />}
 
       <EligibleGrnSection
+        key={facilityId}
         grns={form.availableGrns}
+        loading={form.loadingGrns}
+        error={form.grnsError}
+        onRetry={() => void form.fetchAvailableGrns()}
         onSelectGrn={(id) => void form.handleSelectGrn(id)}
       />
       <div className={styles.stockFooter}>
