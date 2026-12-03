@@ -213,13 +213,13 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     });
     const ratesCommodity = {
       rates: [
-        { rentType: 'Seasonal' as const, smallRate: 135, bigRate: 225, isActive: true },
-        { rentType: 'Monthly' as const, smallRate: 40, bigRate: 60, isActive: true },
+        { id: 'r-s', commodityId: 'cmd-1', rentType: 'Seasonal' as const, smallRate: 135, bigRate: 225, isActive: true },
+        { id: 'r-m', commodityId: 'cmd-1', rentType: 'Monthly' as const, smallRate: 40, bigRate: 60, isActive: true },
       ],
     };
     const mergeSummary = calculateMergeSourceRentSummary({
       source: grn0006,
-      confirmation: { category: 'S/B', smallBags: 1, bigBags: 1, bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' },
+      confirmation: { category: 'S/B', quantity: 2, smallBags: 1, bigBags: 1, bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' },
       movementDate: '2026-12-03', targetGrnDate: new Date('2026-06-01'), commodityHamaliRate: 20, commodity: ratesCommodity,
     });
     expect(mergeSummary).toMatchObject({ totalRent: 560, netStorageRent: 520, hamaliAmount: 40, totalAmountToPay: 560 });

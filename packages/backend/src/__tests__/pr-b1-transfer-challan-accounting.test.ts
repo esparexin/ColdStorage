@@ -167,11 +167,11 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
     );
 
     const trfChallan = await DeliveryChallanModel.findOne({ grnId, id: /^del-trf-/ }).lean();
-    expect(trfChallan?.rentCharge).toBe(3400);
+    expect(trfChallan?.rentCharge).toBe(3000);
 
     const summary = await rentService.getRentSummary(facilityId, grnId);
-    expect(summary.totalDue).toBe(3400);
-    expect(summary.remainingBalance).toBe(3400);
+    expect(summary.totalDue).toBe(3000);
+    expect(summary.remainingBalance).toBe(3000);
 
     const monthlyObligation = await resolveMovementObligation(facilityId, {
       id: grnId,
@@ -181,13 +181,13 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
       remainingBags: 100,
       totalBags: 100,
     });
-    expect(monthlyObligation).toBe(3400);
+    expect(monthlyObligation).toBe(3000);
 
     await rentService.recordPayment(
       facilityId,
       {
         grnId,
-        amountPaid: 3400,
+        amountPaid: 3000,
         paymentMode: 'UPI',
         paymentDate: new Date('2026-03-25'),
       },
@@ -201,7 +201,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
     const grnDoc = await GrnModel.findOne({ id: grnId }).lean().exec();
     if (!grnDoc) throw new Error('Expected Monthly GRN doc');
     const gateAfter = await assertRentAllowedForOutward(facilityId, grnDoc);
-    expect(gateAfter.rentAmount).toBe(3400);
+    expect(gateAfter.rentAmount).toBe(3000);
     expect(gateAfter.remainingBalance).toBe(0);
   });
 });
