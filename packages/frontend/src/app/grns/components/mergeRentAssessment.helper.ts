@@ -166,29 +166,3 @@ export function calculateMergeSourceRentSummary(params: {
   };
 }
 
-export function calculateMergeGrandTotal(params: {
-  selectedSources: Grn[];
-  sourceConfirmations?: Record<string, BagConfirmationValue>;
-  movementDate: string;
-  commodityHamaliRate?: number;
-  targetGrnDate?: Date | string | null;
-  sourceRentSummaries?: Record<string, RentSummaryDto>;
-  commodities?: Commodity[];
-  resetRentState?: boolean;
-}): number {
-  const {
-    selectedSources, sourceConfirmations = {}, movementDate,
-    commodityHamaliRate = 0, targetGrnDate, sourceRentSummaries, commodities, resetRentState = false,
-  } = params;
-
-  return selectedSources.reduce((acc, source) => {
-    const commodity = commodities?.find((c) => c.id === source.commodityId);
-    const calc = calculateMergeSourceRentSummary({
-      source, confirmation: sourceConfirmations[source.id],
-      movementDate, commodityHamaliRate, targetGrnDate,
-      summary: sourceRentSummaries?.[source.id], commodity, resetRentState,
-    });
-    return acc + calc.totalAmountToPay;
-  }, 0);
-}
-

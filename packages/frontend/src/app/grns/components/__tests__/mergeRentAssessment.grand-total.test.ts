@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import {
-  calculateMergeGrandTotal,
-  calculateMergeSourceRentSummary,
-} from '../mergeRentAssessment.helper';
 import type { BagConfirmationValue } from '../bagConfirmation.helper';
+import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
 import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 
-describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
+function sumMergeSourcesTotal(params: {
+  selectedSources: ReturnType<typeof makeSourceGrn>[];
+  sourceConfirmations?: Record<string, BagConfirmationValue>;
+  movementDate: string;
+  commodityHamaliRate?: number;
+  targetGrnDate?: Date;
+}): number {
+  const { selectedSources, sourceConfirmations = {}, movementDate, commodityHamaliRate = 0, targetGrnDate } = params;
+  return selectedSources.reduce(
+    (acc, source) =>
+      acc +
+      calculateMergeSourceRentSummary({
+        source,
+        confirmation: sourceConfirmations[source.id],
+        movementDate,
+        commodityHamaliRate,
+        targetGrnDate,
+      }).totalAmountToPay,
+    0,
+  );
+}
+
+describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
   it('accurately calculates grand total rent across multiple source GRNs with different profiles', () => {
     // GRN #0012: S/B, 12 bags (8 Small, 4 Big)
     const grn0012 = makeSourceGrn({
@@ -56,7 +75,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       },
     };
 
-    const grandTotal = calculateMergeGrandTotal({
+    const grandTotal = sumMergeSourcesTotal({
       selectedSources,
       sourceConfirmations,
       movementDate: '2026-10-23',
@@ -79,7 +98,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       rentType: 'Seasonal',
     });
 
-    const initialTotal = calculateMergeGrandTotal({
+    const initialTotal = sumMergeSourcesTotal({
       selectedSources: [grn0010],
       sourceConfirmations: {
         'grn-0010': {
@@ -100,7 +119,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
     expect(initialTotal).toBe(5250); // Full seasonal rent + renewal + hamali (matches backend)
 
     // Increase seasonal rate from 110 to 120
-    const updatedTotal = calculateMergeGrandTotal({
+    const updatedTotal = sumMergeSourcesTotal({
       selectedSources: [grn0010],
       sourceConfirmations: {
         'grn-0010': {
@@ -190,7 +209,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
     expect(calc0012.hamaliAmount).toBe(300); // 12 bags @ ₹25
     expect(calc0012.totalAmountToPay).toBe(13350);
 
-    const grandTotal = calculateMergeGrandTotal({
+    const grandTotal = sumMergeSourcesTotal({
       selectedSources: [liveGrn0010, liveGrn0012],
       sourceConfirmations: confirmations,
       movementDate: '2026-10-23',

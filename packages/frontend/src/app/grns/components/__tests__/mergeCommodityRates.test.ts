@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Commodity, Grn } from '@cold-storage/contracts';
-import {
-  calculateMergeGrandTotal,
-  calculateMergeSourceRentSummary,
-} from '../mergeRentAssessment.helper';
+import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
 
 describe('Consignment Merge: Source GRN Commodity Rate Resolution', () => {
   const commodityWithRates: Commodity = {
@@ -136,11 +133,16 @@ describe('Consignment Merge: Source GRN Commodity Rate Resolution', () => {
     // source1: 10 Small @ ₹25 = 250
     // source2: 10 Big @ ₹35 = 350
     // Grand total = 600
-    const grandTotal = calculateMergeGrandTotal({
-      selectedSources: [source1, source2],
-      movementDate: '2024-08-15',
-      commodities: [commodityWithRates],
-    });
+    const grandTotal = [source1, source2].reduce(
+      (acc, source) =>
+        acc +
+        calculateMergeSourceRentSummary({
+          source,
+          movementDate: '2024-08-15',
+          commodity: commodityWithRates,
+        }).totalAmountToPay,
+      0,
+    );
 
     expect(grandTotal).toBe(600);
   });
