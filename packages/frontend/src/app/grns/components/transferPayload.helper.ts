@@ -11,6 +11,37 @@ export type TransferPayload = Omit<TransferOwnershipInput, 'movementDate' | 'sou
   sourceBagCategory?: OutwardBagCategory | BagType;
 };
 
+export interface TransferConfirmationArg {
+  confirmedSmallBags?: number;
+  confirmedBigBags?: number;
+  sourceBagCategory?: OutwardBagCategory;
+  sourceQuantity?: number;
+  sourceBagPrice?: number;
+  sourceSeasonalBagPrice?: number;
+  sourceMonthlyBagPrice?: number;
+}
+
+export interface TransferRepackArg {
+  destinationChamber?: string;
+  resultingBagType?: BagType;
+  repackedSmallBags?: number;
+  repackedBigBags?: number;
+  repackedQuantity?: number;
+  referenceWeight?: number;
+  partyMark?: string;
+}
+
+export type ExecuteTransferFn = (
+  newCustomerId: string,
+  movementDate: string,
+  reason: string,
+  remarks?: string,
+  paymentDecision?: TransferPaymentDecision,
+  settlementDetails?: TransferSettlementDetails,
+  confirmation?: TransferConfirmationArg,
+  repack?: TransferRepackArg,
+) => Promise<void>;
+
 function composeTransferRemarks(reason: string, remarks?: string): string {
   const parts: string[] = [];
   if (reason && reason.trim()) parts.push(reason.trim());
@@ -26,24 +57,10 @@ export function buildTransferPayload(
   movementDate?: string,
   paymentDecision?: TransferPaymentDecision,
   settlementDetails?: TransferSettlementDetails,
-  confirmation?: {
-    confirmedSmallBags?: number;
-    confirmedBigBags?: number;
+  confirmation?: Omit<TransferConfirmationArg, 'sourceBagCategory'> & {
     sourceBagCategory?: OutwardBagCategory | BagType;
-    sourceQuantity?: number;
-    sourceBagPrice?: number;
-    sourceSeasonalBagPrice?: number;
-    sourceMonthlyBagPrice?: number;
   },
-  repack?: {
-    destinationChamber?: string;
-    resultingBagType?: BagType;
-    repackedSmallBags?: number;
-    repackedBigBags?: number;
-    repackedQuantity?: number;
-    referenceWeight?: number;
-    partyMark?: string;
-  },
+  repack?: TransferRepackArg,
 ): TransferPayload {
   return {
     grnId,

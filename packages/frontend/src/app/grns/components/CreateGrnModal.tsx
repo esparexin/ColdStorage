@@ -1,15 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { Commodity, Customer, Grn, RentType } from '@cold-storage/contracts';
-import { Button, ConfirmDialog, Input, Modal, Select } from '@/components/ui';
+import type { Commodity, Customer, Grn } from '@cold-storage/contracts';
+import { Button, ConfirmDialog, Modal } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { BondLoanSection } from './BondLoanSection';
-import { CustomerCombobox } from './CustomerCombobox';
+import { CreateGrnBasicSection } from './CreateGrnBasicSection';
+import { CreateGrnQuantitySection } from './CreateGrnQuantitySection';
 import { TransportLogisticsSection } from './TransportLogisticsSection';
 import { useCustomerCombobox } from '../hooks/useCustomerCombobox';
-import { parseNumericInput, useCreateGrnForm } from '../hooks/useCreateGrnForm';
+import { useCreateGrnForm } from '../hooks/useCreateGrnForm';
 import { CustomerFormModal } from '../../customers/components/CustomerFormModal';
 import { CommodityFormModal } from '../../commodities/components/CommodityFormModal';
 import styles from '../page.module.css';
@@ -84,94 +85,27 @@ export function CreateGrnModal({
         {form.modalError && <Banner message={form.modalError} id="grn-modal-error" />}
         {guardMessage && <Banner message={guardMessage} id="grn-guard-banner" />}
 
-        <section className={styles.formSection}>
-          <div className={styles.sectionHeadingRow}>
-            <p className={styles.sectionHeading}>Basic Information</p>
-            {!isEdit && (
-              <span className={styles.grnGuidance}>
-                Last Created GRN: {form.lastCreatedGrn ?? '—'} · Next GRN: {form.suggestedGrnNumber || '—'}
-              </span>
-            )}
-          </div>
-          <div className={styles.formGrid}>
-            <div className={styles.fieldGroup}>
-              <label htmlFor="create-date" className={styles.fieldLabel}>Inward Date *</label>
-              <input
-                id="create-date" type="date" required disabled={isEdit || structuralLocked}
-                value={form.createDate} onChange={(e) => form.setCreateDate(e.target.value)}
-                className={`${styles.fieldInput} ${isEdit || structuralLocked ? styles.calculatedField : ''}`}
-              />
-            </div>
-            <CustomerCombobox
-              customerBox={customerBox} customerId={form.createCustomerId} customers={customers}
-              error={form.fieldErrors.customer} disabled={isEdit || structuralLocked}
-              onAddCustomer={() => setIsAddingCustomer(true)}
-            />
-            <div className={styles.fieldGroup}>
-              <Select
-                id="create-commodity" label="Commodity" required disabled={isEdit || structuralLocked}
-                value={form.createCommodityId} onChange={(e) => form.setCreateCommodityId(e.target.value)}
-                error={form.fieldErrors.commodity}
-                rightAction={!isEdit && !structuralLocked ? (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setIsAddingCommodity(true)}>+ Add</Button>
-                ) : undefined}
-              >
-                <option value="">Select Commodity</option>
-                {commodities.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
-              </Select>
-            </div>
-            <div className={styles.fieldGroup}>
-              <label htmlFor="create-gr-number" className={styles.fieldLabel}>GR Number *</label>
-              <input
-                id="create-gr-number" type="text" inputMode="numeric" required maxLength={4}
-                disabled={isEdit} value={form.createGrnNumber} onChange={(e) => form.setCreateGrnNumber(e.target.value)}
-                onBlur={form.handleGrnBlur} placeholder="Enter 4-digit GRN"
-                className={`${styles.fieldInput} ${form.fieldErrors.grnNumber ? styles.inputError : ''} ${isEdit ? styles.calculatedField : ''}`}
-                aria-invalid={Boolean(form.fieldErrors.grnNumber)}
-                aria-describedby={form.fieldErrors.grnNumber ? 'create-gr-number-error' : undefined}
-              />
-              {form.fieldErrors.grnNumber && <span id="create-gr-number-error" className={styles.fieldErrorText} role="alert">{form.fieldErrors.grnNumber}</span>}
-            </div>
-            <div className={styles.fieldGroup}>
-              <Input
-                id="create-chamber" label="Chamber" type="text" required maxLength={20}
-                disabled={isClosed} value={form.createChamber} onChange={(e) => form.setCreateChamber(e.target.value)}
-                error={form.fieldErrors.chamber} placeholder="e.g. A or CH-01"
-              />
-            </div>
-          </div>
-        </section>
+        <CreateGrnBasicSection
+          isEdit={isEdit} isClosed={isClosed} structuralLocked={structuralLocked}
+          createDate={form.createDate} onDateChange={form.setCreateDate}
+          customerBox={customerBox} customerId={form.createCustomerId} customers={customers}
+          customerError={form.fieldErrors.customer} onAddCustomer={() => setIsAddingCustomer(true)}
+          commodityId={form.createCommodityId} commodities={commodities}
+          onCommodityChange={form.setCreateCommodityId} commodityError={form.fieldErrors.commodity}
+          onAddCommodity={() => setIsAddingCommodity(true)}
+          grnNumber={form.createGrnNumber} onGrnNumberChange={form.setCreateGrnNumber}
+          onGrnBlur={form.handleGrnBlur} grnNumberError={form.fieldErrors.grnNumber}
+          lastCreatedGrn={form.lastCreatedGrn} suggestedGrnNumber={form.suggestedGrnNumber}
+          chamber={form.createChamber} onChamberChange={form.setCreateChamber}
+          chamberError={form.fieldErrors.chamber}
+        />
 
-        <section className={styles.formSection}>
-          <p className={styles.sectionHeading}>Quantity &amp; Rent Terms</p>
-          <div className={styles.formGrid}>
-            <div className={styles.fieldGroup}>
-              <label htmlFor="create-bags" className={styles.fieldLabel}>Total Bags *</label>
-              <input
-                id="create-bags" type="text" inputMode="numeric" required disabled={structuralLocked}
-                value={form.createBags} onChange={(e) => form.handleBagsChange(parseNumericInput(e.target.value))}
-                placeholder="e.g. 250"
-                className={`${styles.fieldInput} ${form.fieldErrors.bags ? styles.inputError : ''} ${structuralLocked ? styles.calculatedField : ''}`}
-                aria-invalid={Boolean(form.fieldErrors.bags)}
-                aria-describedby={form.fieldErrors.bags ? 'create-bags-error' : undefined}
-              />
-              {form.fieldErrors.bags && <span id="create-bags-error" className={styles.fieldErrorText} role="alert">{form.fieldErrors.bags}</span>}
-            </div>
-            <div className={styles.fieldGroup}>
-              <Select
-                id="create-rent-type" label="Rent Type" required disabled={structuralLocked}
-                value={form.createRentType} onChange={(e) => form.createRentType !== e.target.value && form.handleRentTypeChange(e.target.value as RentType)}
-              >
-                {selectedCommodity?.seasonDuration === 'Seasonal_3M' ? (
-                  <option value="Seasonal_3M">Seasonal (3 Months)</option>
-                ) : (
-                  <option value="Seasonal">Seasonal (10 Months)</option>
-                )}
-                <option value="Monthly">Monthly</option>
-              </Select>
-            </div>
-          </div>
-        </section>
+        <CreateGrnQuantitySection
+          structuralLocked={structuralLocked}
+          bags={form.createBags} onBagsChange={form.handleBagsChange} bagsError={form.fieldErrors.bags}
+          rentType={form.createRentType} onRentTypeChange={form.handleRentTypeChange}
+          selectedCommodity={selectedCommodity}
+        />
 
         <TransportLogisticsSection
           grnNumber={form.createGrnNumber}

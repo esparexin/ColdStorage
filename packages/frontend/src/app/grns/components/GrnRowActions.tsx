@@ -1,16 +1,10 @@
 'use client';
 
 import React from 'react';
-import {
-  ArrowRightLeft,
-  Edit2,
-  Eye,
-  FileText,
-  Printer,
-  Truck,
-} from 'lucide-react';
+import { ArrowRightLeft, Edit2, Eye, FileText, Printer, Truck } from 'lucide-react';
 import type { Grn } from '@cold-storage/contracts';
 import { Button, OverflowMenu, type OverflowMenuItem } from '@/components/ui';
+import { getGrnRowActionState } from './grnRowActions.helper';
 import styles from './GrnRowActions.module.css';
 
 interface GrnRowActionsProps {
@@ -29,51 +23,30 @@ interface GrnRowActionsProps {
 }
 
 export function GrnRowActions({
-  row,
-  canCorrect,
-  canCreateChallan,
-  canInternalMove = false,
-  canPrint,
-  printingId,
-  onSelectGrn,
-  onCorrectGrn,
-  onCreateChallan,
-  onInternalMove,
-  onSortGrn,
-  onPrint,
+  row, canCorrect, canCreateChallan, canInternalMove = false, canPrint, printingId,
+  onSelectGrn, onCorrectGrn, onCreateChallan, onInternalMove, onSortGrn, onPrint,
 }: GrnRowActionsProps) {
-  const isClosed = row.status === 'CLOSED';
-  const hasMovedHint = (row.netDeliveredBags ?? 0) > 0;
-  const editTitle = hasMovedHint
-    ? 'Stock has moved — core identity is locked; chamber, marks and logistics may be edited'
-    : 'Edit GRN';
-  const hasRemainingStock = (row.closingBags ?? row.bags) > 0;
-  const isLoanHold = row.loanStatus === 'TAKEN';
+  const {
+    isClosed, editTitle, hasRemainingStock, isLoanHold,
+    isPrintingGrn, isPrintingReceipt, sortLabel,
+  } = getGrnRowActionState(row, printingId);
 
   const menuItems: OverflowMenuItem[] = [
-    {
-      key: 'view',
-      label: 'View Details',
-      icon: <Eye size={13} aria-hidden="true" />,
-      onClick: () => onSelectGrn(row),
-    },
+    { key: 'view', label: 'View Details', icon: <Eye size={13} aria-hidden="true" />, onClick: () => onSelectGrn(row) },
     ...(canPrint
       ? [
           {
             key: 'print-grn',
-            label: printingId === `grn-${row.id}` ? 'Printing…' : 'Print GRN',
+            label: isPrintingGrn ? 'Printing…' : 'Print GRN',
             icon: <Printer size={13} aria-hidden="true" />,
-            disabled: printingId === `grn-${row.id}`,
+            disabled: isPrintingGrn,
             onClick: () => onPrint('grn', row.id),
           },
           {
             key: 'print-receipt',
-            label:
-              printingId === `receipt-${row.id}`
-                ? 'Printing…'
-                : 'Print Receipt (Ack)',
+            label: isPrintingReceipt ? 'Printing…' : 'Print Receipt (Ack)',
             icon: <FileText size={13} aria-hidden="true" />,
-            disabled: printingId === `receipt-${row.id}`,
+            disabled: isPrintingReceipt,
             onClick: () => onPrint('receipt', row.id),
           },
         ]
@@ -85,9 +58,7 @@ export function GrnRowActions({
             label: 'Outward Challan',
             icon: <Truck size={13} aria-hidden="true" />,
             disabled: isLoanHold,
-            title: isLoanHold
-              ? 'Outward blocked — Active loan hold'
-              : 'Create Outward Challan',
+            title: isLoanHold ? 'Outward blocked — Active loan hold' : 'Create Outward Challan',
             onClick: () => onCreateChallan(row),
           },
         ]
@@ -96,12 +67,10 @@ export function GrnRowActions({
       ? [
           {
             key: 'sort-repack',
-            label: row.isSorted ? 'Repack / Rebag' : 'Sort & Repack',
+            label: sortLabel,
             icon: <ArrowRightLeft size={13} aria-hidden="true" />,
             disabled: isLoanHold,
-            title: isLoanHold
-              ? 'Sorting blocked — Active loan hold'
-              : 'Sort & Repack Lot',
+            title: isLoanHold ? 'Sorting blocked — Active loan hold' : 'Sort & Repack Lot',
             onClick: () => onSortGrn(row),
           },
         ]
@@ -114,7 +83,6 @@ export function GrnRowActions({
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {/* Primary Action 1: Edit */}
       {!isClosed && canCorrect && onCorrectGrn && (
         <Button
           variant="outline"
@@ -128,7 +96,6 @@ export function GrnRowActions({
         </Button>
       )}
 
-      {/* Primary Action 2: Internal Move */}
       {!isClosed && canInternalMove && onInternalMove && hasRemainingStock && (
         <Button
           variant="outline"
@@ -143,11 +110,7 @@ export function GrnRowActions({
         </Button>
       )}
 
-      {/* 3-Dot Actions Menu */}
-      <OverflowMenu
-        items={menuItems}
-        ariaLabel={`More actions for GRN ${row.grnNumber}`}
-      />
+      <OverflowMenu items={menuItems} ariaLabel={`More actions for GRN ${row.grnNumber}`} />
     </div>
   );
 }

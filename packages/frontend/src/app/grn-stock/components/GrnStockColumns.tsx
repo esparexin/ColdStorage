@@ -1,15 +1,15 @@
 import React from 'react';
-import { Eye } from 'lucide-react';
-import { formatDisplayBagType, type Grn } from '@cold-storage/contracts';
+import type { Grn } from '@cold-storage/contracts';
 import type { DataTableColumn } from '@/components/ui/DataTable';
-import { Badge, Button } from '@/components/ui';
+import { Badge } from '@/components/ui';
 import { formatDisplayDate } from '@/lib/date-format';
-
 import {
   type MergeInInfo,
   resolveMovementDate,
   resolveMovementType,
 } from '../utils/grnStockMovementColumn.helper';
+import { GrnStockRowActions, MovementTypeBadge, ReceivedBagsCell } from './GrnStockRowCells';
+
 export type { MergeInInfo };
 
 interface CreateGrnStockColumnsParams {
@@ -31,13 +31,7 @@ export function createGrnStockColumns({
       sortType: 'date',
       sortAccessor: (row) => row.date,
       render: (row) => (
-        <span
-          style={{
-            fontSize: 'var(--text-xs)',
-            color: 'var(--color-text-secondary)',
-            whiteSpace: 'nowrap',
-          }}
-        >
+        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
           {formatDisplayDate(row.date)}
         </span>
       ),
@@ -49,13 +43,7 @@ export function createGrnStockColumns({
       sortType: 'text',
       sortAccessor: (row) => row.grnNumber,
       render: (row) => (
-        <span
-          style={{
-            fontWeight: 'var(--font-semibold)',
-            color: 'var(--color-text-primary)',
-            whiteSpace: 'nowrap',
-          }}
-        >
+        <span style={{ fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap' }}>
           {row.grnNumber}
         </span>
       ),
@@ -83,22 +71,7 @@ export function createGrnStockColumns({
       sortable: true,
       sortType: 'number',
       sortAccessor: (row) => row.bags,
-      render: (row) => {
-        const dType = formatDisplayBagType(row);
-        const sub = dType === 'Hybrid' ? 'Hybrid' : (row.isCompositionVerified && row.smallBags != null && row.bigBags != null && (row.smallBags > 0 || row.bigBags > 0)) ? `S: ${row.smallBags.toLocaleString('en-IN')} • B: ${row.bigBags.toLocaleString('en-IN')}` : null;
-        return (
-          <div style={{ textAlign: 'right' }}>
-            <span style={{ fontWeight: 'var(--font-semibold)', fontVariantNumeric: 'tabular-nums' }}>
-              {row.bags.toLocaleString('en-IN')}
-            </span>
-            {sub ? (
-              <span style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                {sub}
-              </span>
-            ) : null}
-          </div>
-        );
-      },
+      render: (row) => <ReceivedBagsCell row={row} />,
     },
     {
       key: 'netDeliveredBags',
@@ -109,13 +82,9 @@ export function createGrnStockColumns({
       sortAccessor: (row) => row.netDeliveredBags ?? 0,
       render: (row) => {
         const outward = row.netDeliveredBags ?? 0;
+        const color = outward > 0 ? 'var(--color-text-primary)' : 'var(--color-text-muted)';
         return (
-          <span
-            style={{
-              fontVariantNumeric: 'tabular-nums',
-              color: outward > 0 ? 'var(--color-text-primary)' : 'var(--color-text-muted)',
-            }}
-          >
+          <span style={{ fontVariantNumeric: 'tabular-nums', color }}>
             {outward > 0 ? outward.toLocaleString('en-IN') : '—'}
           </span>
         );
@@ -128,20 +97,11 @@ export function createGrnStockColumns({
       sortable: true,
       sortType: 'number',
       sortAccessor: (row) => row.closingBags ?? row.bags,
-      render: (row) => {
-        const balance = row.closingBags ?? row.bags;
-        return (
-          <span
-            style={{
-              fontWeight: 'var(--font-bold)',
-              fontVariantNumeric: 'tabular-nums',
-              color: 'var(--color-text-primary)',
-            }}
-          >
-            {balance.toLocaleString('en-IN')}
-          </span>
-        );
-      },
+      render: (row) => (
+        <span style={{ fontWeight: 'var(--font-bold)', fontVariantNumeric: 'tabular-nums', color: 'var(--color-text-primary)' }}>
+          {(row.closingBags ?? row.bags).toLocaleString('en-IN')}
+        </span>
+      ),
     },
     {
       key: 'status',
@@ -149,9 +109,7 @@ export function createGrnStockColumns({
       sortable: true,
       sortType: 'text',
       sortAccessor: (row) => row.status,
-      render: (row) => (
-        <Badge variant={row.status === 'CLOSED' ? 'neutral' : 'warning'}>{row.status}</Badge>
-      ),
+      render: (row) => <Badge variant={row.status === 'CLOSED' ? 'neutral' : 'warning'}>{row.status}</Badge>,
     },
     {
       key: 'type',
@@ -159,16 +117,7 @@ export function createGrnStockColumns({
       sortable: true,
       sortType: 'text',
       sortAccessor: (row) => resolveMovementType(row, mergeInMap).label,
-      render: (row) => {
-        const res = resolveMovementType(row, mergeInMap);
-        if (res.kind === 'merge' || res.kind === 'merge-in') {
-          return <Badge variant="primary">{res.label}</Badge>;
-        }
-        if (res.kind === 'outward') {
-          return <Badge variant="neutral">Outward</Badge>;
-        }
-        return <span style={{ color: 'var(--color-text-muted)' }}>—</span>;
-      },
+      render: (row) => <MovementTypeBadge row={row} mergeInMap={mergeInMap} />,
     },
     {
       key: 'closureDate',
@@ -181,17 +130,12 @@ export function createGrnStockColumns({
       },
       render: (row) => {
         const d = resolveMovementDate(row, mergeInMap);
-        if (!d) return <span style={{ color: 'var(--color-text-muted)' }}>—</span>;
-        return (
-          <span
-            style={{
-              fontSize: 'var(--text-xs)',
-              color: 'var(--color-text-secondary)',
-              whiteSpace: 'nowrap',
-            }}
-          >
+        return d ? (
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
             {formatDisplayDate(d)}
           </span>
+        ) : (
+          <span style={{ color: 'var(--color-text-muted)' }}>—</span>
         );
       },
     },
@@ -199,31 +143,7 @@ export function createGrnStockColumns({
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (row) => (
-        <div style={{ display: 'flex', gap: 'var(--space-1)', justifyContent: 'flex-end' }}>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={(e) => { e.stopPropagation(); onOpenMovement(row); }}
-            title={`View GRN Stock Movement for ${row.grnNumber}`}
-            aria-label={`View GRN Stock Movement for ${row.grnNumber}`}
-            leftIcon={<Eye size={14} aria-hidden="true" />}
-          >
-            View
-          </Button>
-          {row.status === 'OPEN' && onMerge && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={(e) => { e.stopPropagation(); onMerge(row); }}
-              title={`Merge GRNs into ${row.grnNumber}`}
-              aria-label={`Merge GRNs into ${row.grnNumber}`}
-            >
-              Merge
-            </Button>
-          )}
-        </div>
-      ),
+      render: (row) => <GrnStockRowActions row={row} onOpenMovement={onOpenMovement} onMerge={onMerge} />,
     },
   ];
 }

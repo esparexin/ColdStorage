@@ -1,7 +1,10 @@
 import {
   allocateHybridSplit,
+  calculateHamaliAmount,
   isHybridBagCategory,
+  resolveMergedBagType,
   resolveStoredCompositionVerified,
+  type Commodity,
   type Grn,
   type OperationalBagType,
 } from '@cold-storage/contracts';
@@ -171,5 +174,57 @@ export function deriveMovedAndTargetBags(params: MovedAndTargetBagsParams) {
     addedBagsToTarget,
     targetNewRemaining,
     effectiveIsHybrid,
+  };
+}
+
+/** Derives hamali rate, repack status, moved bags, and resulting bag type for the merge wizard. */
+export function deriveMergeWizardMetrics(params: {
+  targetGrn: Grn;
+  selectedSources: Grn[];
+  sourceConfirmations: Record<string, BagConfirmationValue>;
+  commodities?: Commodity[];
+  repackMode: boolean;
+  repackBagType: OperationalBagType;
+  repackQuantity: number | '';
+  repackSmall: number | '';
+  repackBig: number | '';
+  totalSourceBags: number;
+  targetCurrentRemaining: number;
+}) {
+  const {
+    targetGrn, selectedSources, sourceConfirmations, commodities,
+    repackMode, repackBagType, repackQuantity, repackSmall, repackBig,
+    totalSourceBags, targetCurrentRemaining,
+  } = params;
+  const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
+  const commodityHamaliRate = targetCommodity
+    ? ((targetCommodity.isHamaliApplicable ?? (targetCommodity.hamaliRate ?? 0) > 0) ? (targetCommodity.hamaliRate ?? 0) : 0)
+    : 0;
+  const repackStatus = deriveRepackCompositionStatus({
+    targetGrn, selectedSources, repackMode, repackBagType, repackQuantity, repackSmall, repackBig,
+  });
+  const repackHamaliCharge =
+    repackMode && repackStatus.actualRepackedBags > 0 && commodityHamaliRate > 0
+      ? calculateHamaliAmount(repackStatus.actualRepackedBags, commodityHamaliRate)
+      : 0;
+  const movedBags = deriveMovedAndTargetBags({
+    selectedSources, sourceConfirmations, repackMode, repackBagType,
+    isRepackFilled: repackStatus.isRepackFilled,
+    repackSmall, repackBig, repackQuantity, totalSourceBags,
+    targetCurrentRemaining, targetBagType: targetGrn.bagType,
+    actualRepackedBags: repackStatus.actualRepackedBags,
+  });
+  const resultingBagType = resolveMergedBagType({
+    targetBagType: targetGrn.bagType,
+    sourceBagTypes: movedBags.effectiveIsHybrid ? ['Hybrid'] : selectedSources.map((s) => s.bagType),
+    newSmallBags: repackMode ? movedBags.movedSmall : (targetGrn.smallBags ?? 0) + movedBags.movedSmall,
+    newBigBags: repackMode ? movedBags.movedBig : (targetGrn.bigBags ?? 0) + movedBags.movedBig,
+  });
+  return {
+    commodityHamaliRate,
+    ...repackStatus,
+    repackHamaliCharge,
+    ...movedBags,
+    resultingBagType,
   };
 }

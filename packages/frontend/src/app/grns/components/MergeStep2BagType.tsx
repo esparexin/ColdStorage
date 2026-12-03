@@ -2,22 +2,16 @@
 
 import React, { useMemo } from 'react';
 import { Package, ShieldCheck } from 'lucide-react';
-import {
-  formatDisplayBagType,
-  isEligibleCurrentLiveSubscriptionGrn,
-  resolveEffectiveGrnRentType,
-  type Commodity,
-  type Grn,
-  type RentSummaryDto,
-} from '@cold-storage/contracts';
+import type { Commodity, Grn, RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { formatDisplayDate } from '@/lib/date-format';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeBagTypeFields } from './MergeBagTypeFields';
+import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import { MergeSourceGrnCard } from './MergeSourceGrnCard';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { deriveTargetStep2Summary } from './mergeStep2.helper';
 import { WizardStepActions } from './WizardStepActions';
 import styles from './InternalMovementModal.module.css';
+import lotStyles from './MergeLotCard.module.css';
 
 interface MergeStep2BagTypeProps {
   sourceConfirmations: Record<string, BagConfirmationValue>;
@@ -61,140 +55,80 @@ export function MergeStep2BagType({
   sourceRentSummaries,
 }: MergeStep2BagTypeProps) {
   const totalConsolidatedBags = targetCurrentRemaining + totalSourceBags;
-  const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
-  const effectiveTargetRentType = resolveEffectiveGrnRentType({
-    rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
-  });
-  const { seasonalRates: targetSeasonalRates, monthlyRates: targetMonthlyRates } = useMemo(
-    () => resolveTransferRates(targetGrn, targetCommodity),
-    [targetGrn, targetCommodity],
-  );
-  const targetRates = effectiveTargetRentType === 'Monthly' ? targetMonthlyRates : targetSeasonalRates;
-  const isTargetLiveSubscription = useMemo(
-    () => isEligibleCurrentLiveSubscriptionGrn({
-      inwardDate: targetGrn.date,
-      asOfDate: movementDate,
-      rentType: targetGrn.rentType,
+  const {
+    effectiveTargetRentType,
+    targetRates,
+    isTargetLiveSubscription,
+    isTargetConfirmed,
+    confirmedClassificationLabel,
+  } = useMemo(
+    () => deriveTargetStep2Summary({
+      targetGrn, targetConfirmation, targetCurrentRemaining, isTargetHybrid, movementDate, commodities,
     }),
-    [targetGrn.date, movementDate, targetGrn.rentType],
+    [targetGrn, targetConfirmation, targetCurrentRemaining, isTargetHybrid, movementDate, commodities],
   );
-
-  const targetDisplayType = formatDisplayBagType({
-    bagType: targetGrn.bagType,
-    smallBags: targetGrn.smallBags,
-    bigBags: targetGrn.bigBags,
-    isHybrid: isTargetHybrid,
-    isCompositionVerified: targetGrn.isCompositionVerified,
-  });
-
-  const isTargetConfirmed =
-    isTargetLiveSubscription ||
-    isTargetHybrid ||
-    Boolean(targetGrn.isCompositionVerified) ||
-    (typeof targetConfirmation?.smallBags === 'number' && typeof targetConfirmation?.bigBags === 'number') ||
-    (typeof targetConfirmation?.smallBags === 'number' && targetConfirmation.smallBags === targetCurrentRemaining) ||
-    (typeof targetConfirmation?.bigBags === 'number' && targetConfirmation.bigBags === targetCurrentRemaining);
-
-  const targetConfirmedSmall = typeof targetConfirmation?.smallBags === 'number'
-    ? targetConfirmation.smallBags
-    : (targetGrn.smallBags ?? (targetGrn.isCompositionVerified ? targetCurrentRemaining : 0));
-  const targetConfirmedBig = typeof targetConfirmation?.bigBags === 'number'
-    ? targetConfirmation.bigBags
-    : (targetGrn.bigBags ?? 0);
-
-  const confirmedClassificationLabel = isTargetConfirmed
-    ? isTargetHybrid
-      ? 'Confirmed: Hybrid'
-      : targetConfirmedSmall > 0 && targetConfirmedBig > 0
-        ? `Confirmed: S/B (${targetConfirmedSmall} Small, ${targetConfirmedBig} Big)`
-        : targetConfirmedSmall > 0
-          ? `Confirmed: Small (${targetConfirmedSmall} Bags)`
-          : `Confirmed: Big (${targetConfirmedBig} Bags)`
-    : targetDisplayType;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+    <div className={lotStyles.stepStack}>
       <div className={styles.compactCard}>
-        <div className={styles.cardHeader} style={{ flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
+        <div className={`${styles.cardHeader} ${lotStyles.headerRow}`}>
+          <span className={lotStyles.inlineIconRow}>
             <Package size={14} aria-hidden="true" />
-            <span>Step 2: Bag Type & History</span>
+            <span>Step 2: Bag Type &amp; History</span>
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
-            <Badge variant="neutral">
-              {totalConsolidatedBags} Consolidated Bags
-            </Badge>
+          <div className={lotStyles.headerRight}>
+            <Badge variant="neutral">{totalConsolidatedBags} Consolidated Bags</Badge>
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-        {/* Destination GRN Profile Card (Surviving / Receiving) */}
-        <div className={styles.compactCard} id={`destination-card-${targetGrn.id}`} style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: 'var(--space-2)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-              <ShieldCheck size={16} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-              <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>Target GRN #{targetGrn.grnNumber}</span>
-              {targetGrn.customerName && (
-                <>
-                  <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-                  <span style={{ fontWeight: 'var(--font-semibold)', textTransform: 'uppercase', color: 'var(--color-text-primary)', fontSize: 'var(--text-xs)' }}>
-                    {targetGrn.customerName}
-                  </span>
-                </>
-              )}
-              <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)' }}>
-                <span>Inward:</span>
-                <strong style={{ color: 'var(--color-text-primary)' }}>{formatDisplayDate(targetGrn.date)}</strong>
-              </span>
-              <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-              <Badge variant="primary">{targetCurrentRemaining} Bags</Badge>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
-              <Badge variant="neutral">Season {targetSeason}</Badge>
-              {isTargetLiveSubscription ? (
-                <Badge variant="success">Active Subscription (₹0 Merge Dues)</Badge>
-              ) : null}
-            </div>
-          </div>
+      <div className={lotStyles.stepStack}>
+        <div className={lotStyles.lotCard} id={`destination-card-${targetGrn.id}`}>
+          <MergeLotHeaderStrip
+            title={`Target GRN #${targetGrn.grnNumber}`}
+            customerName={targetGrn.customerName}
+            inwardDate={targetGrn.date}
+            bags={targetCurrentRemaining}
+            leadingIcon={<ShieldCheck size={16} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />}
+            rightBadges={
+              <>
+                <Badge variant="neutral">Season {targetSeason}</Badge>
+                {isTargetLiveSubscription ? <Badge variant="success">Active Subscription (₹0 Merge Dues)</Badge> : null}
+              </>
+            }
+          />
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', background: 'var(--color-surface-1)', padding: 'var(--space-2)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}>
+          <div className={lotStyles.metaGrid}>
             <div>
-              <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Commodity / Chamber</span>
-              <span style={{ fontWeight: 'var(--font-medium)' }}>{targetGrn.commodityName} (Ch. {targetGrn.chamber})</span>
+              <span className={lotStyles.metaMutedLabel}>Commodity / Chamber</span>
+              <span className={lotStyles.metaValueMedium}>{targetGrn.commodityName} (Ch. {targetGrn.chamber})</span>
             </div>
             {(targetGrn.isCompositionVerified || isTargetHybrid || !isTargetLiveSubscription) && (
               <div>
-                <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Bag Classification</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)', marginTop: 'var(--space-0-5)' }}>
-                  <Badge variant={isTargetConfirmed ? 'success' : 'warning'}>
-                    {confirmedClassificationLabel}
-                  </Badge>
+                <span className={lotStyles.metaMutedLabel}>Bag Classification</span>
+                <span className={lotStyles.badgeSlot}>
+                  <Badge variant={isTargetConfirmed ? 'success' : 'warning'}>{confirmedClassificationLabel}</Badge>
                 </span>
               </div>
             )}
             <div>
-              <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Active Subscription</span>
-              <span style={{ fontWeight: 'var(--font-medium)' }}>{effectiveTargetRentType}</span>
+              <span className={lotStyles.metaMutedLabel}>Active Subscription</span>
+              <span className={lotStyles.metaValueMedium}>{effectiveTargetRentType}</span>
             </div>
             <div>
-              <span style={{ color: 'var(--color-text-muted)', display: 'block' }}>Hamali Rate</span>
-              <span style={{ fontWeight: 'var(--font-medium)' }}>{commodityHamaliRate > 0 ? `₹${commodityHamaliRate}/bag` : '—'}</span>
+              <span className={lotStyles.metaMutedLabel}>Hamali Rate</span>
+              <span className={lotStyles.metaValueMedium}>{commodityHamaliRate > 0 ? `₹${commodityHamaliRate}/bag` : '—'}</span>
             </div>
           </div>
 
           {!isTargetLiveSubscription && !isTargetHybrid && !targetGrn.isCompositionVerified && targetConfirmation && onTargetConfirmationChange && (
-            <div style={{ marginTop: 'var(--space-1-5)', borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-1-5)' }}>
-              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-bold)', marginBottom: 'var(--space-1)', color: 'var(--color-primary-text)' }}>
-                Bag Type Configuration
-              </div>
+            <div className={lotStyles.targetConfigWrap}>
+              <div className={lotStyles.targetConfigTitle}>Bag Type Configuration</div>
               <MergeBagTypeFields idPrefix={`target-${targetGrn.id}`} value={targetConfirmation} onChange={onTargetConfirmationChange} totalMovedBags={targetCurrentRemaining} rentType={effectiveTargetRentType} inwardDate={targetGrn.date} movementDate={movementDate} submitting={submitting} rates={targetRates} sourceBagType={targetGrn.bagType} />
             </div>
           )}
         </div>
 
-        {/* Source GRNs Cards (Closing Lots) */}
         {selectedSources.map((source) => (
           <MergeSourceGrnCard key={source.id} source={source} confirmation={sourceConfirmations[source.id]} onConfirmationChange={(patch) => onSourceConfirmationChange(source.id, patch)} movementDate={movementDate} submitting={submitting} commodityHamaliRate={commodityHamaliRate} targetGrnDate={targetGrnDate} summary={sourceRentSummaries?.[source.id]} commodity={commodities?.find((c) => c.id === source.commodityId)} />
         ))}

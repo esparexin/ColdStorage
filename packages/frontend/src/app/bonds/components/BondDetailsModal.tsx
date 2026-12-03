@@ -3,6 +3,8 @@
 import React from 'react';
 import type { Grn } from '@cold-storage/contracts';
 import { Badge, Button, Modal } from '@/components/ui';
+import { formatDisplayDate } from '@/lib/date-format';
+import { getLoanStatusDisplay } from '@/lib/loanStatusFormat';
 import styles from '../page.module.css';
 
 interface BondDetailsModalProps {
@@ -14,18 +16,10 @@ export function BondDetailsModal({
   selectedGrn,
   onClose,
 }: BondDetailsModalProps) {
-  const loanStatusLabel = (() => {
-    if (selectedGrn.loanStatus === 'TAKEN') return 'Loan Active (Hold)';
-    if (selectedGrn.loanStatus === 'CLEARED') return 'Loan Cleared';
-    if (selectedGrn.loanStatus === 'NOT_TAKEN') return 'Pledged (Loan Not Taken)';
-    return '—';
-  })();
-
-  const loanBadgeVariant = selectedGrn.loanStatus === 'TAKEN'
-    ? 'danger'
-    : selectedGrn.loanStatus === 'CLEARED'
-      ? 'success'
-      : 'neutral';
+  const loanDisplay = getLoanStatusDisplay(selectedGrn.loanStatus);
+  const loanStatusLabel =
+    selectedGrn.loanStatus === 'NOT_TAKEN' ? loanDisplay.label : loanDisplay.badgeLabel;
+  const loanBadgeVariant = loanDisplay.variant;
 
   return (
     <Modal
@@ -54,13 +48,7 @@ export function BondDetailsModal({
                 <dd>{selectedGrn.commodityName}</dd>
 
                 <dt>Inward Date</dt>
-                <dd>
-                  {new Date(selectedGrn.date).toLocaleDateString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
-                </dd>
+                <dd>{formatDisplayDate(selectedGrn.date)}</dd>
               </dl>
             </div>
 
@@ -84,22 +72,12 @@ export function BondDetailsModal({
                 <Badge variant={loanBadgeVariant}>{loanStatusLabel}</Badge>
                 {selectedGrn.loanTakenAt && (
                   <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                    Loan taken:{' '}
-                    {new Date(selectedGrn.loanTakenAt).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
+                    Loan taken: {formatDisplayDate(selectedGrn.loanTakenAt)}
                   </span>
                 )}
                 {selectedGrn.loanClearedAt && (
                   <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                    Loan cleared:{' '}
-                    {new Date(selectedGrn.loanClearedAt).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
+                    Loan cleared: {formatDisplayDate(selectedGrn.loanClearedAt)}
                   </span>
                 )}
                 {selectedGrn.loanRemarks && (

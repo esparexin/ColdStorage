@@ -1,6 +1,24 @@
 export type GrnProfileTab = '' | 'ACTIVE' | 'PARTIAL' | 'PENDING_PAYMENT' | 'CLOSED' | 'MERGED';
 export type GrnStatusTab = GrnProfileTab;
 
+export interface GrnTabCounts {
+  all: number;
+  active: number;
+  partial: number;
+  pendingPayment: number;
+  closed: number;
+  merged: number;
+}
+
+export const DEFAULT_GRN_TAB_COUNTS: GrnTabCounts = {
+  all: 0,
+  active: 0,
+  partial: 0,
+  pendingPayment: 0,
+  closed: 0,
+  merged: 0,
+};
+
 export const VALID_GRN_TABS: Record<string, GrnProfileTab> = {
   '': '',
   'ALL': '',
@@ -53,4 +71,44 @@ export function syncGrnTabToLocation(tab: GrnProfileTab): void {
   } catch {
     // Graceful fallback
   }
+}
+
+export function ensureGrnTabInUrl(statusFilter: GrnProfileTab): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    const urlTab = url.searchParams.get('tab') || url.searchParams.get('status');
+    if (statusFilter && !urlTab) {
+      url.searchParams.set('tab', statusFilter.toLowerCase());
+      window.history.replaceState({}, '', url.toString());
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function parseGrnTabFromSearch(search: string): GrnProfileTab | null {
+  const params = new URLSearchParams(search);
+  const tabParam = (params.get('tab') || params.get('status'))?.trim().toUpperCase();
+  if (!tabParam) return '';
+  if (tabParam in VALID_GRN_TABS) return VALID_GRN_TABS[tabParam];
+  return null;
+}
+
+export function buildGrnListQueryParams(filters: {
+  page: number;
+  limit: number;
+  statusFilter: GrnProfileTab;
+  customerFilter: string;
+  commodityFilter: string;
+  searchTerm: string;
+}): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set('page', String(filters.page));
+  params.set('limit', String(filters.limit));
+  if (filters.statusFilter) params.set('tab', filters.statusFilter);
+  if (filters.customerFilter) params.set('customerId', filters.customerFilter);
+  if (filters.commodityFilter) params.set('commodityId', filters.commodityFilter);
+  if (filters.searchTerm.trim()) params.set('search', filters.searchTerm.trim());
+  return params;
 }

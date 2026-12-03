@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { resolveInitialGrnTab, VALID_GRN_TABS } from '../grnTabPersistence.helper';
+import {
+  buildGrnListQueryParams,
+  parseGrnTabFromSearch,
+  resolveInitialGrnTab,
+  VALID_GRN_TABS,
+} from '../grnTabPersistence.helper';
 
 describe('GRN Profile Tab Persistence Helpers', () => {
   describe('VALID_GRN_TABS', () => {
@@ -53,6 +58,34 @@ describe('GRN Profile Tab Persistence Helpers', () => {
     it('ignores invalid or unknown tab values and falls back safely to empty string', () => {
       expect(resolveInitialGrnTab('?tab=INVALID', null)).toBe('');
       expect(resolveInitialGrnTab('', 'UNKNOWN')).toBe('');
+    });
+  });
+
+  describe('parseGrnTabFromSearch', () => {
+    it('parses valid tab/status values, returns empty string when unset, and null for invalid values', () => {
+      expect(parseGrnTabFromSearch('')).toBe('');
+      expect(parseGrnTabFromSearch('?tab=partial')).toBe('PARTIAL');
+      expect(parseGrnTabFromSearch('?status=merged')).toBe('MERGED');
+      expect(parseGrnTabFromSearch('?tab=UNKNOWN')).toBeNull();
+    });
+  });
+
+  describe('buildGrnListQueryParams', () => {
+    it('builds URLSearchParams with pagination and trimmed optional filters', () => {
+      const params = buildGrnListQueryParams({
+        page: 2,
+        limit: 20,
+        statusFilter: 'ACTIVE',
+        customerFilter: 'cust-1',
+        commodityFilter: '',
+        searchTerm: '  0042  ',
+      });
+      expect(params.get('page')).toBe('2');
+      expect(params.get('limit')).toBe('20');
+      expect(params.get('tab')).toBe('ACTIVE');
+      expect(params.get('customerId')).toBe('cust-1');
+      expect(params.get('commodityId')).toBeNull();
+      expect(params.get('search')).toBe('0042');
     });
   });
 });

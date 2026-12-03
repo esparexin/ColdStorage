@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import type { Grn, Group } from '@cold-storage/contracts';
+import React from 'react';
+import type { Group } from '@cold-storage/contracts';
 import { Banner, Button, FeedbackStates, Input, Modal } from '@/components/ui';
-import { requestWithAuth } from '@/lib/api-client';
-import { fetchAllPaginatedItems } from '@/lib/fetch-facility-grns';
+import { useAssignGrns } from '../hooks/useAssignGrns';
 import styles from '../page.module.css';
 
 interface AssignGrnsModalProps {
@@ -20,93 +19,17 @@ export function AssignGrnsModal({
   onClose,
   onSuccess,
 }: AssignGrnsModalProps) {
-  const [eligibleGrns, setEligibleGrns] = useState<Grn[]>([]);
-  const [selectedGrnIds, setSelectedGrnIds] = useState<Set<string>>(new Set());
-  const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    const fetchEligible = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await fetchAllPaginatedItems<Grn>(
-          (page, limit) =>
-            `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups/eligible-grns?page=${page}&limit=${limit}`,
-          { pageLimit: 100, fallbackError: 'Failed to load eligible GRNs' },
-        );
-        if (!result.ok) throw new Error(result.error);
-        if (active) {
-          setEligibleGrns(result.items);
-        }
-      } catch (err: unknown) {
-        if (active) {
-          setError(err instanceof Error ? err.message : 'Failed to load eligible GRNs');
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    void fetchEligible();
-    return () => {
-      active = false;
-    };
-  }, [selectedFacilityId]);
-
-  const toggleSelect = (grnId: string) => {
-    setSelectedGrnIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(grnId)) next.delete(grnId);
-      else next.add(grnId);
-      return next;
-    });
-  };
-
-  const filteredGrns = eligibleGrns.filter((g) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      g.grnNumber.toLowerCase().includes(q) ||
-      g.commodityName.toLowerCase().includes(q) ||
-      g.chamber.toLowerCase().includes(q) ||
-      (g.customerName && g.customerName.toLowerCase().includes(q))
-    );
-  });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (selectedGrnIds.size === 0) {
-      setError('Please select at least one GRN to assign');
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-
-    try {
-      const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups/${encodeURIComponent(group.id)}/grns`;
-      const res = await requestWithAuth(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ grnIds: Array.from(selectedGrnIds) }),
-      });
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `Error ${res.status}`);
-      }
-
-      onSuccess();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to assign GRNs');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const {
+    selectedGrnIds,
+    search,
+    setSearch,
+    loading,
+    submitting,
+    error,
+    toggleSelect,
+    filteredGrns,
+    handleSubmit,
+  } = useAssignGrns(selectedFacilityId, group.id, onSuccess);
 
   return (
     <Modal isOpen onClose={onClose} title={`Assign GRNs to ${group.name}`} size="lg">

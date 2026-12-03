@@ -19,6 +19,13 @@ import { RecentActivitySection } from './components/dashboard/RecentActivitySect
 import { useDashboardSummary } from './hooks/useDashboardSummary';
 import styles from './page.module.css';
 
+const QUICK_ACTIONS = [
+  { label: 'Inward of Goods', path: '/grns', variant: 'primary' as const, Icon: Plus },
+  { label: 'Outward of Goods', path: '/deliveries', variant: 'secondary' as const, Icon: ArrowUpRight },
+  { label: 'GRN Stock', path: '/grn-stock', variant: 'secondary' as const, Icon: PackageSearch },
+  { label: 'Rent Billing', path: '/rent', variant: 'secondary' as const, Icon: Receipt },
+];
+
 export default function DashboardPage() {
   const router = useRouter();
   const { selectedFacilityId, availableFacilities } = useFacility();
@@ -54,38 +61,17 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className={styles.headerActions}>
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon={<Plus size={15} />}
-            onClick={() => router.push('/grns')}
-          >
-            Inward of Goods
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<ArrowUpRight size={15} />}
-            onClick={() => router.push('/deliveries')}
-          >
-            Outward of Goods
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<PackageSearch size={15} />}
-            onClick={() => router.push('/grn-stock')}
-          >
-            GRN Stock
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<Receipt size={15} />}
-            onClick={() => router.push('/rent')}
-          >
-            Rent Billing
-          </Button>
+          {QUICK_ACTIONS.map(({ label, path, variant, Icon }) => (
+            <Button
+              key={path}
+              variant={variant}
+              size="sm"
+              leftIcon={<Icon size={15} />}
+              onClick={() => router.push(path)}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
       </div>
 

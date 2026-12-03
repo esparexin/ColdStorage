@@ -17,6 +17,12 @@ interface AuditTableProps {
   onInspect: (record: AuditLogRecord) => void;
 }
 
+const SEVERITY_VARIANT: Record<string, 'danger' | 'warning' | 'neutral'> = {
+  CRITICAL: 'danger',
+  SECURITY: 'danger',
+  WARN: 'warning',
+};
+
 export function AuditTable({
   logs,
   page,
@@ -55,17 +61,7 @@ export function AuditTable({
       sortType: 'text',
       sortAccessor: (r) => r.severity,
       render: (r) => (
-        <Badge
-          variant={
-            r.severity === 'CRITICAL' || r.severity === 'SECURITY'
-              ? 'danger'
-              : r.severity === 'WARN'
-                ? 'warning'
-                : 'neutral'
-          }
-        >
-          {r.severity}
-        </Badge>
+        <Badge variant={SEVERITY_VARIANT[r.severity] ?? 'neutral'}>{r.severity}</Badge>
       ),
     },
     {
@@ -75,13 +71,7 @@ export function AuditTable({
       sortType: 'text',
       sortAccessor: (r) => r.eventType,
       render: (r) => (
-        <span
-          style={{
-            fontWeight: 'var(--font-semibold)',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--text-sm)',
-          }}
-        >
+        <span style={{ fontWeight: 'var(--font-semibold)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-sm)' }}>
           {r.eventType}
         </span>
       ),
@@ -130,10 +120,7 @@ export function AuditTable({
         <Button
           variant="outline"
           size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            onInspect(r);
-          }}
+          onClick={(e) => { e.stopPropagation(); onInspect(r); }}
           aria-label={`Inspect payload for ${r.eventType} event ${r.id}`}
           leftIcon={<Eye size={13} aria-hidden="true" />}
         >

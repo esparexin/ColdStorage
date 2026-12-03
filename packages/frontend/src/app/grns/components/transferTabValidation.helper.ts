@@ -68,3 +68,20 @@ export function validateTransferConfirmation(params: TransferConfirmationParams)
   return validateBagReconciliation(confirmedSmallBags, confirmedBigBags, remainingBags);
 }
 
+export function validateTransferStep1(newCustomerId: string, remainingBags: number): string | null {
+  if (!newCustomerId) return 'Please select the new customer to transfer ownership to.';
+  if (remainingBags <= 0) return 'Cannot transfer ownership: No stock remaining in this GRN.';
+  return null;
+}
+
+export function validateTransferSubmit(
+  newCustomerId: string,
+  remainingBags: number,
+  reason: string,
+): string | null {
+  if (!newCustomerId) return 'Select the new customer to transfer ownership to.';
+  if (remainingBags <= 0) return 'Cannot transfer ownership: No stock remaining in this GRN.';
+  if (reason.trim().length < 5) return 'Audit reason must be at least 5 characters.';
+  return null;
+}
+

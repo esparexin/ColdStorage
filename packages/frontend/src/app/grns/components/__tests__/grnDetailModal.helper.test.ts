@@ -4,6 +4,9 @@ import {
   cleanRemarks,
   deriveMergedAttributes,
   extractMergedDetails,
+  findMergedDestinationGrn,
+  formatAgreedRatesDisplay,
+  formatRentStructureDisplay,
   getLoanBadgeInfo,
 } from '../grnDetailModal.helper';
 
@@ -139,5 +142,29 @@ describe('grnDetailModal.helper', () => {
     // When lot was merged, bondNumberDisplay reflects active GRN number
     const mergedLot = getLoanBadgeInfo(baseGrn, true);
     expect(mergedLot.bondNumberDisplay).toBe('GRN-25-26-0001');
+  });
+
+  it('formats rent structure and agreed rates displays accurately', () => {
+    expect(formatRentStructureDisplay(baseGrn)).toBe('Seasonal — ₹5,000');
+    expect(
+      formatRentStructureDisplay({ ...baseGrn, rentType: 'Monthly', rentMonths: 3, rentAmount: 0 }),
+    ).toBe('Monthly (3 Months, info only) — Dynamic (Cycle Billing)');
+
+    expect(formatAgreedRatesDisplay(baseGrn)).toBeNull();
+    expect(formatAgreedRatesDisplay({ ...baseGrn, bagPrice: 80 })).toBe('₹80.00 / bag');
+    expect(
+      formatAgreedRatesDisplay({ ...baseGrn, smallBagPrice: 45, bigBagPrice: 90 }),
+    ).toBe('Small: ₹45.00 • Big: ₹90.00');
+  });
+
+  it('finds merged destination GRN by grnNumber or id', () => {
+    const dest = { ...baseGrn, id: 'grn-dest', grnNumber: '0999' };
+    expect(findMergedDestinationGrn(baseGrn, [dest])).toBeNull();
+    expect(
+      findMergedDestinationGrn({ ...baseGrn, mergedIntoGrnNumber: '0999' }, [dest])?.id,
+    ).toBe('grn-dest');
+    expect(
+      findMergedDestinationGrn({ ...baseGrn, mergedIntoGrnId: 'grn-dest' }, [dest])?.grnNumber,
+    ).toBe('0999');
   });
 });

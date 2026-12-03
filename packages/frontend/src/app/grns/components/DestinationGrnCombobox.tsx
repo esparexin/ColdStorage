@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Grn } from '@cold-storage/contracts';
 import { ChevronDown, Search, X } from 'lucide-react';
-import { Badge, Button } from '@/components/ui';
+import { Button } from '@/components/ui';
+import { DestinationGrnDropdown } from './DestinationGrnDropdown';
 import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
 import styles from './DestinationGrnCombobox.module.css';
 
@@ -26,10 +27,7 @@ export function DestinationGrnCombobox({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const selectedGrn = useMemo(
-    () => targetOptions.find((g) => g.id === targetGrnId),
-    [targetOptions, targetGrnId],
-  );
+  const selectedGrn = useMemo(() => targetOptions.find((g) => g.id === targetGrnId), [targetOptions, targetGrnId]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -61,9 +59,7 @@ export function DestinationGrnCombobox({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!isOpen) {
-      if (e.key === 'ArrowDown' || e.key === 'Enter') {
-        setIsOpen(true);
-      }
+      if (e.key === 'ArrowDown' || e.key === 'Enter') setIsOpen(true);
       return;
     }
     if (e.key === 'ArrowDown') {
@@ -107,11 +103,7 @@ export function DestinationGrnCombobox({
           value={displayInputValue}
           placeholder="Type GRN # or customer to search (e.g. 3700)..."
           onFocus={() => {
-            if (!disabled) {
-              setIsOpen(true);
-              setQuery('');
-              setHighlightIdx(-1);
-            }
+            if (!disabled) { setIsOpen(true); setQuery(''); setHighlightIdx(-1); }
           }}
           onChange={(e) => {
             if (disabled) return;
@@ -128,10 +120,7 @@ export function DestinationGrnCombobox({
               variant="ghost"
               size="sm"
               className={styles.clearBtn}
-              onClick={() => {
-                setQuery('');
-                inputRef.current?.focus();
-              }}
+              onClick={() => { setQuery(''); inputRef.current?.focus(); }}
               aria-label="Clear search query"
             >
               <X size={14} aria-hidden="true" />
@@ -144,48 +133,14 @@ export function DestinationGrnCombobox({
       </div>
 
       {isOpen && !disabled && (
-        <div id="destination-grn-listbox" className={styles.comboboxDropdown} role="listbox">
-          {!term ? (
-            <div className={styles.emptyState}>
-              Type a GRN number (e.g. 37) or customer name to search...
-            </div>
-          ) : matches.length > 0 ? (
-            <>
-              <div className={styles.dropdownHeader}>
-                <span>Showing {matches.length} matching GRN{matches.length > 1 ? 's' : ''}</span>
-              </div>
-              {matches.map((g, idx) => (
-                <div
-                  key={g.id}
-                  role="option"
-                  aria-selected={g.id === targetGrnId}
-                  className={`${styles.comboboxOption} ${
-                    highlightIdx === idx ? styles.comboboxOptionActive : ''
-                  } ${g.id === targetGrnId ? styles.comboboxOptionSelected : ''}`}
-                  onMouseDown={() => handleSelect(g.id)}
-                >
-                  <div className={styles.optionMain}>
-                    <div className={styles.optionHeaderRow}>
-                      <span className={styles.optionGrnNumber}>{g.grnNumber}</span>
-                      <Badge variant="neutral">{formatGrnSeasonLabel(g.date)}</Badge>
-                      <span className={styles.optionCustomer}>{g.customerName}</span>
-                    </div>
-                    <div className={styles.optionDetails}>
-                      <span>{g.commodityName} (Ch. {g.chamber})</span>
-                    </div>
-                  </div>
-                  <div className={styles.optionStock}>
-                    <Badge variant="primary">{g.closingBags ?? g.bags} Bags</Badge>
-                  </div>
-                </div>
-              ))}
-            </>
-          ) : (
-            <div className={styles.emptyState}>
-              No destination GRNs found matching &ldquo;{query}&rdquo;
-            </div>
-          )}
-        </div>
+        <DestinationGrnDropdown
+          term={term}
+          query={query}
+          matches={matches}
+          highlightIdx={highlightIdx}
+          targetGrnId={targetGrnId}
+          onSelect={handleSelect}
+        />
       )}
     </div>
   );

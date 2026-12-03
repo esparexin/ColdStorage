@@ -1,3 +1,5 @@
+import { isHybridBagCategory, type Grn } from '@cold-storage/contracts';
+
 export interface SeasonRelationBadge {
   label: string;
   variant: 'warning' | 'neutral' | 'primary';
@@ -53,4 +55,30 @@ export function resolveSourceSeasonBadge(
   }
   return null;
 }
+
+/** Formats available bag count and verified S/B or Hybrid split subtitle for a source GRN row. */
+export function formatAvailableBagsSplit(sg: Grn): { total: number; splitText: string } {
+  const s = sg.smallBags ?? 0;
+  const b = sg.bigBags ?? 0;
+  const total = sg.closingBags ?? sg.bags;
+  const hasDiff =
+    (sg.smallBagPrice != null || sg.bigBagPrice != null) &&
+    sg.smallBagPrice !== sg.bigBagPrice;
+  const isHybrid = (sg.bagPrice != null && !hasDiff) || isHybridBagCategory(sg.bagType);
+  const isVerified = sg.isCompositionVerified === true;
+  const isReconciled = total === s + b;
+  const splitText = isHybrid
+    ? 'Uniform Rate'
+    : !isVerified
+      ? ''
+      : isReconciled && (s > 0 || b > 0)
+        ? `${s}S · ${b}B`
+        : b === 0 && s > 0
+          ? `${total}S · 0B`
+          : s === 0 && b > 0
+            ? `0S · ${total}B`
+            : '';
+  return { total, splitText };
+}
+
 

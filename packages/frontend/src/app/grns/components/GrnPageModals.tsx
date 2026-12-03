@@ -1,15 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import type { Commodity, Customer, Grn, GrnMovementHistory } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import React from 'react';
+import type { Commodity, Customer, Grn } from '@cold-storage/contracts';
+import { useGrnCorrectionGuard } from '../hooks/useGrnCorrectionGuard';
 import { CreateGrnModal } from './CreateGrnModal';
 import { GrnDetailModal } from './GrnDetailModal';
 import { GrnSortingModal } from './GrnSortingModal';
 import { InternalMovementModal } from './InternalMovementModal';
 import { UpdateLoanStatusModal } from './UpdateLoanStatusModal';
 
-interface GrnPageModalsProps {
+export interface GrnPageModalsProps {
   selectedFacilityId: string | null;
   selectedGrn: Grn | null;
   loanModalGrn: Grn | null;
@@ -47,96 +47,32 @@ interface GrnPageModalsProps {
   onCreateSuccess: (newGrn: Grn) => void;
 }
 
-export function GrnPageModals({
-  selectedFacilityId,
-  selectedGrn,
-  loanModalGrn,
-  correctModalGrn,
-  internalMovementGrn,
-  sortModalGrn,
-  isCreateOpen,
-  canPrint,
-  canCorrect,
-  canCreateChallan,
-  canInternalMove,
-  canManageLoan,
-  printingId,
-  customers,
-  commodities,
-  allGrns,
-  onCloseDetail,
-  onCloseLoanModal,
-  onCloseCorrectModal,
-  onCloseInternalMovementModal,
-  onCloseSortModal,
-  onCloseCreateModal,
-  onPrint,
-  onManageLoan,
-  onCorrect,
-  onCreateChallan,
-  onInternalMove,
-  onSortGrn,
-  onLoanStatusUpdated,
-  onGrnCorrected,
-  onInternalMovementSuccess,
-  onSortSuccess,
-  onCustomerAdded,
-  onCommodityAdded,
-  onCreateSuccess,
-}: GrnPageModalsProps) {
-  // Backend SSOT mirror for the correction guard: any challan history freezes
-  // bags/commodity; an active ISSUED challan blocks structural modification. Read from the existing movement-history API (grn:view,
-  // held by every grn:correct holder) — no new endpoint. Null = loading/failed, and the
-  // modal falls back to the conservative receipt-level heuristic.
-  const [correctionGuard, setCorrectionGuard] = useState<{
-    hasMovement: boolean;
-    hasActiveIssued: boolean;
-  } | null>(null);
-  useEffect(() => {
-    if (!correctModalGrn || !selectedFacilityId) {
-      setCorrectionGuard(null);
-      return;
-    }
-    let live = true;
-    setCorrectionGuard(null);
-    void (async () => {
-      try {
-        const res = await requestWithAuth(
-          `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns/${encodeURIComponent(correctModalGrn.id)}/movement-history`,
-        );
-        if (!res.ok || !live) return;
-        const data = (await res.json()) as { history: GrnMovementHistory };
-        const entries = data.history.entries ?? [];
-        const outward = entries.filter(
-          (e) => e.type === 'PARTIAL_OUTWARD' || e.type === 'FINAL_OUTWARD',
-        ).length;
-        setCorrectionGuard({ hasMovement: outward > 0, hasActiveIssued: outward > 0 });
-      } catch {
-        // History unavailable: CreateGrnModal keeps the receipt-level heuristic.
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [correctModalGrn, selectedFacilityId]);
+export function GrnPageModals(props: GrnPageModalsProps) {
+  const {
+    selectedFacilityId, selectedGrn, loanModalGrn, correctModalGrn, internalMovementGrn,
+    sortModalGrn, isCreateOpen, canPrint, canCorrect, canCreateChallan, canInternalMove,
+    canManageLoan, printingId, customers, commodities, allGrns,
+  } = props;
+  const correctionGuard = useGrnCorrectionGuard(correctModalGrn, selectedFacilityId);
+
   return (
     <>
       {selectedGrn && (
         <GrnDetailModal
           grn={selectedGrn}
           allGrns={allGrns}
-          onClose={onCloseDetail}
+          onClose={props.onCloseDetail}
           canPrint={canPrint}
           canCorrect={canCorrect}
           canCreateChallan={canCreateChallan}
           canInternalMove={canInternalMove}
           printingId={printingId}
-          onPrint={onPrint}
-          onManageLoan={canManageLoan ? onManageLoan : undefined}
-          onCorrect={canCorrect ? onCorrect : undefined}
-          onCreateChallan={canCreateChallan ? onCreateChallan : undefined}
-          onInternalMove={canInternalMove ? onInternalMove : undefined}
-          onSortGrn={canCorrect ? onSortGrn : undefined}
+          onPrint={props.onPrint}
+          onManageLoan={canManageLoan ? props.onManageLoan : undefined}
+          onCorrect={canCorrect ? props.onCorrect : undefined}
+          onCreateChallan={canCreateChallan ? props.onCreateChallan : undefined}
+          onInternalMove={canInternalMove ? props.onInternalMove : undefined}
+          onSortGrn={canCorrect ? props.onSortGrn : undefined}
         />
       )}
 
@@ -146,9 +82,9 @@ export function GrnPageModals({
           facilityId={selectedFacilityId}
           customers={customers}
           commodities={commodities}
-          onClose={onCloseInternalMovementModal}
-          onSuccess={onInternalMovementSuccess}
-          onCustomerAdded={onCustomerAdded}
+          onClose={props.onCloseInternalMovementModal}
+          onSuccess={props.onInternalMovementSuccess}
+          onCustomerAdded={props.onCustomerAdded}
         />
       )}
 
@@ -158,8 +94,8 @@ export function GrnPageModals({
           grn={sortModalGrn}
           commodities={commodities}
           isOpen={Boolean(sortModalGrn)}
-          onClose={onCloseSortModal ?? (() => {})}
-          onSuccess={onSortSuccess ?? (() => {})}
+          onClose={props.onCloseSortModal ?? (() => {})}
+          onSuccess={props.onSortSuccess ?? (() => {})}
         />
       )}
 
@@ -171,8 +107,8 @@ export function GrnPageModals({
           mode="edit"
           initialGrn={correctModalGrn}
           movementGuard={correctionGuard}
-          onClose={onCloseCorrectModal}
-          onSuccess={onGrnCorrected}
+          onClose={props.onCloseCorrectModal}
+          onSuccess={props.onGrnCorrected}
         />
       )}
 
@@ -180,8 +116,8 @@ export function GrnPageModals({
         <UpdateLoanStatusModal
           grn={loanModalGrn}
           facilityId={selectedFacilityId}
-          onClose={onCloseLoanModal}
-          onSuccess={onLoanStatusUpdated}
+          onClose={props.onCloseLoanModal}
+          onSuccess={props.onLoanStatusUpdated}
         />
       )}
 
@@ -190,10 +126,10 @@ export function GrnPageModals({
           facilityId={selectedFacilityId}
           customers={customers}
           commodities={commodities}
-          onClose={onCloseCreateModal}
-          onCustomerAdded={onCustomerAdded}
-          onCommodityAdded={onCommodityAdded}
-          onSuccess={onCreateSuccess}
+          onClose={props.onCloseCreateModal}
+          onCustomerAdded={props.onCustomerAdded}
+          onCommodityAdded={props.onCommodityAdded}
+          onSuccess={props.onCreateSuccess}
         />
       )}
     </>

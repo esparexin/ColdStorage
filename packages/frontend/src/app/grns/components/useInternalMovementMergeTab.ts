@@ -2,43 +2,34 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  calculateHamaliAmount, isEligibleCurrentLiveSubscriptionGrn, resolveMergedBagType,
+  isEligibleCurrentLiveSubscriptionGrn,
   seasonYearForInwardDate,
-  type Commodity, type Grn, type OutwardBagCategory, type PaymentMode,
-  type RentSummaryDto, type SourceBagConfirmation,
+  type Commodity,
+  type Grn,
 } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
-import { DEFAULT_BAG_CONFIRMATION, deriveAutoInheritedBagComposition, type BagConfirmationValue } from './bagConfirmation.helper';
+import { DEFAULT_BAG_CONFIRMATION, type BagConfirmationValue } from './bagConfirmation.helper';
 import {
   filterEligibleTargetGrns, findForwardMergeTarget, partitionMergeSources,
   resolveInitialMergeState, resolveNextSelectedSources,
 } from './mergeEligibility.helper';
+import { deriveMergeWizardMetrics } from './mergeRepackComposition.helper';
 import {
-  deriveMovedAndTargetBags,
-  deriveRepackCompositionStatus,
-} from './mergeRepackComposition.helper';
-import { buildMergeExecutionPayload, formatSourceConfirmations } from './mergeExecutionPayload.helper';
-import {
-  validateMergeSubmit,
-  validateStep2Proceed,
-  validateStep3Proceed,
-} from './mergeStepValidation.helper';
+  buildMergeExecuteArgs,
+  type MergeExecuteHandler,
+} from './mergeExecutionPayload.helper';
+import { buildInitialStep2Confirmations } from './mergeStep2.helper';
+import { validateMergeSubmit, validateStep2Proceed, validateStep3Proceed } from './mergeStepValidation.helper';
 import { useMergeRepackForm } from './useMergeRepackForm';
+import { useMergeSourceRentSummaries } from './useMergeSourceRentSummaries';
 
 export interface UseInternalMovementMergeTabProps {
-  currentGrn: Grn; facilityId?: string; allGrns: Grn[]; commodities?: Commodity[]; submitting: boolean; initiatingGrnId?: string;
-  onExecuteMerge: (
-    targetGrnId: string, sourceGrnIds: string[], reason: string, remarks?: string, movementDate?: string,
-    additionalRentAmount?: number, repackedSmallBags?: number, repackedBigBags?: number, referenceWeight?: number,
-    sourcePaymentAmount?: number, sourcePaymentMode?: PaymentMode, sourceBagCategory?: OutwardBagCategory,
-    sourceQuantity?: number, sourceBagPrice?: number, sourceSeasonalBagPrice?: number, sourceMonthlyBagPrice?: number,
-    isRepackSelected?: boolean, repackedBagCount?: number, destinationChamber?: string,
-    targetSmallBags?: number, targetBigBags?: number, targetBagCategory?: OutwardBagCategory,
-    targetQuantity?: number, targetBagPrice?: number, targetSeasonalBagPrice?: number,
-    targetMonthlyBagPrice?: number,
-    partyMark?: string, storageMark?: string,
-    sourceConfirmations?: Record<string, SourceBagConfirmation>,
-  ) => Promise<void>;
+  currentGrn: Grn;
+  facilityId?: string;
+  allGrns: Grn[];
+  commodities?: Commodity[];
+  submitting: boolean;
+  initiatingGrnId?: string;
+  onExecuteMerge: MergeExecuteHandler;
 }
 
 export function useInternalMovementMergeTab({
@@ -46,10 +37,11 @@ export function useInternalMovementMergeTab({
 }: UseInternalMovementMergeTabProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const openGrns = useMemo(() => allGrns.filter((g) => g.status === 'OPEN'), [allGrns]);
-  const [targetGrnId, setTargetGrnId] = useState<string>(() => resolveInitialMergeState(currentGrn, allGrns.filter((g) => g.status === 'OPEN'), initiatingGrnId).initialTargetId);
-  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>(() => resolveInitialMergeState(currentGrn, allGrns.filter((g) => g.status === 'OPEN'), initiatingGrnId).initialSourceIds);
+  const [targetGrnId, setTargetGrnId] = useState<string>(() => resolveInitialMergeState(currentGrn, openGrns, initiatingGrnId).initialTargetId);
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>(() => resolveInitialMergeState(currentGrn, openGrns, initiatingGrnId).initialSourceIds);
   const [movementDate, setMovementDate] = useState(new Date().toISOString().slice(0, 10));
-  const [reason, setReason] = useState(''); const [remarks, setRemarks] = useState('');
+  const [reason, setReason] = useState('');
+  const [remarks, setRemarks] = useState('');
   const [confirmation, setConfirmation] = useState<BagConfirmationValue>(DEFAULT_BAG_CONFIRMATION);
   const [targetConfirmation, setTargetConfirmation] = useState<BagConfirmationValue>(DEFAULT_BAG_CONFIRMATION);
   const [sourceConfirmations, setSourceConfirmations] = useState<Record<string, BagConfirmationValue>>({});
@@ -57,20 +49,12 @@ export function useInternalMovementMergeTab({
   const updateSourceConfirmation = (grnId: string, patch: Partial<BagConfirmationValue>) =>
     setSourceConfirmations((prev) => ({ ...prev, [grnId]: { ...(prev[grnId] ?? DEFAULT_BAG_CONFIRMATION), ...patch } }));
   const repack = useMergeRepackForm();
-  const {
-    destinationChamber,
-    repackMode, repackBagType, repackSmall, repackBig, repackQuantity,
-    repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice, referenceWeight,
-  } = repack;
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [sourceRentSummaries, setSourceRentSummaries] = useState<Record<string, RentSummaryDto>>({});
 
   const targetGrn = useMemo(() => openGrns.find((g) => g.id === targetGrnId) ?? currentGrn, [openGrns, targetGrnId, currentGrn]);
   const targetSeason = useMemo(() => seasonYearForInwardDate(targetGrn.date), [targetGrn.date]);
   const { eligibleSources, futureSeasonCount } = useMemo(
-    () => partitionMergeSources(
-      openGrns, targetGrnId, targetSeason, targetGrn.commodityId, targetGrn.rentType, movementDate, targetGrn.date,
-    ),
+    () => partitionMergeSources(openGrns, targetGrnId, targetSeason, targetGrn.commodityId, targetGrn.rentType, movementDate, targetGrn.date),
     [openGrns, targetGrnId, targetSeason, targetGrn.commodityId, targetGrn.rentType, movementDate, targetGrn.date],
   );
   const recommendedSwitchGrn = useMemo(
@@ -94,135 +78,67 @@ export function useInternalMovementMergeTab({
   const targetCurrentRemaining = targetGrn.closingBags ?? targetGrn.bags;
   const isTargetLoanHold = targetGrn.loanStatus === 'TAKEN';
 
-  useEffect(() => {
-    repack.setDestinationChamber(targetGrn.chamber || '');
-  }, [targetGrn.id, targetGrn.chamber]);
+  useEffect(() => { repack.setDestinationChamber(targetGrn.chamber || ''); }, [targetGrn.id, targetGrn.chamber]);
+  const sourceRentSummaries = useMergeSourceRentSummaries(facilityId ?? currentGrn.facilityId, targetGrn, selectedSources);
 
-  useEffect(() => {
-    const effectiveFacilityId = facilityId ?? currentGrn.facilityId;
-    if (!effectiveFacilityId) return;
-    const allParticipating = [targetGrn, ...selectedSources];
-    for (const grn of allParticipating) {
-      if (grn?.id && !sourceRentSummaries[grn.id]) {
-        requestWithAuth(`/api/facilities/${encodeURIComponent(effectiveFacilityId)}/rent/grn/${encodeURIComponent(grn.id)}`)
-          .then((res) => (res.ok ? res.json() : null))
-          .then((dto: RentSummaryDto | null) => { if (dto) setSourceRentSummaries((prev) => ({ ...prev, [grn.id]: dto })); })
-          .catch(() => {});
-      }
-    }
-  }, [facilityId, currentGrn.facilityId, targetGrn, selectedSources, sourceRentSummaries]);
-
-  const targetCommodity = useMemo(() => commodities?.find((c) => c.id === targetGrn.commodityId), [commodities, targetGrn.commodityId]);
-  const commodityHamaliRate = useMemo(() => {
-    if (!targetCommodity) return 0;
-    return (targetCommodity.isHamaliApplicable ?? (targetCommodity.hamaliRate ?? 0) > 0) ? (targetCommodity.hamaliRate ?? 0) : 0;
-  }, [targetCommodity]);
-
-  const { isRepackRequired, isRepackFilled, actualRepackedBags } =
-    deriveRepackCompositionStatus({ targetGrn, selectedSources, repackMode, repackBagType, repackQuantity, repackSmall, repackBig });
-
-  const repackHamaliCharge = useMemo(() => {
-    if (!repackMode || actualRepackedBags <= 0 || commodityHamaliRate <= 0) return 0;
-    return calculateHamaliAmount(actualRepackedBags, commodityHamaliRate);
-  }, [repackMode, actualRepackedBags, commodityHamaliRate]);
-
-  const { movedSmall, movedBig, effectiveIsHybrid } =
-    deriveMovedAndTargetBags({ selectedSources, sourceConfirmations, repackMode, repackBagType, isRepackFilled, repackSmall, repackBig, repackQuantity, totalSourceBags, targetCurrentRemaining, targetBagType: targetGrn.bagType, actualRepackedBags });
-
-  const resultingBagType = useMemo(() => resolveMergedBagType({
-    targetBagType: targetGrn.bagType,
-    sourceBagTypes: effectiveIsHybrid ? ['Hybrid'] : selectedSources.map((s) => s.bagType),
-    newSmallBags: repackMode ? movedSmall : (targetGrn.smallBags ?? 0) + movedSmall,
-    newBigBags: repackMode ? movedBig : (targetGrn.bigBags ?? 0) + movedBig,
-  }), [targetGrn.bagType, targetGrn.smallBags, targetGrn.bigBags, selectedSources, movedSmall, movedBig, effectiveIsHybrid, repackMode]);
+  const metrics = useMemo(() => deriveMergeWizardMetrics({
+    targetGrn, selectedSources, sourceConfirmations, commodities,
+    repackMode: repack.repackMode, repackBagType: repack.repackBagType, repackQuantity: repack.repackQuantity,
+    repackSmall: repack.repackSmall, repackBig: repack.repackBig, totalSourceBags, targetCurrentRemaining,
+  }), [targetGrn, selectedSources, sourceConfirmations, commodities, repack.repackMode, repack.repackBagType, repack.repackQuantity, repack.repackSmall, repack.repackBig, totalSourceBags, targetCurrentRemaining]);
 
   const handleProceedToStep2 = () => {
     setValidationError(null);
     const err = validateStep2Proceed({ targetGrnId, isTargetLoanHold, targetGrnNumber: targetGrn.grnNumber, targetCurrentRemaining, selectedSourceIds });
     if (err) return setValidationError(err);
-
-    const initialConfirmations: Record<string, BagConfirmationValue> = {};
-    for (const s of selectedSources) initialConfirmations[s.id] = deriveAutoInheritedBagComposition([s], s.closingBags ?? s.bags);
-    setSourceConfirmations(initialConfirmations);
-    setTargetConfirmation(deriveAutoInheritedBagComposition([targetGrn], targetCurrentRemaining));
-    const derived = initialConfirmations[selectedSources[0]?.id] ?? deriveAutoInheritedBagComposition(selectedSources, totalSourceBags);
-    setConfirmation(derived);
-    repack.applyDerivedRepackDefaults(derived);
+    const { initialSourceConfirmations, initialTargetConfirmation, derivedFallback } =
+      buildInitialStep2Confirmations(targetGrn, selectedSources, targetCurrentRemaining, totalSourceBags);
+    setSourceConfirmations(initialSourceConfirmations);
+    setTargetConfirmation(initialTargetConfirmation);
+    setConfirmation(derivedFallback);
+    repack.applyDerivedRepackDefaults(derivedFallback);
     setStep(2);
   };
 
   const handleProceedToStep3 = () => {
     setValidationError(null);
-    const err = validateStep3Proceed({
-      selectedSources, sourceConfirmations, targetGrn, targetConfirmation, targetCurrentRemaining, movementDate,
-    });
+    const err = validateStep3Proceed({ selectedSources, sourceConfirmations, targetGrn, targetConfirmation, targetCurrentRemaining, movementDate });
     if (err) return setValidationError(err);
     setStep(3);
   };
 
-  const handleProceedToStep4 = () => {
-    setValidationError(null);
-    setStep(4);
-  };
+  const handleProceedToStep4 = () => { setValidationError(null); setStep(4); };
 
   const handleMergeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
-    const effectiveChamber = destinationChamber.trim();
-    const totalConsolidatedBags = targetCurrentRemaining + totalSourceBags;
-    const isTargetLiveSubscription = Boolean(
-      targetGrn && movementDate && isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: targetGrn.date, asOfDate: movementDate, rentType: targetGrn.rentType,
-      }),
-    );
+    const effectiveChamber = repack.destinationChamber.trim();
+    const isTargetLiveSubscription = Boolean(targetGrn && movementDate && isEligibleCurrentLiveSubscriptionGrn({ inwardDate: targetGrn.date, asOfDate: movementDate, rentType: targetGrn.rentType }));
     const err = validateMergeSubmit({
-      selectedSourceIds, reason, isTargetLoanHold, targetGrnNumber: targetGrn.grnNumber,
-      destinationChamber: effectiveChamber, repackMode, repackBagType, isRepackFilled,
-      repackSmall, repackBig, repackQuantity, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
-      totalConsolidatedBags, isTargetLiveSubscription,
+      ...repack, selectedSourceIds, reason, isTargetLoanHold, targetGrnNumber: targetGrn.grnNumber,
+      destinationChamber: effectiveChamber, isRepackFilled: metrics.isRepackFilled,
+      totalConsolidatedBags: targetCurrentRemaining + totalSourceBags, isTargetLiveSubscription,
     });
     if (err) return setValidationError(err);
 
     const primaryConf = sourceConfirmations[selectedSources[0]?.id] ?? confirmation;
-    const { effSmall, effBig, effQuantity, effBagPrice, effSeasonalPrice, effMonthlyPrice, effRepackedBagCount, resolvedCategory } =
-      buildMergeExecutionPayload({ repackMode, repackBagType, repackSmall, repackBig, repackQuantity, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice, isRepackFilled, isRepackRequired, movedSmall, movedBig, totalSourceBags, primaryConf });
-
-    const skipTargetComposition = isTargetLiveSubscription || targetGrn.isCompositionVerified;
-    const tSmall = !skipTargetComposition && targetConfirmation.category !== 'Hybrid' && typeof targetConfirmation.smallBags === 'number' ? targetConfirmation.smallBags : undefined;
-    const tBig = !skipTargetComposition && targetConfirmation.category !== 'Hybrid' && typeof targetConfirmation.bigBags === 'number' ? targetConfirmation.bigBags : undefined;
-    const tCat = !skipTargetComposition ? targetConfirmation.category : undefined;
-    const tQty = !skipTargetComposition && targetConfirmation.category === 'Hybrid' ? (typeof targetConfirmation.quantity === 'number' ? targetConfirmation.quantity : targetCurrentRemaining) : undefined;
-    const tPrice = !skipTargetComposition && typeof targetConfirmation.bagPrice === 'number' ? targetConfirmation.bagPrice : undefined;
-    const tSeasonalPrice = !skipTargetComposition && typeof targetConfirmation.seasonalBagPrice === 'number' ? targetConfirmation.seasonalBagPrice : undefined;
-    const tMonthlyPrice = !skipTargetComposition && typeof targetConfirmation.monthlyBagPrice === 'number' ? targetConfirmation.monthlyBagPrice : undefined;
-
-    const formattedSourceConfirmations = formatSourceConfirmations(sourceConfirmations);
-
-    await onExecuteMerge(
-      targetGrnId, selectedSourceIds, reason.trim(), remarks.trim() || undefined, movementDate, 0, effSmall, effBig,
-      typeof referenceWeight === 'number' && referenceWeight > 0 ? referenceWeight : undefined,
-      undefined,
-      undefined,
-      resolvedCategory,
-      effQuantity, effBagPrice, effSeasonalPrice, effMonthlyPrice, repackMode, effRepackedBagCount,
-      effectiveChamber, tSmall, tBig, tCat, tQty, tPrice, tSeasonalPrice, tMonthlyPrice,
-      repack.partyMark.trim() || undefined, (targetGrn.storageMark || targetGrn.grnNumber || '').trim() || undefined,
-      formattedSourceConfirmations,
-    );
+    const args = buildMergeExecuteArgs({
+      targetGrnId, selectedSourceIds, reason, remarks, movementDate, referenceWeight: repack.referenceWeight,
+      effectiveChamber, partyMark: repack.partyMark, targetGrn, targetConfirmation, targetCurrentRemaining,
+      isTargetLiveSubscription, sourceConfirmations,
+      payloadParams: { ...repack, ...metrics, totalSourceBags, primaryConf },
+    });
+    await onExecuteMerge(...args);
   };
-
-  const targetStorageMark = targetGrn.storageMark || targetGrn.grnNumber || '';
 
   return {
     step, setStep, targetGrnId, setTargetGrnId, selectedSourceIds, setSelectedSourceIds,
     movementDate, setMovementDate, reason, setReason, remarks, setRemarks, confirmation, setConfirmation,
     targetConfirmation, setTargetConfirmation, updateTargetConfirmation,
     sourceConfirmations, setSourceConfirmations, updateSourceConfirmation, sourceRentSummaries,
-    ...repack, storageMark: targetStorageMark, validationError, setValidationError, openGrns, targetGrn, targetSeason,
+    ...repack, storageMark: targetGrn.storageMark || targetGrn.grnNumber || '', validationError, setValidationError, openGrns, targetGrn, targetSeason,
     eligibleSources, futureSeasonCount, recommendedSwitchGrn, targetOptions, handleTargetChange, handleToggleSource, handleSwitchTarget: handleTargetChange,
-    selectedSources, totalSourceBags, targetCurrentRemaining, isTargetLoanHold,
-    isRepackFilled, commodityHamaliRate, actualRepackedBags,
-    repackHamaliCharge, movedSmall, movedBig,
-    resultingBagType, handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,
+    selectedSources, totalSourceBags, targetCurrentRemaining, isTargetLoanHold, ...metrics,
+    handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleMergeSubmit,
   };
 }

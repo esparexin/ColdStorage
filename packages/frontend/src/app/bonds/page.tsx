@@ -1,98 +1,29 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import type { Grn, GrnStatus } from '@cold-storage/contracts';
+import React, { useMemo } from 'react';
 import { FilterToolbar, PageHeader } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { DataTable } from '@/components/ui/DataTable';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
-import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import { useFacility } from '@/context/FacilityContext';
 import { BondDetailsModal } from './components/BondDetailsModal';
 import { createBondsColumns } from './components/BondsColumns';
+import { BOND_STATUS_OPTIONS, type BondStatusFilter } from './hooks/bondsFilter.helper';
+import { useBonds } from './hooks/useBonds';
 import styles from './page.module.css';
 
 export default function BondsPage() {
   const { selectedFacilityId, availableFacilities } = useFacility();
-
-  const [grns, setGrns] = useState<Grn[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'' | GrnStatus | 'LOAN_ACTIVE' | 'LOAN_CLEARED'>('');
-  const [page, setPage] = useState(1);
-  const pageSize = 20;
-
-  const [selectedGrn, setSelectedGrn] = useState<Grn | null>(null);
-
-  const fetchGrns = async () => {
-    if (!selectedFacilityId) {
-      setGrns([]);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      // Fetch all GRNs across pages — filter client-side for isBondForLoan
-      const result = await fetchAllFacilityGrns(selectedFacilityId);
-      if (!result.ok) {
-        throw new Error(result.error);
-      }
-      // Only GRNs that are pledged/bonded
-      setGrns(result.items.filter((g) => g.isBondForLoan));
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error loading bonds');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void fetchGrns();
-    setPage(1);
-    setSelectedGrn(null);
-  }, [selectedFacilityId]);
-
-  const filteredGrns = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    return grns.filter((g) => {
-      if (statusFilter === 'LOAN_ACTIVE' && g.loanStatus !== 'TAKEN') return false;
-      if (statusFilter === 'LOAN_CLEARED' && g.loanStatus !== 'CLEARED') return false;
-      if (statusFilter === 'OPEN' && g.status !== 'OPEN') return false;
-      if (statusFilter === 'CLOSED' && g.status !== 'CLOSED') return false;
-      if (!term) return true;
-      // grnNumber is the sole business key, so it leads the search. Bond # is
-      // reference-only and deliberately excluded as a search key.
-      return (
-        g.grnNumber.toLowerCase().includes(term) ||
-        g.customerName.toLowerCase().includes(term) ||
-        (Boolean(g.loanBankName) && g.loanBankName!.toLowerCase().includes(term)) ||
-        (Boolean(g.loanReferenceNumber) && g.loanReferenceNumber!.toLowerCase().includes(term))
-      );
-    });
-  }, [grns, searchTerm, statusFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredGrns.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pagedGrns = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filteredGrns.slice(start, start + pageSize);
-  }, [filteredGrns, safePage, pageSize]);
-
-  // Bond details render from the already-loaded list entity, so opening a bond needs no
-  // extra round-trip. Movement history is a GRN Stock concern and is not fetched here.
-  const handleOpenDetail = (grn: Grn) => {
-    setSelectedGrn(grn);
-  };
+  const bonds = useBonds(selectedFacilityId);
 
   const currentFacilityName =
     availableFacilities.find((f) => f.id === selectedFacilityId)?.name || 'Cold Storage Facility';
 
+  // Bond details render from the already-loaded list entity, so opening a bond needs no
+  // extra round-trip. Movement history is a GRN Stock concern and is not fetched here.
   const columns = useMemo(
-    () => createBondsColumns({ onOpenDetail: handleOpenDetail }),
-    [selectedFacilityId],
+    () => createBondsColumns({ onOpenDetail: bonds.setSelectedGrn }),
+    [bonds.setSelectedGrn],
   );
 
   return (
@@ -102,18 +33,15 @@ export default function BondsPage() {
         subtitle={`Bond / Lien details by customer and GRN (${currentFacilityName})`}
       />
 
-      {error && <Banner message={error} id="bonds-error" />}
+      {bonds.error && <Banner message={bonds.error} id="bonds-error" />}
 
       {!selectedFacilityId ? (
         <FeedbackStates.Empty message="Please select a facility from the header to view Bonds." />
       ) : (
         <>
           <FilterToolbar
-            searchValue={searchTerm}
-            onSearchChange={(v) => {
-              setSearchTerm(v);
-              setPage(1);
-            }}
+            searchValue={bonds.searchTerm}
+            onSearchChange={bonds.setSearchTerm}
             searchPlaceholder="Search GRN #, Customer, Lien Holder, Reference..."
             searchAriaLabel="Search Bonds"
             searchInputId="bonds-search-input"
@@ -121,57 +49,41 @@ export default function BondsPage() {
               {
                 id: 'bonds-status-filter',
                 ariaLabel: 'Filter by Bond Status',
-                value: statusFilter,
-                onChange: (v) => {
-                  setStatusFilter(v as typeof statusFilter);
-                  setPage(1);
-                },
-                options: [
-                  { value: '', label: 'All Bonds' },
-                  { value: 'LOAN_ACTIVE', label: 'Loan Active (Hold)' },
-                  { value: 'LOAN_CLEARED', label: 'Loan Cleared' },
-                  { value: 'OPEN', label: 'GRN Open' },
-                  { value: 'CLOSED', label: 'GRN Closed' },
-                ],
+                value: bonds.statusFilter,
+                onChange: (v) => bonds.setStatusFilter(v as BondStatusFilter),
+                options: BOND_STATUS_OPTIONS,
               },
             ]}
-            onReset={() => {
-              setSearchTerm('');
-              setStatusFilter('');
-              setPage(1);
-            }}
-            hasActiveFilters={Boolean(searchTerm || statusFilter)}
+            onReset={bonds.resetFilters}
+            hasActiveFilters={Boolean(bonds.searchTerm || bonds.statusFilter)}
           />
 
           <DataTable
             columns={columns}
-            rows={pagedGrns}
+            rows={bonds.pagedGrns}
             rowKey={(row) => row.id}
             caption={`Bond / Lien Details for ${currentFacilityName}`}
-            loading={loading}
+            loading={bonds.loading}
             loadingLabel="Loading bonds..."
             emptyMessage={
-              searchTerm || statusFilter
+              bonds.searchTerm || bonds.statusFilter
                 ? 'No bonds match the current search filters.'
                 : `No bond GRNs recorded for ${currentFacilityName} yet.`
             }
             pagination={{
-              page: safePage,
-              pageSize,
-              totalPages,
-              totalRecords: filteredGrns.length,
-              onPageChange: setPage,
+              page: bonds.page,
+              pageSize: bonds.pageSize,
+              totalPages: bonds.totalPages,
+              totalRecords: bonds.filteredGrns.length,
+              onPageChange: bonds.setPage,
             }}
-            onRowClick={handleOpenDetail}
+            onRowClick={bonds.setSelectedGrn}
           />
         </>
       )}
 
-      {selectedGrn && (
-        <BondDetailsModal
-          selectedGrn={selectedGrn}
-          onClose={() => setSelectedGrn(null)}
-        />
+      {bonds.selectedGrn && (
+        <BondDetailsModal selectedGrn={bonds.selectedGrn} onClose={() => bonds.setSelectedGrn(null)} />
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import type { TransferPaymentDecision } from '@cold-storage/contracts';
+import type { Grn, OutwardBagCategory, TransferPaymentDecision } from '@cold-storage/contracts';
 
 export function formatTransferComposition(params: {
   isHybrid: boolean;
@@ -40,4 +40,70 @@ export function formatTransferSettlement(params: {
   const target = params.newCustomerName ? `against ${params.newCustomerName}` : 'against new customer';
   return `Pay Later (Rent bill generated ${target})`;
 }
+
+export interface TransferOverviewRow {
+  label: string;
+  value: string;
+  badgeVariant?: 'neutral';
+  boldValue?: boolean;
+  primaryValue?: boolean;
+  dashedTop?: boolean;
+}
+
+export function buildTransferOverviewRows(params: {
+  currentGrn: Grn;
+  newCustomerName?: string;
+  remainingBags: number;
+  confirmedSmallBags?: number | '';
+  confirmedBigBags?: number | '';
+  isHybrid: boolean;
+  resolvedChamber: string;
+  hamaliRate?: number | null;
+  hamaliAmount?: number;
+  assessedRent: number;
+  totalPaid: number;
+  effectiveDue: number;
+  decision: TransferPaymentDecision;
+  movementDate: string;
+}): TransferOverviewRow[] {
+  const { currentGrn, isHybrid, remainingBags, confirmedSmallBags, confirmedBigBags } = params;
+  const totalLabor = params.hamaliAmount ?? 0;
+  const totalApplicableRent = params.assessedRent + totalLabor;
+  const rows: TransferOverviewRow[] = [
+    { label: 'GRN Number:', value: currentGrn.grnNumber, boldValue: true },
+    { label: 'Previous Owner:', value: currentGrn.customerName },
+    { label: 'New Owner:', value: params.newCustomerName || '', primaryValue: true, boldValue: true },
+    { label: 'Transfer Date:', value: params.movementDate },
+    { label: 'Destination Chamber:', value: params.resolvedChamber, boldValue: true },
+    { label: 'Storage Mark:', value: currentGrn.storageMark || currentGrn.grnNumber },
+    { label: 'Party Mark:', value: currentGrn.partyMark || 'None' },
+  ];
+  if (typeof currentGrn.totalBagsWeight === 'number' && currentGrn.totalBagsWeight > 0) {
+    rows.push({ label: 'Total Weight:', value: `${currentGrn.totalBagsWeight} kg` });
+  }
+  rows.push(
+    { label: 'Updated Total Bags:', value: `${remainingBags} Bags` },
+    { label: 'Confirmed Bag Type:', value: isHybrid ? 'Hybrid' : 'S/B', badgeVariant: 'neutral' },
+    {
+      label: 'Bag Composition:',
+      value: formatTransferComposition({ isHybrid, remainingBags, confirmedSmallBags, confirmedBigBags }),
+    },
+    { label: 'Applicable Hamali:', value: formatTransferHamali({ hamaliRate: params.hamaliRate, hamaliAmount: totalLabor }) },
+    { label: 'Total Rent Assessed:', value: `₹${totalApplicableRent.toLocaleString('en-IN')}`, dashedTop: true },
+    { label: 'Already Paid:', value: `₹${params.totalPaid.toLocaleString('en-IN')}` },
+    { label: 'Outstanding Balance:', value: `₹${params.effectiveDue.toLocaleString('en-IN')}`, boldValue: true },
+    {
+      label: 'Settlement Decision:',
+      value: formatTransferSettlement({
+        effectiveDue: params.effectiveDue,
+        decision: params.decision,
+        newCustomerName: params.newCustomerName,
+      }),
+      dashedTop: true,
+    },
+  );
+  return rows;
+}
+
+export type { OutwardBagCategory };
 

@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { BagType, Commodity, Customer, Grn, LoanStatus, RentType } from '@cold-storage/contracts';
-import { requestWithAuth } from '@/lib/api-client';
+import { parseNumericInput, toDateInput } from './createGrnForm.helper';
 import {
-  buildCreateGrnPayload,
-  buildEditGrnPayload,
-  focusField,
-  GRN_FIELD_ID_MAP,
-  parseNumericInput,
-  toDateInput,
-  validateCreateGrnForm,
-} from './createGrnForm.helper';
-import { handleEditGrnSubmit, submitCreateGrn } from './grnFormSubmit.helper';
-import {
-  formatGrnDuplicateError,
-  isDuplicateGrnError,
-  useLiveGrnValidation,
-} from './useLiveGrnValidation';
+  computeGrnFormDirty,
+  fetchNextGrnSuggestion,
+  handleCreateGrnSubmit,
+  handleEditGrnSubmit,
+} from './grnFormSubmit.helper';
+import { useLiveGrnValidation } from './useLiveGrnValidation';
 
 export { parseNumericInput };
 
@@ -56,9 +48,8 @@ export function useCreateGrnForm(
   useEffect(() => {
     let active = true;
     if (!isEdit && facilityId) {
-      requestWithAuth(`/api/facilities/${encodeURIComponent(facilityId)}/grns/next-grn-number`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((d: { lastCreatedGrn?: string | null; nextGrn?: string } | null) => {
+      fetchNextGrnSuggestion(facilityId)
+        .then((d) => {
           if (!active || !d?.nextGrn) return;
           setLastCreatedGrn(d.lastCreatedGrn ?? null);
           setSuggestedGrnNumber(d.nextGrn);
@@ -78,131 +69,48 @@ export function useCreateGrnForm(
   };
 
   const { isGrnInvalid, handleGrnBlur } = useLiveGrnValidation({
-    facilityId,
-    createGrnNumber,
-    isEdit,
-    fieldError: fieldErrors.grnNumber,
-    setFieldErrors,
+    facilityId, createGrnNumber, isEdit, fieldError: fieldErrors.grnNumber, setFieldErrors,
   });
 
-  const handleBagsChange = (val: number | '') => {
-    setCreateBags(val);
-    clearFieldError('bags');
-  };
-
+  const handleBagsChange = (val: number | '') => { setCreateBags(val); clearFieldError('bags'); };
   const handleBagTypeChange = (type: BagType | '') => {
     setCreateBagType(type);
     clearFieldError('bagType');
     clearFieldError('smallBags');
     clearFieldError('bigBags');
   };
-  const handleSmallBagsChange = (val: number | '') => {
-    setCreateSmallBags(val);
-    clearFieldError('smallBags');
-  };
-  const handleBigBagsChange = (val: number | '') => {
-    setCreateBigBags(val);
-    clearFieldError('bigBags');
-  };
+  const handleSmallBagsChange = (val: number | '') => { setCreateSmallBags(val); clearFieldError('smallBags'); };
+  const handleBigBagsChange = (val: number | '') => { setCreateBigBags(val); clearFieldError('bigBags'); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isEdit && initialGrn) {
       await handleEditGrnSubmit({
         facilityId, initialGrn, guardState, createChamber, createCustomerId,
-        createDate, createCommodityId, createBags,
-        createBagType: initialGrn.bagType,
-        createRentType,
-        createRentMonths: initialGrn.rentMonths ?? '',
-        createRentAmount: initialGrn.rentAmount ?? '',
-        createBagPrice: initialGrn.bagPrice ?? '',
-        createSmallBagPrice: initialGrn.smallBagPrice ?? '',
-        createBigBagPrice: initialGrn.bigBagPrice ?? '',
+        createDate, createCommodityId, createBags, createBagType: initialGrn.bagType,
+        createRentType, createRentMonths: initialGrn.rentMonths ?? '',
+        createRentAmount: initialGrn.rentAmount ?? '', createBagPrice: initialGrn.bagPrice ?? '',
+        createSmallBagPrice: initialGrn.smallBagPrice ?? '', createBigBagPrice: initialGrn.bigBagPrice ?? '',
         createTotalBagsWeight: initialGrn.totalBagsWeight ?? '',
         createPartyMark, createVehicleNumber, createRemarks, structuralLocked, onSuccess,
         setFieldErrors, setModalError, setSubmitting,
       });
       return;
     }
-
-    if (isGrnInvalid) {
-      if (!createGrnNumber.trim() || createGrnNumber.trim().length !== 4) {
-        setFieldErrors((prev) => ({ ...prev, grnNumber: 'GRN must be exactly 4 digits (numbers only)' }));
-      }
-      setModalError(null);
-      focusField('create-gr-number');
-      return;
-    }
-
-    const { errors, parsedChamber, normalizedVehicle } = validateCreateGrnForm({
-      createCustomerId, createCommodityId, createChamber, createBags,
-      createBagType, createSmallBags, createBigBags,
+    await handleCreateGrnSubmit({
+      facilityId, isGrnInvalid, createDate, createCustomerId, createCommodityId,
+      createChamber, createBags, createBagType, createSmallBags, createBigBags,
       createGrnNumber, createRentType, createPartyMark, createVehicleNumber,
+      createRemarks, isBondForLoan, loanStatus, onSuccess,
+      setFieldErrors, setModalError, setSubmitting,
     });
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      setModalError(null);
-      const firstKey = Object.keys(errors)[0];
-      focusField(GRN_FIELD_ID_MAP[firstKey] ?? firstKey);
-      return;
-    }
-
-    setSubmitting(true);
-    setModalError(null);
-    setFieldErrors({});
-
-    try {
-      const todayStr = new Date().toISOString().split('T')[0];
-      const inwardDate = createDate === todayStr ? new Date() : new Date(`${createDate}T00:00:00`);
-      const payload = buildCreateGrnPayload({
-        facilityId, inwardDate, grnNumber: createGrnNumber.trim(),
-        customerId: createCustomerId, commodityId: createCommodityId,
-        chamber: parsedChamber ?? createChamber, bags: Number(createBags),
-        bagType: createBagType,
-        smallBags: typeof createSmallBags === 'number' ? createSmallBags : undefined,
-        bigBags: typeof createBigBags === 'number' ? createBigBags : undefined,
-        rentType: createRentType,
-        partyMark: createPartyMark,
-        vehicleNumber: normalizedVehicle, remarks: createRemarks,
-        isBondForLoan, loanStatus,
-      });
-
-      const created = await submitCreateGrn(facilityId, payload);
-      onSuccess(created);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to create GRN';
-      if (isDuplicateGrnError(msg)) {
-        setFieldErrors((prev) => ({
-          ...prev,
-          grnNumber: msg.includes('already exists for this facility')
-            ? msg
-            : formatGrnDuplicateError(createGrnNumber),
-        }));
-        setModalError(null);
-        focusField('create-gr-number');
-      } else {
-        setModalError(msg);
-        focusField('grn-modal-error');
-      }
-    } finally {
-      setSubmitting(false);
-    }
   };
 
-  const isDirty = isEdit && initialGrn
-    ? buildEditGrnPayload({
-        initialGrn, structuralLocked, createCustomerId, createDate, createCommodityId,
-        createChamber, createBags, createBagType: initialGrn.bagType, createRentType,
-        createRentMonths: initialGrn.rentMonths ?? '', createRentAmount: initialGrn.rentAmount ?? '',
-        createBagPrice: initialGrn.bagPrice ?? '', createSmallBagPrice: initialGrn.smallBagPrice ?? '',
-        createBigBagPrice: initialGrn.bigBagPrice ?? '', createTotalBagsWeight: initialGrn.totalBagsWeight ?? '',
-        createPartyMark, createVehicleNumber, createRemarks,
-      }).hasChanges
-    : Boolean(
-        createGrnNumber.trim() || createCustomerId || createCommodityId || createBags ||
-        createPartyMark.trim() || createVehicleNumber.trim() || createRemarks.trim() || isBondForLoan,
-      );
+  const isDirty = computeGrnFormDirty({
+    isEdit, initialGrn, structuralLocked, createCustomerId, createDate,
+    createCommodityId, createChamber, createBags, createRentType,
+    createGrnNumber, createPartyMark, createVehicleNumber, createRemarks, isBondForLoan,
+  });
 
   return {
     createDate, setCreateDate,
@@ -215,14 +123,11 @@ export function useCreateGrnForm(
       if (comm?.seasonDuration === 'Seasonal' && createRentType === 'Seasonal_3M') setCreateRentType('Seasonal');
     },
     createChamber, setCreateChamber: (value: string) => { setCreateChamber(value); clearFieldError('chamber'); },
-    createBags, handleBagsChange,
-    createBagType, handleBagTypeChange,
-    createSmallBags, handleSmallBagsChange,
-    createBigBags, handleBigBagsChange,
+    createBags, handleBagsChange, createBagType, handleBagTypeChange,
+    createSmallBags, handleSmallBagsChange, createBigBags, handleBigBagsChange,
     createRentType, handleRentTypeChange: (val: RentType) => { setCreateRentType(val); },
     createGrnNumber, setCreateGrnNumber: (val: string) => {
-      const digitsOnly = val.replace(/\D/g, '').slice(0, 4);
-      setCreateGrnNumber(digitsOnly);
+      setCreateGrnNumber(val.replace(/\D/g, '').slice(0, 4));
       clearFieldError('grnNumber');
     },
     lastCreatedGrn, suggestedGrnNumber,
