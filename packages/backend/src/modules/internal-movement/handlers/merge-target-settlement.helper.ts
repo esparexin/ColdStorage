@@ -5,12 +5,14 @@ import {
   extensionSnapshotDate,
   isHybridBagCategory,
   resolveCompletedMergePeriods,
+  resolveEffectiveGrnRentType,
   resolvePeriodEffectiveRate,
   seasonYearForInwardDate,
   toExcludedPeriodKeys,
   type BagType,
   type ExtensionPeriod,
   type MergeGrnInput,
+  type RentType,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
@@ -35,12 +37,22 @@ export interface FinalizeTargetCompletedPeriodsParams {
 /** Idempotently finalizes completed pre-merge periods on the surviving Target GRN before updating stock/rates. */
 export async function finalizeTargetCompletedMergePeriods(
   params: FinalizeTargetCompletedPeriodsParams,
-): Promise<{ createdCount: number; totalExtensionAmount: number; lockHamaliRate?: number; lockHamaliAmount?: number }> {
+): Promise<{
+  createdCount: number;
+  totalExtensionAmount: number;
+  lockHamaliRate?: number;
+  lockHamaliAmount?: number;
+  effectiveTargetRentType: RentType;
+  repackFallbackRates: { smallRate: number; bigRate: number } | null;
+}> {
   const {
     facilityId, targetGrn, input, confirmedSmallBags, confirmedBigBags, confirmedTotalBags,
     moveDate, userId, session,
   } = params;
 
+  const effectiveTargetRentType = resolveEffectiveGrnRentType({
+    rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: moveDate,
+  });
   const isTargetHybrid =
     targetGrn.bagType === 'Hybrid' ||
     input.targetBagType === 'Hybrid' ||
@@ -52,7 +64,7 @@ export async function finalizeTargetCompletedMergePeriods(
   let createdCount = 0;
   let totalExtensionAmount = 0;
 
-  if (targetGrn.rentType === 'Seasonal' && confirmedTotalBags > 0) {
+  if (effectiveTargetRentType === 'Seasonal' && confirmedTotalBags > 0) {
     const existing = await rentExtensionRepository.findExtensionsByGrn(facilityId, targetGrn.id, session);
     const billedKeys = toExcludedPeriodKeys(existing);
     const { completedPeriods } = resolveCompletedMergePeriods({
@@ -62,14 +74,29 @@ export async function finalizeTargetCompletedMergePeriods(
     const legacySingle =
       targetGrn.bagPrice ??
       deriveBagPrice({
-        rentType: targetGrn.rentType, bags: targetGrn.bags, bagPrice: targetGrn.bagPrice,
+        rentType: effectiveTargetRentType, bags: targetGrn.bags, bagPrice: targetGrn.bagPrice,
         rentMonths: targetGrn.rentMonths ?? null, rentAmount: targetGrn.rentAmount,
       }) ??
       null;
 
     for (const p of completedPeriods) {
-      if (p.period === 'SEASON' && p.seasonYear === originSeason && (targetGrn.rentAmount ?? 0) > 0) continue;
       if (existing.some((e) => e.seasonYear === p.seasonYear && e.period === p.period)) continue;
+      if (p.period === 'SEASON' && p.seasonYear === originSeason && (targetGrn.rentAmount ?? 0) > 0) {
+        // When repacking updates targetGrn.rentAmount for the new active period, preserve the completed origin SEASON bill.
+        if (!input.isRepackSelected) continue;
+        const seasonAmt = Number(targetGrn.rentAmount);
+        await RentExtensionModel.create([{
+          id: `re-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
+          seasonYear: p.seasonYear, period: 'SEASON', snapshotDate: extensionSnapshotDate(p.seasonYear, 'SEASON'),
+          snapshotBags: confirmedTotalBags, bagRate: Number((seasonAmt / confirmedTotalBags).toFixed(2)),
+          calculatedAmount: seasonAmt, manualAmount: null, finalAmount: seasonAmt,
+          overrideReason: 'Historical origin season preserved prior to merge repacking',
+          overriddenBy: null, overriddenAt: null, finalizedBy: userId, finalizedAt: moveDate,
+        }], { session });
+        createdCount += 1;
+        totalExtensionAmount = Number((totalExtensionAmount + seasonAmt).toFixed(2));
+        continue;
+      }
 
       const overrideRate =
         p.period === 'SEASON'
@@ -115,5 +142,20 @@ export async function finalizeTargetCompletedMergePeriods(
     }
   }
 
-  return { createdCount, totalExtensionAmount, lockHamaliRate, lockHamaliAmount };
+  const needsRateFallback = Boolean(
+    input.isRepackSelected &&
+    seasonYearForInwardDate(targetGrn.date) < seasonYearForInwardDate(moveDate) &&
+    (targetGrn.rentAmount ?? 0) > 0 &&
+    targetGrn.smallBagPrice == null && targetGrn.bigBagPrice == null && targetGrn.bagPrice == null,
+  );
+  const repackFallbackRates = needsRateFallback
+    ? await commodityRateService.resolvePeriodPair(
+      targetGrn.commodityId, effectiveTargetRentType === 'Monthly' ? 'JANUARY' : 'SEASON', null,
+    )
+    : null;
+
+  return {
+    createdCount, totalExtensionAmount, lockHamaliRate, lockHamaliAmount,
+    effectiveTargetRentType, repackFallbackRates,
+  };
 }

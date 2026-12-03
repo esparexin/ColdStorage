@@ -6,37 +6,14 @@ import {
 } from '@cold-storage/contracts';
 
 export interface BuildMergeTargetUpdatesParams {
-  destinationChamber: string;
-  resultingBagType: BagType;
-  newBags: number;
-  newSmall: number;
-  newBig: number;
-  newIsCompositionVerified: boolean;
-  newRentAmount: number;
-  moveDate: Date;
-  actualMovedBags: number;
-  totalMovedBags: number;
-  totalMovedSmall: number;
-  totalMovedBig: number;
-  repackVariance: number;
-  repackHamaliCharge: number;
-  repackHamaliBags: number;
-  repackHamaliRate: number;
-  lockTargetHamaliRate?: number;
-  lockTargetHamaliAmount?: number;
-  finalCarriedRent: number;
-  totalSourcePendingRent: number;
-  sourceSummaries: string[];
-  mergeInvoiceNumber: string;
-  targetGrn: {
-    remarks?: string | null;
-    storageMark?: string | null;
-    partyMark?: string | null;
-    hamaliAmount?: number | null;
-    hamaliRate?: number | null;
-    bags?: number | null;
-    rentType?: string | null;
-  };
+  destinationChamber: string; resultingBagType: BagType; newBags: number; newSmall: number; newBig: number;
+  newIsCompositionVerified: boolean; newRentAmount: number; moveDate: Date; actualMovedBags: number;
+  totalMovedBags: number; totalMovedSmall: number; totalMovedBig: number; repackVariance: number;
+  repackHamaliCharge: number; repackHamaliBags: number; repackHamaliRate: number;
+  lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
+  repackFallbackRates?: { smallRate: number; bigRate: number } | null;
+  finalCarriedRent: number; totalSourcePendingRent: number; sourceSummaries: string[]; mergeInvoiceNumber: string;
+  targetGrn: { remarks?: string | null; storageMark?: string | null; partyMark?: string | null; hamaliAmount?: number | null; hamaliRate?: number | null; bags?: number | null; rentType?: string | null };
   input: MergeGrnInput;
 }
 
@@ -46,25 +23,10 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
   targetUpdateFields: Record<string, unknown>;
 } {
   const {
-    destinationChamber,
-    resultingBagType,
-    newBags,
-    newSmall,
-    newBig,
-    newIsCompositionVerified,
-    newRentAmount,
-    moveDate,
-    actualMovedBags,
-    totalMovedBags,
-    totalMovedSmall,
-    totalMovedBig,
-    repackVariance,
-    repackHamaliCharge,
-    repackHamaliBags,
-    repackHamaliRate,
-    lockTargetHamaliRate,
-    lockTargetHamaliAmount,
-    finalCarriedRent,
+    destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
+    newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig,
+    repackVariance, repackHamaliCharge, repackHamaliBags, repackHamaliRate,
+    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, finalCarriedRent,
     totalSourcePendingRent,
     sourceSummaries,
     mergeInvoiceNumber,
@@ -121,7 +83,8 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
   }
 
   if (input.isRepackSelected && isHybrid) {
-    const hybridRate = targetGrn.rentType === 'Monthly'
+    const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
+    const hybridRate = activeRentType === 'Monthly'
       ? (input.repackMonthlyBagPrice ?? input.repackBagPrice ?? input.repackSeasonalBagPrice)
       : (input.repackSeasonalBagPrice ?? input.repackBagPrice ?? input.repackMonthlyBagPrice);
     if (typeof hybridRate === 'number' && hybridRate > 0) {
@@ -129,6 +92,9 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
       targetUpdateFields.smallBagPrice = null;
       targetUpdateFields.bigBagPrice = null;
     }
+  } else if (input.isRepackSelected && !isHybrid && repackFallbackRates) {
+    targetUpdateFields.smallBagPrice = repackFallbackRates.smallRate;
+    targetUpdateFields.bigBagPrice = repackFallbackRates.bigRate;
   }
 
   if (input.partyMark?.trim()) targetUpdateFields.partyMark = input.partyMark.trim();
