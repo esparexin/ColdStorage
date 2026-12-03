@@ -1,6 +1,25 @@
-import type { OperationalBagType, OutwardBagCategory, SourceBagConfirmation } from '@cold-storage/contracts';
+import type {
+  Grn,
+  OperationalBagType,
+  OutwardBagCategory,
+  PaymentMode,
+  SourceBagConfirmation,
+} from '@cold-storage/contracts';
 import { isHybridBagCategory } from '@cold-storage/contracts';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
+
+export type MergeExecuteHandler = (
+  targetGrnId: string, sourceGrnIds: string[], reason: string, remarks?: string, movementDate?: string,
+  additionalRentAmount?: number, repackedSmallBags?: number, repackedBigBags?: number, referenceWeight?: number,
+  sourcePaymentAmount?: number, sourcePaymentMode?: PaymentMode, sourceBagCategory?: OutwardBagCategory,
+  sourceQuantity?: number, sourceBagPrice?: number, sourceSeasonalBagPrice?: number, sourceMonthlyBagPrice?: number,
+  isRepackSelected?: boolean, repackedBagCount?: number, destinationChamber?: string,
+  targetSmallBags?: number, targetBigBags?: number, targetBagCategory?: OutwardBagCategory,
+  targetQuantity?: number, targetBagPrice?: number, targetSeasonalBagPrice?: number,
+  targetMonthlyBagPrice?: number,
+  partyMark?: string, storageMark?: string,
+  sourceConfirmations?: Record<string, SourceBagConfirmation>,
+) => Promise<void>;
 
 export interface MergeExecutionPayloadParams {
   repackMode: boolean;
@@ -115,4 +134,62 @@ export function formatSourceConfirmations(
     };
   }
   return formatted;
+}
+
+/** Derives target GRN composition/pricing fields for merge submission when target confirmation is editable. */
+export function buildTargetMergeExecutionFields(params: {
+  isTargetLiveSubscription: boolean;
+  targetGrn: Pick<Grn, 'isCompositionVerified'>;
+  targetConfirmation: BagConfirmationValue;
+  targetCurrentRemaining: number;
+}) {
+  const { isTargetLiveSubscription, targetGrn, targetConfirmation, targetCurrentRemaining } = params;
+  const skipTargetComposition = isTargetLiveSubscription || targetGrn.isCompositionVerified;
+  return {
+    tSmall: !skipTargetComposition && targetConfirmation.category !== 'Hybrid' && typeof targetConfirmation.smallBags === 'number' ? targetConfirmation.smallBags : undefined,
+    tBig: !skipTargetComposition && targetConfirmation.category !== 'Hybrid' && typeof targetConfirmation.bigBags === 'number' ? targetConfirmation.bigBags : undefined,
+    tCat: !skipTargetComposition ? targetConfirmation.category : undefined,
+    tQty: !skipTargetComposition && targetConfirmation.category === 'Hybrid' ? (typeof targetConfirmation.quantity === 'number' ? targetConfirmation.quantity : targetCurrentRemaining) : undefined,
+    tPrice: !skipTargetComposition && typeof targetConfirmation.bagPrice === 'number' ? targetConfirmation.bagPrice : undefined,
+    tSeasonalPrice: !skipTargetComposition && typeof targetConfirmation.seasonalBagPrice === 'number' ? targetConfirmation.seasonalBagPrice : undefined,
+    tMonthlyPrice: !skipTargetComposition && typeof targetConfirmation.monthlyBagPrice === 'number' ? targetConfirmation.monthlyBagPrice : undefined,
+  };
+}
+
+/** Builds the ordered positional argument tuple expected by MergeExecuteHandler. */
+export function buildMergeExecuteArgs(params: {
+  targetGrnId: string;
+  selectedSourceIds: string[];
+  reason: string;
+  remarks: string;
+  movementDate: string;
+  referenceWeight: number | '';
+  effectiveChamber: string;
+  partyMark: string;
+  targetGrn: Pick<Grn, 'isCompositionVerified' | 'storageMark' | 'grnNumber'>;
+  targetConfirmation: BagConfirmationValue;
+  targetCurrentRemaining: number;
+  isTargetLiveSubscription: boolean;
+  sourceConfirmations: Record<string, BagConfirmationValue>;
+  payloadParams: MergeExecutionPayloadParams;
+}): Parameters<MergeExecuteHandler> {
+  const {
+    targetGrnId, selectedSourceIds, reason, remarks, movementDate, referenceWeight,
+    effectiveChamber, partyMark, targetGrn, targetConfirmation, targetCurrentRemaining,
+    isTargetLiveSubscription, sourceConfirmations, payloadParams,
+  } = params;
+  const p = buildMergeExecutionPayload(payloadParams);
+  const t = buildTargetMergeExecutionFields({
+    isTargetLiveSubscription, targetGrn, targetConfirmation, targetCurrentRemaining,
+  });
+  return [
+    targetGrnId, selectedSourceIds, reason.trim(), remarks.trim() || undefined, movementDate, 0,
+    p.effSmall, p.effBig,
+    typeof referenceWeight === 'number' && referenceWeight > 0 ? referenceWeight : undefined,
+    undefined, undefined, p.resolvedCategory, p.effQuantity, p.effBagPrice, p.effSeasonalPrice,
+    p.effMonthlyPrice, payloadParams.repackMode, p.effRepackedBagCount, effectiveChamber,
+    t.tSmall, t.tBig, t.tCat, t.tQty, t.tPrice, t.tSeasonalPrice, t.tMonthlyPrice,
+    partyMark.trim() || undefined, (targetGrn.storageMark || targetGrn.grnNumber || '').trim() || undefined,
+    formatSourceConfirmations(sourceConfirmations),
+  ];
 }

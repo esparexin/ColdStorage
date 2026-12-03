@@ -1,136 +1,21 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import React, { Suspense } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import type { Commodity, Grn, InternalMovementRecord, OutwardBagCategory, PaymentMode, RentPayment, SourceBagConfirmation } from '@cold-storage/contracts';
 import { Banner, Button, FeedbackStates } from '@/components/ui';
 import { ACCESS_MESSAGES, EMPTY_MESSAGES, ERROR_TITLES, LOADING_LABELS } from '@/components/ui/stateCopy';
-import { useFacility } from '@/context/FacilityContext';
-import { usePermissions } from '@/hooks/usePermissions';
-import { requestWithAuth } from '@/lib/api-client';
-import { cachedRequestWithAuth } from '@/lib/api-cache';
-import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
-import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import { InternalMovementMergeTab } from '../components/InternalMovementMergeTab';
-import { buildMergePayload } from '../components/internalMovementPayload.helper';
-import { findForwardMergeTarget } from '../components/mergeEligibility.helper';
 import { MergeSuccessCard } from './MergeSuccessCard';
+import { useGrnMergePage } from './useGrnMergePage';
 import styles from './page.module.css';
 
 function MergeScreenContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const { selectedFacilityId, availableFacilities } = useFacility();
-  const { hasPermission } = usePermissions();
-  const canMerge = hasPermission('grn:correct');
-
-  const [grns, setGrns] = useState<Grn[]>([]);
-  const [commodities, setCommodities] = useState<Commodity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [mergedTarget, setMergedTarget] = useState<Grn | null>(null);
-  const [mergedMovement, setMergedMovement] = useState<InternalMovementRecord | null>(null);
-  const [mergedPayment, setMergedPayment] = useState<RentPayment | null>(null);
-
-  const fetchMergeData = useCallback(async () => {
-    if (!selectedFacilityId || !canMerge) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const [grnResult, commRes] = await Promise.all([
-        fetchAllFacilityGrns(selectedFacilityId, { status: 'OPEN' }),
-        cachedRequestWithAuth('/api/commodities'),
-      ]);
-      const commData = await parseApiResponse<{ items?: Commodity[]; commodities?: Commodity[] }>(commRes);
-      if (!grnResult.ok) throw new Error(grnResult.error);
-      setGrns(grnResult.items);
-      if (commData.ok) {
-        setCommodities(commData.data.items ?? commData.data.commodities ?? []);
-      }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load GRNs for merge');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedFacilityId, canMerge]);
-
-  useEffect(() => { void fetchMergeData(); }, [fetchMergeData]);
-
-  const targetIdParam = searchParams.get('targetId');
-  const sourceIdParam = searchParams.get('sourceId');
-
-  const initialTargetGrn = React.useMemo(() => {
-    if (targetIdParam) {
-      const found = grns.find((g) => g.id === targetIdParam);
-      if (found) return found;
-    }
-    if (sourceIdParam) {
-      const sourceGrn = grns.find((g) => g.id === sourceIdParam);
-      if (sourceGrn) {
-        const forwardTarget = findForwardMergeTarget(sourceGrn, grns);
-        if (forwardTarget) return forwardTarget;
-      }
-    }
-    return grns[0] ?? null;
-  }, [grns, targetIdParam, sourceIdParam]);
-
-  const handleExecuteMerge = async (
-    targetGrnId: string, sourceGrnIds: string[], reason: string, remarks?: string,
-    movementDate?: string, additionalRentAmount?: number, repackedSmallBags?: number,
-    repackedBigBags?: number, referenceWeight?: number, sourcePaymentAmount?: number,
-    sourcePaymentMode?: PaymentMode, sourceBagCategory?: OutwardBagCategory,
-    sourceQuantity?: number, sourceBagPrice?: number, sourceSeasonalBagPrice?: number,
-    sourceMonthlyBagPrice?: number, isRepackSelected?: boolean, repackedBagCount?: number,
-    destinationChamber?: string,
-    targetSmallBags?: number, targetBigBags?: number, targetBagCategory?: OutwardBagCategory,
-    targetQuantity?: number, targetBagPrice?: number, targetSeasonalBagPrice?: number,
-    targetMonthlyBagPrice?: number,
-    partyMark?: string, storageMark?: string,
-    sourceConfirmations?: Record<string, SourceBagConfirmation>,
-  ) => {
-    if (!selectedFacilityId || submitting) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await requestWithAuth(
-        `/api/facilities/${encodeURIComponent(selectedFacilityId)}/internal-movements/merge`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(
-            buildMergePayload(
-              targetGrnId, sourceGrnIds, reason, remarks, movementDate, additionalRentAmount,
-              repackedSmallBags, repackedBigBags, referenceWeight, sourcePaymentAmount, sourcePaymentMode,
-              sourceBagCategory, sourceQuantity, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
-              isRepackSelected, repackedBagCount,
-              destinationChamber,
-              targetSmallBags, targetBigBags, targetBagCategory, targetQuantity, targetBagPrice, targetSeasonalBagPrice, targetMonthlyBagPrice,
-              partyMark, storageMark, sourceConfirmations,
-            ),
-          ),
-        },
-      );
-      const parsed = await parseApiResponse<{
-        targetGrn?: Grn;
-        movement?: InternalMovementRecord;
-        payment?: RentPayment;
-      }>(res);
-      if (!parsed.ok || !parsed.data.targetGrn) {
-        throw new Error(parsed.ok ? 'GRN Merge failed' : formatApiErrorMessage(parsed));
-      }
-      setMergedTarget(parsed.data.targetGrn);
-      setMergedMovement(parsed.data.movement ?? null);
-      setMergedPayment(parsed.data.payment ?? null);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Internal Movement Merge failed');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const currentFacilityName = availableFacilities.find((f) => f.id === selectedFacilityId)?.name || 'Facility';
+  const {
+    router, selectedFacilityId, canMerge, grns, commodities,
+    loading, submitting, error, mergedTarget, mergedMovement, mergedPayment,
+    sourceIdParam, initialTargetGrn, currentFacilityName,
+    handleExecuteMerge, resetMerge,
+  } = useGrnMergePage();
 
   if (!canMerge) {
     return (
@@ -180,12 +65,7 @@ function MergeScreenContent() {
           mergedPayment={mergedPayment}
           facilityId={selectedFacilityId}
           onViewInward={() => router.push(`/grns?selectedGrnId=${encodeURIComponent(mergedTarget.id)}`)}
-          onReset={() => {
-            setMergedTarget(null);
-            setMergedMovement(null);
-            setMergedPayment(null);
-            void fetchMergeData();
-          }}
+          onReset={resetMerge}
         />
       ) : grns.length < 2 || !initialTargetGrn ? (
         <FeedbackStates.Empty

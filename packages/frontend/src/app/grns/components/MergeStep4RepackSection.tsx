@@ -2,10 +2,12 @@
 
 import React from 'react';
 import { Layers } from 'lucide-react';
-import { toOperationalBagType, type OperationalBagType, type RentType } from '@cold-storage/contracts';
-import { Button, Input, Select } from '@/components/ui';
+import type { OperationalBagType, RentType } from '@cold-storage/contracts';
+import { Button, Input } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
+import { MergeRepackBagInputs } from './MergeRepackBagInputs';
 import styles from './InternalMovementModal.module.css';
+import lotStyles from './MergeLotCard.module.css';
 
 export interface MergeStep4RepackSectionProps {
   destinationChamber: string; onDestinationChamberChange: (val: string) => void;
@@ -28,49 +30,32 @@ export interface MergeStep4RepackSectionProps {
 
 export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
   const {
-    destinationChamber, onDestinationChamberChange,
-    partyMark, onPartyMarkChange, storageMark,
+    destinationChamber, onDestinationChamberChange, partyMark, onPartyMarkChange, storageMark,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, repackHamaliCharge,
     actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
-    targetBigRate, submitting, targetGrnRentType,
-    totalConsolidatedBags,
-    targetGrnNumber,
+    targetBigRate, submitting, targetGrnRentType, totalConsolidatedBags, targetGrnNumber,
   } = props;
 
   return (
     <div className={styles.compactCard}>
       <div className={styles.cardHeader}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
+        <span className={lotStyles.inlineIconRow}>
           <Layers size={14} aria-hidden="true" />
           <span>Physical Repacking — Re-Bagging</span>
         </span>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', margin: 'var(--space-1) 0' }}>
-        <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-semibold)', color: 'var(--color-text-secondary)' }}>
-          Hamali Charge Generation *
-        </span>
-        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-          <Button
-            type="button"
-            size="sm"
-            variant={repackMode ? 'primary' : 'outline'}
-            onClick={() => onRepackModeChange?.(true)}
-            disabled={submitting}
-          >
+      <div className={lotStyles.repackSectionCol}>
+        <span className={lotStyles.sectionLabelXs}>Hamali Charge Generation *</span>
+        <div className={lotStyles.flexRowGap2}>
+          <Button type="button" size="sm" variant={repackMode ? 'primary' : 'outline'} onClick={() => onRepackModeChange?.(true)} disabled={submitting}>
             Generate Hamali Charge
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={!repackMode ? 'primary' : 'outline'}
-            onClick={() => onRepackModeChange?.(false)}
-            disabled={submitting}
-          >
+          <Button type="button" size="sm" variant={!repackMode ? 'primary' : 'outline'} onClick={() => onRepackModeChange?.(false)} disabled={submitting}>
             Do Not Generate Now
           </Button>
         </div>
@@ -82,115 +67,68 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         )}
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1-5)', marginTop: 'var(--space-1)' }}>
+      <div className={lotStyles.repackFieldsCol}>
         {repackMode && (
-          <>
-            <div>
-              <Select
-                id="repack-bag-type-select"
-                label="Bag Type"
-                value={toOperationalBagType(repackBagType)}
-                onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
-                disabled={submitting}
-              >
-                <option value="S/B">S/B (Small &amp; Big)</option>
-                <option value="Hybrid">Hybrid</option>
-              </Select>
-            </div>
-
-            {repackBagType === 'S/B' ? (
-              <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                <div style={{ flex: 1 }}>
-                  <Input id="repack-small-step4" label={`Repacked Small Bags * (₹${targetSmallRate}/bag)`} type="number" min={0} placeholder="Small Bags" value={repackSmall} onChange={(e) => onRepackSmallChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <Input id="repack-big-step4" label={`Repacked Big Bags * (₹${targetBigRate}/bag)`} type="number" min={0} placeholder="Big Bags" value={repackBig} onChange={(e) => onRepackBigChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
-                </div>
-              </div>
-            ) : (
-              <>
-                <div>
-                  <Input id="repack-hybrid-quantity-step4" label="Repacked Hybrid Bags *" type="number" min={1} placeholder="e.g. 35" value={repackQuantity} onChange={(e) => onRepackQuantityChange(e.target.value !== '' ? parseInt(e.target.value, 10) : '')} disabled={submitting} required />
-                </div>
-
-                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                  {targetGrnRentType !== 'Monthly' && (
-                    <div style={{ flex: 1 }}>
-                      <Input id="repack-seasonal-rate-step4" label="Seasonal Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackSeasonalBagPrice} onChange={(e) => onRepackSeasonalBagPriceChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
-                    </div>
-                  )}
-                  <div style={{ flex: 1 }}>
-                    <Input id="repack-monthly-rate-step4" label="Monthly Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackMonthlyBagPrice} onChange={(e) => onRepackMonthlyBagPriceChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
-                  </div>
-                </div>
-              </>
-            )}
-          </>
+          <MergeRepackBagInputs
+            repackBagType={repackBagType}
+            onRepackBagTypeChange={onRepackBagTypeChange}
+            repackSmall={repackSmall}
+            onRepackSmallChange={onRepackSmallChange}
+            repackBig={repackBig}
+            onRepackBigChange={onRepackBigChange}
+            repackQuantity={repackQuantity}
+            onRepackQuantityChange={onRepackQuantityChange}
+            repackSeasonalBagPrice={repackSeasonalBagPrice}
+            onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
+            repackMonthlyBagPrice={repackMonthlyBagPrice}
+            onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+            targetSmallRate={targetSmallRate}
+            targetBigRate={targetBigRate}
+            targetGrnRentType={targetGrnRentType}
+            submitting={submitting}
+          />
         )}
 
-          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-            <div
-              style={{
-                flex: 1,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontSize: 'var(--text-xs)',
-                background: 'var(--color-surface-1)',
-                padding: 'var(--space-1) var(--space-2)',
-                borderRadius: 'var(--radius-sm)',
-              }}
-            >
-              <span>New Bags On GRN #{targetGrnNumber || storageMark}:</span>
-              <strong style={{ color: 'var(--color-primary-text)' }}>
-                {repackMode
-                  ? `${actualRepackedBags} Bags${repackBagType === 'S/B' && typeof repackSmall === 'number' && typeof repackBig === 'number' ? ` (${repackSmall} Small, ${repackBig} Big)` : ''}, ${repackBagType}`
-                  : `${totalConsolidatedBags ?? props.totalSourceBags} Bags`}
-              </strong>
-            </div>
+        <div className={lotStyles.flexRowGap2}>
+          <div className={lotStyles.summaryStatBox}>
+            <span>New Bags On GRN #{targetGrnNumber || storageMark}:</span>
+            <strong style={{ color: 'var(--color-primary-text)' }}>
+              {repackMode
+                ? `${actualRepackedBags} Bags${repackBagType === 'S/B' && typeof repackSmall === 'number' && typeof repackBig === 'number' ? ` (${repackSmall} Small, ${repackBig} Big)` : ''}, ${repackBagType}`
+                : `${totalConsolidatedBags ?? props.totalSourceBags} Bags`}
+            </strong>
+          </div>
 
-            <div
-              style={{
-                flex: 1,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontSize: 'var(--text-xs)',
-                color: 'var(--color-text-secondary)',
-                background: 'var(--color-surface-1)',
-                padding: 'var(--space-1) var(--space-2)',
-                borderRadius: 'var(--radius-sm)',
-              }}
-            >
-              <span>Hamali charges:</span>
-              {repackMode && repackHamaliCharge > 0 ? (
-                <span>
-                  <strong style={{ color: 'var(--color-text-primary)' }}>₹{repackHamaliCharge}</strong> ({actualRepackedBags} bags @ ₹{commodityHamaliRate}/bag)
-                </span>
-              ) : (
-                <span style={{ color: 'var(--color-text-muted)' }}>₹0 (Deferred)</span>
-              )}
-            </div>
+          <div className={`${lotStyles.summaryStatBox} ${lotStyles.summaryStatMuted}`}>
+            <span>Hamali charges:</span>
+            {repackMode && repackHamaliCharge > 0 ? (
+              <span>
+                <strong style={{ color: 'var(--color-text-primary)' }}>₹{repackHamaliCharge}</strong> ({actualRepackedBags} bags @ ₹{commodityHamaliRate}/bag)
+              </span>
+            ) : (
+              <span style={{ color: 'var(--color-text-muted)' }}>₹0 (Deferred)</span>
+            )}
           </div>
         </div>
+      </div>
 
-      <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-1)' }}>
-        <div style={{ flex: 1 }}>
+      <div className={lotStyles.repackRowTop}>
+        <div className={lotStyles.flex1}>
           <Input id="merge-destination-chamber" label="Destination Chamber *" type="text" required maxLength={20} value={destinationChamber} placeholder="e.g. A or CH-01" onChange={(e) => onDestinationChamberChange(e.target.value)} disabled={submitting} />
         </div>
-        <div style={{ flex: 1 }}>
+        <div className={lotStyles.flex1}>
           <Input id="merge-party-mark" label="Party Mark" type="text" maxLength={20} value={partyMark} placeholder="e.g. KSN-99 (max 20)" onChange={(e) => onPartyMarkChange(e.target.value)} disabled={submitting} />
         </div>
-        <div style={{ flex: 1 }}>
+        <div className={lotStyles.flex1}>
           <Input id="merge-storage-mark" label="Storage Mark" type="text" maxLength={20} value={storageMark} readOnly disabled={submitting} aria-label="Storage Mark (Target GRN, read-only)" title="Target GRN storage mark (read-only)" />
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-1)' }}>
-        <div style={{ flex: 1 }}>
+      <div className={lotStyles.repackRowTop}>
+        <div className={lotStyles.flex1}>
           <Input id="merge-ref-weight" label="Reference Weight (kg) — Optional" type="number" min={0} placeholder="e.g. 2500" value={referenceWeight} onChange={(e) => onReferenceWeightChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
         </div>
-        <div style={{ flex: 1 }}>
+        <div className={lotStyles.flex1}>
           <Input id="merge-date" label="Merge Date *" type="date" value={movementDate} onChange={(e) => onMovementDateChange?.(e.target.value)} disabled={submitting} title="Authoritative operational date" required />
         </div>
       </div>

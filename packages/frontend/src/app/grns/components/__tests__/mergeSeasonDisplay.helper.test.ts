@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Grn } from '@cold-storage/contracts';
 import {
+  formatAvailableBagsSplit,
   formatGrnSeasonLabel,
   resolveSourceSeasonBadge,
 } from '../mergeSeasonDisplay.helper';
@@ -57,6 +59,21 @@ describe('mergeSeasonDisplay.helper', () => {
 
     it('returns null for same season regular inward', () => {
       expect(resolveSourceSeasonBadge('2026-05-10', 2026)).toBeNull();
+    });
+  });
+
+  describe('formatAvailableBagsSplit', () => {
+    it('formats verified S/B split and falls back to empty when unverified', () => {
+      const verified = { bags: 50, closingBags: 40, smallBags: 25, bigBags: 15, bagType: 'S/B', isCompositionVerified: true } as Grn;
+      expect(formatAvailableBagsSplit(verified)).toEqual({ total: 40, splitText: '25S · 15B' });
+
+      const unverified = { bags: 50, closingBags: 50, smallBags: 50, bigBags: 0, bagType: 'S/B', isCompositionVerified: false } as Grn;
+      expect(formatAvailableBagsSplit(unverified)).toEqual({ total: 50, splitText: '' });
+    });
+
+    it('returns Uniform Rate for Hybrid lots', () => {
+      const hybrid = { bags: 30, closingBags: 30, bagType: 'Hybrid', bagPrice: 80 } as Grn;
+      expect(formatAvailableBagsSplit(hybrid)).toEqual({ total: 30, splitText: 'Uniform Rate' });
     });
   });
 });

@@ -179,3 +179,43 @@ export function resolveDetailDisplayBagType(
   }
   return raw;
 }
+
+export function formatDetailLongDate(value: Date | string): string {
+  return new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+}
+
+export function formatDetailShortDate(value: Date | string): string {
+  return new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export function findMergedDestinationGrn(grn: Grn, allGrns: Grn[]): Grn | null {
+  if (!grn.mergedIntoGrnNumber && !grn.mergedIntoGrnId) return null;
+  return allGrns.find(
+    (g) => g.grnNumber === grn.mergedIntoGrnNumber || (grn.mergedIntoGrnId && g.id === grn.mergedIntoGrnId),
+  ) ?? null;
+}
+
+export function formatRentStructureDisplay(grn: Grn): string {
+  const monthsNote = grn.rentType === 'Monthly' && grn.rentMonths
+    ? ` (${grn.rentMonths} Months, info only)`
+    : '';
+  const amountText = grn.rentType === 'Monthly' && (grn.rentAmount == null || grn.rentAmount === 0)
+    ? 'Dynamic (Cycle Billing)'
+    : `₹${(grn.rentAmount ?? 0).toLocaleString('en-IN')}`;
+  return `${grn.rentType}${monthsNote} — ${amountText}`;
+}
+
+export function formatAgreedRatesDisplay(grn: Grn): string | null {
+  if (grn.smallBagPrice == null && grn.bigBagPrice == null && (grn.bagPrice == null || grn.bagPrice <= 0)) {
+    return null;
+  }
+  if (grn.smallBagPrice != null || grn.bigBagPrice != null) {
+    return [
+      grn.smallBagPrice != null ? `Small: ₹${grn.smallBagPrice.toFixed(2)}` : null,
+      grn.bigBagPrice != null ? `Big: ₹${grn.bigBagPrice.toFixed(2)}` : null,
+    ]
+      .filter(Boolean)
+      .join(' • ');
+  }
+  return `₹${(grn.bagPrice ?? 0).toFixed(2)} / bag`;
+}

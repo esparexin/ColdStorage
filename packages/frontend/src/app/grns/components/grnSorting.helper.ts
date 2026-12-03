@@ -154,3 +154,38 @@ export function validateRepackOperation(
 export function computeHamaliCharge(bags: number, rate?: number | null): number {
   return calculateHamaliAmount(bags, rate);
 }
+
+export function computeSortStep1Values(params: {
+  isHybrid: boolean;
+  confirmedSmallBags: string;
+  confirmedBigBags: string;
+  totalWeight: string;
+  availableBags: number;
+}) {
+  const { isHybrid, confirmedSmallBags, confirmedBigBags, totalWeight, availableBags } = params;
+  const parsedSmall = isHybrid ? null : Number(confirmedSmallBags);
+  const parsedBig = isHybrid ? null : Number(confirmedBigBags);
+  const parsedBags = isHybrid ? availableBags : (parsedSmall ?? 0) + (parsedBig ?? 0);
+  const parsedWeight = totalWeight.trim() ? Number(totalWeight) : null;
+
+  const isSmallValid = isHybrid || (confirmedSmallBags !== '' && parsedSmall !== null && !isNaN(parsedSmall) && Number.isInteger(parsedSmall) && parsedSmall >= 0);
+  const isBigValid = isHybrid || (confirmedBigBags !== '' && parsedBig !== null && !isNaN(parsedBig) && Number.isInteger(parsedBig) && parsedBig >= 0);
+  const sumMatchesStock = isHybrid || parsedBags === availableBags;
+  const isFormValid = isHybrid ? true : (isSmallValid && isBigValid && sumMatchesStock);
+  const liveMismatchNotice =
+    !isHybrid && confirmedSmallBags !== '' && confirmedBigBags !== '' && !sumMatchesStock
+      ? `Sum of small (${parsedSmall ?? 0}) and big (${parsedBig ?? 0}) bags (${parsedBags}) must match available stock (${availableBags}).`
+      : null;
+
+  return { parsedSmall, parsedBig, parsedBags, parsedWeight, isFormValid, liveMismatchNotice };
+}
+
+export function computeRepackCharges(
+  isCustomerAgreed: boolean,
+  laborRate: string,
+  totalRepacked: number,
+) {
+  const parsedLaborRate = isCustomerAgreed ? (Number(laborRate) || 0) : 0;
+  const sortingLaborCharge = isCustomerAgreed && parsedLaborRate > 0 ? totalRepacked * parsedLaborRate : 0;
+  return { parsedLaborRate, sortingLaborCharge, totalServiceCharge: sortingLaborCharge };
+}

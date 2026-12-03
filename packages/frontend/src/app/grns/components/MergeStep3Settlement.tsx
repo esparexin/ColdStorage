@@ -2,23 +2,17 @@
 
 import React, { useMemo } from 'react';
 import { DollarSign } from 'lucide-react';
-import {
-  seasonYearForInwardDate,
-  type Commodity,
-  type Grn,
-  type RentSummaryDto,
-} from '@cold-storage/contracts';
+import type { Commodity, Grn, RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { formatDisplayDate } from '@/lib/date-format';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
-import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
-import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
+import { deriveStep3SourceContext, deriveStep3TargetContext } from './mergeStep3.helper';
 import { MergeTargetSettlementCard } from './MergeTargetSettlementCard';
 import { WizardStepActions } from './WizardStepActions';
 import styles from './InternalMovementModal.module.css';
+import lotStyles from './MergeLotCard.module.css';
 
 export interface MergeStep3SettlementProps {
   targetGrn: Grn;
@@ -47,46 +41,25 @@ export function MergeStep3Settlement({
   onBack,
   onNext,
 }: MergeStep3SettlementProps) {
-  const targetSeason = useMemo(() => seasonYearForInwardDate(targetGrn.date), [targetGrn.date]);
-
-  const targetCommodity = useMemo(
-    () => commodities?.find((c) => c.id === targetGrn.commodityId),
-    [commodities, targetGrn.commodityId],
-  );
-  const targetSummary = sourceRentSummaries?.[targetGrn.id];
-  const { seasonalRates: targetSeasonalRates, monthlyRates: targetMonthlyRates } = useMemo(
-    () => resolveTransferRates(targetGrn, targetCommodity),
-    [targetGrn, targetCommodity],
-  );
-  const targetCalc = useMemo(
-    () =>
-      calculateMergeSourceRentSummary({
-        source: targetGrn,
-        confirmation: targetConfirmation,
-        movementDate,
-        commodityHamaliRate,
-        summary: targetSummary,
-        commodity: targetCommodity,
-        isTargetGrn: true,
-      }),
-    [targetGrn, targetConfirmation, movementDate, commodityHamaliRate, targetSummary, targetCommodity],
+  const { targetSeason, targetSummary, targetSeasonalRates, targetMonthlyRates, targetCalc } = useMemo(
+    () => deriveStep3TargetContext({
+      targetGrn, targetConfirmation, sourceRentSummaries, movementDate, commodities, commodityHamaliRate,
+    }),
+    [targetGrn, targetConfirmation, sourceRentSummaries, movementDate, commodities, commodityHamaliRate],
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-      {/* Header and Terms Overview */}
+    <div className={lotStyles.stepStack}>
       <div className={styles.compactCard}>
-        <div className={styles.cardHeader} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
+        <div className={`${styles.cardHeader} ${lotStyles.headerRow}`}>
+          <span className={lotStyles.inlineIconRow}>
             <DollarSign size={14} aria-hidden="true" />
             <span>Step 3: Rent Settlement</span>
           </span>
         </div>
       </div>
 
-      {/* Outward Rent Calculation Breakdown for Each Participating GRN Profile */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-        {/* Surviving Target GRN Profile */}
+      <div className={lotStyles.stepStack}>
         <MergeTargetSettlementCard
           targetGrn={targetGrn}
           targetSeason={targetSeason}
@@ -99,46 +72,28 @@ export function MergeStep3Settlement({
           targetSummary={targetSummary}
         />
 
-        {/* Source Closing GRN Profiles */}
         {selectedSources.map((source) => {
           const conf = sourceConfirmations[source.id];
           const summary = sourceRentSummaries?.[source.id];
-          const commodity = commodities?.find((c) => c.id === source.commodityId);
-          const { seasonalRates, monthlyRates } = resolveTransferRates(source, commodity);
-          const rentCalc = calculateMergeSourceRentSummary({
-            source,
-            confirmation: conf,
-            movementDate,
-            commodityHamaliRate,
-            targetGrnDate: targetGrn.date,
-            summary,
-            commodity,
+          const { seasonalRates, monthlyRates, rentCalc, isSettled, livePeriodLabel } = deriveStep3SourceContext({
+            source, targetGrnDate: targetGrn.date, conf, summary, movementDate, commodities, commodityHamaliRate,
           });
 
-          const paid = summary?.totalPaid ?? 0;
-          const isSettled = rentCalc.totalAmountToPay === 0 || (paid >= rentCalc.totalAmountToPay && rentCalc.totalAmountToPay > 0);
-          const livePeriodLabel = deriveLivePeriodLabel(movementDate, rentCalc.excludePeriodKeys);
-
           return (
-            <div key={source.id} className={styles.compactCard} style={{ background: 'var(--color-surface-1)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: 'var(--space-2)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', paddingBottom: 'var(--space-1-5)', borderBottom: '1px solid var(--color-border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 'var(--font-bold)', color: 'var(--color-text-primary)' }}>Source GRN #{source.grnNumber}</span>
-                  <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-                  <span style={{ fontWeight: 'var(--font-semibold)', textTransform: 'uppercase', color: 'var(--color-text-primary)', fontSize: 'var(--text-xs)' }}>{source.customerName || 'CUSTOMER'}</span>
-                  <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)' }}>
-                    <span>Inward:</span>
-                    <strong style={{ color: 'var(--color-text-primary)' }}>{formatDisplayDate(source.date)}</strong>
-                  </span>
-                  <span style={{ color: 'var(--color-border)', userSelect: 'none' }}>|</span>
-                  <Badge variant="primary">{source.closingBags ?? source.bags} Bags</Badge>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
-                  <Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>
-                  <Badge variant={isSettled ? 'success' : 'neutral'}>{isSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}</Badge>
-                </div>
-              </div>
+            <div key={source.id} className={`${lotStyles.lotCard} ${lotStyles.lotCardSurface1}`}>
+              <MergeLotHeaderStrip
+                title={`Source GRN #${source.grnNumber}`}
+                customerName={source.customerName || 'CUSTOMER'}
+                inwardDate={source.date}
+                bags={source.closingBags ?? source.bags}
+                bordered
+                rightBadges={
+                  <>
+                    <Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>
+                    <Badge variant={isSettled ? 'success' : 'neutral'}>{isSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}</Badge>
+                  </>
+                }
+              />
 
               <OutwardRentBreakdown
                 hideHeader

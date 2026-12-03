@@ -1,4 +1,4 @@
-import type { Grn } from '@cold-storage/contracts';
+import { formatDisplayBagType, type Grn } from '@cold-storage/contracts';
 
 export interface MergeInInfo {
   sourceNumbers: string[];
@@ -10,6 +10,20 @@ export type MovementTypeResult =
   | { kind: 'merge-in'; label: string }
   | { kind: 'outward'; label: 'Outward' }
   | { kind: 'none'; label: '' };
+
+export function formatReceivedSubtext(row: Grn): string | null {
+  const dType = formatDisplayBagType(row);
+  if (dType === 'Hybrid') return 'Hybrid';
+  if (
+    row.isCompositionVerified &&
+    row.smallBags != null &&
+    row.bigBags != null &&
+    (row.smallBags > 0 || row.bigBags > 0)
+  ) {
+    return `S: ${row.smallBags.toLocaleString('en-IN')} • B: ${row.bigBags.toLocaleString('en-IN')}`;
+  }
+  return null;
+}
 
 export function resolveMovementType(
   row: Grn,

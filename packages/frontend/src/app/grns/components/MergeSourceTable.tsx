@@ -1,13 +1,10 @@
 'use client';
 
-import {
-  isHybridBagCategory,
-  seasonYearForInwardDate,
-  type Grn,
-} from '@cold-storage/contracts';
+import { seasonYearForInwardDate, type Grn } from '@cold-storage/contracts';
 import { Badge, DataTable } from '@/components/ui';
 import { formatDisplayDate } from '@/lib/date-format';
-import { resolveSourceSeasonBadge } from './mergeSeasonDisplay.helper';
+import { formatAvailableBagsSplit, resolveSourceSeasonBadge } from './mergeSeasonDisplay.helper';
+import lotStyles from './MergeLotCard.module.css';
 
 interface MergeSourceTableProps {
   eligibleSources: Grn[];
@@ -61,22 +58,10 @@ export function MergeSourceTable({
             const seasonBadge = resolveSourceSeasonBadge(sg.date, targetSeason);
             return (
               <div>
-                <span
-                  style={{ fontWeight: 'var(--font-semibold)', color: 'var(--color-text-primary)' }}
-                >
-                  {sg.grnNumber}
-                </span>
-                <div
-                  style={{ display: 'flex', gap: 'var(--space-1)', alignItems: 'center', marginTop: 'var(--space-0-5)' }}
-                >
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                    {formatDisplayDate(sg.date)}
-                  </span>
-                  {seasonBadge && (
-                    <Badge variant={seasonBadge.variant}>
-                      {seasonBadge.label}
-                    </Badge>
-                  )}
+                <span className={lotStyles.tableCellPrimary}>{sg.grnNumber}</span>
+                <div className={lotStyles.tableCellSubRow}>
+                  <span className={lotStyles.tableCellMuted}>{formatDisplayDate(sg.date)}</span>
+                  {seasonBadge && <Badge variant={seasonBadge.variant}>{seasonBadge.label}</Badge>}
                 </div>
               </div>
             );
@@ -106,34 +91,11 @@ export function MergeSourceTable({
           sortType: 'number',
           sortAccessor: (sg) => sg.closingBags ?? sg.bags,
           render: (sg) => {
-            const s = sg.smallBags ?? 0;
-            const b = sg.bigBags ?? 0;
-            const tot = sg.closingBags ?? sg.bags;
-            const hasDiff =
-              (sg.smallBagPrice != null || sg.bigBagPrice != null) &&
-              sg.smallBagPrice !== sg.bigBagPrice;
-            const isHybrid = (sg.bagPrice != null && !hasDiff) || isHybridBagCategory(sg.bagType);
-            const isVerified = sg.isCompositionVerified === true;
-            const isReconciled = tot === s + b;
-            const splitText = isHybrid
-              ? 'Uniform Rate'
-              : !isVerified
-                ? ''
-                : isReconciled && (s > 0 || b > 0)
-                  ? `${s}S · ${b}B`
-                  : b === 0 && s > 0
-                    ? `${tot}S · 0B`
-                    : s === 0 && b > 0
-                      ? `0S · ${tot}B`
-                      : '';
+            const { total, splitText } = formatAvailableBagsSplit(sg);
             return (
               <div>
-                <span style={{ fontWeight: 'var(--font-semibold)' }}>{tot}</span>
-                {splitText && (
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                    {splitText}
-                  </div>
-                )}
+                <span className={lotStyles.tableCellPrimary}>{total}</span>
+                {splitText && <div className={lotStyles.tableCellMuted}>{splitText}</div>}
               </div>
             );
           },
@@ -142,8 +104,7 @@ export function MergeSourceTable({
           key: 'rent',
           header: 'Rent',
           align: 'right',
-          render: (sg) =>
-            sg.rentAmount != null ? `₹${sg.rentAmount.toLocaleString('en-IN')}` : '—',
+          render: (sg) => (sg.rentAmount != null ? `₹${sg.rentAmount.toLocaleString('en-IN')}` : '—'),
         },
         {
           key: 'loan',

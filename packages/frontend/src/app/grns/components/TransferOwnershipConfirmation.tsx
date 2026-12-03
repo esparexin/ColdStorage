@@ -3,6 +3,7 @@
 import React from 'react';
 import { Input, Select } from '@/components/ui';
 import { TransferBagConfirmationFields } from './TransferBagConfirmationFields';
+import { TransferHybridRateFields } from './TransferHybridRateFields';
 import {
   deriveHybridRateVisibility,
   formatConfirmedBagComposition,
@@ -92,10 +93,7 @@ export function TransferOwnershipConfirmation(p: Props) {
             id="transfer-bag-type-select"
             label="Bag Type"
             value={isHybrid ? 'Hybrid' : 'S/B'}
-            onChange={(e) => {
-              const val = e.target.value as OutwardBagCategory;
-              p.onCategoryChange?.(val);
-            }}
+            onChange={(e) => p.onCategoryChange?.(e.target.value as OutwardBagCategory)}
             disabled={p.disabled}
           >
             <option value="S/B">S/B</option>
@@ -104,56 +102,19 @@ export function TransferOwnershipConfirmation(p: Props) {
         )}
 
         {isHybrid && (
-          <>
-            {!isConfirmed && (
-              <Input
-                id="transfer-hybrid-quantity-bags"
-                label="Hybrid Bags"
-                type="number"
-                value={p.remainingBags}
-                readOnly
-                disabled={p.disabled}
-                aria-label="Hybrid Bags (read-only)"
-                title="Confirmed Hybrid quantity matches total available stock"
-              />
-            )}
-            {visibility.showSeasonalRate && (
-              <Input
-                id="transfer-seasonal-rate"
-                label="Seasonal Rate (₹/bag)"
-                type="number"
-                min={0}
-                placeholder="0.00"
-                value={p.sourceSeasonalBagPrice ?? ''}
-                onChange={(e) => p.onSeasonalPriceChange?.(e.target.value === '' ? '' : Number(e.target.value))}
-                disabled={p.disabled}
-              />
-            )}
-            {visibility.showMonthlyRate && (
-              <Input
-                id="transfer-monthly-rate"
-                label="Monthly Rate (₹/bag)"
-                type="number"
-                min={0}
-                placeholder="0.00"
-                value={p.sourceMonthlyBagPrice ?? ''}
-                onChange={(e) => p.onMonthlyPriceChange?.(e.target.value === '' ? '' : Number(e.target.value))}
-                disabled={p.disabled}
-              />
-            )}
-            {!visibility.showSeasonalRate && !visibility.showMonthlyRate && (
-              <Input
-                id="transfer-bag-price"
-                label="Each Bag Price (₹)"
-                type="number"
-                min={0}
-                placeholder="0.00"
-                value={p.sourceBagPrice}
-                onChange={(e) => p.onPriceChange(e.target.value === '' ? '' : Number(e.target.value))}
-                disabled={p.disabled}
-              />
-            )}
-          </>
+          <TransferHybridRateFields
+            isConfirmed={isConfirmed}
+            remainingBags={p.remainingBags}
+            showSeasonalRate={visibility.showSeasonalRate}
+            showMonthlyRate={visibility.showMonthlyRate}
+            sourceBagPrice={p.sourceBagPrice}
+            onPriceChange={p.onPriceChange}
+            sourceSeasonalBagPrice={p.sourceSeasonalBagPrice}
+            onSeasonalPriceChange={p.onSeasonalPriceChange}
+            sourceMonthlyBagPrice={p.sourceMonthlyBagPrice}
+            onMonthlyPriceChange={p.onMonthlyPriceChange}
+            disabled={p.disabled}
+          />
         )}
 
         {!isHybrid && !isConfirmed && (
@@ -173,4 +134,3 @@ export function TransferOwnershipConfirmation(p: Props) {
     </div>
   );
 }
-

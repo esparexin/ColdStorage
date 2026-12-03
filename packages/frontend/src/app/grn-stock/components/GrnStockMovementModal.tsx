@@ -3,20 +3,16 @@
 import React from 'react';
 import { Printer } from 'lucide-react';
 import type { Grn, GrnMovementHistory } from '@cold-storage/contracts';
-import { Badge, Button, DataTable, type DataTableColumn, Modal } from '@/components/ui';
+import { Badge, Button, DataTable, Modal } from '@/components/ui';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { useSettings } from '@/context/SettingsContext';
 import { ORG_NAME_FALLBACK } from '@/lib/branding';
+import { formatDisplayDate } from '@/lib/date-format';
 import { printHtmlString } from '@/lib/print-document';
-import { parseMovementRow, type ParsedMovementRow } from '../utils/grnMovementView.helper';
+import { parseMovementRow } from '../utils/grnMovementView.helper';
 import { renderGrnStockHtml } from '../utils/renderGrnStockHtml';
+import { MOVEMENT_COLUMNS, type MovementTableRow } from './GrnMovementColumns';
 import styles from '../page.module.css';
-
-type MovementEntry = GrnMovementHistory['entries'][number];
-interface MovementTableRow {
-  entry: MovementEntry;
-  parsed: ParsedMovementRow;
-}
 
 interface GrnStockMovementModalProps {
   selectedGrn: Grn;
@@ -26,86 +22,6 @@ interface GrnStockMovementModalProps {
   onClose: () => void;
   onRetry: () => void;
 }
-
-const MOVEMENT_COLUMNS: DataTableColumn<MovementTableRow>[] = [
-  {
-    key: 'date',
-    header: 'Date',
-    render: ({ entry }) =>
-      new Date(entry.date).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: '2-digit',
-      }),
-  },
-  {
-    key: 'type',
-    header: 'Type',
-    render: ({ parsed }) => {
-      const badgeClass = {
-        inward: styles.typeInward,
-        mergeIn: styles.typeMergeIn,
-        mergeOut: styles.typeOutward,
-        transfer: styles.typeTransfer,
-        outward: styles.typeOutward,
-      }[parsed.badgeType];
-      return <span className={`${styles.typeTag} ${badgeClass}`}>{parsed.typeLabel}</span>;
-    },
-  },
-  {
-    key: 'refNumber',
-    header: 'GP / Ref #',
-    render: ({ parsed }) => <span className={styles.refCell}>{parsed.refNumber}</span>,
-  },
-  {
-    key: 'small',
-    header: 'Small',
-    align: 'right',
-    render: ({ parsed }) => <span className={styles.numCell}>{parsed.smallDisplay}</span>,
-  },
-  {
-    key: 'big',
-    header: 'Big',
-    align: 'right',
-    render: ({ parsed }) => <span className={styles.numCell}>{parsed.bigDisplay}</span>,
-  },
-  {
-    key: 'hybrid',
-    header: 'Hybrid',
-    align: 'right',
-    render: ({ parsed }) => <span className={styles.numCell}>{parsed.hybridDisplay}</span>,
-  },
-  {
-    key: 'total',
-    header: 'Total',
-    align: 'right',
-    render: ({ parsed }) => (
-      <span className={`${styles.numCell} ${parsed.isReceived ? styles.receivedNum : ''}`}>
-        {parsed.totalDisplay}
-      </span>
-    ),
-  },
-  {
-    key: 'balance',
-    header: 'Balance',
-    align: 'right',
-    render: ({ entry }) => (
-      <span className={`${styles.numCell} ${styles.closingNum}`}>
-        {entry.closingBags.toLocaleString('en-IN')}
-        {entry.closingBags === 0 && <span className={styles.closedTag}>CLOSED</span>}
-      </span>
-    ),
-  },
-  {
-    key: 'notes',
-    header: 'Notes',
-    render: ({ parsed }) => (
-      <span className={styles.notesCell} title={parsed.notes !== '—' ? parsed.notes : undefined}>
-        {parsed.notes}
-      </span>
-    ),
-  },
-];
 
 export function GrnStockMovementModal({
   selectedGrn,
@@ -128,17 +44,10 @@ export function GrnStockMovementModal({
 
   const handlePrint = () => {
     if (!history) return;
-    const html = renderGrnStockHtml(history, orgName, selectedGrn.bagType);
-    printHtmlString(html);
+    printHtmlString(renderGrnStockHtml(history, orgName, selectedGrn.bagType));
   };
 
-  const inwardDate = history
-    ? new Date(history.inwardDate).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })
-    : '—';
+  const inwardDate = history ? formatDisplayDate(history.inwardDate) : '—';
 
   return (
     <Modal
@@ -168,7 +77,6 @@ export function GrnStockMovementModal({
           <FeedbackStates.Empty message="No movement history available for this GRN." />
         ) : (
           <div className={styles.movementView}>
-            {/* Summary Cards */}
             <div className={styles.summaryRow}>
               <div className={styles.summaryCard}>
                 <span className={styles.summaryLabel}>Opening Stock</span>
@@ -199,7 +107,6 @@ export function GrnStockMovementModal({
               </div>
             </div>
 
-            {/* Movement Table */}
             <div className={styles.movementTableSection}>
               <DataTable
                 columns={MOVEMENT_COLUMNS}

@@ -6,11 +6,7 @@ import type { Customer, Grn, OutwardBagCategory, TransferPaymentDecision } from 
 import { isHybridBagCategory } from '@cold-storage/contracts';
 import { Badge, Input } from '@/components/ui';
 import { WizardStepActions } from './WizardStepActions';
-import {
-  formatTransferComposition,
-  formatTransferHamali,
-  formatTransferSettlement,
-} from './transferStep3Summary.helper';
+import { buildTransferOverviewRows } from './transferStep3Summary.helper';
 import styles from './InternalMovementModal.module.css';
 
 interface TransferStep3ConfirmProps {
@@ -36,31 +32,31 @@ interface TransferStep3ConfirmProps {
   onBack: () => void;
 }
 
-export function TransferStep3Confirm({
-  currentGrn,
-  selectedNewCustomer,
-  remainingBags,
-  confirmedSmallBags,
-  confirmedBigBags,
-  sourceBagCategory,
-  destinationChamber,
-  hamaliRate,
-  hamaliAmount,
-  assessedRent,
-  totalPaid,
-  effectiveDue,
-  decision,
-  movementDate,
-  reason,
-  onReasonChange,
-  remarks,
-  onRemarksChange,
-  submitting,
-  onBack,
-}: TransferStep3ConfirmProps) {
+export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
+  const {
+    currentGrn, selectedNewCustomer, remainingBags, confirmedSmallBags, confirmedBigBags,
+    sourceBagCategory, destinationChamber, hamaliRate, hamaliAmount, assessedRent,
+    totalPaid, effectiveDue, decision, movementDate, reason, onReasonChange,
+    remarks, onRemarksChange, submitting, onBack,
+  } = props;
   const isHybrid = isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType);
-  const totalLabor = hamaliAmount ?? 0;
-  const totalApplicableRent = assessedRent + totalLabor;
+  const resolvedChamber = destinationChamber || currentGrn.chamber;
+  const overviewRows = buildTransferOverviewRows({
+    currentGrn,
+    newCustomerName: selectedNewCustomer?.name,
+    remainingBags,
+    confirmedSmallBags,
+    confirmedBigBags,
+    isHybrid,
+    resolvedChamber,
+    hamaliRate,
+    hamaliAmount,
+    assessedRent,
+    totalPaid,
+    effectiveDue,
+    decision,
+    movementDate,
+  });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
@@ -74,86 +70,24 @@ export function TransferStep3Confirm({
             <Badge variant="primary">Transfer</Badge>
           </div>
 
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>GRN Number:</span>
-            <span className={styles.detailValue} style={{ fontWeight: 'var(--font-bold)' }}>{currentGrn.grnNumber}</span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Previous Owner:</span>
-            <span className={styles.detailValue}>{currentGrn.customerName}</span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>New Owner:</span>
-            <span className={styles.detailValue} style={{ color: 'var(--color-primary-text)', fontWeight: 'var(--font-bold)' }}>
-              {selectedNewCustomer?.name}
-            </span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Transfer Date:</span>
-            <span className={styles.detailValue}>{movementDate}</span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Destination Chamber:</span>
-            <span className={styles.detailValue} style={{ fontWeight: 'var(--font-bold)' }}>
-              {destinationChamber || currentGrn.chamber}
-            </span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Storage Mark:</span>
-            <span className={styles.detailValue}>{currentGrn.storageMark || currentGrn.grnNumber}</span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Party Mark:</span>
-            <span className={styles.detailValue}>{currentGrn.partyMark || 'None'}</span>
-          </div>
-          {typeof currentGrn.totalBagsWeight === 'number' && currentGrn.totalBagsWeight > 0 && (
-            <div className={styles.detailRow}>
-              <span className={styles.detailLabel}>Total Weight:</span>
-              <span className={styles.detailValue}>{currentGrn.totalBagsWeight} kg</span>
+          {overviewRows.map((row) => (
+            <div
+              key={row.label}
+              className={styles.detailRow}
+              style={row.dashedTop ? { borderTop: '1px dashed var(--color-border)', paddingTop: 'var(--space-1)' } : undefined}
+            >
+              <span className={styles.detailLabel}>{row.label}</span>
+              <span
+                className={styles.detailValue}
+                style={{
+                  ...(row.primaryValue ? { color: 'var(--color-primary-text)' } : undefined),
+                  ...(row.boldValue ? { fontWeight: 'var(--font-bold)' } : undefined),
+                }}
+              >
+                {row.badgeVariant ? <Badge variant={row.badgeVariant}>{row.value}</Badge> : row.value}
+              </span>
             </div>
-          )}
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Updated Total Bags:</span>
-            <span className={styles.detailValue}>{remainingBags} Bags</span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Confirmed Bag Type:</span>
-            <span className={styles.detailValue}>
-              <Badge variant="neutral">{isHybrid ? 'Hybrid' : 'S/B'}</Badge>
-            </span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Bag Composition:</span>
-            <span className={styles.detailValue}>
-              {formatTransferComposition({ isHybrid, remainingBags, confirmedSmallBags, confirmedBigBags })}
-            </span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Applicable Hamali:</span>
-            <span className={styles.detailValue}>
-              {formatTransferHamali({ hamaliRate, hamaliAmount: totalLabor })}
-            </span>
-          </div>
-          <div className={styles.detailRow} style={{ borderTop: '1px dashed var(--color-border)', paddingTop: 'var(--space-1)' }}>
-            <span className={styles.detailLabel}>Total Rent Assessed:</span>
-            <span className={styles.detailValue}>₹{totalApplicableRent.toLocaleString('en-IN')}</span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Already Paid:</span>
-            <span className={styles.detailValue}>₹{totalPaid.toLocaleString('en-IN')}</span>
-          </div>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Outstanding Balance:</span>
-            <span className={styles.detailValue} style={{ fontWeight: 'var(--font-bold)' }}>
-              ₹{effectiveDue.toLocaleString('en-IN')}
-            </span>
-          </div>
-          <div className={styles.detailRow} style={{ borderTop: '1px dashed var(--color-border)', paddingTop: 'var(--space-1)' }}>
-            <span className={styles.detailLabel}>Settlement Decision:</span>
-            <span className={styles.detailValue}>
-              {formatTransferSettlement({ effectiveDue, decision, newCustomerName: selectedNewCustomer?.name })}
-            </span>
-          </div>
+          ))}
         </div>
 
         <div className={styles.compactCard}>
