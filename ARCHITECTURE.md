@@ -47,6 +47,7 @@ Every shared DTO, enum, validation rule, date helper, and pure billing calculati
 - **Routes (`routes/*.routes.ts`) & Domain Modules (`modules/`)**:
   - Express routers live in `packages/backend/src/routes/` (`asset`, `audit`, `auth`, `backup`, `commodity`, `customer`, `dashboard`, `delivery`, `document`, `facility`, `grn`, `group`, `import-export`, `internal-movement`, `inventory`, `rent`, `role`, `settings`, `user`).
   - Domain handlers, services, helpers, and repositories live in the 20 module directories under `packages/backend/src/modules/` (`assets`, `audit`, `auth`, `backup`, `commodities`, `common`, `customers`, `dashboard`, `delivery`, `documents`, `facilities`, `grn`, `groups`, `import-export`, `internal-movement`, `inventory`, `rent`, `roles`, `settings`, `users`).
+  - **Protected Delivery Handler Modularization (`modules/delivery/handlers/`)**: Protected outward delivery orchestration delegates persistence/audit (`delivery-persistence.helper.ts`), hybrid rent computation (`delivery-hybrid-rent.helper.ts`), and payment FIFO attribution (`delivery-payment-attribution.helper.ts`) within the locked delivery boundary while `packages/contracts/src/seasonal-periods.ts`, the 10 `packages/frontend/src/app/deliveries/**` baseline exceptions, and PR 1.3A–1.3D remain on hold.
 - **Operational & Migration Scripts (`packages/backend/src/scripts/`)**:
   - `migrate-free-text-chamber.ts`, `reset-orphaned-stock.ts` (legacy one-off scripts guarded by `assertSafeDatabaseTarget` and `--apply` + `--allow-live` checks).
 
