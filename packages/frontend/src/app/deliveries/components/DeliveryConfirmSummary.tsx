@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { resolveInclusiveBillingBreakdown } from '@cold-storage/contracts';
+import { formatInwardAgreedHamaliNotice, resolveInclusiveBillingBreakdown } from '@cold-storage/contracts';
 import {
   calculateProRataHamali,
   formatBagCompositionText,
@@ -18,8 +18,7 @@ export interface DeliveryConfirmSummaryProps {
   totalBags: number;
   smallBags: number;
   bigBags: number;
-  outwardRent: number;
-  hamaliRate?: number | null;
+  outwardRent: number; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
   vehicleNumber?: string;
   gpNumber?: string;
   originalBags?: number | null;
@@ -38,15 +37,8 @@ export function DeliveryConfirmSummary({
   totalBags,
   smallBags,
   bigBags,
-  outwardRent,
-  hamaliRate,
-  vehicleNumber,
-  gpNumber,
-  originalBags,
-  priorDeliveredBags,
-  totalHamaliAmount,
-  inwardHamaliAlreadySettled,
-  isRatesInclusiveOfHamali,
+  outwardRent, hamaliRate, currentCommodityHamaliRate, vehicleNumber, gpNumber, originalBags, priorDeliveredBags, totalHamaliAmount,
+  inwardHamaliAlreadySettled, isRatesInclusiveOfHamali,
 }: DeliveryConfirmSummaryProps) {
   const compositionText = formatBagCompositionText(bagType, totalBags, smallBags, bigBags);
   const hamaliCharge = calculateProRataHamali(totalBags, hamaliRate, {
@@ -62,8 +54,9 @@ export function DeliveryConfirmSummary({
     isRatesInclusiveOfHamali,
     inwardHamaliAlreadySettled,
   });
+  const hamaliNotice = billing.inwardHamaliAmount > 0 ? formatInwardAgreedHamaliNotice(hamaliRate, currentCommodityHamaliRate) : null;
   const hamaliText = billing.inwardHamaliAmount > 0 && typeof hamaliRate === 'number'
-    ? `${formatCurrencyAmount(billing.inwardHamaliAmount)} (₹${hamaliRate}/bag)`
+    ? `${formatCurrencyAmount(billing.inwardHamaliAmount)} (₹${hamaliRate}/bag)${hamaliNotice ? ` — ${hamaliNotice}` : ''}`
     : inwardHamaliAlreadySettled
       ? 'Already Settled'
       : 'Not Applicable';

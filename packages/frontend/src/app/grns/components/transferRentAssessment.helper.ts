@@ -2,6 +2,7 @@ import {
   calculateHamaliAmount,
   isHybridBagCategory,
   resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
   resolveInclusiveBillingBreakdown,
   resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
@@ -120,9 +121,8 @@ export function computeTransferTabRentState(params: {
 }) {
   const { currentGrn, commodity, sourceBagCategory, remainingBags, rentSummary } = params;
   const isHybrid = isHybridBagCategory(sourceBagCategory);
-  const effectiveHamaliRate = typeof currentGrn.hamaliRate === 'number'
-    ? currentGrn.hamaliRate
-    : resolveCommodityHamaliRate(commodity);
+  const effectiveHamaliRate = resolveEffectiveHamaliRate(currentGrn.hamaliRate, commodity);
+  const currentCommodityHamaliRate = resolveCommodityHamaliRate(commodity);
 
   const bagConfirmation: BagConfirmationValue = {
     category: (sourceBagCategory || 'S/B') as OutwardBagCategory,
@@ -160,6 +160,7 @@ export function computeTransferTabRentState(params: {
 
   return {
     effectiveHamaliRate,
+    currentCommodityHamaliRate,
     assessedRent: rentCalc.totalRent,
     hamaliAmount: rentCalc.hamaliAmount,
     totalPaid,

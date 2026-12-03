@@ -117,6 +117,43 @@ export function resolveCommodityHamaliRate(
   return isApplicable && configuredRate > 0 ? Number(configuredRate.toFixed(2)) : 0;
 }
 
+/**
+ * Resolves the effective Hamali rate for an existing GRN transaction:
+ * prioritizes the agreed inward snapshot on the GRN when present, falling back
+ * to live Commodity master config when no snapshot exists.
+ */
+export function resolveEffectiveHamaliRate(
+  agreedSnapshotRate: number | null | undefined,
+  commodity?: CommodityHamaliConfig | null,
+): number {
+  if (agreedSnapshotRate !== null && agreedSnapshotRate !== undefined) {
+    return agreedSnapshotRate;
+  }
+  return resolveCommodityHamaliRate(commodity);
+}
+
+/**
+ * Formats a concise notice when an existing GRN uses its agreed inward hamali rate
+ * rather than an updated current commodity master rate.
+ */
+export function formatInwardAgreedHamaliNotice(
+  appliedRate?: number | null,
+  currentCommodityRate?: number | null,
+): string | null {
+  if (
+    typeof appliedRate !== 'number' ||
+    typeof currentCommodityRate !== 'number' ||
+    !Number.isFinite(appliedRate) ||
+    !Number.isFinite(currentCommodityRate) ||
+    appliedRate <= 0 ||
+    currentCommodityRate <= 0 ||
+    Math.abs(appliedRate - currentCommodityRate) <= 0.001
+  ) {
+    return null;
+  }
+  return `Using inward agreed hamali rate (₹${appliedRate}/bag), not current commodity rate (₹${currentCommodityRate}/bag).`;
+}
+
 export interface InclusiveBillingSummaryInput {
   grossRentTotal: number;
   bags: number;

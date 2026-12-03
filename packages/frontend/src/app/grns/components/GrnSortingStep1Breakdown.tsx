@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import {
   calculateOutwardSeasonalBreakdown,
   resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
   resolveUncompletedPeriodKeys,
   type Commodity,
   type Grn,
@@ -34,10 +35,14 @@ export function GrnSortingStep1Breakdown({
     [grn, commodity],
   );
 
-  const effectiveHamaliRate = useMemo(() => {
-    if (typeof grn.hamaliRate === 'number') return grn.hamaliRate;
-    return resolveCommodityHamaliRate(commodity);
-  }, [grn.hamaliRate, commodity]);
+  const currentCommodityHamaliRate = useMemo(
+    () => resolveCommodityHamaliRate(commodity),
+    [commodity],
+  );
+  const effectiveHamaliRate = useMemo(
+    () => resolveEffectiveHamaliRate(grn.hamaliRate, commodity),
+    [grn.hamaliRate, commodity],
+  );
 
   const excludePeriodKeys = useMemo(
     () => (grn.date ? resolveUncompletedPeriodKeys(grn.date, new Date()) : []),
@@ -88,6 +93,7 @@ export function GrnSortingStep1Breakdown({
         monthlyRates={resolvedRates.monthlyRates}
         totalRent={breakdownResult?.storageRent ?? 0}
         hamaliRate={effectiveHamaliRate}
+        currentCommodityHamaliRate={currentCommodityHamaliRate}
         excludePeriodKeys={excludePeriodKeys}
         grnNumber={grn.grnNumber}
         livePeriodLabel={livePeriodLabel}

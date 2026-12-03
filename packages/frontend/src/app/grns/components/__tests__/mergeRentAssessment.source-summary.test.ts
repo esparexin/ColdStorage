@@ -220,9 +220,9 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     const mergeSummary = calculateMergeSourceRentSummary({
       source: grn0006,
       confirmation: { category: 'S/B', quantity: 2, smallBags: 1, bigBags: 1, bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' },
-      movementDate: '2026-12-03', targetGrnDate: new Date('2026-06-01'), commodityHamaliRate: 20, commodity: ratesCommodity,
+      movementDate: '2026-12-03', targetGrnDate: new Date('2026-06-01'), commodityHamaliRate: 25, commodity: ratesCommodity,
     });
-    expect(mergeSummary).toMatchObject({ totalRent: 560, netStorageRent: 520, hamaliAmount: 40, totalAmountToPay: 560 });
+    expect(mergeSummary).toMatchObject({ hamaliRate: 20, totalRent: 560, netStorageRent: 520, hamaliAmount: 40, totalAmountToPay: 560 });
 
     const transferSummary = computeTransferRentAssessment({
       currentGrn: grn0006, remainingBags: 2, movementDate: '2026-12-03', sourceBagCategory: 'S/B',

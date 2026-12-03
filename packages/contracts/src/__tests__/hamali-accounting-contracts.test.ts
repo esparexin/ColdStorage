@@ -3,7 +3,9 @@ import {
   calculateNetRentAmount,
   calculateOutwardSeasonalBreakdown,
   deriveNetStorageRate,
+  formatInwardAgreedHamaliNotice,
   resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
   resolveInclusiveBillingBreakdown,
   splitInclusiveRate,
 } from '../index.js';
@@ -230,6 +232,18 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       expect(resolveInclusiveBillingBreakdown({
         grossRentTotal: 90, bags: 1, hamaliRate: 25, hasBilledStoragePeriod: true, isRatesInclusiveOfHamali: true,
       })).toEqual({ netStorageRent: 65, inwardHamaliAmount: 25, additionalHamaliAmount: 0, totalAmount: 90 });
+    });
+  });
+
+  describe('resolveEffectiveHamaliRate & formatInwardAgreedHamaliNotice', () => {
+    it('prioritizes inward snapshot rate over updated commodity rate and formats simple notice', () => {
+      const agreed = resolveEffectiveHamaliRate(20, { isHamaliApplicable: true, hamaliRate: 25 });
+      expect(agreed).toBe(20);
+      expect(formatInwardAgreedHamaliNotice(agreed, 25)).toBe(
+        'Using inward agreed hamali rate (₹20/bag), not current commodity rate (₹25/bag).',
+      );
+      expect(formatInwardAgreedHamaliNotice(25, 25)).toBeNull();
+      expect(resolveEffectiveHamaliRate(null, { isHamaliApplicable: true, hamaliRate: 25 })).toBe(25);
     });
   });
 });

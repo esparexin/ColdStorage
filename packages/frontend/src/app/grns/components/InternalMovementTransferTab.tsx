@@ -83,7 +83,7 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             sourceSeasonalBagPrice={tab.sourceSeasonalBagPrice} sourceMonthlyBagPrice={tab.sourceMonthlyBagPrice}
             confirmedSmallBags={tab.confirmedSmallBags} confirmedBigBags={tab.confirmedBigBags}
             selectedNewCustomer={tab.selectedNewCustomer} totalPaid={tab.totalPaid} outstandingBalance={tab.effectiveDue}
-            assessedRent={tab.assessedRent} effectiveDue={tab.effectiveDue} hamaliRate={tab.effectiveHamaliRate}
+            assessedRent={tab.assessedRent} effectiveDue={tab.effectiveDue} hamaliRate={tab.effectiveHamaliRate} currentCommodityHamaliRate={tab.currentCommodityHamaliRate}
             seasonalRates={tab.seasonalRates} monthlyRates={tab.monthlyRates}
             decision={tab.decision} onDecisionChange={tab.setDecision}
             submitting={submitting} onBack={() => tab.setStep(2)} onNext={tab.handleProceedToStep4}

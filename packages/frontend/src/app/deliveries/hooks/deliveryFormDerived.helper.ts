@@ -1,6 +1,7 @@
 import {
   deriveHybridRateVisibility,
   isHybridBagCategory,
+  resolveEffectiveHamaliRate,
   resolveSeasonalElapsedPeriods,
   shouldEvaluateSeasonalBreakdown,
   type Grn,
@@ -92,7 +93,7 @@ export function deriveCreateDeliveryFormState(params: {
       ? (selectedGrn?.bigBagPrice ?? selectedGrn?.bagPrice ?? monthlyCommodityRates?.big)
       : (monthlyCommodityRates?.big ?? selectedGrn?.bigBagPrice),
     excludePeriodKeys,
-    hamaliRate: selectedGrn?.hamaliRate ?? hamaliRate,
+    hamaliRate: resolveEffectiveHamaliRate(selectedGrn?.hamaliRate, hamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate } : null),
     hasSeasonalRates,
   });
 

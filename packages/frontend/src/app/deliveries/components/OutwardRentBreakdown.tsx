@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import type {
-  BagType,
-  OutwardBagCategory,
-  RentType,
+import {
+  formatInwardAgreedHamaliNotice,
+  type BagType,
+  type OutwardBagCategory,
+  type RentType,
 } from '@cold-storage/contracts';
 import { DataTable } from '@/components/ui';
 import { breakdownColumns } from './outwardRentBreakdown.helper';
@@ -27,6 +28,7 @@ export interface OutwardRentBreakdownProps {
   rentMonths?: number | null;
   totalRent: number;
   hamaliRate?: number | null;
+  currentCommodityHamaliRate?: number | null;
   excludePeriodKeys?: string[];
   grnNumber?: string;
   hideHeader?: boolean;
@@ -39,7 +41,7 @@ export function OutwardRentBreakdown({
   rentType, inwardDate, deliveryDate, smallBags, bigBags,
   bagType, bagCategory, bagPrice, seasonalBagPrice, monthlyBagPrice,
   seasonalRates, monthlyRates, rentMonths, totalRent, hamaliRate,
-  excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
+  currentCommodityHamaliRate, excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
   livePeriodLabel,
 }: OutwardRentBreakdownProps) {
   const totalWithdrawing = smallBags + bigBags;
@@ -63,6 +65,8 @@ export function OutwardRentBreakdown({
   if (totalWithdrawing <= 0) {
     return null;
   }
+
+  const rateNotice = hamaliAmount > 0 ? formatInwardAgreedHamaliNotice(hamaliRate, currentCommodityHamaliRate) : null;
 
   return (
     <div className={hideHeader ? styles.embeddedCard : styles.card} id="outward-rent-breakdown-card">
@@ -111,6 +115,7 @@ export function OutwardRentBreakdown({
           )
         }
       />
+      {rateNotice && <p className={styles.rateNotice} role="status">{rateNotice}</p>}
     </div>
   );
 }

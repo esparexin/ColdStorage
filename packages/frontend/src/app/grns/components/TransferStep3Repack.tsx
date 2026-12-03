@@ -31,8 +31,7 @@ export interface TransferStep3RepackProps {
   totalPaid: number;
   outstandingBalance: number;
   assessedRent?: number;
-  effectiveDue: number;
-  hamaliRate?: number | null;
+  effectiveDue: number; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
   seasonalRates?: { small: number; big: number };
   monthlyRates?: { small: number; big: number };
   decision: TransferPaymentDecision;
@@ -57,15 +56,7 @@ export function TransferStep3Repack(props: TransferStep3RepackProps) {
     totalPaid,
     outstandingBalance,
     assessedRent,
-    effectiveDue,
-    hamaliRate,
-    seasonalRates,
-    monthlyRates,
-    decision,
-    onDecisionChange,
-    submitting,
-    onBack,
-    onNext,
+    effectiveDue, hamaliRate, currentCommodityHamaliRate, seasonalRates, monthlyRates, decision, onDecisionChange, submitting, onBack, onNext,
   } = props;
 
   return (
@@ -86,6 +77,7 @@ export function TransferStep3Repack(props: TransferStep3RepackProps) {
         outstandingBalance={outstandingBalance}
         assessedRent={assessedRent}
         hamaliRate={hamaliRate}
+        currentCommodityHamaliRate={currentCommodityHamaliRate}
         seasonalRates={seasonalRates}
         monthlyRates={monthlyRates}
       />

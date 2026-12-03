@@ -42,6 +42,7 @@ export function IssueDeliveryConfirmDialogs({
               bigBags={Number(form.withdrawal.bigBags || 0)}
               outwardRent={form.outwardRent}
               hamaliRate={form.hamaliRate}
+              currentCommodityHamaliRate={form.currentCommodityHamaliRate}
               vehicleNumber={form.createVehicleNumber}
               gpNumber={form.createGpNumber}
               originalBags={form.selectedGrn.bags}

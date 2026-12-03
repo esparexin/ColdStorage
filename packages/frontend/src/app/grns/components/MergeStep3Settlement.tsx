@@ -103,7 +103,8 @@ export function MergeStep3Settlement({
                 seasonalRates={seasonalRates}
                 monthlyRates={monthlyRates}
                 totalRent={rentCalc.totalRent}
-                hamaliRate={commodityHamaliRate}
+                hamaliRate={rentCalc.hamaliRate}
+                currentCommodityHamaliRate={commodityHamaliRate}
                 excludePeriodKeys={rentCalc.excludePeriodKeys}
                 grnNumber={source.grnNumber}
                 livePeriodLabel={livePeriodLabel}

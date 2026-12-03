@@ -97,7 +97,8 @@ export function MergeTargetSettlementCard({
         seasonalRates={targetSeasonalRates}
         monthlyRates={targetMonthlyRates}
         totalRent={targetCalc.totalRent}
-        hamaliRate={commodityHamaliRate}
+        hamaliRate={targetCalc.hamaliRate}
+        currentCommodityHamaliRate={commodityHamaliRate}
         excludePeriodKeys={targetCalc.excludePeriodKeys}
         grnNumber={targetGrn.grnNumber}
         livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
