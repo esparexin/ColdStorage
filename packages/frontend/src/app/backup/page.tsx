@@ -1,12 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Play, RefreshCw, ShieldAlert } from 'lucide-react';
-import { type BackupStatus } from '@cold-storage/contracts';
-import { Banner, Button, Card, FeedbackStates } from '@/components/ui';
-import { ACCESS_MESSAGES, ERROR_TITLES, LOADING_LABELS } from '@/components/ui/stateCopy';
+import { ShieldAlert } from 'lucide-react';
+import { Banner, Card, FeedbackStates } from '@/components/ui';
+import { ACCESS_MESSAGES, ERROR_TITLES } from '@/components/ui/stateCopy';
 import { usePermissions } from '@/hooks/usePermissions';
 import { BackupLogTable } from './components/BackupLogTable';
+import { BackupPageHeader } from './components/BackupPageHeader';
 import { BackupStatusCards } from './components/BackupStatusCards';
 import { useBackupData } from './hooks/useBackupData';
 import styles from './page.module.css';
@@ -14,29 +14,9 @@ import styles from './page.module.css';
 export default function BackupPage() {
   const { hasPermission } = usePermissions();
   const canManage = hasPermission('backup:manage');
+  const backup = useBackupData(canManage);
 
-  const {
-    backupStatus,
-    loadingStatus,
-    statusError,
-    logsError,
-    logs,
-    totalLogs,
-    page,
-    setPage,
-    statusFilter,
-    setStatusFilter,
-    loadingLogs,
-    triggering,
-    actionSuccess,
-    actionError,
-    totalPages,
-    fetchStatus,
-    fetchLogs,
-    handleTriggerBackup,
-  } = useBackupData(canManage);
-
-  const backupsConfigured = backupStatus?.encryptedArchive.configured ?? false;
+  const backupsConfigured = backup.backupStatus?.encryptedArchive.configured ?? false;
   const disabledReason = backupsConfigured
     ? undefined
     : 'Backups are unavailable until they are enabled in System Settings and the server has a BACKUP_ENCRYPTION_KEY.';
@@ -50,71 +30,49 @@ export default function BackupPage() {
             <p className={styles.unauthorizedTitle}>Access Restricted</p>
             <p className={styles.subtitle}>{ACCESS_MESSAGES.backup}</p>
           </div>
-      </Card>
+        </Card>
       </div>
     );
   }
 
   return (
     <div className={styles.container}>
-      <header className={styles.headerRow}>
-        <div className={styles.titleArea}>
-          <h1>Database Backups</h1>
-        </div>
-        <div className={styles.headerActions}>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void fetchStatus();
-              void fetchLogs();
-            }}
-            disabled={loadingStatus || loadingLogs}
-            aria-label="Refresh backup data"
-            leftIcon={<RefreshCw size={16} className={loadingStatus || loadingLogs ? styles.spinning : ''} />}
-          >
-            Refresh
-          </Button>
-          <Button
-            id="trigger-backup-button"
-            variant="primary"
-            onClick={handleTriggerBackup}
-            disabled={triggering || !backupsConfigured}
-            isLoading={triggering}
-            title={disabledReason}
-            leftIcon={!triggering ? <Play size={16} /> : undefined}
-          >
-            {triggering ? LOADING_LABELS.encrypting : 'Trigger Manual Backup'}
-          </Button>
-        </div>
-      </header>
+      <BackupPageHeader
+        refreshing={backup.loadingStatus || backup.loadingLogs}
+        triggering={backup.triggering}
+        backupsConfigured={backupsConfigured}
+        disabledReason={disabledReason}
+        onRefresh={() => {
+          void backup.fetchStatus();
+          void backup.fetchLogs();
+        }}
+        onTriggerBackup={backup.handleTriggerBackup}
+      />
 
-      {actionSuccess && <Banner variant="success" message={actionSuccess} />}
-      {actionError && <Banner message={actionError} id="backup-action-error" />}
-      {statusError && (
+      {backup.actionSuccess && <Banner variant="success" message={backup.actionSuccess} />}
+      {backup.actionError && <Banner message={backup.actionError} id="backup-action-error" />}
+      {backup.statusError && (
         <FeedbackStates.Error
           title={ERROR_TITLES.default}
-          message={statusError}
-          onRetry={() => void fetchStatus()}
+          message={backup.statusError}
+          onRetry={() => void backup.fetchStatus()}
         />
       )}
 
-      <BackupStatusCards backupStatus={backupStatus} />
+      <BackupStatusCards backupStatus={backup.backupStatus} />
 
       <BackupLogTable
-        logs={logs}
-        totalLogs={totalLogs}
-        loading={loadingLogs}
-        error={logsError}
-        onRetry={() => void fetchLogs()}
-        page={page}
-        totalPages={totalPages}
-        statusFilter={statusFilter}
-        onStatusFilterChange={(st: '' | BackupStatus) => {
-          setStatusFilter(st);
-          setPage(1);
-        }}
-        onPageChange={setPage}
-        onTriggerBackup={backupsConfigured ? handleTriggerBackup : undefined}
+        logs={backup.logs}
+        totalLogs={backup.totalLogs}
+        loading={backup.loadingLogs}
+        error={backup.logsError}
+        onRetry={() => void backup.fetchLogs()}
+        page={backup.page}
+        totalPages={backup.totalPages}
+        statusFilter={backup.statusFilter}
+        onStatusFilterChange={backup.setStatusFilter}
+        onPageChange={backup.setPage}
+        onTriggerBackup={backupsConfigured ? backup.handleTriggerBackup : undefined}
       />
     </div>
   );

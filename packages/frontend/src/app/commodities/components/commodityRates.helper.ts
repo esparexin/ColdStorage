@@ -1,4 +1,4 @@
-import type { CommodityRate, CommodityRentType } from '@cold-storage/contracts';
+import type { Commodity, CommodityRate, CommodityRentType } from '@cold-storage/contracts';
 
 export interface CommodityRatesFormState {
   seasonalSmall: number | '';
@@ -101,4 +101,58 @@ export function buildRatePayloads(state: CommodityRatesFormState): RateUpsertPay
     { rentType: 'Seasonal', smallRate: Number(state.seasonalSmall), bigRate: Number(state.seasonalBig) },
     { rentType: 'Monthly', smallRate: Number(state.monthlySmall), bigRate: Number(state.monthlyBig) },
   ];
+}
+
+export interface RateMatrixRow {
+  title: string;
+  subtitle: string;
+  smallKey: 'seasonalSmall' | 'monthlySmall';
+  smallId: string;
+  smallAriaLabel: string;
+  bigKey: 'seasonalBig' | 'monthlyBig';
+  bigId: string;
+  bigAriaLabel: string;
+}
+
+/** Builds the 2x2 Price Controller rates matrix rows for seasonal and monthly subscriptions. */
+export function getRateMatrixRows(commodity: Pick<Commodity, 'seasonDuration'>): RateMatrixRow[] {
+  return [
+    {
+      title: 'Seasonal Subscription',
+      subtitle: commodity.seasonDuration === 'Seasonal_3M' ? '3 Months (₹/bag)' : 'March–December (₹/bag)',
+      smallKey: 'seasonalSmall',
+      smallId: 'rate-seasonal-small',
+      smallAriaLabel: 'Seasonal Small-Bag Rate (₹/bag)',
+      bigKey: 'seasonalBig',
+      bigId: 'rate-seasonal-big',
+      bigAriaLabel: 'Seasonal Big-Bag Rate (₹/bag)',
+    },
+    {
+      title: 'Monthly Subscription',
+      subtitle: 'Per month (₹/bag/month)',
+      smallKey: 'monthlySmall',
+      smallId: 'rate-monthly-small',
+      smallAriaLabel: 'Monthly Small-Bag Rate (₹/bag/month)',
+      bigKey: 'monthlyBig',
+      bigId: 'rate-monthly-big',
+      bigAriaLabel: 'Monthly Big-Bag Rate (₹/bag/month)',
+    },
+  ];
+}
+
+/** Resolves a single rate field for a commodity from the rates lookup map. */
+export function getCommodityRateValue(
+  ratesMap: Record<string, CommodityRate[]> | undefined,
+  commodityId: string,
+  field: keyof CommodityRatesFormState,
+): number | '' {
+  const commodityRates = ratesMap?.[commodityId];
+  if (!commodityRates || commodityRates.length === 0) return '';
+  const hydrated = hydrateRatesForm(commodityRates);
+  return hydrated ? hydrated[field] : '';
+}
+
+/** Formats a numeric commodity rate cell in rupees. */
+export function formatCommodityRateValue(val: number): string {
+  return `₹${val % 1 === 0 ? val : val.toFixed(2)}`;
 }

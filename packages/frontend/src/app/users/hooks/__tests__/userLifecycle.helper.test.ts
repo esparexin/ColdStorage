@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   updateUserSchema,
   type Role,
+  type RoleDefinition,
   type UserSummary,
 } from '@cold-storage/contracts';
 import {
   buildUserEditPatch,
+  getUserRoleBadgeVariant,
+  reconcileDraftRole,
+  resolveUserRoleLabel,
   resolveUserSystemRole,
+  toggleDraftFacility,
   toUserEditDraft,
+  validateUserEditDraft,
   type UserEditDraft,
 } from '../userEditPayload.helper';
 
@@ -86,5 +92,70 @@ describe('userLifecycle edit draft & payload helpers', () => {
     // Contract validation must succeed
     const validation = updateUserSchema.safeParse(payload);
     expect(validation.success).toBe(true);
+  });
+
+  it('reconciles roleId and system role from loaded role definitions', () => {
+    const roles: RoleDefinition[] = [
+      {
+        id: 'rol-op',
+        key: 'OPERATOR',
+        displayName: 'Operator',
+        description: 'Ops',
+        permissions: ['grn:view'],
+        isSystem: true,
+        hasGlobalFacilityScope: false,
+        createdAt: new Date('2026-01-01'),
+        updatedAt: new Date('2026-01-01'),
+      },
+    ];
+    const draft: UserEditDraft = {
+      fullName: 'Test User',
+      mobile: '9876543210',
+      email: 'test@coldstorage.local',
+      role: 'OPERATOR',
+      roleId: undefined,
+      facilityIds: ['fac-1'],
+    };
+
+    const reconciled = reconcileDraftRole(draft, roles);
+    expect(reconciled.roleId).toBe('rol-op');
+    expect(reconciled.role).toBe('OPERATOR');
+    expect(reconcileDraftRole(reconciled, roles)).toBe(reconciled);
+  });
+
+  it('toggles facility assignments and validates edit drafts', () => {
+    expect(toggleDraftFacility(['fac-1'], 'fac-2')).toEqual(['fac-1', 'fac-2']);
+    expect(toggleDraftFacility(['fac-1', 'fac-2'], 'fac-1')).toEqual(['fac-2']);
+
+    const errors = validateUserEditDraft({
+      fullName: ' ',
+      mobile: '12345',
+      email: 'invalid',
+      role: 'OPERATOR',
+      roleId: undefined,
+      facilityIds: [],
+    });
+    expect(Object.keys(errors)).toEqual(['fullName', 'mobile', 'email', 'facilities']);
+
+    expect(
+      validateUserEditDraft({
+        fullName: 'Valid User',
+        mobile: '9876543210',
+        email: 'valid@coldstorage.local',
+        role: 'OPERATOR',
+        roleId: 'rol-1',
+        facilityIds: ['fac-1'],
+      }),
+    ).toEqual({});
+  });
+
+  it('resolves display labels and badge variants for user roles', () => {
+    const map = new Map([['rol-custom-billing', 'Billing Clerk (BILLING_CLERK)']]);
+    expect(resolveUserRoleLabel(mockUser, map)).toBe('Billing Clerk (BILLING_CLERK)');
+    expect(resolveUserRoleLabel(mockUser, new Map())).toBe('OPERATOR');
+    expect(getUserRoleBadgeVariant('SUPER_ADMIN')).toBe('primary');
+    expect(getUserRoleBadgeVariant('ADMIN')).toBe('primary');
+    expect(getUserRoleBadgeVariant('OPERATOR')).toBe('warning');
+    expect(getUserRoleBadgeVariant('READ_ONLY')).toBe('neutral');
   });
 });

@@ -1,11 +1,15 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { IndianRupee, Printer } from 'lucide-react';
+import { IndianRupee } from 'lucide-react';
 import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
-import { formatReceivedBy } from '../hooks/rentDisplay.helper';
+import {
+  findLinkedGatePassPayments,
+  resolveGatePassBillState,
+} from '../hooks/rentDeliveries.helper';
+import { GatePassLinkedPayments } from './GatePassLinkedPayments';
 import styles from '../page.module.css';
 
 export interface GatePassRentBillCardProps {
@@ -23,6 +27,12 @@ export interface GatePassRentBillCardProps {
   onPrintReceipt?: (receiptNumber: string) => void;
 }
 
+const repackingColumns: DataTableColumn<{ id: string; item: string; details: string; amount: number }>[] = [
+  { key: 'item', header: 'Description', render: (r) => <span>{r.item}</span> },
+  { key: 'details', header: 'Details', render: (r) => <span style={{ color: 'var(--color-text-secondary)' }}>{r.details}</span> },
+  { key: 'amount', header: 'Amount', align: 'right', render: (r) => <strong>₹{r.amount.toLocaleString('en-IN')}</strong> },
+];
+
 export function GatePassRentBillCard({
   delivery: d,
   index: idx,
@@ -37,49 +47,25 @@ export function GatePassRentBillCard({
   printingReceiptNum,
   onPrintReceipt,
 }: GatePassRentBillCardProps) {
-  const isGrnSettled = account.remainingBalance <= 0 && account.totalPaid > 0;
-  const deliveryCharge = d.rentCharge ?? 0;
-  const remainingDue = isGrnSettled ? 0 : (d.rentRemainingBalance ?? deliveryCharge);
-  const totalPaid = isGrnSettled ? deliveryCharge : (d.rentTotalPaid ?? 0);
-  const isSettled = remainingDue <= 0 && (totalPaid > 0 || isGrnSettled);
-  const isPartiallyPaid = !isSettled && totalPaid > 0;
+  const {
+    deliveryCharge,
+    remainingDue,
+    totalPaid,
+    isSettled,
+    isPartiallyPaid,
+    isRepackingBill,
+    billLabel,
+    dateLabel,
+  } = resolveGatePassBillState(account, d);
 
-  const linkedPayments = useMemo(() => {
-    const direct = (account.payments ?? []).filter(
-      (p) =>
-        p.deliveryId === d.id ||
-        (p.challanNumber && p.challanNumber === d.challanNumber) ||
-        (p.gpNumber && d.gpNumber && p.gpNumber === d.gpNumber),
-    );
-    if (direct.length > 0) return direct;
-    if (totalPaid > 0) {
-      return (account.payments ?? []).filter(
-        (p) => !p.deliveryId && !p.challanNumber && !p.gpNumber,
-      );
-    }
-    return [];
-  }, [account.payments, d.id, d.challanNumber, d.gpNumber, totalPaid]);
-
-  const isRepackingBill = Boolean(d.id.startsWith('del-rpk-') || d.remarks?.startsWith('Repacking'));
-  const isTransferSettlement = Boolean(d.remarks?.includes('Transfer Settlement'));
-  const isMergeSettlement = Boolean(d.remarks?.includes('Merge Settlement'));
-  const isRepackSettlement = Boolean(
-    d.remarks?.includes('Repack Settlement') || d.remarks?.includes('Sorting & Repack'),
+  const linkedPayments = useMemo(
+    () => findLinkedGatePassPayments(account.payments, d, totalPaid),
+    [account.payments, d, totalPaid],
   );
-  const billLabel = isRepackingBill
-    ? `Repacking · ${d.challanNumber}`
-    : isTransferSettlement
-    ? `Transfer Settlement ${d.challanNumber}`
-    : isMergeSettlement
-    ? `Merge Settlement ${d.challanNumber}`
-    : isRepackSettlement
-    ? `Repack Settlement ${d.challanNumber}`
-    : `Gate Pass ${d.challanNumber}${d.gpNumber ? ` (${d.gpNumber})` : ''}`;
-
-  const repackingColumns: DataTableColumn<{ id: string; item: string; details: string; amount: number }>[] = [
-    { key: 'item', header: 'Description', render: (r) => <span>{r.item}</span> },
-    { key: 'details', header: 'Details', render: (r) => <span style={{ color: 'var(--color-text-secondary)' }}>{r.details}</span> },
-    { key: 'amount', header: 'Amount', align: 'right', render: (r) => <strong>₹{r.amount.toLocaleString('en-IN')}</strong> },
+  const summaryStats = [
+    { label: 'Total Bill Amount', value: deliveryCharge, cls: styles.gatePassBillStatValue },
+    { label: 'Total Paid', value: totalPaid, cls: styles.gatePassBillStatSuccess },
+    { label: 'Balance Due', value: remainingDue, cls: remainingDue > 0 ? styles.gatePassBillStatWarning : styles.gatePassBillStatSuccess },
   ];
 
   return (
@@ -87,17 +73,11 @@ export function GatePassRentBillCard({
       <div className={styles.gatePassBillHeader}>
         <div className={styles.gatePassBillTitle}>
           <div className={styles.gatePassBillName}>
-            <strong>{`RENT BILL #${idx + 1}: ${billLabel} · ${new Date(d.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`}</strong>
-            <Badge variant={d.status === 'ISSUED' ? 'success' : 'neutral'}>
-              {d.status}
+            <strong>{`RENT BILL #${idx + 1}: ${billLabel} · ${dateLabel}`}</strong>
+            <Badge variant={d.status === 'ISSUED' ? 'success' : 'neutral'}>{d.status}</Badge>
+            <Badge variant={isSettled ? 'success' : 'warning'}>
+              {isSettled ? 'Settled' : isPartiallyPaid ? 'Partially Paid' : 'Unsettled'}
             </Badge>
-            {isSettled ? (
-              <Badge variant="success">Settled</Badge>
-            ) : isPartiallyPaid ? (
-              <Badge variant="warning">Partially Paid</Badge>
-            ) : (
-              <Badge variant="warning">Unsettled</Badge>
-            )}
           </div>
           <div className={styles.gatePassBillMeta}>
             {`Customer: ${d.customerName} | Commodity: ${d.commodityName} | Bags: ${d.totalBags} (${d.smallBags} Small / ${d.bigBags} Big)`}
@@ -145,77 +125,23 @@ export function GatePassRentBillCard({
       )}
 
       <div className={styles.gatePassBillFooterSummary}>
-        <div className={styles.gatePassBillStat}>
-          <span className={styles.gatePassBillStatLabel}>Total Bill Amount</span>
-          <strong className={styles.gatePassBillStatValue}>₹{deliveryCharge.toLocaleString('en-IN')}</strong>
-        </div>
-        <div className={styles.gatePassBillStat}>
-          <span className={styles.gatePassBillStatLabel}>Total Paid</span>
-          <strong className={styles.gatePassBillStatSuccess}>₹{totalPaid.toLocaleString('en-IN')}</strong>
-        </div>
-        <div className={styles.gatePassBillStat}>
-          <span className={styles.gatePassBillStatLabel}>Balance Due</span>
-          <strong className={remainingDue > 0 ? styles.gatePassBillStatWarning : styles.gatePassBillStatSuccess}>
-            ₹{remainingDue.toLocaleString('en-IN')}
-          </strong>
-        </div>
+        {summaryStats.map((stat) => (
+          <div key={stat.label} className={styles.gatePassBillStat}>
+            <span className={styles.gatePassBillStatLabel}>{stat.label}</span>
+            <strong className={stat.cls}>₹{stat.value.toLocaleString('en-IN')}</strong>
+          </div>
+        ))}
       </div>
 
-      {linkedPayments.length > 0 && (
-        <div className={styles.gatePassLinkedPayments}>
-          <span className={styles.gatePassLinkedTitle}>Official Cash Memo Receipt ({linkedPayments.length}):</span>
-          {linkedPayments.map((p) => {
-            const isDirectMatch =
-              p.deliveryId === d.id ||
-              (p.challanNumber && p.challanNumber === d.challanNumber) ||
-              (p.gpNumber && d.gpNumber && p.gpNumber === d.gpNumber);
-            const appliedAmount = isDirectMatch ? p.amountPaid : Math.min(totalPaid, deliveryCharge);
-            const isLumpSumReceipt = !isDirectMatch && p.amountPaid > appliedAmount;
-
-            return (
-              <div key={p.id} className={styles.gatePassLinkedItem}>
-                <div className={styles.gatePassReceiptTag}>
-                  <strong className={styles.receiptNumber}>{p.receiptNumber}</strong>
-                  <Badge variant={p.paymentMode === 'Cash' ? 'primary' : 'success'}>
-                    {p.paymentMode}
-                  </Badge>
-                  <span>• {new Date(p.paymentDate).toLocaleDateString('en-IN')}</span>
-                  <span>• Received by {formatReceivedBy(p.createdBy)}</span>
-                  {p.notes && <span>• {p.notes}</span>}
-                </div>
-                <div className={styles.gatePassReceiptActions}>
-                  <div className={styles.receiptAmountBlock}>
-                    <strong className={styles.paymentAmount}>
-                      {isLumpSumReceipt
-                        ? `Applied: ₹${appliedAmount.toLocaleString('en-IN')}`
-                        : `₹${appliedAmount.toLocaleString('en-IN')}`}
-                    </strong>
-                    {isLumpSumReceipt && (
-                      <span className={styles.receiptTotalMeta}>
-                        (Receipt Total: ₹{p.amountPaid.toLocaleString('en-IN')})
-                      </span>
-                    )}
-                  </div>
-                  {canPrint && onPrintReceipt && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => onPrintReceipt(p.receiptNumber)}
-                      disabled={printingReceiptNum === p.receiptNumber}
-                      isLoading={printingReceiptNum === p.receiptNumber}
-                      title="Print Official Cash Memo"
-                      leftIcon={<Printer size={12} aria-hidden="true" />}
-                    >
-                      Print
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <GatePassLinkedPayments
+        linkedPayments={linkedPayments}
+        delivery={d}
+        totalPaid={totalPaid}
+        deliveryCharge={deliveryCharge}
+        canPrint={canPrint}
+        printingReceiptNum={printingReceiptNum}
+        onPrintReceipt={onPrintReceipt}
+      />
     </div>
   );
 }
-

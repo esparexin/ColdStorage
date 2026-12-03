@@ -1,4 +1,4 @@
-import type { DeliveryChallan, PaymentMode } from '@cold-storage/contracts';
+import type { DeliveryChallan, PaymentMode, RentSummaryDto } from '@cold-storage/contracts';
 
 export interface CollectPaymentFormValues {
   amount: number | '';
@@ -127,4 +127,48 @@ export function buildCollectPaymentPayload(params: {
     paymentDate: new Date(params.paymentDate),
     notes: effectiveNotes,
   };
+}
+
+/**
+ * Filters non-reversed deliveries that still carry an unpaid rent balance.
+ */
+export function filterUnsettledDeliveries(deliveries: DeliveryChallan[]): DeliveryChallan[] {
+  return deliveries.filter(
+    (d) => d.status !== 'REVERSED' && (d.rentRemainingBalance ?? d.rentCharge ?? 0) > 0,
+  );
+}
+
+/**
+ * Resolves the active delivery selected in CollectPaymentModal, falling back to initialDelivery.
+ */
+export function resolveActiveCollectDelivery(
+  unsettledDeliveries: DeliveryChallan[],
+  selectedDeliveryId: string,
+  initialDelivery?: DeliveryChallan | null,
+): DeliveryChallan | null {
+  if (!selectedDeliveryId) return null;
+  return unsettledDeliveries.find((d) => d.id === selectedDeliveryId) ?? initialDelivery ?? null;
+}
+
+/**
+ * Formats the CollectPaymentModal title and subtitle based on single vs consolidated scope.
+ */
+export function formatCollectModalHeader(params: {
+  account: Pick<RentSummaryDto, 'customerName' | 'grnNumber'>;
+  activeDelivery: DeliveryChallan | null;
+  isConsolidated: boolean;
+  unsettledCount: number;
+}): { title: string; subtitle: string } {
+  const { account, activeDelivery, isConsolidated, unsettledCount } = params;
+  const title = activeDelivery
+    ? `Collect Rent · Challan ${activeDelivery.challanNumber}`
+    : isConsolidated
+      ? 'Consolidated Rent Settlement · Grand Total'
+      : 'Collect Rent & Issue Cash Memo';
+
+  const subtitle = isConsolidated
+    ? `${account.customerName} · ${account.grnNumber} · ${unsettledCount} Pending Bills`
+    : `${account.customerName} · ${account.grnNumber}${activeDelivery?.gpNumber ? ` · Gate Pass: ${activeDelivery.gpNumber}` : ''}`;
+
+  return { title, subtitle };
 }

@@ -139,3 +139,34 @@ export function filterRentAccounts(
     return true;
   });
 }
+
+export interface RentTabCounts {
+  all: number;
+  unpaid: number;
+  partiallyPaid: number;
+  settled: number;
+}
+
+/**
+ * Computes summary tab counts for the rent ledger status tabs.
+ */
+export function computeRentTabCounts(
+  rows: ReadonlyArray<Pick<RentSummaryDto, 'remainingBalance' | 'totalPaid'>>,
+): RentTabCounts {
+  let unpaid = 0;
+  let partiallyPaid = 0;
+  let settled = 0;
+
+  for (const r of rows) {
+    if (r.remainingBalance === 0 && r.totalPaid > 0) settled++;
+    else if (r.remainingBalance > 0 && r.totalPaid > 0) partiallyPaid++;
+    else if (r.totalPaid === 0 && r.remainingBalance > 0) unpaid++;
+  }
+
+  return {
+    all: rows.length,
+    unpaid,
+    partiallyPaid,
+    settled,
+  };
+}

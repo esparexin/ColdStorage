@@ -228,3 +228,14 @@ export function filterRentBillRows(
     return true;
   });
 }
+
+export function getRentRowStatusBadge(
+  row: Pick<RentBillTableRow, 'remainingBalance' | 'totalPaid'>,
+): { label: string; variant: 'success' | 'warning' | 'neutral'; isSettled: boolean } {
+  const isSettled = row.remainingBalance === 0 && row.totalPaid > 0;
+  const isUnbilled = row.remainingBalance === 0 && row.totalPaid === 0;
+  const isPartial = row.remainingBalance > 0 && row.totalPaid > 0;
+  const label = isSettled ? 'Settled' : isUnbilled ? 'Unbilled' : isPartial ? 'Partially Paid' : 'Pending';
+  const variant = isSettled ? 'success' : isUnbilled ? 'neutral' : isPartial ? 'warning' : 'neutral';
+  return { label, variant, isSettled };
+}
