@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
+import { computeTransferRentAssessment } from '../transferRentAssessment.helper';
 import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 
 describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
@@ -34,9 +35,10 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.bagTypeLabel).toBe('Hybrid');
     expect(result.totalBags).toBe(100);
     expect(result.bagCountLabel).toBe('100 Bags');
-    expect(result.hamaliAmount).toBe(2500); // 100 bags @ ₹25
+    expect(result.hamaliAmount).toBe(2500); // 100 bags @ ₹25 embedded in inclusive rate
+    expect(result.netStorageRent).toBe(21500);
     expect(result.totalRent).toBe(24000);
-    expect(result.totalAmountToPay).toBe(26500); // 24,000 storage rent + 2,500 hamali
+    expect(result.totalAmountToPay).toBe(24000);
   });
 
   it('computes S/B source GRN with split counts and formats breakdown label', () => {
@@ -74,10 +76,11 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.smallBags).toBe(60);
     expect(result.bigBags).toBe(40);
     expect(result.bagCountLabel).toBe('100 Bags (60 Small, 40 Big)');
-    expect(result.hamaliAmount).toBe(2000); // 100 bags @ ₹20
-    // 60 * 100 + 40 * 150 = 6,000 + 6,000 = 12,000
+    expect(result.hamaliAmount).toBe(2000); // 100 bags @ ₹20 embedded in inclusive rate
+    expect(result.netStorageRent).toBe(10000);
+    // 60 * 100 + 40 * 150 = 6,000 + 6,000 = 12,000 inclusive
     expect(result.totalRent).toBe(12000);
-    expect(result.totalAmountToPay).toBe(14000);
+    expect(result.totalAmountToPay).toBe(12000);
   });
 
   it('handles unconfirmed S/B composition by labeling Pending Split', () => {
@@ -165,7 +168,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
 
     expect(result.totalRent).toBe(0);
     expect(result.hamaliAmount).toBe(2500);
-    expect(result.totalAmountToPay).toBe(2500);
+    expect(result.totalAmountToPay).toBe(0); // Preserved live target subscription incurs ₹0 merge dues
     expect(result.isConfirmed).toBe(true);
     expect(result.bagCountLabel).toBe('100 Bags');
   });
@@ -200,5 +203,32 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
 
     expect(result.totalRent).toBeGreaterThan(0);
     expect(result.totalAmountToPay).toBeGreaterThan(0);
+  });
+
+  it('reconciles GRN #0006 Merge and Ownership Transfer completed-period assessments identically to ₹560 without double-charging hamali', () => {
+    const grn0006 = makeSourceGrn({
+      id: 'grn-0006', grnNumber: '0006', date: new Date('2025-04-17'), bags: 2, closingBags: 2,
+      bagType: 'S/B', smallBags: 1, bigBags: 1, smallBagPrice: 135, bigBagPrice: 225,
+      rentType: 'Seasonal', rentAmount: 0, hamaliRate: 20, hamaliAmount: 40,
+    });
+    const ratesCommodity = {
+      rates: [
+        { rentType: 'Seasonal' as const, smallRate: 135, bigRate: 225, isActive: true },
+        { rentType: 'Monthly' as const, smallRate: 40, bigRate: 60, isActive: true },
+      ],
+    };
+    const mergeSummary = calculateMergeSourceRentSummary({
+      source: grn0006,
+      confirmation: { category: 'S/B', smallBags: 1, bigBags: 1, bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' },
+      movementDate: '2026-12-03', targetGrnDate: new Date('2026-06-01'), commodityHamaliRate: 20, commodity: ratesCommodity,
+    });
+    expect(mergeSummary).toMatchObject({ totalRent: 560, netStorageRent: 520, hamaliAmount: 40, totalAmountToPay: 560 });
+
+    const transferSummary = computeTransferRentAssessment({
+      currentGrn: grn0006, remainingBags: 2, movementDate: '2026-12-03', sourceBagCategory: 'S/B',
+      sourceQuantity: '', sourceBagPrice: '', confirmedSmallBags: 1, confirmedBigBags: 1,
+      hamaliRate: 20, seasonalRates: { small: 135, big: 225 }, monthlyRates: { small: 40, big: 60 },
+    });
+    expect(transferSummary).toMatchObject({ totalRent: 560, totalObligation: 560 });
   });
 });

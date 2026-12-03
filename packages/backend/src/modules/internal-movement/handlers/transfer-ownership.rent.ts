@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
 import type { RentPayment, RentType, TransferOwnershipInput } from '@cold-storage/contracts';
-import { toExcludedPeriodKeys } from '@cold-storage/contracts';
+import { resolveInclusiveBillingBreakdown, toExcludedPeriodKeys } from '@cold-storage/contracts';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { rentRepository } from '../../rent/rent.repository.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
 import { computeExpectedDeliveryRent } from '../../delivery/handlers/delivery-rent.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
+import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
 import { insertInternalMovementChallanBill, recordTransferSettlementPayment } from '../movement-challan.helper.js';
 
@@ -45,25 +45,34 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
 }> {
   const { facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, session } = params;
 
-  const transferExtensions = await rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session);
+  const [transferCommodity, transferExtensions] = await Promise.all([
+    CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
+    rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
+  ]);
+  const transferHamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, transferCommodity);
+  const transferHamaliShare = computeFirstSeasonHamali(grn.bags, transferCommodity, transferExtensions, grn.hamaliRate, grn.hamaliAmount);
   const billedKeys = toExcludedPeriodKeys(transferExtensions);
 
-  const { expectedRentCharge } = await computeExpectedDeliveryRent({
+  const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
     grn: {
       id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType, commodityId: grn.commodityId,
-      smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice,
+      smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice, hamaliRate: transferHamaliRate,
     },
     withdrawal: { smallBags: confSmall, bigBags: confBig }, quantity: isHybrid ? (input.sourceQuantity ?? bal.total) : undefined,
     deliveryDate: movementDate, session, excludePeriodKeys: billedKeys,
     bagCategory: input.sourceBagCategory, bagPrice: input.sourceBagPrice, seasonalBagPrice: input.sourceSeasonalBagPrice, monthlyBagPrice: input.sourceMonthlyBagPrice,
-    isRatesInclusiveOfHamali: false,
   });
 
+  const billing = resolveInclusiveBillingBreakdown({
+    grossRentTotal: expectedRentCharge,
+    bags: 1,
+    hamaliRate: transferHamaliShare,
+    hasBilledStoragePeriod: expectedRentCharge > 0 && hamaliIncludedInExpectedRent,
+    isRatesInclusiveOfHamali: hamaliIncludedInExpectedRent,
+  });
+  const netExpected = billing.additionalHamaliAmount === 0 ? billing.netStorageRent : expectedRentCharge;
   const storedRent = grn.rentAmount ?? 0;
-  let effectiveObligation = storedRent > 0 ? Math.max(storedRent, expectedRentCharge) : expectedRentCharge;
-
-  const transferCommodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-  const transferHamaliShare = computeFirstSeasonHamali(grn.bags, transferCommodity, transferExtensions, grn.hamaliRate, grn.hamaliAmount);
+  let effectiveObligation = storedRent > 0 ? Math.max(storedRent, netExpected) : netExpected;
 
   const existingPayments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
   const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);

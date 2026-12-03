@@ -61,7 +61,6 @@ export function GrnSortingStep1Breakdown({
       monthlyRates: resolvedRates.monthlyRates,
       excludePeriodKeys,
       hamaliRate: effectiveHamaliRate,
-      isRatesInclusiveOfHamali: false,
     });
   }, [grn.date, smallBags, bigBags, resolvedRates, excludePeriodKeys, effectiveHamaliRate]);
 

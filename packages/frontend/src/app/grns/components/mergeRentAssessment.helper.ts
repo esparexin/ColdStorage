@@ -2,6 +2,7 @@ import {
   calculateHamaliAmount,
   isEligibleCurrentLiveSubscriptionGrn,
   isHybridBagCategory,
+  resolveInclusiveBillingBreakdown,
   resolveMergeExcludedPeriodKeys,
   resolveSeasonalElapsedPeriods,
   resolveUncompletedPeriodKeys,
@@ -23,6 +24,7 @@ export interface MergeSourceRentCalculation {
   bigBags: number;
   totalBags: number;
   totalRent: number;
+  netStorageRent: number;
   hamaliAmount: number;
   totalAmountToPay: number;
   isConfirmed: boolean;
@@ -109,7 +111,6 @@ export function calculateMergeSourceRentSummary(params: {
       bagPrice: source.bagPrice,
       excludePeriodKeys,
       hamaliRate: commodityHamaliRate,
-      isRatesInclusiveOfHamali: false,
     });
   }
 
@@ -141,7 +142,18 @@ export function calculateMergeSourceRentSummary(params: {
 
   const hamaliAmount = typeof source.hamaliAmount === 'number' && source.hamaliAmount >= 0
     ? source.hamaliAmount : calculateHamaliAmount(source.bags, commodityHamaliRate);
-  const totalAmountToPay = totalRent + hamaliAmount;
+  const hasStoredPreBilledBase = storedRent > calculatedRent && !(resetRentState || hasManualRateOverride);
+  const isPreservedLiveTarget = isLiveSubTarget && !hasCompletedPeriods && totalRent === 0;
+  const billing = resolveInclusiveBillingBreakdown({
+    grossRentTotal: totalRent,
+    bags: 1,
+    hamaliRate: hamaliAmount,
+    hasBilledStoragePeriod: calculatedRent > 0 && !hasStoredPreBilledBase,
+    isRatesInclusiveOfHamali: !hasStoredPreBilledBase,
+    inwardHamaliAlreadySettled: isPreservedLiveTarget,
+  });
+  const netStorageRent = billing.netStorageRent;
+  const totalAmountToPay = billing.totalAmount;
 
   let bagCountLabel = `${sourceBags} Bags`;
   if (!isHybrid) {
@@ -158,6 +170,7 @@ export function calculateMergeSourceRentSummary(params: {
     bigBags,
     totalBags: sourceBags,
     totalRent,
+    netStorageRent,
     hamaliAmount,
     totalAmountToPay,
     isConfirmed,

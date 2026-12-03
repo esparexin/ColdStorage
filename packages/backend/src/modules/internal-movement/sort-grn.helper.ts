@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
   extensionPeriodKey,
+  resolveInclusiveBillingBreakdown,
   resolveSeasonalElapsedPeriods,
   resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
@@ -57,19 +58,26 @@ export async function settleSortHistoricalDue(params: {
   let historicalRentAmount = 0;
   if (isSeasonal && hasCompletedPeriods) {
     try {
-      const { expectedRentCharge } = await computeExpectedDeliveryRent({
+      const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
         grn: {
           id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType, commodityId: grn.commodityId,
-          smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice,
+          smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
         },
         withdrawal: { smallBags: confSmall, bigBags: confBig },
         quantity: isHybrid ? balTotal : undefined,
         deliveryDate: new Date(),
         session,
         excludePeriodKeys: sortingExcludedKeys,
-        isRatesInclusiveOfHamali: false,
       });
-      historicalRentAmount = expectedRentCharge > 0 ? expectedRentCharge : (grn.rentAmount ?? 0);
+      const billing = resolveInclusiveBillingBreakdown({
+        grossRentTotal: expectedRentCharge,
+        bags: 1,
+        hamaliRate: hamaliShare,
+        hasBilledStoragePeriod: expectedRentCharge > 0 && hamaliIncludedInExpectedRent,
+        isRatesInclusiveOfHamali: hamaliIncludedInExpectedRent,
+      });
+      const resolvedBaseRent = billing.additionalHamaliAmount === 0 ? billing.netStorageRent : expectedRentCharge;
+      historicalRentAmount = resolvedBaseRent > 0 ? resolvedBaseRent : (grn.rentAmount ?? 0);
     } catch {
       historicalRentAmount = grn.rentAmount ?? 0;
     }

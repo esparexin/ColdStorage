@@ -102,13 +102,13 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
     const summary = await rentService.getRentSummary(facilityId, target.id);
     expect(summary.totalDue).toBe(3400);
 
-    // Delivery 1 (100 bags): Hamali share = 400
+    // Delivery 1 (100 bags): ₹3,000 inclusive (includes ₹400 hamali, zero double-charge)
     const d1Date = new Date('2025-07-15');
     const r1 = await expectedRentOnly(target.id, 100, d1Date);
     const { delivery: del1 } = await createDeliveryWithRetry(
       facilityId, { grnId: target.id, date: d1Date, smallBags: 100, bigBags: 0, rentCharge: r1 }, userId,
     );
-    expect(del1.rentCharge).toBeCloseTo(r1 + 400, 2);
+    expect(del1.rentCharge).toBeCloseTo(r1, 2);
 
     // Delivery 2 (50 merged bags): Hamali share = 0 (no duplicate)
     const d2Date = new Date('2025-07-25');
@@ -155,7 +155,7 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
     const { delivery: del } = await createDeliveryWithRetry(
       facilityId, { grnId: target.id, date: dDate, smallBags: 150, bigBags: 0, rentCharge: r }, userId,
     );
-    expect(del.rentCharge).toBeCloseTo(r + 400, 2); // exactly target's 400 hamali, 0 for source
+    expect(del.rentCharge).toBeCloseTo(r, 2); // Inclusive first-season rate across merged lots without duplicate Hamali
   });
 
   it('fully settled target merge: target remains settled and does not absorb source unpaid dues', async () => {
