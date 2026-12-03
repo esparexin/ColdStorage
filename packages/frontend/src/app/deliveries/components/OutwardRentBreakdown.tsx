@@ -2,24 +2,14 @@
 
 import React, { useMemo } from 'react';
 import {
-  calculate3MAdditionalMonths,
   calculateHamaliAmount,
-  calculateOutwardSeasonalBreakdown,
-  isHybridBagCategory,
-  resolveDiscriminatedOutwardRates,
-  shouldEvaluateSeasonalBreakdown,
   type BagType,
-  type DiscriminatedOutwardPricing,
   type OutwardBagCategory,
   type RentType,
 } from '@cold-storage/contracts';
 import { DataTable } from '@/components/ui';
-import {
-  breakdownColumns,
-  formatSeasonalBreakdownRows,
-  appendHamaliRowIfNeeded,
-  type RentBreakdownItem,
-} from './outwardRentBreakdown.helper';
+import { breakdownColumns } from './outwardRentBreakdown.helper';
+import { buildOutwardBreakdownState } from './outwardRentBreakdownRows.helper';
 import styles from './OutwardRentBreakdown.module.css';
 
 export interface OutwardRentBreakdownProps {
@@ -53,145 +43,23 @@ export function OutwardRentBreakdown({
   excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
   livePeriodLabel,
 }: OutwardRentBreakdownProps) {
-  const isSeasonalTransitioned = shouldEvaluateSeasonalBreakdown({
-    rentType,
-    inwardDate,
-    deliveryDate,
-    hasSeasonalRates: Boolean((seasonalRates && (seasonalRates.small > 0 || seasonalRates.big > 0)) || (typeof seasonalBagPrice === 'number' && seasonalBagPrice > 0)),
-  });
-  const isSeasonal = rentType === 'Seasonal' || isSeasonalTransitioned;
-  const isSeasonal3M = rentType === 'Seasonal_3M';
-  const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagCategory);
   const totalWithdrawing = smallBags + bigBags;
-  const extra3MMonths = isSeasonal3M && inwardDate ? calculate3MAdditionalMonths(inwardDate, deliveryDate) : 0;
 
-  const discriminatedPricing: DiscriminatedOutwardPricing = useMemo(
+  const { storageRent, rows } = useMemo(
     () =>
-      isHybrid
-        ? {
-            isHybrid: true,
-            totalBags: totalWithdrawing,
-            bagPrice: typeof bagPrice === 'number' && bagPrice > 0 ? bagPrice : undefined,
-            seasonalBagPrice: typeof seasonalBagPrice === 'number' && seasonalBagPrice > 0 ? seasonalBagPrice : undefined,
-            monthlyBagPrice: typeof monthlyBagPrice === 'number' && monthlyBagPrice > 0 ? monthlyBagPrice : undefined,
-          }
-        : {
-            isHybrid: false,
-            seasonalRates,
-            monthlyRates,
-            smallBags,
-            bigBags,
-          },
-    [isHybrid, totalWithdrawing, bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates, smallBags, bigBags],
+      buildOutwardBreakdownState({
+        rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
+        bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
+        rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
+        isRatesInclusiveOfHamali, livePeriodLabel,
+      }),
+    [
+      rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
+      bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
+      rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
+      isRatesInclusiveOfHamali, livePeriodLabel,
+    ],
   );
-
-  const resolved = useMemo(
-    () => resolveDiscriminatedOutwardRates(discriminatedPricing),
-    [discriminatedPricing],
-  );
-
-  const seasonalBreakdown = useMemo(
-    () =>
-      isSeasonal && inwardDate && totalWithdrawing > 0
-        ? calculateOutwardSeasonalBreakdown({
-            inwardDate,
-            deliveryDate,
-            smallBags: resolved.smallBags,
-            bigBags: resolved.bigBags,
-            seasonalRates: resolved.effectiveSeasonalRates,
-            monthlyRates: resolved.effectiveMonthlyRates,
-            excludePeriodKeys,
-            hamaliRate,
-            isRatesInclusiveOfHamali,
-          })
-        : null,
-    [isSeasonal, inwardDate, deliveryDate, totalWithdrawing, resolved, excludePeriodKeys, hamaliRate, isRatesInclusiveOfHamali],
-  );
-
-  // Single calculation projection: authoritative storage rent derives directly from the breakdown SSOT
-  const storageRent = isSeasonal && seasonalBreakdown ? seasonalBreakdown.totalRent : totalRent;
-
-  // Development/test assertion: verify that upstream totalRent matches breakdown totalRent
-  if (process.env.NODE_ENV !== 'production' && isSeasonal && seasonalBreakdown) {
-    if (typeof totalRent === 'number' && totalRent > 0 && Math.abs(totalRent - seasonalBreakdown.totalRent) > 0.01) {
-      console.warn(
-        `[OutwardRentBreakdown] Mismatch detected: upstream totalRent (₹${totalRent}) != breakdown totalRent (₹${seasonalBreakdown.totalRent}) for GRN ${grnNumber ?? 'N/A'}`,
-      );
-    }
-  }
-
-  const rows = useMemo<RentBreakdownItem[]>(() => {
-    if (isSeasonal && seasonalBreakdown && (seasonalBreakdown.periods.length > 0 || (typeof hamaliRate === 'number' && hamaliRate > 0) || Boolean(livePeriodLabel))) {
-      return formatSeasonalBreakdownRows({
-        periods: seasonalBreakdown.periods,
-        isHybrid,
-        totalWithdrawing,
-        hamaliRate,
-        livePeriodLabel,
-      });
-    }
-
-    const activeRates = isSeasonal || isSeasonal3M ? resolved.effectiveSeasonalRates : resolved.effectiveMonthlyRates;
-    let detailsFormula = '';
-    if (isHybrid) {
-      const seasonalPerBag = typeof seasonalBagPrice === 'number' && seasonalBagPrice > 0
-        ? seasonalBagPrice
-        : typeof bagPrice === 'number' && bagPrice > 0
-          ? bagPrice
-          : activeRates.small;
-      const monthlyPerBag = typeof monthlyBagPrice === 'number' && monthlyBagPrice > 0
-        ? monthlyBagPrice
-        : typeof bagPrice === 'number' && bagPrice > 0
-          ? bagPrice
-          : resolved.effectiveMonthlyRates.small;
-      if (isSeasonal3M && extra3MMonths > 0) {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(seasonalPerBag).toFixed(2)} (3-mo) + ${extra3MMonths} mo × ₹${Number(monthlyPerBag).toFixed(2)}`;
-      } else if (isSeasonal3M) {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(seasonalPerBag).toFixed(2)} (3-mo season total)`;
-      } else if (isSeasonal) {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(seasonalPerBag).toFixed(2)}`;
-      } else {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(monthlyPerBag).toFixed(2)}`;
-      }
-    } else {
-      detailsFormula =
-        smallBags > 0 && bigBags > 0
-          ? `${smallBags} Small × ₹${activeRates.small} (₹${(smallBags * activeRates.small).toLocaleString('en-IN')}) + ${bigBags} Big × ₹${activeRates.big} (₹${(bigBags * activeRates.big).toLocaleString('en-IN')})`
-          : smallBags > 0
-          ? `${smallBags} Small × ₹${activeRates.small} (₹${(smallBags * activeRates.small).toLocaleString('en-IN')})`
-          : `${bigBags} Big × ₹${activeRates.big} (₹${(bigBags * activeRates.big).toLocaleString('en-IN')})`;
-    }
-
-    return appendHamaliRowIfNeeded(
-      [
-        {
-          id: 'single-period',
-          title: isSeasonal ? 'Seasonal Storage' : isSeasonal3M ? 'Seasonal (3 Months) Storage' : 'Monthly Storage',
-          periodMeta: isSeasonal || isSeasonal3M ? '' : `${rentMonths ?? 1} cycle${(rentMonths ?? 1) === 1 ? '' : 's'}`,
-          details: `${detailsFormula}${isSeasonal || isSeasonal3M ? '' : ` × ${rentMonths ?? 1} mo`}`,
-          amount: totalRent,
-        },
-      ],
-      totalWithdrawing,
-      hamaliRate,
-    );
-  }, [
-    isSeasonal,
-    isSeasonal3M,
-    extra3MMonths,
-    seasonalBreakdown,
-    isHybrid,
-    totalWithdrawing,
-    resolved,
-    bagPrice,
-    seasonalBagPrice,
-    monthlyBagPrice,
-    smallBags,
-    bigBags,
-    rentMonths,
-    totalRent,
-    hamaliRate,
-  ]);
 
   const effectiveHamaliAmount = calculateHamaliAmount(totalWithdrawing, hamaliRate);
 
@@ -205,7 +73,7 @@ export function OutwardRentBreakdown({
         columns={breakdownColumns}
         rows={rows}
         rowKey={(r) => r.id}
-        caption={hideHeader ? undefined : (caption ?? "Outward Rent Calculation Breakdown")}
+        caption={hideHeader ? undefined : (caption ?? 'Outward Rent Calculation Breakdown')}
         footer={
           <>
             <tr className={styles.totalRow}>

@@ -21,6 +21,41 @@ export function DeliveryDetailModal({
   printingId,
   onPrintChallan,
 }: DeliveryDetailModalProps) {
+  const detailItems: Array<{
+    label: string;
+    value: React.ReactNode;
+    valueStyle?: React.CSSProperties;
+    itemStyle?: React.CSSProperties;
+  }> = [
+    {
+      label: 'Delivery Date',
+      value: new Date(delivery.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' }),
+    },
+    {
+      label: 'Status',
+      value: <Badge variant={delivery.status === 'ISSUED' ? 'success' : 'neutral'}>{delivery.status}</Badge>,
+    },
+    { label: 'Customer', value: delivery.customerName },
+    { label: 'Commodity', value: delivery.commodityName },
+    { label: 'Chamber', value: `Chamber ${delivery.chamber}` },
+    { label: 'Small Bags Dispatched', value: `${delivery.smallBags.toLocaleString('en-IN')} Bags` },
+    { label: 'Big Bags Dispatched', value: `${delivery.bigBags.toLocaleString('en-IN')} Bags` },
+    { label: 'Total Delivered Bags', value: `${delivery.totalBags.toLocaleString('en-IN')} Bags` },
+    ...(delivery.rentCharge != null && delivery.rentCharge > 0
+      ? [{
+          label: 'Rent Charge',
+          value: `₹${delivery.rentCharge.toLocaleString('en-IN')}`,
+          valueStyle: { color: 'var(--color-primary-text)', fontWeight: 'var(--font-bold)' },
+        }]
+      : []),
+    { label: 'Marks', value: delivery.marks || '—' },
+    { label: 'GP Number', value: delivery.gpNumber || '—' },
+    { label: 'Vehicle Number', value: delivery.vehicleNumber || '—' },
+    { label: 'Driver Name', value: delivery.driverName || '—' },
+    { label: 'Outward Weight', value: delivery.weight != null ? `${delivery.weight.toLocaleString('en-IN')} kg` : '—' },
+    { label: 'Remarks', value: delivery.remarks || '—', itemStyle: { gridColumn: 'span 2' } },
+  ];
+
   return (
     <Modal
       isOpen
@@ -41,112 +76,20 @@ export function DeliveryDetailModal({
               Print Delivery Challan
             </Button>
           )}
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
+          <Button variant="outline" onClick={onClose}>Close</Button>
         </>
       }
     >
       <div className={styles.modalBody}>
-          <div className={styles.detailGrid}>
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Delivery Date</span>
-              <span className={styles.detailValue}>
-                {new Date(delivery.date).toLocaleDateString('en-IN', {
-                  day: '2-digit',
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </span>
+        <div className={styles.detailGrid}>
+          {detailItems.map((item) => (
+            <div key={item.label} className={styles.detailItem} style={item.itemStyle}>
+              <span className={styles.detailLabel}>{item.label}</span>
+              <span className={styles.detailValue} style={item.valueStyle}>{item.value}</span>
             </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Status</span>
-              <span className={styles.detailValue}>
-                <Badge variant={delivery.status === 'ISSUED' ? 'success' : 'neutral'}>
-                  {delivery.status}
-                </Badge>
-              </span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Customer</span>
-              <span className={styles.detailValue}>{delivery.customerName}</span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Commodity</span>
-              <span className={styles.detailValue}>{delivery.commodityName}</span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Chamber</span>
-              <span className={styles.detailValue}>Chamber {delivery.chamber}</span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Small Bags Dispatched</span>
-              <span className={styles.detailValue}>
-                {delivery.smallBags.toLocaleString('en-IN')} Bags
-              </span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Big Bags Dispatched</span>
-              <span className={styles.detailValue}>
-                {delivery.bigBags.toLocaleString('en-IN')} Bags
-              </span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Total Delivered Bags</span>
-              <span className={styles.detailValue}>
-                {delivery.totalBags.toLocaleString('en-IN')} Bags
-              </span>
-            </div>
-
-            {delivery.rentCharge != null && delivery.rentCharge > 0 && (
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Rent Charge</span>
-                <span className={styles.detailValue} style={{ color: 'var(--color-primary-text)', fontWeight: 'var(--font-bold)' }}>
-                  ₹{delivery.rentCharge.toLocaleString('en-IN')}
-                </span>
-              </div>
-            )}
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Marks</span>
-              <span className={styles.detailValue}>{delivery.marks || '—'}</span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>GP Number</span>
-              <span className={styles.detailValue}>{delivery.gpNumber || '—'}</span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Vehicle Number</span>
-              <span className={styles.detailValue}>{delivery.vehicleNumber || '—'}</span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Driver Name</span>
-              <span className={styles.detailValue}>{delivery.driverName || '—'}</span>
-            </div>
-
-            <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>Outward Weight</span>
-              <span className={styles.detailValue}>
-                {delivery.weight != null ? `${delivery.weight.toLocaleString('en-IN')} kg` : '—'}
-              </span>
-            </div>
-
-            <div className={styles.detailItem} style={{ gridColumn: 'span 2' }}>
-              <span className={styles.detailLabel}>Remarks</span>
-              <span className={styles.detailValue}>{delivery.remarks || '—'}</span>
-            </div>
-          </div>
+          ))}
         </div>
+      </div>
     </Modal>
   );
 }

@@ -1,12 +1,1 @@
-{
-  "packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx": 239,
-  "packages/frontend/src/app/deliveries/components/DeliveryDetailModal.tsx": 152,
-  "packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx": 165,
-  "packages/frontend/src/app/deliveries/components/DeliveryTransportFields.tsx": 174,
-  "packages/frontend/src/app/deliveries/components/EligibleGrnColumns.tsx": 167,
-  "packages/frontend/src/app/deliveries/components/IssueDeliveryChallanModal.tsx": 236,
-  "packages/frontend/src/app/deliveries/components/OutwardRentBreakdown.tsx": 234,
-  "packages/frontend/src/app/deliveries/components/SelectedGrnCard.tsx": 169,
-  "packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts": 248,
-  "packages/frontend/src/app/deliveries/page.tsx": 231
-}
+{}

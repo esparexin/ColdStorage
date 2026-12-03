@@ -74,3 +74,17 @@ export function syncDeliveryStatusTabToLocation(tab: DeliveryStatusTab): void {
     // Graceful fallback for history
   }
 }
+
+const TAB_SLUG_MAP: Record<string, string> = { CLOSED: 'closed', DUE: 'due', '': 'all' };
+
+export function resolveDeliveryTabSlug(tab: DeliveryStatusTab | 'ACTIVE'): string {
+  return TAB_SLUG_MAP[tab] ?? 'active';
+}
+
+export function getFilteredDeliveryEmptyMessage(searchTerm: string, statusTab: DeliveryStatusTab): string {
+  if (searchTerm) return `No delivery challans matching "${searchTerm}".`;
+  if (statusTab === 'CLOSED') return 'No closed delivery challans found for this facility.';
+  if (statusTab === 'DUE') return 'No delivery challans with due payments found for this facility.';
+  if (statusTab === 'ACTIVE') return 'No active delivery challans found for this facility.';
+  return 'No delivery challans found.';
+}

@@ -1,4 +1,14 @@
-import type { Grn, GrnInventorySummary } from '@cold-storage/contracts';
+import {
+  formatDisplayBagType,
+  isHybridBagCategory,
+  parseMergedConsignmentBreakdown,
+  toOperationalBagType,
+  type BagType,
+  type Grn,
+  type GrnInventorySummary,
+  type OutwardBagCategory,
+  type RentSummaryDto,
+} from '@cold-storage/contracts';
 import { formatDisplayDate } from '../../../lib/date-format';
 import type { GrnWithdrawal } from '../types';
 
@@ -166,5 +176,63 @@ export function resolveValidationStock(
   return {
     availableSmall: summary?.availableSmallBags ?? fallback.availableSmall,
     availableBig: summary?.availableBigBags ?? fallback.availableBig,
+  };
+}
+
+export function getEligibleGrnActionMeta(row: Grn) {
+  const isLoanHold = row.loanStatus === 'TAKEN';
+  const isExhausted = getAvailableStockBags(row) <= 0;
+  return {
+    isLoanHold,
+    isDisabled: isLoanHold || isExhausted,
+    label: isLoanHold ? 'Loan Hold' : isExhausted ? 'Exhausted' : 'Outward →',
+    ariaLabel: isLoanHold
+      ? `Loan hold active for GRN ${row.grnNumber}`
+      : isExhausted
+        ? `Stock exhausted for GRN ${row.grnNumber}`
+        : `Issue outward delivery for GRN ${row.grnNumber}`,
+  };
+}
+
+export function deriveSelectedGrnMeta(params: {
+  grn: Grn;
+  summary?: GrnInventorySummary | null;
+  rentSummary?: RentSummaryDto | null;
+  bagType?: BagType;
+  bagCategory?: OutwardBagCategory;
+  hasTypeHandlers: boolean;
+}) {
+  const { grn, summary, rentSummary, bagType, bagCategory, hasTypeHandlers } = params;
+  const availableBags = summary ? summary.availableSmallBags + summary.availableBigBags : (grn.closingBags ?? grn.bags);
+  const breakdown = rentSummary?.mergedConsignment ?? parseMergedConsignmentBreakdown(grn.remarks, grn.bags, grn.customerName);
+  const isAlreadyConfirmed = Boolean(grn.isCompositionVerified === true);
+  const selectedBagCategory = bagCategory ?? (bagType ? toOperationalBagType(bagType) : undefined);
+  const isHybrid = isAlreadyConfirmed
+    ? isHybridBagCategory(grn.bagType)
+    : selectedBagCategory
+      ? isHybridBagCategory(selectedBagCategory)
+      : bagType
+        ? isHybridBagCategory(bagType)
+        : isHybridBagCategory(grn.bagType);
+  const mergedFrom =
+    breakdown && breakdown.sources.length > 0
+      ? Array.from(new Set(breakdown.sources.map((s) => s.grnNumber))).join(', ')
+      : parseMergedSourceGrns(grn.remarks);
+  const mergedDate = breakdown?.mergeDate || parseMergedDate(grn.remarks);
+  const displayBagType = formatDisplayBagType({
+    bagType: grn.bagType,
+    isHybrid,
+    smallBags: grn.smallBags,
+    bigBags: grn.bigBags,
+    isCompositionVerified: grn.isCompositionVerified,
+  });
+
+  return {
+    availableBags,
+    hasTypeSelection: !isAlreadyConfirmed && hasTypeHandlers,
+    isHybrid,
+    mergedFrom,
+    mergedDate,
+    displayBagType,
   };
 }
