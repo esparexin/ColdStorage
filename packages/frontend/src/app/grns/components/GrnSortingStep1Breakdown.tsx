@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import {
   calculateOutwardSeasonalBreakdown,
+  resolveCommodityHamaliRate,
   resolveUncompletedPeriodKeys,
   type Commodity,
   type Grn,
@@ -35,8 +36,7 @@ export function GrnSortingStep1Breakdown({
 
   const effectiveHamaliRate = useMemo(() => {
     if (typeof grn.hamaliRate === 'number') return grn.hamaliRate;
-    const isApp = commodity?.isHamaliApplicable ?? ((commodity?.hamaliRate ?? 0) > 0);
-    return isApp ? (commodity?.hamaliRate ?? 0) : 0;
+    return resolveCommodityHamaliRate(commodity);
   }, [grn.hamaliRate, commodity]);
 
   const excludePeriodKeys = useMemo(

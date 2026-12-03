@@ -2,6 +2,7 @@ import {
   allocateHybridSplit,
   calculateHamaliAmount,
   isHybridBagCategory,
+  resolveCommodityHamaliRate,
   resolveMergedBagType,
   resolveStoredCompositionVerified,
   type Commodity,
@@ -197,9 +198,7 @@ export function deriveMergeWizardMetrics(params: {
     totalSourceBags, targetCurrentRemaining,
   } = params;
   const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
-  const commodityHamaliRate = targetCommodity
-    ? ((targetCommodity.isHamaliApplicable ?? (targetCommodity.hamaliRate ?? 0) > 0) ? (targetCommodity.hamaliRate ?? 0) : 0)
-    : 0;
+  const commodityHamaliRate = resolveCommodityHamaliRate(targetCommodity);
   const repackStatus = deriveRepackCompositionStatus({
     targetGrn, selectedSources, repackMode, repackBagType, repackQuantity, repackSmall, repackBig,
   });
