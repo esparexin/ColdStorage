@@ -8,21 +8,18 @@ import {
 } from '@cold-storage/contracts';
 import { ConcurrencyConflictError } from '../../inventory/inventory.service.js';
 import { counterService } from '../../common/counter.service.js';
-import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
+import type { DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
-import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
-import { auditService } from '../../audit/audit.service.js';
 import { assertRentAllowedForOutward } from '../../common/rent-gate.service.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
 import { isTransientError, toChallanEntity } from '../delivery.mappers.js';
 import { getDeliverySummary } from '../queries/delivery.queries.js';
 import { resolveFirstSeasonOutwardShare } from './delivery-hamali.helper.js';
-import { recordDeliveryInlinePayment, resolveEffectiveDeliveryObligation } from './delivery-payment.helper.js';
-import { resolveSafeLedgerDrawdown, validateDeliveryDate } from './delivery-validation.helper.js';
+import { validateDeliveryDate } from './delivery-validation.helper.js';
 import { resolveDeliveryPlan } from './delivery-plan.helper.js';
 import { resolveDeliveryConflict, checkPreTransactionReplay, resolveIdempotentDeliveryTx } from './delivery-idempotency.helper.js';
 import { resolveDeliveryGpNumber } from './delivery-gp.helper.js';
-import { formatOutwardDeliveryTxNote } from './delivery-note.helper.js';
+import { logDeliveryIssuedAudit, persistOutwardChallanAndLedger } from './delivery-persistence.helper.js';
 
 export async function createDeliveryWithRetry(
   facilityId: string,
@@ -117,88 +114,14 @@ async function executeDeliveryTransaction(
 
       const challanNumber = await counterService.generateDeliveryChallanNumber(facilityId, deliveryDate, session);
       const deliveryId = `del-${randomUUID()}`;
-
-      const marks = input.marks?.trim() || grn.marks || null;
       const gpNumber = await resolveDeliveryGpNumber(facilityId, input.gpNumber, deliveryDate, session);
 
-      const challanDocs = await DeliveryChallanModel.create(
-        [
-          {
-            id: deliveryId, facilityId, challanNumber, date: deliveryDate,
-            grnId: grn.id, grnNumber: grn.grnNumber, customerId: grn.customerId, customerName: grn.customerName,
-            commodityId: grn.commodityId, commodityName: grn.commodityName, chamber: grn.chamber,
-            bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: input.bagPrice ?? null,
-            seasonalBagPrice: input.seasonalBagPrice ?? null, monthlyBagPrice: input.monthlyBagPrice ?? null,
-            smallBags: finalSmall, bigBags: finalBig, marks, gpNumber,
-            vehicleNumber: input.vehicleNumber?.trim().toUpperCase() || null, driverName: input.driverName?.trim() || null,
-            weight: input.weight ?? null, remarks: input.remarks?.trim() || null,
-            rentCharge: deliveryRentCharge, status: 'ISSUED', issuedBy: userId,
-            idempotencyKey: idemKey ?? null,
-            unclassifiedDispatch: input.unclassifiedDispatch ?? null,
-            confirmedDispatch: input.confirmedDispatch ?? null,
-          },
-        ],
-        { session, ordered: true },
-      );
-      createdChallanDoc = challanDocs[0];
-
-      const { smallQuantity: txSmall, bigQuantity: txBig } = resolveSafeLedgerDrawdown(
-        isHybrid, grn.bagType, finalSmall, finalBig, available, hasUnclassifiedGenesis,
-      );
-
-      const outwardNote = formatOutwardDeliveryTxNote({
-        withdrawnTotal,
-        finalSmall,
-        finalBig,
-        isHybrid,
-        challanNumber,
-        customRemarks: input.remarks,
+      createdChallanDoc = await persistOutwardChallanAndLedger({
+        facilityId, grn, input, deliveryDate, challanNumber, deliveryId, gpNumber,
+        deliveryRentCharge, isHybrid, finalSmall, finalBig, withdrawnTotal,
+        available, hasUnclassifiedGenesis, rentBalanceTotalPaid: rentBalance.totalPaid,
+        idemKey, userId, session,
       });
-
-      await InventoryTransactionModel.create(
-        [
-          {
-            id: `tx-${randomUUID()}`,
-            facilityId,
-            grnId: grn.id,
-            grnNumber: grn.grnNumber,
-            chamber: grn.chamber,
-            commodityId: grn.commodityId,
-            bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'),
-            transactionType: 'OUTWARD_DELIVERY' as const,
-            smallQuantity: txSmall,
-            bigQuantity: txBig,
-            referenceType: 'DELIVERY' as const,
-            referenceId: deliveryId,
-            notes: outwardNote,
-            createdBy: userId,
-            createdAt: deliveryDate,
-          },
-        ],
-        { session, ordered: true },
-      );
-
-      const effectiveObligation = await resolveEffectiveDeliveryObligation(facilityId, grn, session);
-      const remainingLiability = Math.max(0, Number((effectiveObligation - rentBalance.totalPaid).toFixed(2)));
-
-      const { paidAmount } = await recordDeliveryInlinePayment({
-        facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
-        customerId: grn.customerId, customerName: grn.customerName,
-        deliveryId, challanNumber, gpNumber,
-        deliveryDate,
-        paymentAmount: input.paymentAmount, paymentMode: input.paymentMode, paymentReference: input.paymentReference,
-        remainingLiability, userId, session,
-      });
-
-      const closingTotal = available.total - withdrawnTotal;
-      const totalPaidAfterDelivery = rentBalance.totalPaid + paidAmount;
-      const effectiveRemaining = Math.max(0, Number((effectiveObligation - totalPaidAfterDelivery).toFixed(2)));
-
-      // Closure invariant: A GRN transitions to CLOSED when remaining stock reaches 0 and liabilities are settled.
-      // If stock reaches 0 but liabilities remain, the GRN document stays OPEN under Pending Payment until settled.
-      if (closingTotal === 0 && effectiveRemaining === 0) {
-        await GrnModel.updateOne({ id: grn.id }, { $set: { status: 'CLOSED' } }, { session });
-      }
     });
   } finally {
     await session.endSession();
@@ -207,18 +130,7 @@ async function executeDeliveryTransaction(
   if (txReplay) return txReplay;
   const delivery = toChallanEntity(createdChallanDoc!);
   const summary = await getDeliverySummary(facilityId, input.grnId);
-
-  await auditService.log({
-    eventType: 'DELIVERY_ISSUED', severity: 'INFO', userId, facilityId, resource: 'delivery', resourceId: delivery.id,
-    details: {
-      activityDate: delivery.date instanceof Date ? delivery.date.toISOString().split('T')[0] : String(delivery.date).split('T')[0],
-      challanNumber: delivery.challanNumber, grnId: delivery.grnId, grnNumber: delivery.grnNumber,
-      customerId: delivery.customerId, customerName: delivery.customerName,
-      bagType: delivery.bagType, bagCategory: delivery.bagCategory,
-      totalBags: delivery.totalBags, smallBags: delivery.smallBags, bigBags: delivery.bigBags,
-      rentCharge: delivery.rentCharge,
-    },
-  });
+  await logDeliveryIssuedAudit(facilityId, delivery, userId);
 
   return { delivery, summary };
 }

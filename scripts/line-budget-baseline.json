@@ -1,7 +1,4 @@
 {
-  "packages/backend/src/modules/delivery/handlers/create-delivery.handler.ts": 224,
-  "packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts": 239,
-  "packages/backend/src/modules/delivery/handlers/delivery-settlement-reconciliation.helper.ts": 236,
   "packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx": 239,
   "packages/frontend/src/app/deliveries/components/DeliveryDetailModal.tsx": 152,
   "packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx": 165,

@@ -7,6 +7,7 @@ import {
 } from '@cold-storage/contracts';
 import { CommodityRateModel } from '../../../database/models/commodity-rate.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
+import { computeHybridDeliveryRent } from './delivery-hybrid-rent.helper.js';
 
 export interface ComputeDeliveryRentParams {
   grn: {
@@ -70,72 +71,20 @@ export async function computeExpectedDeliveryRent(
   }
 
   if (isHybrid) {
-    let sRate = params.seasonalBagPrice ?? params.bagPrice ?? grn.bagPrice ?? 0;
-    let mRate = params.monthlyBagPrice ?? params.bagPrice ?? grn.bagPrice ?? 0;
-
-    if (mRate === 0 && (grn.rentType === 'Monthly' || grn.rentType === 'Seasonal_3M' || isSeasonalEval)) {
-      const monthlyRateDoc = await CommodityRateModel.findOne({
-        commodityId: grn.commodityId,
-        rentType: 'Monthly',
-        isActive: true,
-      }).session(session);
-      if (monthlyRateDoc) {
-        mRate = monthlyRateDoc.smallRate;
-      }
-    }
-    if (sRate === 0 && (grn.rentType === 'Seasonal' || grn.rentType === 'Seasonal_3M' || isSeasonalEval)) {
-      const seasonalRateDoc = await CommodityRateModel.findOne({
-        commodityId: grn.commodityId,
-        rentType: 'Seasonal',
-        isActive: true,
-      }).session(session);
-      if (seasonalRateDoc) {
-        sRate = seasonalRateDoc.smallRate;
-      }
-    }
-
-    if (grn.rentType === 'Seasonal_3M') {
-      const extraMonths = calculate3MAdditionalMonths(grn.date, deliveryDate);
-      const baseRent = calculateRentAmount({
-        rentType: 'Seasonal_3M',
-        bags: withdrawnTotal,
-        bagCategory: params.bagCategory,
-        bagPrice: sRate,
-        rentMonths: 1,
-      });
-      const extraRent = extraMonths > 0 ? calculateRentAmount({
-        rentType: 'Monthly',
-        bags: withdrawnTotal,
-        bagCategory: params.bagCategory,
-        bagPrice: mRate,
-        rentMonths: extraMonths,
-      }) : 0;
-      return { expectedRentCharge: baseRent + extraRent, effectiveRates: { small: sRate, big: sRate } };
-    }
-
-    if (isSeasonalEval) {
-      const breakdown = calculateOutwardSeasonalBreakdown({
-        inwardDate: grn.date,
-        deliveryDate,
-        smallBags: withdrawnTotal,
-        bigBags: 0,
-        seasonalRates: { small: sRate, big: sRate },
-        monthlyRates: { small: mRate, big: mRate },
-        excludePeriodKeys: params.excludePeriodKeys ?? undefined,
-        hamaliRate: effectiveHamaliRate ?? undefined,
-        isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
-      });
-      return { expectedRentCharge: breakdown.totalRent, effectiveRates: { small: sRate, big: sRate } };
-    }
-    const billableMonths = calculateMonthlyElapsedCycles(grn.date, deliveryDate);
-    const expectedRentCharge = calculateRentAmount({
-      rentType: 'Monthly',
-      bags: withdrawnTotal,
+    return computeHybridDeliveryRent({
+      grn,
+      withdrawnTotal,
+      deliveryDate,
+      isSeasonalEval,
+      effectiveHamaliRate,
       bagCategory: params.bagCategory,
-      bagPrice: mRate,
-      rentMonths: billableMonths,
+      bagPrice: params.bagPrice,
+      seasonalBagPrice: params.seasonalBagPrice,
+      monthlyBagPrice: params.monthlyBagPrice,
+      excludePeriodKeys: params.excludePeriodKeys,
+      isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+      session,
     });
-    return { expectedRentCharge, effectiveRates: { small: mRate, big: mRate } };
   }
 
   const effectiveRates = resolveOutwardRates(grn.rentType, {
