@@ -1,5 +1,5 @@
 import { SEASON_START_MONTH_INDEX, type ExtensionPeriod } from './rent-extension.js';
-import { calculateHamaliAmount, deriveNetStorageRate } from './hamali.js';
+import { deriveNetStorageRate, resolveInclusiveBillingBreakdown } from './hamali.js';
 import { shouldEvaluateSeasonalBreakdown } from './outward-seasonal-transition.js';
 import { toKolkataDateParts } from './date-kolkata.js';
 export { shouldEvaluateSeasonalBreakdown };
@@ -158,13 +158,11 @@ export interface OutwardSeasonalBreakdownInput {
 
 export interface OutwardSeasonalBreakdownResult {
   periods: OutwardPeriodRentBreakdown[];
-  /** Total Storage Rent (sum of all storage period amounts, without hamali) */
   totalRent: number;
-  /** Explicit alias for total storage rent */
   storageRent: number;
-  /** One-time inward handling charge: (smallBags + bigBags) * hamaliRate */
+  netStorageRent?: number;
+  includedHamaliAmount?: number;
   hamaliAmount: number;
-  /** Grand total payable: storageRent + hamaliAmount */
   totalAmount: number;
 }
 
@@ -214,15 +212,19 @@ export function calculateOutwardSeasonalBreakdown(
   const roundedStorageRent = Number(totalRent.toFixed(2));
   const totalBags = params.smallBags + params.bigBags;
   const hasSeasonBilled = periods.some((p) => p.periodType === 'SEASON');
-  const hamaliAmount = (!hasSeasonBilled && hasHamali) ? calculateHamaliAmount(totalBags, params.hamaliRate) : 0;
-  const totalAmount = Number((roundedStorageRent + hamaliAmount).toFixed(2));
+  const inwardHamaliAlreadySettled = hasSeasonBilled && firstSeasonKey != null && !periods.some((p) => p.periodKey === firstSeasonKey);
+  const billing = resolveInclusiveBillingBreakdown({
+    grossRentTotal: roundedStorageRent, bags: totalBags,
+    hamaliRate: hasHamali ? params.hamaliRate : 0,
+    hasBilledStoragePeriod: periods.length > 0,
+    isRatesInclusiveOfHamali: isInclusive, inwardHamaliAlreadySettled,
+  });
 
   return {
-    periods,
-    totalRent: roundedStorageRent,
-    storageRent: roundedStorageRent,
-    hamaliAmount,
-    totalAmount,
+    periods, totalRent: roundedStorageRent, storageRent: roundedStorageRent,
+    netStorageRent: billing.netStorageRent,
+    includedHamaliAmount: billing.additionalHamaliAmount === 0 ? billing.inwardHamaliAmount : 0,
+    hamaliAmount: billing.additionalHamaliAmount, totalAmount: billing.totalAmount,
   };
 }
 

@@ -116,3 +116,55 @@ export function resolveCommodityHamaliRate(
       : configuredRate > 0;
   return isApplicable && configuredRate > 0 ? Number(configuredRate.toFixed(2)) : 0;
 }
+
+export interface InclusiveBillingSummaryInput {
+  grossRentTotal: number;
+  bags: number;
+  hamaliRate?: number | null;
+  /** True when grossRentTotal already includes a billed seasonal/monthly storage period under inclusive pricing. */
+  hasBilledStoragePeriod: boolean;
+  /** True when rates already include one-time inward hamali (defaults true when hamaliRate > 0). */
+  isRatesInclusiveOfHamali?: boolean;
+  /** True when the initial period covering inward hamali was already excluded/settled in prior periods. */
+  inwardHamaliAlreadySettled?: boolean;
+}
+
+export interface InclusiveBillingSummary {
+  netStorageRent: number;
+  inwardHamaliAmount: number;
+  additionalHamaliAmount: number;
+  totalAmount: number;
+}
+
+/**
+ * Single SSOT deriving net storage rent, one-time inward hamali, and final payable total
+ * without double-charging hamali across Outward, Merge, Sorting, and Ownership Transfer.
+ */
+export function resolveInclusiveBillingBreakdown(
+  input: InclusiveBillingSummaryInput,
+): InclusiveBillingSummary {
+  const gross = Number.isFinite(input.grossRentTotal) ? Number(input.grossRentTotal.toFixed(2)) : 0;
+  if (input.inwardHamaliAlreadySettled) {
+    return { netStorageRent: gross, inwardHamaliAmount: 0, additionalHamaliAmount: 0, totalAmount: gross };
+  }
+  const totalHamali = calculateHamaliAmount(input.bags, input.hamaliRate);
+  if (totalHamali <= 0) {
+    return { netStorageRent: gross, inwardHamaliAmount: 0, additionalHamaliAmount: 0, totalAmount: gross };
+  }
+  const isInclusive = input.isRatesInclusiveOfHamali ?? true;
+  if (isInclusive && input.hasBilledStoragePeriod && gross > 0) {
+    const embedded = Number(Math.min(gross, totalHamali).toFixed(2));
+    return {
+      netStorageRent: Number((gross - embedded).toFixed(2)),
+      inwardHamaliAmount: embedded,
+      additionalHamaliAmount: 0,
+      totalAmount: gross,
+    };
+  }
+  return {
+    netStorageRent: gross,
+    inwardHamaliAmount: totalHamali,
+    additionalHamaliAmount: totalHamali,
+    totalAmount: Number((gross + totalHamali).toFixed(2)),
+  };
+}
