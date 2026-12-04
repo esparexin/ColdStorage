@@ -7,25 +7,30 @@ These instructions are mandatory for all agents operating in this repository.
 - `ARCHITECTURE.md`: System architecture, SSOT ownership, database isolation, and line-budget governance.
 - `.agents/rules/`: Canonical development, business protection, security, UI/UX, and governance rules.
 
-Read applicable rules only. Do not duplicate their definitions, requirements, or implementations. Update `ARCHITECTURE.md` only when relevant technical information changes.
+Read applicable rules only. Do not duplicate their definitions, requirements, or implementations; these instructions coordinate existing rules without replacing or weakening them. Update `ARCHITECTURE.md` only when relevant technical information changes.
 
 ## 2. Core Operating Rules
 
 - Preserve canonical business terminology, contracts, schemas, database fields, routes, UI labels, and statuses.
 - Never fabricate requirements, data, calculations, findings, root causes, or verification results.
-- Implement only the approved scope. Reuse existing centralized responsibilities before introducing new abstractions.
+- Implement only the approved scope. Identify the existing canonical owner and reuse `@cold-storage/contracts` or shared primitives before adding any new file or abstraction.
 - Avoid unnecessary code, files, dependencies, wrappers, duplication, and speculative features.
+- Preserve historical billing records and rates; never substitute current rates for historical values or fabricate missing snapshots (see `.agents/rules/architecture-and-business-logic-protection.md` §13 & §15).
+- Distinguish display defects from persisted financial or business calculation defects.
 - Business requirements may evolve through practical examples, iterative discovery, owner feedback, and explicit approval.
 - Resolve routine technical decisions independently within approved scope.
 - Request clarification only for material ambiguity affecting business behavior, security, contracts, data integrity, protected boundaries, or scope.
+- Do not treat inferred requirements, historical discussions, or technical recommendations as owner approval.
 - Continue independent approved work when unrelated requirements remain unresolved.
 
 ## 3. Change & Verification Governance
 
 - One PR per cohesive problem category.
+- Run a minimal Git preflight before editing; preserve unrelated working-tree changes, stashes, branches, and recovery refs, and never run destructive Git commands without explicit authorization.
 - Preserve existing business behavior, API contracts, UI/UX, accessibility, database integrity, transaction semantics, and security unless explicitly authorized otherwise.
 - Follow canonical architecture, shared contracts, line budgets, and ratchet policies.
 - Never introduce new line-budget violations or increase the baseline.
+- Distinguish technical, functional, and financial verification; use isolated test databases only.
 - Run targeted tests during implementation and all applicable mandatory checks at the completed batch boundary.
 - Re-run checks only when relevant changes, failures, or mandatory policies require them.
 - Never weaken tests, security, governance, or protected locks to obtain passing results.
@@ -50,6 +55,7 @@ All protected delivery files, seasonal-periods.ts, and PR 1.3A–1.3D remain on 
 - Execute related changes in cohesive batches. Parallelize independent work where beneficial and safe.
 - Match reasoning, investigation, and verification effort to actual risk and complexity.
 - Avoid redundant audits, plans, builds, tests, CI polling, and documentation.
+- Keep temporary verification artifacts isolated from production code and unrelated commits.
 - If execution exceeds 30 minutes, provide a concise progress update at the next safe opportunity.
 - Report only material changes, verification results, business impact, blockers, and required approvals.
 

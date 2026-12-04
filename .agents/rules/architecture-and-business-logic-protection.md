@@ -253,6 +253,8 @@ Mandatory task states:
 
 Never skip an approval or verification stage. Do not proceed automatically to the next task merely because the current implementation passes automated checks.
 
+- Perform a minimal Git preflight (current branch, HEAD, working tree, stashes, and recovery refs) before implementation. Preserve all unrelated working-tree changes, staged changes, branches, commits, stashes, and recovery references; never run destructive Git operations without explicit owner authorization.
+
 ---
 
 ## 13. Mandatory Verification & Completion Gate
@@ -275,7 +277,11 @@ Before declaring any task complete, provide evidence of:
 - Exact changed files and commits.
 - Remaining risks, limitations, and blockers.
 
-Clearly distinguish mocked tests from real integration tests. Do not hide failed, skipped, incomplete, or unverified checks. Passing automated tests alone does not establish business correctness.
+Clearly distinguish mocked tests from real integration tests, and distinguish **Technical verification** (lint, type-check, build, hygiene), **Functional verification** (workflow parity), and **Financial verification**. Do not hide failed, skipped, incomplete, or unverified checks. Passing automated tests alone does not establish business correctness.
+
+For affected financial or billing workflows (using isolated test databases only):
+- Verify persisted financial records, Rent and Hamali calculations, Cash Memo and challan totals, payment attribution and outstanding balances, stock and inventory reconciliation, duplicate charge prevention, and expected versus actual business results.
+- **Historical Billing Integrity**: Historical bills must use authoritative persisted historical financial information. Current commodity rates must never silently replace original billed rates, historical totals/composition/payment obligations must be preserved, and missing historical snapshots or rates must never be fabricated (explicitly report any reconstruction gap). Require regression coverage when historical rate changes, repacking, partial Outward, or ownership transfer are touched.
 
 ---
 

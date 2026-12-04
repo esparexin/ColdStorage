@@ -76,6 +76,10 @@ if [ -f "$AGENTS" ]; then
   if grep -q "Supreme Governing Principle" "$AGENTS" || grep -q "Mandatory Finding Classification" "$AGENTS"; then
     fail "AGENTS.md duplicates canonical SSOT sections instead of referencing them"
   fi
+  AGENTS_LINES=$(wc -l < "$AGENTS" | tr -d ' ')
+  if [ "$AGENTS_LINES" -gt 100 ]; then
+    fail "AGENTS.md exceeds concise entry-point limit ($AGENTS_LINES > 100 lines); keep detailed rules in .agents/rules/"
+  fi
 else
   fail "AGENTS.md is missing"
 fi
@@ -100,6 +104,9 @@ if [ -f "$PR_TEMPLATE" ]; then
   fi
   if grep -q "Supreme Governing Principle" "$PR_TEMPLATE"; then
     fail ".github/PULL_REQUEST_TEMPLATE.md duplicates canonical SSOT contents"
+  fi
+  if ! grep -qF "Financial & Historical Billing Verification" "$PR_TEMPLATE"; then
+    fail ".github/PULL_REQUEST_TEMPLATE.md missing required Financial & Historical Billing Verification field"
   fi
 fi
 
@@ -133,6 +140,10 @@ if [ -s "$SSOT" ]; then
     "PR 1.3A–1.3D"
     "Do not remove, weaken, bypass, reinterpret, or override this governance rule"
     "Business correctness takes absolute priority"
+    "minimal Git preflight"
+    "Financial verification"
+    "Historical Billing Integrity"
+    "authoritative persisted historical financial information"
   )
   for clause in "${REQUIRED_SSOT_CLAUSES[@]}"; do
     if ! grep -qF "$clause" "$SSOT"; then
@@ -181,6 +192,33 @@ if [ -s "$ROOT/scripts/line-budget-baseline.json" ]; then
   if ! python3 -c "import json, sys; data = json.load(open(sys.argv[1])); assert isinstance(data, dict)" "$ROOT/scripts/line-budget-baseline.json" 2>/dev/null; then
     fail "scripts/line-budget-baseline.json is not valid JSON object"
   fi
+fi
+
+if [ -s "$ROOT/scripts/governance-pr-declarations.cjs" ]; then
+  if ! grep -qF "Financial & Historical Billing Verification" "$ROOT/scripts/governance-pr-declarations.cjs"; then
+    fail "Financial & Historical Billing Verification check missing in scripts/governance-pr-declarations.cjs"
+  fi
+fi
+
+if [ -s "$ROOT/scripts/governance-pr-checks.cjs" ]; then
+  for pr_guard in \
+    "AUTHORIZED_OWNER_LOGINS = ['esparexin']" \
+    "LOCKED_DELIVERY_HAMALI_MATCHERS" \
+    "CRITICAL_NON_DELETABLE_GOVERNANCE" \
+    "FINANCIAL_BILLING_MATCHERS" \
+    "CONFIRM_UNLOCK_HAMALI_2026"; do
+    if ! grep -qF "$pr_guard" "$ROOT/scripts/governance-pr-checks.cjs"; then
+      fail "PR governance guard missing or weakened in scripts/governance-pr-checks.cjs: $pr_guard"
+    fi
+  done
+fi
+
+if [ -s "$ROOT/.github/CODEOWNERS" ]; then
+  for owner_rule in ".agents/rules/ @esparexin" "/packages/contracts/ @esparexin"; do
+    if ! grep -qF "$owner_rule" "$ROOT/.github/CODEOWNERS"; then
+      fail "Required owner guard missing in .github/CODEOWNERS: $owner_rule"
+    fi
+  done
 fi
 
 if [ "$EXIT" -eq 0 ]; then
