@@ -2,12 +2,14 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   isHybridBagCategory,
-  type TransferOwnershipInput,
+  type ExtensionPeriod,
   type InternalMovementRecord,
+  type TransferOwnershipInput,
 } from '@cold-storage/contracts';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import type { RentBalance } from '../../common/rent-balance.js';
+import { finalizeCompletedExtensions } from './movement-extensions.helper.js';
 export {
   calculateTransferDues,
   type CalculateTransferDuesParams,
@@ -70,9 +72,7 @@ export interface CreateTransferMovementParams {
   newCustomer: { id: string; name: string };
   bal: { total: number }; finalSmall: number; finalBig: number;
   finalChamber: string; resultingBagType: string;
-  transferInvoiceNumber?: string | null;
-  transferFeeCharged?: number;
-  feePayer?: 'BUYER' | 'SELLER' | null;
+  transferInvoiceNumber: string | null | undefined,
   effectiveRentBal: RentBalance; userId: string; session: mongoose.ClientSession;
   repackHamaliCharge?: number; repackHamaliRate?: number; repackedCount?: number; isExplicitRepack?: boolean;
 }
@@ -84,7 +84,7 @@ export async function createTransferMovement(
     movementId, facilityId, input, grn, newCustomer, bal,
     finalSmall, finalBig, finalChamber, resultingBagType,
     transferInvoiceNumber,
-    transferFeeCharged, feePayer, effectiveRentBal,
+    effectiveRentBal,
     repackHamaliCharge = 0,
     repackHamaliRate = 0,
     repackedCount = finalSmall + finalBig,
@@ -102,12 +102,11 @@ export async function createTransferMovement(
         totalBagsMoved: bal.total, smallBagsMoved: finalSmall, bigBagsMoved: finalBig,
         destinationChamber: finalChamber, resultingBagType,
         transferInvoiceNumber: transferInvoiceNumber ?? null,
-        transferFeeCharged: transferFeeCharged ?? 0,
-        feePayer: feePayer ?? null,
         hamaliBags: isExplicitRepack ? repackedCount : undefined,
         hamaliRate: isExplicitRepack ? repackHamaliRate : undefined,
         hamaliCharge: isExplicitRepack ? repackHamaliCharge : undefined,
         referenceWeight: input.referenceWeight ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
         sourceBagType: input.sourceBagType ?? resultingBagType,
         sourceBagCategory: input.sourceBagCategory ?? resultingBagType,
         sourceQuantity: input.sourceQuantity ?? null,
@@ -129,4 +128,27 @@ export async function createTransferMovement(
   );
 
   return docs[0].toObject() as InternalMovementRecord;
+}
+
+/** Finalizes completed post-origin periods in RentExtensionModel via shared SSOT helper. */
+export async function finalizeTransferCompletedExtensions(params: {
+  facilityId: string;
+  grn: {
+    id: string; grnNumber: string; date: Date; commodityId: string; bagType: string;
+    rentType: string; bags: number; rentAmount?: number | null; rentMonths?: number | null;
+    bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
+  };
+  confSmall: number; confBig: number; totalBags: number; isHybrid: boolean;
+  movementDate: Date; billedKeys: string[]; input: TransferOwnershipInput;
+  existing: Array<{ seasonYear: number; period: ExtensionPeriod }>;
+  userId: string; session: mongoose.ClientSession;
+}): Promise<string[]> {
+  const { input, ...rest } = params;
+  return finalizeCompletedExtensions({
+    ...rest,
+    effectiveBagType: input.sourceBagType ?? undefined,
+    hybridSeasonalOverride: input.sourceSeasonalBagPrice,
+    hybridMonthlyOverride: input.sourceMonthlyBagPrice,
+    hybridFlatOverride: input.sourceBagPrice,
+  });
 }

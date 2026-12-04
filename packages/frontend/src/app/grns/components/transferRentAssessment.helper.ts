@@ -2,6 +2,8 @@ import {
   calculateHamaliAmount,
   isHybridBagCategory,
   resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
+  resolveInclusiveBillingBreakdown,
   resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
   type Commodity,
@@ -9,8 +11,8 @@ import {
   type OutwardBagCategory,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
-import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
-import { computeOutwardRentCharge } from '@/app/deliveries/hooks/deliveryRent.helper';
+import { deriveLivePeriodLabel } from '../../deliveries/components/outwardRentBreakdown.helper';
+import { computeOutwardRentCharge } from '../../deliveries/hooks/deliveryRent.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
@@ -72,7 +74,13 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
   const hamaliCharge = typeof currentGrn.hamaliAmount === 'number' && currentGrn.hamaliAmount >= 0
     ? currentGrn.hamaliAmount
     : (typeof p.hamaliRate === 'number' && p.hamaliRate > 0 ? calculateHamaliAmount(currentGrn.bags, p.hamaliRate) : 0);
-  const totalObligation = totalRent + hamaliCharge;
+  const billing = resolveInclusiveBillingBreakdown({
+    grossRentTotal: totalRent,
+    bags: 1,
+    hamaliRate: hamaliCharge,
+    hasBilledStoragePeriod: totalRent > 0,
+  });
+  const totalObligation = billing.totalAmount;
   const totalPaid = p.totalPaid ?? 0;
   const balance = p.outstandingBalance !== undefined ? p.outstandingBalance : Math.max(0, totalObligation - totalPaid);
   const inwardDateStr = currentGrn.date ? new Date(currentGrn.date).toISOString().slice(0, 10) : '—';
@@ -113,9 +121,8 @@ export function computeTransferTabRentState(params: {
 }) {
   const { currentGrn, commodity, sourceBagCategory, remainingBags, rentSummary } = params;
   const isHybrid = isHybridBagCategory(sourceBagCategory);
-  const effectiveHamaliRate = typeof currentGrn.hamaliRate === 'number'
-    ? currentGrn.hamaliRate
-    : resolveCommodityHamaliRate(commodity);
+  const effectiveHamaliRate = resolveEffectiveHamaliRate(currentGrn.hamaliRate, commodity);
+  const currentCommodityHamaliRate = resolveCommodityHamaliRate(commodity);
 
   const bagConfirmation: BagConfirmationValue = {
     category: (sourceBagCategory || 'S/B') as OutwardBagCategory,
@@ -141,18 +148,19 @@ export function computeTransferTabRentState(params: {
   const pendingAmount = rentSummary?.remainingBalance ?? 0;
   const effectiveObligation = resolveTotalRentObligation({
     rentType: currentGrn.rentType,
-    rentAmount: rentCalc.totalRent,
-    outwardRentCharges: 0,
+    rentAmount: rentCalc.netStorageRent,
+    outwardRentCharges: rentSummary?.outwardRentCharges ?? 0,
     extensionAmounts: rentSummary?.extensions?.map((e) => e.finalAmount),
     hamaliShare: rentCalc.hamaliAmount,
     remainingBags: currentGrn.closingBags ?? currentGrn.bags,
     totalBags: currentGrn.bags,
   });
   const effectiveDue = Math.max(0, effectiveObligation - totalPaid);
-  const isUnbilled = totalPaid === 0 && effectiveDue === 0 && (rentSummary?.rentAmount ?? 0) === 0;
+  const isUnbilled = totalPaid === 0 && effectiveDue === 0 && pendingAmount === 0 && (rentSummary?.rentAmount ?? 0) === 0;
 
   return {
     effectiveHamaliRate,
+    currentCommodityHamaliRate,
     assessedRent: rentCalc.totalRent,
     hamaliAmount: rentCalc.hamaliAmount,
     totalPaid,

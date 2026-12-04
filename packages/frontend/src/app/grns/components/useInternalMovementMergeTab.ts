@@ -1,12 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import {
-  isEligibleCurrentLiveSubscriptionGrn,
-  seasonYearForInwardDate,
-  type Commodity,
-  type Grn,
-} from '@cold-storage/contracts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { isEligibleCurrentLiveSubscriptionGrn, seasonYearForInwardDate, type Commodity, type Grn } from '@cold-storage/contracts';
 import { DEFAULT_BAG_CONFIRMATION, type BagConfirmationValue } from './bagConfirmation.helper';
 import {
   filterEligibleTargetGrns, findForwardMergeTarget, partitionMergeSources,
@@ -50,6 +45,7 @@ export function useInternalMovementMergeTab({
     setSourceConfirmations((prev) => ({ ...prev, [grnId]: { ...(prev[grnId] ?? DEFAULT_BAG_CONFIRMATION), ...patch } }));
   const repack = useMergeRepackForm();
   const [validationError, setValidationError] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef<string>(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `mrg-${Date.now()}`);
 
   const targetGrn = useMemo(() => openGrns.find((g) => g.id === targetGrnId) ?? currentGrn, [openGrns, targetGrnId, currentGrn]);
   const targetSeason = useMemo(() => seasonYearForInwardDate(targetGrn.date), [targetGrn.date]);
@@ -78,7 +74,11 @@ export function useInternalMovementMergeTab({
   const targetCurrentRemaining = targetGrn.closingBags ?? targetGrn.bags;
   const isTargetLoanHold = targetGrn.loanStatus === 'TAKEN';
 
-  useEffect(() => { repack.setDestinationChamber(targetGrn.chamber || ''); }, [targetGrn.id, targetGrn.chamber]);
+  const selectedKeySignature = selectedSourceIds.join(',');
+  useEffect(() => {
+    repack.setDestinationChamber(targetGrn.chamber || '');
+    idempotencyKeyRef.current = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `mrg-${Date.now()}`;
+  }, [targetGrn.id, targetGrn.chamber, selectedKeySignature]);
   const sourceRentSummaries = useMergeSourceRentSummaries(facilityId ?? currentGrn.facilityId, targetGrn, selectedSources);
 
   const metrics = useMemo(() => deriveMergeWizardMetrics({
@@ -112,6 +112,8 @@ export function useInternalMovementMergeTab({
   const handleMergeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
+    const step3Err = validateStep3Proceed({ selectedSources, sourceConfirmations, targetGrn, targetConfirmation, targetCurrentRemaining, movementDate });
+    if (step3Err) return setValidationError(step3Err);
     const effectiveChamber = repack.destinationChamber.trim();
     const isTargetLiveSubscription = Boolean(targetGrn && movementDate && isEligibleCurrentLiveSubscriptionGrn({ inwardDate: targetGrn.date, asOfDate: movementDate, rentType: targetGrn.rentType }));
     const err = validateMergeSubmit({
@@ -125,7 +127,7 @@ export function useInternalMovementMergeTab({
     const args = buildMergeExecuteArgs({
       targetGrnId, selectedSourceIds, reason, remarks, movementDate, referenceWeight: repack.referenceWeight,
       effectiveChamber, partyMark: repack.partyMark, targetGrn, targetConfirmation, targetCurrentRemaining,
-      isTargetLiveSubscription, sourceConfirmations,
+      isTargetLiveSubscription, sourceConfirmations, idempotencyKey: idempotencyKeyRef.current,
       payloadParams: { ...repack, ...metrics, totalSourceBags, primaryConf },
     });
     await onExecuteMerge(...args);

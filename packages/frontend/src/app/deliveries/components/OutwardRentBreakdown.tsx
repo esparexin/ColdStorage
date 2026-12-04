@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import {
-  calculateHamaliAmount,
+  formatInwardAgreedHamaliNotice,
   type BagType,
   type OutwardBagCategory,
   type RentType,
@@ -28,6 +28,7 @@ export interface OutwardRentBreakdownProps {
   rentMonths?: number | null;
   totalRent: number;
   hamaliRate?: number | null;
+  currentCommodityHamaliRate?: number | null;
   excludePeriodKeys?: string[];
   grnNumber?: string;
   hideHeader?: boolean;
@@ -40,12 +41,12 @@ export function OutwardRentBreakdown({
   rentType, inwardDate, deliveryDate, smallBags, bigBags,
   bagType, bagCategory, bagPrice, seasonalBagPrice, monthlyBagPrice,
   seasonalRates, monthlyRates, rentMonths, totalRent, hamaliRate,
-  excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
+  currentCommodityHamaliRate, excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
   livePeriodLabel,
 }: OutwardRentBreakdownProps) {
   const totalWithdrawing = smallBags + bigBags;
 
-  const { storageRent, rows } = useMemo(
+  const { netStorageRent, hamaliAmount, totalAmount, rows } = useMemo(
     () =>
       buildOutwardBreakdownState({
         rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
@@ -61,11 +62,11 @@ export function OutwardRentBreakdown({
     ],
   );
 
-  const effectiveHamaliAmount = calculateHamaliAmount(totalWithdrawing, hamaliRate);
-
   if (totalWithdrawing <= 0) {
     return null;
   }
+
+  const rateNotice = hamaliAmount > 0 ? formatInwardAgreedHamaliNotice(hamaliRate, currentCommodityHamaliRate) : null;
 
   return (
     <div className={hideHeader ? styles.embeddedCard : styles.card} id="outward-rent-breakdown-card">
@@ -75,28 +76,46 @@ export function OutwardRentBreakdown({
         rowKey={(r) => r.id}
         caption={hideHeader ? undefined : (caption ?? 'Outward Rent Calculation Breakdown')}
         footer={
-          <>
-            <tr className={styles.totalRow}>
-              <td colSpan={2} style={{ textAlign: 'left' }}>
-                {effectiveHamaliAmount > 0 ? 'Total Storage Rent' : 'Total Rent Payable'}
-              </td>
-              <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                ₹{storageRent.toLocaleString('en-IN')}
-              </td>
-            </tr>
-            {effectiveHamaliAmount > 0 && (
+          hamaliAmount > 0 ? (
+            <>
+              <tr className={styles.totalRow}>
+                <td colSpan={2} style={{ textAlign: 'left' }}>
+                  Total Storage Rent (Net)
+                </td>
+                <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
+                  ₹{netStorageRent.toLocaleString('en-IN')}
+                </td>
+              </tr>
+              <tr className={styles.totalRow}>
+                <td colSpan={2} style={{ textAlign: 'left' }}>
+                  One-Time Inward Hamali
+                </td>
+                <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
+                  ₹{hamaliAmount.toLocaleString('en-IN')}
+                </td>
+              </tr>
               <tr className={styles.totalRow}>
                 <td colSpan={2} style={{ textAlign: 'left' }}>
                   Total Amount to Pay
                 </td>
                 <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                  ₹{(storageRent + effectiveHamaliAmount).toLocaleString('en-IN')}
+                  ₹{totalAmount.toLocaleString('en-IN')}
                 </td>
               </tr>
-            )}
-          </>
+            </>
+          ) : (
+            <tr className={styles.totalRow}>
+              <td colSpan={2} style={{ textAlign: 'left' }}>
+                Total Rent Payable
+              </td>
+              <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
+                ₹{totalAmount.toLocaleString('en-IN')}
+              </td>
+            </tr>
+          )
         }
       />
+      {rateNotice && <p className={styles.rateNotice} role="status">{rateNotice}</p>}
     </div>
   );
 }

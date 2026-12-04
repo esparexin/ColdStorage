@@ -49,6 +49,15 @@ export function GrnSortingStep2Success({
         </div>
       )}
 
+      {repackResult.repackChallanNumber && (
+        <div className={styles.billDetailRow}>
+          <span>Repacking Bill (Collect in Rent):</span>
+          <strong style={{ color: 'var(--color-warning-text)' }}>
+            #{repackResult.repackChallanNumber} (Unpaid · ₹{serviceCharge.toFixed(2)})
+          </strong>
+        </div>
+      )}
+
       <div className={styles.billDetailRow}>
         <span>Resulting Stock:</span>
         <strong>{repackResult.grn.bags} bags ({repackResult.grn.bagType})</strong>
@@ -73,12 +82,7 @@ export function GrnSortingStep2Success({
             Print Service Invoice
           </Button>
         )}
-        <Button
-          id="finish-repack-btn"
-          variant="primary"
-          size="sm"
-          onClick={onDone}
-        >
+        <Button id="finish-repack-btn" variant="primary" size="sm" onClick={onDone}>
           Done / Complete
         </Button>
       </div>

@@ -72,12 +72,11 @@ export function TransferStep4Success({
         </div>
       )}
 
-      {movement.transferFeeCharged != null && movement.transferFeeCharged > 0 && (
+      {(movement.hamaliCharge ?? 0) > 0 && (
         <div className={styles.detailRow}>
-          <span className={styles.detailLabel}>Transfer Service Fee:</span>
-          <span className={styles.detailValue}>
-            ₹{movement.transferFeeCharged.toFixed(2)}
-            {movement.feePayer ? ` (${movement.feePayer})` : ''}
+          <span className={styles.detailLabel}>Repacking Bill (del-rpk-):</span>
+          <span className={styles.detailValue} style={{ color: 'var(--color-warning-text)' }}>
+            ₹{(movement.hamaliCharge ?? 0).toFixed(2)} (Unpaid / Not Settled)
           </span>
         </div>
       )}

@@ -6,8 +6,22 @@ export function buildBagTypeChangePatch(
   totalMovedBags: number,
   currentValue: BagConfirmationValue,
   isCurrentlyHybrid: boolean,
+  defaultHybridRates?: {
+    bagPrice?: number | '';
+    seasonalBagPrice?: number | '';
+    monthlyBagPrice?: number | '';
+  },
 ): Partial<BagConfirmationValue> {
   const isNextHybrid = nextType === 'Hybrid';
+  const seasonalDefault = isCurrentlyHybrid
+    ? currentValue.seasonalBagPrice
+    : (defaultHybridRates?.seasonalBagPrice ?? '');
+  const monthlyDefault = isCurrentlyHybrid
+    ? currentValue.monthlyBagPrice
+    : (defaultHybridRates?.monthlyBagPrice ?? '');
+  const bagDefault = isCurrentlyHybrid
+    ? currentValue.bagPrice
+    : (defaultHybridRates?.bagPrice ?? seasonalDefault ?? '');
   return {
     category: isNextHybrid ? 'Hybrid' : 'S/B',
     quantity: totalMovedBags,
@@ -15,9 +29,9 @@ export function buildBagTypeChangePatch(
     bigBags: isNextHybrid ? 0 : '',
     confirmedSmallBags: isNextHybrid ? totalMovedBags : '',
     confirmedBigBags: isNextHybrid ? 0 : '',
-    seasonalBagPrice: isNextHybrid && isCurrentlyHybrid ? currentValue.seasonalBagPrice : '',
-    monthlyBagPrice: isNextHybrid && isCurrentlyHybrid ? currentValue.monthlyBagPrice : '',
-    bagPrice: isNextHybrid && isCurrentlyHybrid ? currentValue.bagPrice : '',
+    seasonalBagPrice: isNextHybrid ? seasonalDefault : '',
+    monthlyBagPrice: isNextHybrid ? monthlyDefault : '',
+    bagPrice: isNextHybrid ? bagDefault : '',
   };
 }
 

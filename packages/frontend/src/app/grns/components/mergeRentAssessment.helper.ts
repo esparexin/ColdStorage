@@ -2,6 +2,8 @@ import {
   calculateHamaliAmount,
   isEligibleCurrentLiveSubscriptionGrn,
   isHybridBagCategory,
+  resolveEffectiveHamaliRate,
+  resolveInclusiveBillingBreakdown,
   resolveMergeExcludedPeriodKeys,
   resolveSeasonalElapsedPeriods,
   resolveUncompletedPeriodKeys,
@@ -23,6 +25,8 @@ export interface MergeSourceRentCalculation {
   bigBags: number;
   totalBags: number;
   totalRent: number;
+  netStorageRent: number;
+  hamaliRate: number;
   hamaliAmount: number;
   totalAmountToPay: number;
   isConfirmed: boolean;
@@ -88,6 +92,10 @@ export function calculateMergeSourceRentSummary(params: {
   const monthlyBagPrice = typeof confirmation?.monthlyBagPrice === 'number' && confirmation.monthlyBagPrice > 0 ? confirmation.monthlyBagPrice : undefined;
 
   const { seasonalRates, monthlyRates } = resolveTransferRates(source, commodity);
+  const effectiveHamaliRate = resolveEffectiveHamaliRate(
+    source.hamaliRate,
+    commodityHamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate: commodityHamaliRate } : null,
+  );
 
   let calculatedRent = 0;
   if (isConfirmed && !(isLiveSubTarget && !hasCompletedPeriods)) {
@@ -108,8 +116,7 @@ export function calculateMergeSourceRentSummary(params: {
       monthlyBigBagPrice: monthlyRates.big,
       bagPrice: source.bagPrice,
       excludePeriodKeys,
-      hamaliRate: commodityHamaliRate,
-      isRatesInclusiveOfHamali: false,
+      hamaliRate: effectiveHamaliRate,
     });
   }
 
@@ -117,7 +124,7 @@ export function calculateMergeSourceRentSummary(params: {
     source,
     summary,
     repackMode: false,
-    commodityHamaliRate,
+    commodityHamaliRate: effectiveHamaliRate,
     calculatedRent,
   });
 
@@ -140,8 +147,19 @@ export function calculateMergeSourceRentSummary(params: {
   }
 
   const hamaliAmount = typeof source.hamaliAmount === 'number' && source.hamaliAmount >= 0
-    ? source.hamaliAmount : calculateHamaliAmount(source.bags, commodityHamaliRate);
-  const totalAmountToPay = totalRent + hamaliAmount;
+    ? source.hamaliAmount : calculateHamaliAmount(source.bags, effectiveHamaliRate);
+  const hasStoredPreBilledBase = storedRent > calculatedRent && !(resetRentState || hasManualRateOverride);
+  const isPreservedLiveTarget = isLiveSubTarget && !hasCompletedPeriods && totalRent === 0;
+  const billing = resolveInclusiveBillingBreakdown({
+    grossRentTotal: totalRent,
+    bags: 1,
+    hamaliRate: hamaliAmount,
+    hasBilledStoragePeriod: calculatedRent > 0 && !hasStoredPreBilledBase,
+    isRatesInclusiveOfHamali: !hasStoredPreBilledBase,
+    inwardHamaliAlreadySettled: isPreservedLiveTarget,
+  });
+  const netStorageRent = billing.netStorageRent;
+  const totalAmountToPay = billing.totalAmount;
 
   let bagCountLabel = `${sourceBags} Bags`;
   if (!isHybrid) {
@@ -158,37 +176,13 @@ export function calculateMergeSourceRentSummary(params: {
     bigBags,
     totalBags: sourceBags,
     totalRent,
+    netStorageRent,
+    hamaliRate: effectiveHamaliRate,
     hamaliAmount,
     totalAmountToPay,
     isConfirmed,
     bagCountLabel,
     excludePeriodKeys,
   };
-}
-
-export function calculateMergeGrandTotal(params: {
-  selectedSources: Grn[];
-  sourceConfirmations?: Record<string, BagConfirmationValue>;
-  movementDate: string;
-  commodityHamaliRate?: number;
-  targetGrnDate?: Date | string | null;
-  sourceRentSummaries?: Record<string, RentSummaryDto>;
-  commodities?: Commodity[];
-  resetRentState?: boolean;
-}): number {
-  const {
-    selectedSources, sourceConfirmations = {}, movementDate,
-    commodityHamaliRate = 0, targetGrnDate, sourceRentSummaries, commodities, resetRentState = false,
-  } = params;
-
-  return selectedSources.reduce((acc, source) => {
-    const commodity = commodities?.find((c) => c.id === source.commodityId);
-    const calc = calculateMergeSourceRentSummary({
-      source, confirmation: sourceConfirmations[source.id],
-      movementDate, commodityHamaliRate, targetGrnDate,
-      summary: sourceRentSummaries?.[source.id], commodity, resetRentState,
-    });
-    return acc + calc.totalAmountToPay;
-  }, 0);
 }
 

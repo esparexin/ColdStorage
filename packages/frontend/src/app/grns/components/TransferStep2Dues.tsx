@@ -1,14 +1,23 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import type { Grn, OutwardBagCategory } from '@cold-storage/contracts';
-import { TransferOwnershipConfirmation } from './TransferOwnershipConfirmation';
+import {
+  resolveEffectiveGrnRentType,
+  type Commodity,
+  type Grn,
+  type OutwardBagCategory,
+} from '@cold-storage/contracts';
+import { Input } from '@/components/ui';
+import type { BagConfirmationValue } from './bagConfirmation.helper';
+import { MergeBagTypeFields } from './MergeBagTypeFields';
+import { resolveInitialHybridTransferRates, resolveTransferRates } from './transferRentRates.helper';
 import { WizardStepActions } from './WizardStepActions';
 import styles from './InternalMovementModal.module.css';
 
 interface TransferStep2DuesProps {
   currentGrn: Grn;
+  commodity?: Commodity;
   remainingBags: number;
   isUnverified: boolean;
   confirmedSmallBags: number | '';
@@ -31,16 +40,51 @@ interface TransferStep2DuesProps {
 
 export function TransferStep2Dues(props: TransferStep2DuesProps) {
   const {
-    currentGrn, remainingBags, isUnverified, confirmedSmallBags, onSmallChange,
+    currentGrn, commodity, remainingBags, isUnverified, confirmedSmallBags, onSmallChange,
     confirmedBigBags, onBigChange, sourceBagCategory, onCategoryChange,
     sourceBagPrice, onPriceChange, sourceSeasonalBagPrice, onSeasonalPriceChange,
     sourceMonthlyBagPrice, onMonthlyPriceChange, movementDate,
     submitting, onBack, onNext,
   } = props;
 
+  const effectiveRentType = resolveEffectiveGrnRentType({
+    rentType: currentGrn.rentType,
+    inwardDate: currentGrn.date,
+    asOfDate: movementDate,
+  });
+  const { seasonalRates, monthlyRates } = useMemo(
+    () => resolveTransferRates(currentGrn, commodity),
+    [currentGrn, commodity],
+  );
+  const rates = effectiveRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const defaultHybridRates = useMemo(
+    () => resolveInitialHybridTransferRates({ ...currentGrn, bagType: 'Hybrid' }, commodity),
+    [currentGrn, commodity],
+  );
+
+  const value: BagConfirmationValue = {
+    category: sourceBagCategory,
+    quantity: remainingBags,
+    bagPrice: sourceBagPrice,
+    seasonalBagPrice: sourceSeasonalBagPrice,
+    monthlyBagPrice: sourceMonthlyBagPrice,
+    smallBags: confirmedSmallBags,
+    bigBags: confirmedBigBags,
+    confirmedSmallBags,
+    confirmedBigBags,
+  };
+
+  const handlePatch = (patch: Partial<BagConfirmationValue>) => {
+    if (patch.category !== undefined) onCategoryChange(patch.category);
+    if (patch.smallBags !== undefined) onSmallChange(patch.smallBags);
+    if (patch.bigBags !== undefined) onBigChange(patch.bigBags);
+    if (patch.seasonalBagPrice !== undefined) onSeasonalPriceChange(patch.seasonalBagPrice);
+    if (patch.monthlyBagPrice !== undefined) onMonthlyPriceChange(patch.monthlyBagPrice);
+    if (patch.bagPrice !== undefined) onPriceChange(patch.bagPrice);
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-      {/* Bag Details Card */}
       <div className={styles.compactCard}>
         <div className={styles.cardHeader}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1-5)' }}>
@@ -49,26 +93,24 @@ export function TransferStep2Dues(props: TransferStep2DuesProps) {
           </span>
         </div>
 
-        <TransferOwnershipConfirmation
-          remainingBags={remainingBags}
-          isUnverified={isUnverified}
-          confirmedSmallBags={confirmedSmallBags}
-          confirmedBigBags={confirmedBigBags}
-          onSmallChange={onSmallChange}
-          onBigChange={onBigChange}
-          sourceBagCategory={sourceBagCategory}
-          onCategoryChange={onCategoryChange}
-          sourceBagPrice={sourceBagPrice}
-          onPriceChange={onPriceChange}
-          sourceSeasonalBagPrice={sourceSeasonalBagPrice}
-          onSeasonalPriceChange={onSeasonalPriceChange}
-          sourceMonthlyBagPrice={sourceMonthlyBagPrice}
-          onMonthlyPriceChange={onMonthlyPriceChange}
-          rentType={currentGrn.rentType}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
+          <Input id="transfer-total-bags" label="Total Bags" type="number" value={remainingBags} readOnly disabled={submitting} aria-label="Total Bags (read-only)" />
+          <Input id="transfer-inward-chamber" label="Chamber" type="text" value={currentGrn.chamber || '—'} readOnly disabled={submitting} aria-label="Chamber (read-only)" />
+        </div>
+
+        <MergeBagTypeFields
+          idPrefix="transfer"
+          value={value}
+          onChange={handlePatch}
+          totalMovedBags={remainingBags}
+          rentType={effectiveRentType}
           inwardDate={currentGrn.date}
           movementDate={movementDate}
-          chamber={currentGrn.chamber}
-          disabled={submitting}
+          submitting={submitting}
+          rates={rates}
+          sourceBagType={currentGrn.bagType}
+          isConfirmed={!isUnverified}
+          defaultHybridRates={defaultHybridRates}
         />
       </div>
 

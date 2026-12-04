@@ -59,7 +59,7 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
     expect(breakdown.totalAmount).toBe(14300);
   });
 
-  it('calculates Monthly Hybrid storage rent deducting Hamali from subscription rate (₹75 - ₹25 = ₹50/bag)', () => {
+  it('calculates Monthly Hybrid storage rent at full agreed rate inclusive of Hamali (10 × ₹75 × 2 = ₹1,500)', () => {
     const storageRent = computeOutwardRentCharge({
       rentType: 'Monthly',
       bagCategory: 'Hybrid',
@@ -69,8 +69,8 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
       hamaliRate: 25,
     });
 
-    // 10 bags * (75 - 25 = 50 net) * 2 months = 1,000
-    expect(storageRent).toBe(1000);
+    // Option A: 10 bags * ₹75/mo * 2 months = 1,500 inclusive (Net 1,250 + Hamali 250)
+    expect(storageRent).toBe(1500);
   });
 
   it('preserves historical zero Hamali without applying retrospective Hamali charges or deductions', () => {

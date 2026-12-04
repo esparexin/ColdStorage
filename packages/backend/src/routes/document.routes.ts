@@ -47,6 +47,13 @@ function handleDocumentError(err: unknown, res: Response): void {
     });
     return;
   }
+  if (message.includes('INVALID_MOVEMENT_TYPE')) {
+    res.status(400).json({
+      error: message,
+      code: 'INVALID_MOVEMENT_TYPE',
+    });
+    return;
+  }
   // The raw `message` is deliberately dropped here: this path returns a
   // rendered customer document and the underlying error can carry internal
   // structure (collection names, index names, driver codes). The detail is

@@ -114,7 +114,7 @@ describe('delivery extracted helpers characterization parity', () => {
       });
 
       expect(mocks.rateFindOne).not.toHaveBeenCalled();
-      expect(monthly).toEqual({ expectedRentCharge: 120, effectiveRates: { small: 30, big: 30 } });
+      expect(monthly).toEqual({ expectedRentCharge: 120, effectiveRates: { small: 30, big: 30 }, hamaliIncludedInExpectedRent: true });
 
       const seasonal = await computeHybridDeliveryRent({
         grn: { id: 'grn-3', date: new Date('2026-03-10T00:00:00Z'), rentType: 'Seasonal', commodityId: 'com-1' } as never,

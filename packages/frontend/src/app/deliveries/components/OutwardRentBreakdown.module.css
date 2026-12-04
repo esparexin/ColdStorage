@@ -29,3 +29,9 @@
   color: var(--color-primary);
   font-size: var(--text-sm);
 }
+
+.rateNotice {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  padding: 0 var(--space-1);
+}

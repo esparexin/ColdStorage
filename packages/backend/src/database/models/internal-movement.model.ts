@@ -44,9 +44,7 @@ export interface InternalMovementDoc extends Document {
   fromCustomerName: string | null;
   toCustomerId: string | null;
   toCustomerName: string | null;
-  transferFeeCharged?: number;
   transferInvoiceNumber?: string | null;
-  feePayer?: 'BUYER' | 'SELLER' | null;
   sortingInvoiceNumber?: string | null;
   sortingLaborCharge?: number;
   totalServiceCharge?: number;
@@ -97,16 +95,14 @@ const internalMovementSchema = new Schema<InternalMovementDoc>(
     // @deprecated Legacy column: retained for historical rows; never written.
     hamaliCarried: { type: Number, min: 0 },
     referenceWeight: { type: Number, default: null },
-    idempotencyKey: { type: String, trim: true, default: null, index: true },
+    idempotencyKey: { type: String, trim: true, default: null },
     grnId: { type: String, default: null, index: true },
     grnNumber: { type: String, default: null },
     fromCustomerId: { type: String, default: null },
     fromCustomerName: { type: String, default: null },
     toCustomerId: { type: String, default: null },
     toCustomerName: { type: String, default: null },
-    transferFeeCharged: { type: Number, min: 0 },
     transferInvoiceNumber: { type: String, default: null, index: true },
-    feePayer: { type: String, enum: ['BUYER', 'SELLER'], default: null },
     sortingInvoiceNumber: { type: String, default: null, index: true },
     sortingLaborCharge: { type: Number, min: 0, default: 0 },
     totalServiceCharge: { type: Number, min: 0, default: 0 },
@@ -134,6 +130,10 @@ const internalMovementSchema = new Schema<InternalMovementDoc>(
 internalMovementSchema.index({ facilityId: 1, movementDate: -1 });
 internalMovementSchema.index({ facilityId: 1, targetGrnId: 1 });
 internalMovementSchema.index({ facilityId: 1, grnId: 1 });
+internalMovementSchema.index(
+  { facilityId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+);
 
 export const InternalMovementModel: Model<InternalMovementDoc> =
   (mongoose.models.InternalMovement as Model<InternalMovementDoc>) ||

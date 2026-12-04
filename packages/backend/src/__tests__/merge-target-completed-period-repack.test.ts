@@ -123,11 +123,11 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
       expect(ext.finalAmount).toBe(1800);
     }
 
-    // 3. Source GRN del-mrg- bill includes Rent + Inward Hamali (100*10 = 1000)
-    // Kalyan Jan-Feb 2024 (2*(50*30+50*40)=7000) + Season 2024 (12500) + Jan-Feb 2025 (7000) + Season 2025 (12500) + Jan-Feb 2026 (7000) = 46000 + 1000 hamali = 47000
+    // 3. Source GRN del-mrg- bill uses inclusive SSOT (first season inclusive + renewal net + extensions):
+    // Kalyan Jan-Feb 2024 (7000) + Season 2024 (12500, inclusive of 1000 hamali) + Jan-Feb 2025 (7000) + Season 2025 Net (11500) + Jan-Feb 2026 (7000) = 45000 (44000 net + 1000 hamali)
     const mrgChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: sourceGrnId, id: /^del-mrg-/ }).lean().exec();
     expect(mrgChallan).not.toBeNull();
-    expect(mrgChallan?.rentCharge).toBe(47000);
+    expect(mrgChallan?.rentCharge).toBe(45000);
 
     // 4. Target repacking bill del-rpk- charges 135 * 10 = 1350
     const rpkChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: targetGrnId, id: /^del-rpk-/ }).lean().exec();
@@ -155,8 +155,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(delivRes.status).toBe(201);
     const afterDelivBal = await readLedgerBalance(facilityId, targetGrnId);
     expect(afterDelivBal.total).toBe(0);
-    // Outward delivery bills Season 2026 (135*120=16200) + locked original Target Hamali (50*10=500) = 16700; Jan-Feb 2026 (9450) excluded.
-    expect(delivRes.body.delivery?.rentCharge).toBe(16700);
+    // Outward delivery bills Season 2026 (135*120=16200 inclusive, without double-charging target hamali); Jan-Feb 2026 excluded.
+    expect(delivRes.body.delivery?.rentCharge).toBe(16200);
   });
 
   it('skips completed-period extensions when June 2026 lot merges in Dec 2026 (live Season 2026 only)', async () => {

@@ -43,6 +43,8 @@ export async function resolveMovementObligation(
       rentType: grn.rentType,
       outwardRentCharges: outwardInfo.total,
       transferCharges: outwardInfo.transferTotal,
+      sortCharges: outwardInfo.sortTotal,
+      mergeCharges: outwardInfo.mergeTotal,
       repackCharges: outwardInfo.repackTotal,
       hamaliShare: grn.hamaliShare,
       remainingBags: grn.remainingBags,

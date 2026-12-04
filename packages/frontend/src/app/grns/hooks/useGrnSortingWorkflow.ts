@@ -50,7 +50,6 @@ export function useGrnSortingWorkflow(
       );
       setRepackResult(data);
       setCurrentGrn(data.grn);
-      onSuccess(data.grn);
     } catch (err: unknown) {
       setApiError(err instanceof Error ? err.message : 'An unexpected error occurred during repacking');
     } finally {
@@ -60,12 +59,11 @@ export function useGrnSortingWorkflow(
 
   /**
    * SSOT State Synchronization:
-   * When closing the modal, if Step 1 sorting confirmation was completed (confirming bag type,
-   * counts, and settling obligations) but repacking was not executed, notify the parent via
-   * `onSuccess(currentGrn)` so parent views immediately reflect the verified bag type.
+   * Finishing Step 1 sorting OR Step 2 repacking syncs `currentGrn` back to the parent list
+   * only when closing/finishing so success banners and print actions remain accessible.
    */
   const handleClose = () => {
-    if (sortingResult?.isSortingComplete && !repackResult) {
+    if (sortingResult?.isSortingComplete || repackResult) {
       onSuccess(currentGrn);
     } else {
       onClose();

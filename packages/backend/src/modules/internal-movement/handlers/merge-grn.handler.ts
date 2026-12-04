@@ -18,7 +18,7 @@ import { createMergePutawayTransaction, createMergeMovementRecord, resolveMergeT
 import { buildMergeTargetUpdates } from './merge-grn-remarks.helper.js';
 import { finalizeTargetCompletedMergePeriods } from './merge-target-settlement.helper.js';
 import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
-import { issueTargetRepackingBillWithOptionalPayment } from './merge-source-settlement-bill.helper.js';
+import { findMergeReplayPayments, issueTargetRepackingBillWithOptionalPayment } from './merge-source-settlement-bill.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { findIdempotentMerge, logMergeAuditEvent, resolveMergeCompositionFlags } from '../merge-persistence.helper.js';
 
@@ -31,36 +31,41 @@ export async function mergeGrn(
   if (new Set(input.sourceGrnIds).size !== input.sourceGrnIds.length) throw new Error('Duplicate source GRN IDs are not allowed');
 
   const {
-    resultTargetDoc, resultMovementDoc, resultPaymentDocs, finalCarriedRent,
-    repackHamaliCharge, totalSourcePendingRent, idempotentHit, previousStock,
+    resultTargetDoc, resultMovementDoc, resultPaymentDocs, finalCarriedRent, repackHamaliCharge, totalSourcePendingRent, idempotentHit, previousStock,
   } = await runInTransaction(
     async (session) => {
       if (input.idempotencyKey) {
         const hit = await findIdempotentMerge(facilityId, input.idempotencyKey, session);
         if (hit) {
+          const replayPayments = await findMergeReplayPayments(facilityId, hit.existingMovement, session);
           return {
             resultTargetDoc: hit.existingTarget as unknown,
             resultMovementDoc: hit.existingMovement as unknown,
-            resultPaymentDocs: [] as RentPayment[],
-            finalCarriedRent: 0, repackHamaliCharge: 0, totalSourcePendingRent: 0,
+            resultPaymentDocs: replayPayments,
+            finalCarriedRent: 0, repackHamaliCharge: hit.existingMovement.hamaliCharge ?? 0, totalSourcePendingRent: 0,
             idempotentHit: true,
             previousStock: { targetStock: 0, targetSmallBags: 0, targetBigBags: 0, totalSourceBags: 0 },
           };
         }
       }
 
-      const targetGrn = await GrnModel.findOne({ id: toEqId(input.targetGrnId), facilityId: toEqId(facilityId) }, null, { session }).lean().exec();
+      const targetGrn = await GrnModel.findOneAndUpdate(
+        { id: toEqId(input.targetGrnId), facilityId: toEqId(facilityId) },
+        { $set: { updatedAt: new Date() } },
+        { session, new: true },
+      ).lean().exec();
       if (!targetGrn) throw new Error(`Target GRN '${input.targetGrnId}' not found in facility '${facilityId}'`);
       if (targetGrn.status === 'CLOSED') throw new Error(`Cannot merge into CLOSED GRN '${targetGrn.grnNumber}'`);
       if (targetGrn.loanStatus === 'TAKEN') throw new Error(`Target GRN '${targetGrn.grnNumber}' has an active loan hold`);
       const targetBal = await readLedgerBalance(facilityId, targetGrn.id, session);
       if (targetBal.total <= 0) throw new Error(`Cannot merge into Target GRN '${targetGrn.grnNumber}' with zero remaining stock`);
-      const prevStock = {
-        targetStock: targetBal.total, targetSmallBags: targetBal.smallBags,
-        targetBigBags: targetBal.bigBags, totalSourceBags: 0,
-      };
+      const prevStock = { targetStock: targetBal.total, targetSmallBags: targetBal.smallBags, targetBigBags: targetBal.bigBags, totalSourceBags: 0 };
 
-      const sourceGrns = await GrnModel.find({ id: { $in: input.sourceGrnIds }, facilityId }, null, { session }).lean().exec();
+      const rawSourceGrns = await GrnModel.find({ id: { $in: input.sourceGrnIds }, facilityId }, null, { session }).lean().exec();
+      const sourceById = new Map(rawSourceGrns.map((s) => [s.id, s]));
+      const sourceGrns = input.sourceGrnIds
+        .map((id) => sourceById.get(id))
+        .filter((s): s is NonNullable<typeof s> => Boolean(s));
       if (sourceGrns.length !== input.sourceGrnIds.length) {
         throw new Error('One or more source GRNs were not found in this facility');
       }
@@ -70,11 +75,10 @@ export async function mergeGrn(
       const txPaymentDocs: RentPayment[] = [];
       const sourceSummaries: string[] = [];
       const moveDate = validateOperationalDate(input.movementDate, { label: 'Merge' });
-      const confirmed = await validateProspectiveMergeMove({
+      const { smallMoved, bigMoved, actualMovedBags, repackVariance, explicitConfirmation } = await validateProspectiveMergeMove({
         facilityId, targetGrn, sourceGrns, input, moveDate, session,
       });
       let remainingPaymentPool = input.sourcePaymentAmount ?? 0;
-      const { smallMoved, bigMoved, actualMovedBags, repackVariance, explicitConfirmation } = confirmed;
       totalMovedSmall = smallMoved; totalMovedBig = bigMoved;
 
       const repackHamali = await resolveMergeRepackHamali({
@@ -112,22 +116,20 @@ export async function mergeGrn(
       const { targetWasVerified, newIsCompositionVerified } = resolveMergeCompositionFlags({ targetGrn, sourceGrns: sourceGrns as unknown as Record<string, unknown>[], input, explicitConfirmation });
       const targetSettlement = await finalizeTargetCompletedMergePeriods({
         facilityId, targetGrn, input,
-        confirmedSmallBags: input.targetSmallBags ?? (targetWasVerified ? targetGrn.smallBags : prevStock.targetSmallBags),
-        confirmedBigBags: input.targetBigBags ?? (targetWasVerified ? targetGrn.bigBags : prevStock.targetBigBags),
+        confirmedSmallBags: input.targetSmallBags ?? prevStock.targetSmallBags,
+        confirmedBigBags: input.targetBigBags ?? prevStock.targetBigBags,
         confirmedTotalBags: input.targetSmallBags != null && input.targetBigBags != null ? input.targetSmallBags + input.targetBigBags : prevStock.targetStock,
         moveDate, userId, session,
       });
 
-      // Source GRN pending rent strictly remains as separate pending bills on source GRNs.
-      // Never carried forward to the surviving target GRN.
       const finalCarriedRent = 0;
 
-      const baseTSmall = input.targetSmallBags != null ? input.targetSmallBags : (targetWasVerified ? targetGrn.smallBags : targetGrn.bags);
-      const baseTBig = input.targetBigBags != null ? input.targetBigBags : (targetWasVerified ? targetGrn.bigBags : 0);
+      const baseTSmall = input.targetSmallBags != null ? input.targetSmallBags : (targetWasVerified ? prevStock.targetSmallBags : prevStock.targetStock);
+      const baseTBig = input.targetBigBags != null ? input.targetBigBags : (targetWasVerified ? prevStock.targetBigBags : 0);
       const hasExplicitRepackCounts = input.isRepackSelected && (
         input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null || input.sourceQuantity != null
       );
-      const newBags = hasExplicitRepackCounts ? actualMovedBags : targetGrn.bags + actualMovedBags;
+      const newBags = hasExplicitRepackCounts ? actualMovedBags : prevStock.targetStock + actualMovedBags;
       const newSmall = hasExplicitRepackCounts ? totalMovedSmall : baseTSmall + totalMovedSmall;
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;
       const isRepacked = Boolean(isRepackedHybrid);
@@ -187,10 +189,7 @@ export async function mergeGrn(
   const targetEntity = toGrnEntity(resultTargetDoc as import('../../../database/models/grn.model.js').GrnDoc);
 
   if (!idempotentHit) {
-    await logMergeAuditEvent({
-      userId, facilityId, targetEntity, movementRecord, previousStock,
-      finalCarriedRent, repackHamaliCharge, totalSourcePendingRent, input,
-    });
+    await logMergeAuditEvent({ userId, facilityId, targetEntity, movementRecord, previousStock, finalCarriedRent, repackHamaliCharge, totalSourcePendingRent, input });
   }
 
   return { targetGrn: targetEntity, movement: movementRecord, payment: resultPaymentDocs[0], ...(resultPaymentDocs.length > 0 ? { payments: resultPaymentDocs } : {}) };

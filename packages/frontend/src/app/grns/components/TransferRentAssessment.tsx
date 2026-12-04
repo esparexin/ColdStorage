@@ -21,8 +21,7 @@ export interface TransferRentAssessmentProps {
   newCustomerName?: string;
   totalPaid?: number;
   outstandingBalance?: number;
-  assessedRent?: number;
-  hamaliRate?: number | null;
+  assessedRent?: number; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
   seasonalRates?: { small: number; big: number };
   monthlyRates?: { small: number; big: number };
   commodity?: Commodity | null;
@@ -42,12 +41,7 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
     confirmedBigBags,
     newCustomerName,
     totalPaid = 0,
-    outstandingBalance,
-    assessedRent,
-    hamaliRate,
-    seasonalRates,
-    monthlyRates,
-    commodity,
+    outstandingBalance, assessedRent, hamaliRate, currentCommodityHamaliRate, seasonalRates, monthlyRates, commodity,
   } = props;
 
   const assessment = useMemo(
@@ -130,6 +124,7 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
         monthlyRates={assessment.resolvedRates.monthlyRates}
         totalRent={assessment.totalRent}
         hamaliRate={hamaliRate}
+        currentCommodityHamaliRate={currentCommodityHamaliRate}
         excludePeriodKeys={assessment.excludePeriodKeys}
         caption="Rent Breakdown"
         livePeriodLabel={assessment.livePeriodLabel}

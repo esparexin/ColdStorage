@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ClientSession } from 'mongoose';
 import {
   calculateRentAmount, deriveBagPrice, isHybridBagCategory, resolveTotalRentObligation,
-  type Grn, type InternalMovementRecord, type RepackGrnInput,
+  validateRepackingInputs, type Grn, type InternalMovementRecord, type RepackGrnInput,
 } from '@cold-storage/contracts';
 import { GrnModel, type GrnDoc } from '../../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
@@ -17,6 +17,7 @@ import { computeFirstSeasonHamali, type HamaliCommodityConfig } from '../../comm
 
 export interface RecalculateRepackRentInput {
   grn: GrnDoc;
+  originalIntakeBags?: number;
   previousTotalBags: number;
   actualRepackedBags: number;
   inSmall: number;
@@ -25,14 +26,57 @@ export interface RecalculateRepackRentInput {
 }
 
 /**
- * Prospective subscription recalculation: Continue ONLY newly repacked quantity into live running subscription.
+ * Resolves and validates physical repacking target composition via `@cold-storage/contracts` SSOT,
+ * defaulting omitted counts cleanly to current ledger composition.
  */
+export function resolveAndValidateRepackComposition(params: {
+  grn: GrnDoc;
+  bal: { total: number; smallBags: number; bigBags: number };
+  resultingBagType: 'S/B' | 'Hybrid';
+  input: RepackGrnInput;
+  destinationChamber: string;
+}): { isHybrid: boolean; inSmall: number; inBig: number; actualRepackedBags: number } {
+  const { grn, bal, resultingBagType, input, destinationChamber } = params;
+  const isHybrid = resultingBagType === 'Hybrid';
+  const splitOk = grn.smallBags != null && grn.bigBags != null && grn.smallBags + grn.bigBags === bal.total;
+  const targetSmall = splitOk ? grn.smallBags! : bal.smallBags;
+  const targetBig = splitOk ? grn.bigBags! : bal.bigBags;
+
+  const inSmall = isHybrid ? 0 : (input.repackedSmallBags ?? targetSmall);
+  const inBig = isHybrid ? 0 : (input.repackedBigBags ?? targetBig);
+  const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? bal.total) : (inSmall + inBig);
+
+  const err = validateRepackingInputs({
+    isRepackSelected: true,
+    bagType: resultingBagType,
+    smallBags: isHybrid ? null : inSmall,
+    bigBags: isHybrid ? null : inBig,
+    quantity: isHybrid ? actualRepackedBags : null,
+    bagPrice: input.repackBagPrice ?? grn.bagPrice,
+    seasonalBagPrice: input.repackSeasonalBagPrice ?? grn.smallBagPrice,
+    monthlyBagPrice: input.repackMonthlyBagPrice ?? grn.bigBagPrice,
+    destinationChamber,
+    requireChamberWhenRepacking: true,
+    requireHybridRates: false,
+  });
+  if (err) throw new Error(err);
+
+  return {
+    isHybrid,
+    inSmall: isHybrid ? actualRepackedBags : inSmall,
+    inBig: isHybrid ? 0 : inBig,
+    actualRepackedBags,
+  };
+}
+
+/** Prospective subscription recalculation using original intake bag denominator to avoid partial-delivery rate inflation. */
 export function updateRepackProspectiveRent(input: RecalculateRepackRentInput): void {
-  const { grn, previousTotalBags, actualRepackedBags, inSmall, inBig } = input;
+  const { grn, originalIntakeBags, previousTotalBags, actualRepackedBags, inSmall, inBig } = input;
   if (grn.rentAmount === 0 || grn.rentAmount == null) return;
   if (grn.rentType === 'Seasonal' || grn.rentType === 'Seasonal_3M') {
+    const rateBasisBags = originalIntakeBags && originalIntakeBags > 0 ? originalIntakeBags : previousTotalBags;
     const effectiveBagPrice = grn.bagPrice ?? deriveBagPrice({
-      rentType: grn.rentType, bags: previousTotalBags, rentAmount: grn.rentAmount,
+      rentType: grn.rentType, bags: rateBasisBags, rentAmount: grn.rentAmount,
       smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
     });
     grn.rentAmount = calculateRentAmount({
@@ -43,9 +87,6 @@ export function updateRepackProspectiveRent(input: RecalculateRepackRentInput): 
   }
 }
 
-/**
- * Authoritative rent obligation & balance snapshot (SSOT) after repacking.
- */
 export async function snapshotRepackRentObligation(
   facilityId: string,
   grn: GrnDoc,
@@ -57,9 +98,8 @@ export async function snapshotRepackRentObligation(
   const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount);
   const totalDue = resolveTotalRentObligation({
     rentType: grn.rentType, rentAmount: grn.rentAmount, outwardRentCharges: outwardInfo.total,
-    transferCharges: outwardInfo.transferTotal,
-    repackCharges: outwardInfo.repackTotal,
-    extensionAmounts: extensions.map((e) => e.finalAmount), hamaliShare,
+    transferCharges: outwardInfo.transferTotal, sortCharges: outwardInfo.sortTotal,
+    mergeCharges: outwardInfo.mergeTotal, repackCharges: outwardInfo.repackTotal, extensionAmounts: extensions.map((e) => e.finalAmount), hamaliShare,
   });
   const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
   const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
@@ -67,46 +107,30 @@ export async function snapshotRepackRentObligation(
 }
 
 export interface FormatRepackAuditRemarksParams {
-  dateStr: string;
-  previousBags: number;
-  previousSmall: number;
-  previousBig: number;
-  previousBagType?: string | null;
-  actualRepackedBags: number;
-  repackedSmall: number;
-  repackedBig: number;
-  resultingBagType: string;
-  repackVariance: number;
-  sortingInvoiceNumber: string;
-  totalServiceCharge: number;
-  sortingLaborCharge: number;
-  customRemarks: string;
+  dateStr: string; previousBags: number; previousSmall: number; previousBig: number;
+  previousBagType?: string | null; actualRepackedBags: number; repackedSmall: number;
+  repackedBig: number; resultingBagType: string; repackVariance: number;
+  sortingInvoiceNumber: string; repackChallanNumber?: string;
+  totalServiceCharge: number; sortingLaborCharge: number; customRemarks: string;
 }
 
 export function formatRepackAuditRemarks(params: FormatRepackAuditRemarksParams): string {
   const {
     dateStr, previousBags, previousSmall, previousBig, previousBagType,
-    actualRepackedBags, repackedSmall, repackedBig, resultingBagType,
-    repackVariance, sortingInvoiceNumber,
-    totalServiceCharge, sortingLaborCharge, customRemarks,
+    actualRepackedBags, repackedSmall, repackedBig, resultingBagType, repackVariance,
+    sortingInvoiceNumber, repackChallanNumber, totalServiceCharge, sortingLaborCharge, customRemarks,
   } = params;
-
   const isSourceHybrid = previousBagType === 'Hybrid' || isHybridBagCategory(previousBagType);
   const isTargetHybrid = resultingBagType === 'Hybrid' || isHybridBagCategory(resultingBagType);
-
   const outCompStr = isSourceHybrid
     ? `${previousBags} bags (Hybrid -${previousBags})`
     : `${previousBags} bags (Small -${previousSmall}, Big -${previousBig}, BagType: ${previousBagType || 'S/B'})`;
-
   const inCompStr = isTargetHybrid
     ? `${actualRepackedBags} bags (Hybrid -${actualRepackedBags})`
     : `${actualRepackedBags} bags (S: ${repackedSmall} • B: ${repackedBig}, BagType: ${resultingBagType})`;
-
-  const variancePart = repackVariance !== 0
-    ? ` (Variance: ${repackVariance > 0 ? `+${repackVariance}` : repackVariance} bags)`
-    : '';
-
-  return `[SORTED & REPACKED on ${dateStr}: ${outCompStr} ➔ ${inCompStr}${variancePart} | Inv #${sortingInvoiceNumber} | Service: ₹${totalServiceCharge} (Labor: ₹${sortingLaborCharge}) | ${customRemarks.trim()}]`;
+  const variancePart = repackVariance !== 0 ? ` (Variance: ${repackVariance > 0 ? `+${repackVariance}` : repackVariance} bags)` : '';
+  const billPart = repackChallanNumber ? ` | Bill #${repackChallanNumber}` : '';
+  return `[SORTED & REPACKED on ${dateStr}: ${outCompStr} ➔ ${inCompStr}${variancePart} | Inv #${sortingInvoiceNumber}${billPart} | Service: ₹${totalServiceCharge} (Labor: ₹${sortingLaborCharge}) | ${customRemarks.trim()}]`;
 }
 
 export async function findIdempotentRepack(
@@ -151,16 +175,20 @@ export async function createRepackLedgerTransactions(params: {
 export async function logRepackAuditEvent(params: {
   userId: string; facilityId: string; resultGrn: Grn; resultMovement: InternalMovementRecord;
   previousStock: { total: number; smallBags: number; bigBags: number }; input: RepackGrnInput;
-  sortingInvoiceNumber: string; totalServiceCharge: number; sortingLaborCharge: number; repackVariance: number;
+  sortingInvoiceNumber: string; repackDeliveryId?: string; repackChallanNumber?: string;
+  totalServiceCharge: number; sortingLaborCharge: number; repackVariance: number;
 }): Promise<void> {
-  const { userId, facilityId, resultGrn, resultMovement, previousStock, input, sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, repackVariance } = params;
+  const {
+    userId, facilityId, resultGrn, resultMovement, previousStock, input,
+    sortingInvoiceNumber, repackDeliveryId, repackChallanNumber, totalServiceCharge, sortingLaborCharge, repackVariance,
+  } = params;
   await auditService.log({
     eventType: 'INTERNAL_MOVEMENT_REPACK', severity: 'INFO', userId, facilityId, resource: 'grn', resourceId: resultGrn.id,
     details: {
       grnNumber: resultGrn.grnNumber, transactionType: 'REPACK', previousStock,
       confirmedBagComposition: { resultingBagType: input.resultingBagType, repackedSmallBags: input.repackedSmallBags ?? null, repackedBigBags: input.repackedBigBags ?? null, repackedQuantity: input.repackedQuantity ?? null },
       newStockComposition: { totalBags: resultGrn.bags, smallBags: resultMovement.smallBagsMoved, bigBags: resultMovement.bigBagsMoved, bagType: input.resultingBagType },
-      billReferences: { sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, movementId: resultMovement.id },
+      billReferences: { sortingInvoiceNumber, repackDeliveryId: repackDeliveryId ?? null, repackChallanNumber: repackChallanNumber ?? null, totalServiceCharge, sortingLaborCharge, movementId: resultMovement.id },
       destinationChamber: resultGrn.chamber, resultingBagType: input.resultingBagType, repackedBags: resultGrn.bags, repackVariance, totalBagsWeight: resultGrn.totalBagsWeight,
     },
   });

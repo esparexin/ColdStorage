@@ -3,7 +3,9 @@ import {
   HYBRID_RATE_REQUIRED_MESSAGE,
   isHybridBagCategory,
   validateHybridQuantityInput,
+  validateRepackingInputs,
   type BagType,
+  type OperationalBagType,
   type OutwardBagCategory,
 } from '@cold-storage/contracts';
 
@@ -78,10 +80,36 @@ export function validateTransferSubmit(
   newCustomerId: string,
   remainingBags: number,
   reason: string,
+  repack?: {
+    repackMode: boolean;
+    repackBagType: OperationalBagType;
+    repackSmall: number | '';
+    repackBig: number | '';
+    repackQuantity: number | '';
+    repackBagPrice?: number | '';
+    repackSeasonalBagPrice?: number | '';
+    repackMonthlyBagPrice?: number | '';
+    destinationChamber?: string;
+  },
 ): string | null {
   if (!newCustomerId) return 'Select the new customer to transfer ownership to.';
   if (remainingBags <= 0) return 'Cannot transfer ownership: No stock remaining in this GRN.';
   if (reason.trim().length < 5) return 'Audit reason must be at least 5 characters.';
+  if (repack) {
+    return validateRepackingInputs({
+      isRepackSelected: repack.repackMode,
+      bagType: repack.repackBagType,
+      smallBags: repack.repackSmall,
+      bigBags: repack.repackBig,
+      quantity: repack.repackQuantity,
+      bagPrice: repack.repackBagPrice,
+      seasonalBagPrice: repack.repackSeasonalBagPrice,
+      monthlyBagPrice: repack.repackMonthlyBagPrice,
+      destinationChamber: repack.destinationChamber,
+      requireChamberWhenRepacking: true,
+      requireHybridRates: true,
+    });
+  }
   return null;
 }
 

@@ -10,7 +10,7 @@ import {
   type BagType, type PaymentMode, type RentPayment, type RentType,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
+import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { computeMergeSourceEffectiveRent } from '../merge-persistence.helper.js';
 
 export interface MergeSourceGrn {
@@ -46,16 +46,19 @@ export async function resolveSourceRentObligation(
   const isSameSeason = sourceSeason === targetSeason;
   const isHybrid = params.sourceBagType === 'Hybrid' || isHybridBagCategory(params.sourceBagCategory);
 
-  const [commodity, rentComputation] = await Promise.all([
-    CommodityModel.findOne({ id: sourceGrn.commodityId }, null, { session }).lean().exec(),
-    computeMergeSourceEffectiveRent({
-      facilityId, sourceGrn, targetGrnDate, movementDate, isHybrid,
-      sourceBagCategory: params.sourceBagCategory, sourceQuantity: params.sourceQuantity,
-      sourceBagPrice: params.sourceBagPrice, sourceSeasonalBagPrice: params.sourceSeasonalBagPrice,
-      sourceMonthlyBagPrice: params.sourceMonthlyBagPrice,
-      confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags, session,
-    }),
-  ]);
+  const commodity = await CommodityModel.findOne({ id: sourceGrn.commodityId }, null, { session }).lean().exec();
+  const resolvedHamaliRate = resolveEffectiveHamaliRate(sourceGrn.hamaliRate, commodity);
+  const resolvedHamaliShare = computeFirstSeasonHamali(
+    sourceGrn.bags, commodity, undefined, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,
+  );
+  const rentComputation = await computeMergeSourceEffectiveRent({
+    facilityId, sourceGrn, targetGrnDate, movementDate, isHybrid,
+    sourceBagCategory: params.sourceBagCategory, sourceQuantity: params.sourceQuantity,
+    sourceBagPrice: params.sourceBagPrice, sourceSeasonalBagPrice: params.sourceSeasonalBagPrice,
+    sourceMonthlyBagPrice: params.sourceMonthlyBagPrice,
+    confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags,
+    sourceHamaliRate: resolvedHamaliRate, sourceHamaliShare: resolvedHamaliShare, session,
+  });
   let effectiveRentAmount = rentComputation.effectiveRentAmount;
   const { effectiveSourceRentType, extensions } = rentComputation;
 

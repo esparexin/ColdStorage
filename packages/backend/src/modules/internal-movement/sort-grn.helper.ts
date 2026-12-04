@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
   extensionPeriodKey,
+  resolveEffectiveGrnRentType,
+  resolveInclusiveBillingBreakdown,
   resolveSeasonalElapsedPeriods,
   resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
@@ -16,8 +18,22 @@ import { counterService } from '../common/counter.service.js';
 import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../common/hamali-resolution.js';
 import { computeExpectedDeliveryRent } from '../delivery/handlers/delivery-rent.helper.js';
 import { rentRepository, toPaymentEntity } from '../rent/rent.repository.js';
+import { insertInternalMovementChallanBill } from './movement-challan.helper.js';
+import { finalizeCompletedExtensions } from './handlers/movement-extensions.helper.js';
 
-/** Resolves historical rent due prior to sorting and records optional settlement payment. */
+export interface SortHistoricalDueResult {
+  billedAmount: number;
+  resultPayment?: RentPayment;
+  resultReceiptNumber?: string;
+  resultDeliveryId?: string;
+  resultChallanNumber?: string;
+}
+
+/**
+ * Resolves completed historical rent due prior to sorting (persisting completed post-origin
+ * extensions so future movements never double-bill), issues a `del-srt-` Rent Bill first when
+ * dues exist, and records an optional Cash Memo (`RRCPT-`) linked to that `deliveryId`.
+ */
 export async function settleSortHistoricalDue(params: {
   facilityId: string;
   grn: GrnDoc;
@@ -27,67 +43,113 @@ export async function settleSortHistoricalDue(params: {
   input: SortGrnInput;
   userId: string;
   session: mongoose.ClientSession;
-}): Promise<{ billedAmount: number; resultPayment?: RentPayment; resultReceiptNumber?: string }> {
+}): Promise<SortHistoricalDueResult> {
   const { facilityId, grn, balTotal, balSmall, balBig, input, userId, session } = params;
+  const now = new Date();
 
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
-  const extensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
+  const existingExtensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
   const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount);
+  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, existingExtensions, grn.hamaliRate, grn.hamaliAmount);
   if (grn.hamaliAmount == null) {
     grn.hamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
     grn.hamaliAmount = hamaliShare;
   }
 
-  const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
-  const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
-
-  const billedKeys = toExcludedPeriodKeys(extensions);
-  const uncompletedKeys = resolveUncompletedPeriodKeys(grn.date, new Date());
-  const sortingExcludedKeys = Array.from(new Set([...billedKeys, ...uncompletedKeys]));
-
-  const isSeasonal = grn.rentType === 'Seasonal' || grn.rentType === 'Seasonal_3M';
-  const elapsed = isSeasonal ? resolveSeasonalElapsedPeriods(grn.date, new Date()) : [];
-  const hasCompletedPeriods = elapsed.some((p) => !sortingExcludedKeys.includes(p.key));
-
   const isHybrid = input.confirmedBagType === 'Hybrid';
   const confSmall = isHybrid ? balTotal : (input.confirmedSmallBags ?? grn.smallBags ?? balSmall);
   const confBig = isHybrid ? 0 : (input.confirmedBigBags ?? grn.bigBags ?? balBig);
 
-  let historicalRentAmount = 0;
-  if (isSeasonal && hasCompletedPeriods) {
-    try {
-      const { expectedRentCharge } = await computeExpectedDeliveryRent({
-        grn: {
-          id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType, commodityId: grn.commodityId,
-          smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice,
-        },
-        withdrawal: { smallBags: confSmall, bigBags: confBig },
-        quantity: isHybrid ? balTotal : undefined,
-        deliveryDate: new Date(),
-        session,
-        excludePeriodKeys: sortingExcludedKeys,
-        isRatesInclusiveOfHamali: false,
-      });
-      historicalRentAmount = expectedRentCharge > 0 ? expectedRentCharge : (grn.rentAmount ?? 0);
-    } catch {
-      historicalRentAmount = grn.rentAmount ?? 0;
-    }
-  } else if (!isSeasonal) {
-    historicalRentAmount = grn.rentAmount ?? 0;
-  }
+  await finalizeCompletedExtensions({
+    facilityId,
+    grn: {
+      id: grn.id,
+      grnNumber: grn.grnNumber,
+      date: grn.date,
+      commodityId: grn.commodityId,
+      bagType: grn.bagType,
+      rentType: grn.rentType,
+      bags: grn.bags,
+      rentAmount: grn.rentAmount,
+      rentMonths: grn.rentMonths,
+      bagPrice: input.bagPrice ?? grn.bagPrice,
+      smallBagPrice: input.seasonalBagPrice ?? grn.smallBagPrice,
+      bigBagPrice: input.monthlyBagPrice ?? grn.bigBagPrice,
+    },
+    confSmall,
+    confBig,
+    totalBags: balTotal,
+    isHybrid,
+    effectiveBagType: input.confirmedBagType,
+    hybridSeasonalOverride: input.seasonalBagPrice,
+    hybridMonthlyOverride: input.monthlyBagPrice,
+    hybridFlatOverride: input.bagPrice,
+    movementDate: now,
+    billedKeys: toExcludedPeriodKeys(existingExtensions),
+    existing: existingExtensions.map((e) => ({ seasonYear: e.seasonYear, period: e.period })),
+    userId,
+    session,
+  });
 
-  const historicalExtensions = extensions
+  const allExtensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
+  const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
+  const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
+
+  const billedKeys = toExcludedPeriodKeys(allExtensions);
+  const uncompletedKeys = resolveUncompletedPeriodKeys(grn.date, now);
+  const sortingExcludedKeys = Array.from(new Set([...billedKeys, ...uncompletedKeys]));
+
+  const effectiveRentType = resolveEffectiveGrnRentType({
+    rentType: grn.rentType,
+    inwardDate: grn.date,
+    asOfDate: now,
+  });
+  const isSeasonal = effectiveRentType === 'Seasonal';
+  const elapsed = isSeasonal ? resolveSeasonalElapsedPeriods(grn.date, now) : [];
+  const hasCompletedPeriods = elapsed.some((p) => !sortingExcludedKeys.includes(p.key));
+
+  const historicalRentAmount = !isSeasonal
+    ? (grn.rentAmount ?? 0)
+    : !hasCompletedPeriods
+      ? 0
+      : (grn.rentAmount ?? 0) > 0
+        ? Number(grn.rentAmount)
+        : await (async () => {
+            const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
+              grn: {
+                id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType,
+                commodityId: grn.commodityId, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
+                bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
+              },
+              withdrawal: { smallBags: confSmall, bigBags: confBig },
+              quantity: isHybrid ? balTotal : undefined,
+              deliveryDate: now,
+              session,
+              excludePeriodKeys: sortingExcludedKeys,
+            });
+            const billing = resolveInclusiveBillingBreakdown({
+              grossRentTotal: expectedRentCharge,
+              bags: 1,
+              hamaliRate: hamaliShare,
+              hasBilledStoragePeriod: expectedRentCharge > 0 && hamaliIncludedInExpectedRent,
+              isRatesInclusiveOfHamali: hamaliIncludedInExpectedRent,
+            });
+            return billing.additionalHamaliAmount === 0 ? billing.netStorageRent : expectedRentCharge;
+          })();
+
+  const historicalExtensions = allExtensions
     .filter((e) => !uncompletedKeys.includes(extensionPeriodKey(e.seasonYear, e.period)))
     .map((e) => e.finalAmount);
 
   const historicalHamaliShare = hasCompletedPeriods || !isSeasonal ? hamaliShare : 0;
 
   const historicalTotalDue = resolveTotalRentObligation({
-    rentType: grn.rentType,
+    rentType: effectiveRentType,
     rentAmount: historicalRentAmount,
     outwardRentCharges: outwardInfo.total,
     transferCharges: outwardInfo.transferTotal,
+    sortCharges: outwardInfo.sortTotal,
+    mergeCharges: outwardInfo.mergeTotal,
     repackCharges: outwardInfo.repackTotal,
     extensionAmounts: historicalExtensions,
     hamaliShare: historicalHamaliShare,
@@ -96,18 +158,61 @@ export async function settleSortHistoricalDue(params: {
   const outstandingHistoricalDue = Math.max(0, Number((historicalTotalDue - totalPaid).toFixed(2)));
   let resultPayment: RentPayment | undefined;
   let resultReceiptNumber: string | undefined;
+  let resultDeliveryId: string | undefined;
+  let resultChallanNumber: string | undefined;
 
   if (outstandingHistoricalDue > 0) {
-    const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, new Date(), session);
-    const paymentDoc = await rentRepository.createPayment({
-      id: `rp-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
-      customerId: grn.customerId, customerName: grn.customerName, receiptNumber,
-      amountPaid: outstandingHistoricalDue, paymentMode: input.paymentMode ?? 'Cash', paymentDate: new Date(),
-      notes: input.paymentNotes?.trim() || `Settled prior to sorting & repacking (Lot ${grn.grnNumber})`, createdBy: userId,
-    }, session);
-    resultPayment = toPaymentEntity(paymentDoc);
-    resultReceiptNumber = receiptNumber;
+    const bill = await insertInternalMovementChallanBill({
+      idPrefix: 'del-srt',
+      facilityId,
+      grnId: grn.id,
+      grnNumber: grn.grnNumber,
+      customerId: grn.customerId,
+      customerName: grn.customerName,
+      commodityId: grn.commodityId,
+      commodityName: grn.commodityName,
+      chamber: grn.chamber || 'N/A',
+      bagType: grn.bagType,
+      smallBags: confSmall,
+      bigBags: confBig,
+      marks: grn.partyMark ?? grn.storageMark ?? null,
+      rentCharge: outstandingHistoricalDue,
+      remarks: `Sorting Step 1 Rent Bill (Lot ${grn.grnNumber})`,
+      date: now,
+      userId,
+      session,
+    });
+    resultDeliveryId = bill.deliveryId;
+    resultChallanNumber = bill.challanNumber;
+
+    if (input.paymentDecision !== 'AGREED_PENDING') {
+      const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, now, session);
+      const paymentDoc = await rentRepository.createPayment({
+        id: `rp-${randomUUID()}`,
+        facilityId,
+        grnId: grn.id,
+        grnNumber: grn.grnNumber,
+        customerId: grn.customerId,
+        customerName: grn.customerName,
+        deliveryId: bill.deliveryId,
+        challanNumber: bill.challanNumber,
+        receiptNumber,
+        amountPaid: outstandingHistoricalDue,
+        paymentMode: input.paymentMode ?? 'Cash',
+        paymentDate: now,
+        notes: input.paymentNotes?.trim() || `Settled prior to sorting & repacking (Lot ${grn.grnNumber})`,
+        createdBy: userId,
+      }, session);
+      resultPayment = toPaymentEntity(paymentDoc);
+      resultReceiptNumber = receiptNumber;
+    }
   }
 
-  return { billedAmount: outstandingHistoricalDue, resultPayment, resultReceiptNumber };
+  return {
+    billedAmount: outstandingHistoricalDue,
+    resultPayment,
+    resultReceiptNumber,
+    resultDeliveryId,
+    resultChallanNumber,
+  };
 }

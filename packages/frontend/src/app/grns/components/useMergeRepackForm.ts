@@ -4,10 +4,14 @@ import { useState } from 'react';
 import { isHybridBagCategory, type OperationalBagType } from '@cold-storage/contracts';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 
-export function useMergeRepackForm() {
-  const [destinationChamber, setDestinationChamber] = useState<string>('');
-  const [partyMark, setPartyMark] = useState<string>('');
-  const [repackMode, setRepackMode] = useState(true);
+export function useMergeRepackForm(
+  initialRepackMode = true,
+  initialChamber = '',
+  initialPartyMark = '',
+) {
+  const [destinationChamber, setDestinationChamber] = useState<string>(initialChamber);
+  const [partyMark, setPartyMark] = useState<string>(initialPartyMark);
+  const [repackMode, setRepackMode] = useState(initialRepackMode);
   const [repackBagType, setRepackBagType] = useState<OperationalBagType>('S/B');
   const [repackSmall, setRepackSmall] = useState<number | ''>('');
   const [repackBig, setRepackBig] = useState<number | ''>('');

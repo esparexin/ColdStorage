@@ -43,6 +43,7 @@ export interface LoadedGrnDeliveryContext {
   summary: GrnInventorySummary | null;
   withdrawal: GrnWithdrawal | null;
   hamaliRate?: number;
+  currentCommodityHamaliRate?: number;
   seasonalCommodityRates: { small: number; big: number } | null;
   monthlyCommodityRates: { small: number; big: number } | null;
   seasonalBagPriceOverride?: number | '';
@@ -86,6 +87,7 @@ export async function loadGrnDeliveryContext(params: {
   }
 
   let hamaliRate: number | undefined;
+  let currentCommodityHamaliRate: number | undefined;
   let seasonalCommodityRates: { small: number; big: number } | null = null;
   let monthlyCommodityRates: { small: number; big: number } | null = null;
   let seasonalBagPriceOverride: number | '' | undefined;
@@ -97,7 +99,10 @@ export async function loadGrnDeliveryContext(params: {
       rate?: { smallRate: number; bigRate: number };
       hamaliRate?: number;
     };
-    if (matched?.hamaliRate == null && typeof rData.hamaliRate === 'number') hamaliRate = rData.hamaliRate;
+    if (typeof rData.hamaliRate === 'number') {
+      currentCommodityHamaliRate = rData.hamaliRate;
+      if (matched?.hamaliRate == null) hamaliRate = rData.hamaliRate;
+    }
     const s = Array.isArray(rData.items)
       ? rData.items.find((r) => r.rentType === 'Seasonal' && r.isActive !== false)
       : null;
@@ -121,6 +126,7 @@ export async function loadGrnDeliveryContext(params: {
     summary,
     withdrawal,
     hamaliRate,
+    currentCommodityHamaliRate,
     seasonalCommodityRates,
     monthlyCommodityRates,
     seasonalBagPriceOverride,
@@ -147,6 +153,7 @@ export function applyLoadedGrnContext(
     setGrnSummary: (v: GrnInventorySummary | null) => void;
     setWithdrawal: (v: GrnWithdrawal) => void;
     setHamaliRate: (v: number) => void;
+    setCurrentCommodityHamaliRate?: (v: number | undefined) => void;
     setSeasonalCommodityRates: (v: { small: number; big: number } | null) => void;
     setMonthlyCommodityRates: (v: { small: number; big: number } | null) => void;
     setSeasonalBagPrice: (v: number | '') => void;
@@ -156,6 +163,7 @@ export function applyLoadedGrnContext(
   if (ctx.summary) setters.setGrnSummary(ctx.summary);
   if (ctx.withdrawal) setters.setWithdrawal(ctx.withdrawal);
   if (ctx.hamaliRate !== undefined) setters.setHamaliRate(ctx.hamaliRate);
+  setters.setCurrentCommodityHamaliRate?.(ctx.currentCommodityHamaliRate);
   if (ctx.seasonalCommodityRates) setters.setSeasonalCommodityRates(ctx.seasonalCommodityRates);
   if (ctx.monthlyCommodityRates) setters.setMonthlyCommodityRates(ctx.monthlyCommodityRates);
   if (ctx.seasonalBagPriceOverride !== undefined) setters.setSeasonalBagPrice(ctx.seasonalBagPriceOverride);

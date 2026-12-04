@@ -42,10 +42,12 @@ export function IssueDeliveryConfirmDialogs({
               bigBags={Number(form.withdrawal.bigBags || 0)}
               outwardRent={form.outwardRent}
               hamaliRate={form.hamaliRate}
+              currentCommodityHamaliRate={form.currentCommodityHamaliRate}
               vehicleNumber={form.createVehicleNumber}
               gpNumber={form.createGpNumber}
               originalBags={form.selectedGrn.bags}
               totalHamaliAmount={form.selectedGrn.hamaliAmount}
+              inwardHamaliAlreadySettled={form.inwardHamaliAlreadySettled}
               priorDeliveredBags={
                 form.grnSummary
                   ? Math.max(0, form.selectedGrn.bags - (form.grnSummary.availableSmallBags + form.grnSummary.availableBigBags))

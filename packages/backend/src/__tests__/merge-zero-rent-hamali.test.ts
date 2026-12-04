@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { RentPaymentModel } from '../database/models/rent-payment.model.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
@@ -74,6 +75,15 @@ describe('Zero-Rent Source GRN Hamali Assessment during Merge (Phase 2: Finding 
 
     const updatedTarget = await GrnModel.findOne({ id: targetGrnId }).lean().exec();
     expect(updatedTarget?.rentAmount).toBe(2000);
+
+    // Same-season zero-rent del-mrg- bill (₹500 Hamali) must be collectable via POST /rent/collect
+    const mrgBill = await DeliveryChallanModel.findOne({ facilityId, grnId: sourceGrnId, id: /^del-mrg-/ }).lean().exec();
+    expect(mrgBill?.rentCharge).toBe(500);
+    const collectRes = await request(app)
+      .post(`/api/facilities/${facilityId}/rent/collect`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId: sourceGrnId, deliveryId: mrgBill!.id, amountPaid: 500, paymentMode: 'Cash', notes: 'Collect zero-rent del-mrg-' });
+    expect(collectRes.status).toBe(201);
   });
 
   it('settles zero-rent source GRN Hamali when paid in full before merge', async () => {

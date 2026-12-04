@@ -45,8 +45,7 @@ interface DeliveryBagCompositionFieldsProps {
   onBigBagsChange: (value: number | '') => void;
   outwardRent?: number;
   fieldErrors?: Record<string, string>;
-  rentSummary?: RentSummaryDto | null;
-  hamaliRate?: number | null;
+  rentSummary?: RentSummaryDto | null; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
 }
 
 export function DeliveryBagCompositionFields({
@@ -55,7 +54,7 @@ export function DeliveryBagCompositionFields({
   onSeasonalBagPriceChange, onMonthlyBagPriceChange, showSeasonalRate, showMonthlyRate,
   inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
   onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0,
-  hamaliRate, fieldErrors = {}, rentSummary,
+  hamaliRate, currentCommodityHamaliRate, fieldErrors = {}, rentSummary,
 }: DeliveryBagCompositionFieldsProps) {
   const { bags: bagsError, smallBags: smallError, bigBags: bigError } = fieldErrors;
   const state = deriveBagCompositionState({
@@ -139,7 +138,7 @@ export function DeliveryBagCompositionFields({
         monthlyRates={state.effectiveMonthlyRates}
         rentMonths={rentMonths}
         totalRent={outwardRent}
-        hamaliRate={hamaliRate}
+        hamaliRate={hamaliRate} currentCommodityHamaliRate={currentCommodityHamaliRate}
         excludePeriodKeys={excludePeriodKeys}
       />
     </>

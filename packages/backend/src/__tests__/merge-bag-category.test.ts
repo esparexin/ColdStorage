@@ -209,7 +209,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
   });
 
   it('transfers ownership with Hybrid confirmation and applies authoritative rates', async () => {
-    const { source } = await seedPair({ sourceBags: 40 });
+    const { source } = await seedPair({ sourceBags: 40, sourceDate: new Date('2025-07-01') });
     const customerB = await seedCustomer({ id: 'cust-bc-b', facilityId, name: 'Trader Buyer' });
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)

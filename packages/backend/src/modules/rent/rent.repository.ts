@@ -28,20 +28,33 @@ export interface OutwardRentInfo {
   total: number;
   repackTotal: number;
   transferTotal: number;
+  sortTotal: number;
+  mergeTotal: number;
   earliestCreatedAt: Date | null;
 }
 
 const isRepackChallanExpr = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
 const isTransferChallanExpr = { $regexMatch: { input: '$id', regex: '^del-trf-' } };
+const isSortChallanExpr = { $regexMatch: { input: '$id', regex: '^del-srt-' } };
 const isMergeChallanExpr = { $regexMatch: { input: '$id', regex: '^del-mrg-' } };
 
 function buildOutwardRentGroupStage(idExpr: string | null) {
   return {
     $group: {
       _id: idExpr,
-      total: { $sum: { $cond: [{ $or: [isRepackChallanExpr, isTransferChallanExpr, isMergeChallanExpr] }, 0, '$rentCharge'] } },
+      total: {
+        $sum: {
+          $cond: [
+            { $or: [isRepackChallanExpr, isTransferChallanExpr, isSortChallanExpr, isMergeChallanExpr] },
+            0,
+            '$rentCharge',
+          ],
+        },
+      },
       repackTotal: { $sum: { $cond: [isRepackChallanExpr, '$rentCharge', 0] } },
       transferTotal: { $sum: { $cond: [isTransferChallanExpr, '$rentCharge', 0] } },
+      sortTotal: { $sum: { $cond: [isSortChallanExpr, '$rentCharge', 0] } },
+      mergeTotal: { $sum: { $cond: [isMergeChallanExpr, '$rentCharge', 0] } },
       earliestCreatedAt: {
         $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
       },
@@ -53,12 +66,16 @@ function toOutwardRentInfo(doc?: {
   total?: number;
   repackTotal?: number;
   transferTotal?: number;
+  sortTotal?: number;
+  mergeTotal?: number;
   earliestCreatedAt?: Date | string | null;
 }): OutwardRentInfo {
   return {
     total: doc?.total ?? 0,
     repackTotal: doc?.repackTotal ?? 0,
     transferTotal: doc?.transferTotal ?? 0,
+    sortTotal: doc?.sortTotal ?? 0,
+    mergeTotal: doc?.mergeTotal ?? 0,
     earliestCreatedAt: doc?.earliestCreatedAt ? new Date(doc.earliestCreatedAt) : null,
   };
 }

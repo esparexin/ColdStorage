@@ -1,7 +1,8 @@
 import {
   calculateHamaliAmount,
-  chamberTextSchema,
+  calculateRepackHamaliSummary,
   toOperationalBagType,
+  validateRepackingInputs,
   type BagType,
   type OperationalBagType,
 } from '@cold-storage/contracts';
@@ -86,68 +87,24 @@ export interface RepackFields {
 
 export function validateRepackOperation(
   fields: Partial<RepackFields>,
-  originalBags?: number,
-  confirmedComposition?: {
-    bagType?: OperationalBagType;
-    smallBags?: number;
-    bigBags?: number;
-  },
 ): string | null {
   if (!fields.resultingBagType) {
     return 'Please select the resulting bag type.';
   }
-  if (confirmedComposition?.bagType && fields.resultingBagType !== confirmedComposition.bagType) {
-    return 'Resulting bag type must match confirmed stock.';
-  }
-  if (!fields.destinationChamber || !fields.destinationChamber.trim()) {
-    return 'Chamber is required';
-  }
-  const chamberResult = chamberTextSchema.safeParse(fields.destinationChamber.trim());
-  if (!chamberResult.success) {
-    return chamberResult.error.issues[0]?.message ?? 'Chamber is required';
-  }
-  const isHybrid = fields.resultingBagType === 'Hybrid';
-  const totalRepacked = isHybrid
-    ? (fields.repackedQuantity ?? 0)
-    : (fields.repackedSmallBags ?? 0) + (fields.repackedBigBags ?? 0);
-
-  if (totalRepacked <= 0) {
-    return 'Repacked bag count must be greater than zero.';
-  }
-
-  if (typeof originalBags === 'number' && totalRepacked !== originalBags) {
-    return `Repacked total bags (${totalRepacked}) must equal original stock (${originalBags}). Exact 1:1 bag quantity preservation is required.`;
-  }
-
-  if (isHybrid) {
-    if (fields.repackedQuantity == null || isNaN(fields.repackedQuantity) || !Number.isInteger(fields.repackedQuantity) || fields.repackedQuantity <= 0) {
-      return 'Repacked hybrid quantity must be a positive whole number greater than zero.';
-    }
-  } else {
-    if (
-      fields.repackedSmallBags == null ||
-      fields.repackedBigBags == null ||
-      isNaN(fields.repackedSmallBags) ||
-      isNaN(fields.repackedBigBags) ||
-      !Number.isInteger(fields.repackedSmallBags) ||
-      !Number.isInteger(fields.repackedBigBags) ||
-      fields.repackedSmallBags < 0 ||
-      fields.repackedBigBags < 0
-    ) {
-      return 'Repacked small and big bags must be non-negative whole numbers.';
-    }
-    if (confirmedComposition?.smallBags != null && fields.repackedSmallBags !== confirmedComposition.smallBags) {
-      return 'Repacked small bags must equal confirmed small bags. Composition alteration is not permitted.';
-    }
-    if (confirmedComposition?.bigBags != null && fields.repackedBigBags !== confirmedComposition.bigBags) {
-      return 'Repacked big bags must equal confirmed big bags. Composition alteration is not permitted.';
-    }
-  }
-
+  const repackError = validateRepackingInputs({
+    isRepackSelected: true,
+    bagType: fields.resultingBagType,
+    smallBags: fields.repackedSmallBags ?? null,
+    bigBags: fields.repackedBigBags ?? null,
+    quantity: fields.repackedQuantity ?? null,
+    destinationChamber: fields.destinationChamber ?? null,
+    requireChamberWhenRepacking: true,
+    requireHybridRates: false,
+  });
+  if (repackError) return repackError;
   if (!fields.remarks || fields.remarks.trim().length < 3) {
     return 'Remarks (minimum 3 characters) are required for the repacking audit record.';
   }
-
   return null;
 }
 
@@ -185,7 +142,18 @@ export function computeRepackCharges(
   laborRate: string,
   totalRepacked: number,
 ) {
-  const parsedLaborRate = isCustomerAgreed ? (Number(laborRate) || 0) : 0;
-  const sortingLaborCharge = isCustomerAgreed && parsedLaborRate > 0 ? totalRepacked * parsedLaborRate : 0;
-  return { parsedLaborRate, sortingLaborCharge, totalServiceCharge: sortingLaborCharge };
+  const parsedRate = Number(laborRate);
+  const effectiveRate = isCustomerAgreed && Number.isFinite(parsedRate) && parsedRate >= 0 ? parsedRate : 0;
+  const summary = calculateRepackHamaliSummary({
+    isRepackSelected: isCustomerAgreed,
+    bagType: 'S/B',
+    smallBags: totalRepacked,
+    bigBags: 0,
+    hamaliRate: effectiveRate,
+  });
+  return {
+    parsedLaborRate: summary.hamaliRate,
+    sortingLaborCharge: summary.hamaliCharge,
+    totalServiceCharge: summary.hamaliCharge,
+  };
 }

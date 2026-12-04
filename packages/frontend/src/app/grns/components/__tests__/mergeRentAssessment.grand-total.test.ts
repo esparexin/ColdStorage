@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import {
-  calculateMergeGrandTotal,
-  calculateMergeSourceRentSummary,
-} from '../mergeRentAssessment.helper';
 import type { BagConfirmationValue } from '../bagConfirmation.helper';
+import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
 import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 
-describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
+function sumMergeSourcesTotal(params: {
+  selectedSources: ReturnType<typeof makeSourceGrn>[];
+  sourceConfirmations?: Record<string, BagConfirmationValue>;
+  movementDate: string;
+  commodityHamaliRate?: number;
+  targetGrnDate?: Date;
+}): number {
+  const { selectedSources, sourceConfirmations = {}, movementDate, commodityHamaliRate = 0, targetGrnDate } = params;
+  return selectedSources.reduce(
+    (acc, source) =>
+      acc +
+      calculateMergeSourceRentSummary({
+        source,
+        confirmation: sourceConfirmations[source.id],
+        movementDate,
+        commodityHamaliRate,
+        targetGrnDate,
+      }).totalAmountToPay,
+    0,
+  );
+}
+
+describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
   it('accurately calculates grand total rent across multiple source GRNs with different profiles', () => {
     // GRN #0012: S/B, 12 bags (8 Small, 4 Big)
     const grn0012 = makeSourceGrn({
@@ -56,7 +75,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       },
     };
 
-    const grandTotal = calculateMergeGrandTotal({
+    const grandTotal = sumMergeSourcesTotal({
       selectedSources,
       sourceConfirmations,
       movementDate: '2026-10-23',
@@ -64,8 +83,8 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       commodityHamaliRate: 25,
     });
 
-    // Grand Total matches backend isRatesInclusiveOfHamali: false (full seasonal rent + renewal + hamali = 5,970)
-    expect(grandTotal).toBe(5970);
+    // Grand Total matches inclusive SSOT (full first season + renewal net + monthly = 5,170, without double-charging hamali)
+    expect(grandTotal).toBe(5170);
   });
 
   it('updates dynamically when a source confirmation rate or split changes', () => {
@@ -79,7 +98,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       rentType: 'Seasonal',
     });
 
-    const initialTotal = calculateMergeGrandTotal({
+    const initialTotal = sumMergeSourcesTotal({
       selectedSources: [grn0010],
       sourceConfirmations: {
         'grn-0010': {
@@ -97,10 +116,10 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(initialTotal).toBe(5250); // Full seasonal rent + renewal + hamali (matches backend)
+    expect(initialTotal).toBe(4750); // Inclusive seasonal rent (2024: 1100, Jan-Feb 25: 1400, 2025 Net: 850, Jan-Feb 26: 1400)
 
     // Increase seasonal rate from 110 to 120
-    const updatedTotal = calculateMergeGrandTotal({
+    const updatedTotal = sumMergeSourcesTotal({
       selectedSources: [grn0010],
       sourceConfirmations: {
         'grn-0010': {
@@ -118,8 +137,8 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
       commodityHamaliRate: 25,
     });
 
-    // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (5,250 + 200 = 5,450)
-    expect(updatedTotal).toBe(5450);
+    // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (4,750 + 200 = 4,950)
+    expect(updatedTotal).toBe(4950);
   });
 
   it('preserves authoritative stored seasonal obligations for GRN 0010 and GRN 0012 totaling ₹39,700 without manual rate overrides', () => {
@@ -190,7 +209,7 @@ describe('mergeRentAssessment.helper - calculateMergeGrandTotal', () => {
     expect(calc0012.hamaliAmount).toBe(300); // 12 bags @ ₹25
     expect(calc0012.totalAmountToPay).toBe(13350);
 
-    const grandTotal = calculateMergeGrandTotal({
+    const grandTotal = sumMergeSourcesTotal({
       selectedSources: [liveGrn0010, liveGrn0012],
       sourceConfirmations: confirmations,
       movementDate: '2026-10-23',

@@ -23,10 +23,12 @@ export interface ComputeDualSectionRentParams {
 
 export async function computeDualSectionRent(
   params: ComputeDualSectionRentParams,
-): Promise<{ expectedRentCharge: number; unclassifiedRent: number; confirmedRent: number }> {
+): Promise<{ expectedRentCharge: number; unclassifiedRent: number; confirmedRent: number; hamaliIncludedInExpectedRent: boolean }> {
   const { grn, deliveryDate, input, session, excludePeriodKeys } = params;
   let unclassifiedRent = 0;
   let confirmedRent = 0;
+  let unclassifiedHamaliIncluded = false;
+  let confirmedHamaliIncluded = false;
 
   if (input.unclassifiedDispatch) {
     const u = input.unclassifiedDispatch;
@@ -50,6 +52,7 @@ export async function computeDualSectionRent(
         excludePeriodKeys,
       });
       unclassifiedRent = res.expectedRentCharge;
+      unclassifiedHamaliIncluded = res.hamaliIncludedInExpectedRent;
     }
   }
 
@@ -75,13 +78,16 @@ export async function computeDualSectionRent(
         excludePeriodKeys,
       });
       confirmedRent = res.expectedRentCharge;
+      confirmedHamaliIncluded = res.hamaliIncludedInExpectedRent;
     }
   }
 
   const expectedRentCharge = input.unclassifiedDispatch ? unclassifiedRent : confirmedRent;
+  const hamaliIncludedInExpectedRent = input.unclassifiedDispatch ? unclassifiedHamaliIncluded : confirmedHamaliIncluded;
   return {
     expectedRentCharge,
     unclassifiedRent,
     confirmedRent,
+    hamaliIncludedInExpectedRent,
   };
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { resolveEffectiveGrnRentType, type Grn } from '@cold-storage/contracts';
+import { resolveEffectiveGrnRentType, resolveMovementBillingClassification, type Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
@@ -32,9 +32,16 @@ export function MergeTargetSettlementCard({
   });
   const targetPaid = targetSummary?.totalPaid ?? 0;
   const hasTargetDues = targetCalc.totalAmountToPay > 0;
-  const isTargetSettled =
-    targetCalc.totalAmountToPay === 0 ||
-    (targetPaid >= targetCalc.totalAmountToPay && targetCalc.totalAmountToPay > 0);
+  const billing = resolveMovementBillingClassification({
+    isCompositionVerified: targetGrn.isCompositionVerified,
+    bagType: targetGrn.bagType,
+    hamaliSnapshotAmount: targetGrn.hamaliAmount,
+    computedHamaliAmount: targetCalc.hamaliAmount,
+    totalBillAmount: targetCalc.totalAmountToPay,
+    totalPaid: targetPaid,
+    isLivePreserved: !hasTargetDues,
+    isTargetRole: true,
+  });
 
   return (
     <div className={lotStyles.lotCard}>
@@ -47,16 +54,9 @@ export function MergeTargetSettlementCard({
         rightBadges={
           <>
             <Badge variant="neutral">Season {targetSeason}</Badge>
-            <Badge variant={targetGrn.hamaliAmount != null ? 'success' : targetCalc.hamaliAmount > 0 ? 'warning' : 'neutral'}>
-              {targetGrn.hamaliAmount != null ? `Inward Hamali: Generated (₹${targetCalc.hamaliAmount})` : targetCalc.hamaliAmount > 0 ? `Inward Hamali: Will Lock (₹${targetCalc.hamaliAmount})` : 'Inward Hamali: Exempt'}
-            </Badge>
-            {hasTargetDues ? (
-              <Badge variant={isTargetSettled ? 'success' : 'neutral'}>
-                {isTargetSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}
-              </Badge>
-            ) : (
-              <Badge variant="success">Preserved Active Subscription (₹0 Merge Dues)</Badge>
-            )}
+            <Badge variant={billing.lotBadgeVariant}>{billing.lotBadgeLabel}</Badge>
+            <Badge variant={billing.hamaliBadgeVariant}>{billing.hamaliBadgeLabel}</Badge>
+            <Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>
           </>
         }
       />
@@ -97,7 +97,8 @@ export function MergeTargetSettlementCard({
         seasonalRates={targetSeasonalRates}
         monthlyRates={targetMonthlyRates}
         totalRent={targetCalc.totalRent}
-        hamaliRate={commodityHamaliRate}
+        hamaliRate={targetCalc.hamaliRate}
+        currentCommodityHamaliRate={commodityHamaliRate}
         excludePeriodKeys={targetCalc.excludePeriodKeys}
         grnNumber={targetGrn.grnNumber}
         livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}

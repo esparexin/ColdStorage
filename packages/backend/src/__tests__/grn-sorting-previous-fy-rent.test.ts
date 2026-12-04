@@ -4,7 +4,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
+import { RentExtensionModel } from '../database/models/rent-extension.model.js';
 import { rentService } from '../modules/rent/rent.service.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
@@ -38,6 +40,8 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await mongoose.connection.collection('rentpayments').deleteMany({});
+    await mongoose.connection.collection('rentextensions').deleteMany({});
+    await mongoose.connection.collection('deliverychallans').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'PFY', name: 'Previous FY Facility' });
     customerId = await seedCustomer({ id: 'cust-pfy-1', facilityId, name: 'Farmer Gopal' });
@@ -80,15 +84,23 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     expect(sortRes.status).toBe(200);
     expect(sortRes.body.success).toBe(true);
     expect(sortRes.body.isSortingComplete).toBe(true);
-    // Billed amount covers eligible completed subscriptions:
-    // Season 2025 (4500) + Jan 2026 extension (4500) + Feb 2026 extension (4500) + Inward Hamali (400) = 13900
+    // Season 2025 upfront net rent (4500) + Inward Hamali (400) + Jan 2026 (4500) + Feb 2026 (4500) = 13900
     // Active running subscription (Season 2026) is strictly excluded!
     expect(sortRes.body.billedAmount).toBe(13900);
+    expect(sortRes.body.deliveryId).toMatch(/^del-srt-/);
+    expect(sortRes.body.challanNumber).toBeDefined();
     expect(sortRes.body.receiptNumber).toBeDefined();
 
-    // Verify completed subscription rent obligation is settled
+    // Verify RentExtensionModel rows persisted and del-srt- challan linked to payment
+    const exts = await RentExtensionModel.find({ facilityId, grnId }).lean().exec();
+    expect(exts.length).toBeGreaterThanOrEqual(2);
+    const srtChallan = await DeliveryChallanModel.findOne({ id: sortRes.body.deliveryId }).lean().exec();
+    expect(srtChallan?.rentCharge).toBe(13900);
+
+    // Verify completed subscription rent obligation matches billedAmount 1:1 (13900 === 13900)
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);
     expect(rentSummary.rentAmount).toBe(4500);
+    expect(rentSummary.totalDue).toBe(13900);
     expect(rentSummary.totalPaid).toBe(13900);
     expect(rentSummary.remainingBalance).toBe(0);
     expect(rentSummary.paymentStatus).toBe('Settled');
@@ -113,11 +125,46 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     // New Hamali charges calculated for current repacking activity: 100 repacked bags * 4 = 400
     expect(repackRes.body.hamaliCharge).toBe(400);
 
-    // Verify movement financialSnapshot captures truthful settled balance
+    // Verify movement financialSnapshot captures Step 1 settled (13900) + Step 2 unpaid del-rpk- (400)
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
-    expect(movement?.financialSnapshot.remainingBalance).toBe(0);
+    expect(movement?.financialSnapshot.remainingBalance).toBe(400);
     expect(movement?.financialSnapshot.totalPaid).toBe(13900);
-    expect(movement?.financialSnapshot.paymentStatus).toBe('Settled');
+    expect(movement?.financialSnapshot.paymentStatus).toBe('Not Settled');
     expect(movement?.financialSnapshot.hamaliAmount).toBe(400);
+  });
+
+  it('issues unsettled del-srt- bill without Cash Memo on At-Outward (rentAmount=0) previous FY lot using inclusive Season 1 SSOT', async () => {
+    const prevYearDate = new Date('2025-05-15T10:00:00.000Z');
+    const grnId = await seedGrn({
+      facilityId, customerId, customerName: 'Farmer Gopal', commodityId,
+      commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S/B',
+      smallBags: 60, bigBags: 40, smallBagPrice: 45, bigBagPrice: 45,
+      rentType: 'Seasonal', rentAmount: 0, grnNumber: 'GRN-25-26-0046',
+      date: prevYearDate, inwardReceiptNumber: 'RCPT-25-26-0046',
+    });
+
+    const sortRes = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        grnId,
+        confirmedBagType: 'S/B',
+        confirmedBags: 100,
+        confirmedSmallBags: 60,
+        confirmedBigBags: 40,
+        paymentDecision: 'AGREED_PENDING',
+      });
+
+    expect(sortRes.status).toBe(200);
+    // At-Outward inclusive SSOT: Season 2025 (4500 inclusive of 400 hamali) + Jan 2026 (4500) + Feb 2026 (4500) = 13500
+    expect(sortRes.body.billedAmount).toBe(13500);
+    expect(sortRes.body.deliveryId).toMatch(/^del-srt-/);
+    expect(sortRes.body.receiptNumber).toBeUndefined();
+
+    const rentSummary = await rentService.getRentSummary(facilityId, grnId);
+    expect(rentSummary.totalDue).toBe(13500);
+    expect(rentSummary.totalPaid).toBe(0);
+    expect(rentSummary.remainingBalance).toBe(13500);
+    expect(rentSummary.paymentStatus).toBe('Not Settled');
   });
 });

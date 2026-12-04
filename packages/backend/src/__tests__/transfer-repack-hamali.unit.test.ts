@@ -10,7 +10,7 @@ describe('Transfer Ownership Repacking Hamali Labor (Unit)', () => {
     remarks: 'Buyer requested rebagging into standard 50kg bags',
   };
 
-  it('records repack hamaliAmount and hamaliRate on surviving GRN when repacking labor is assessed', () => {
+  it('preserves grn hamaliAmount and hamaliRate untouched when repacking labor is assessed via del-rpk- bill', () => {
     const fields = buildTransferGrnUpdateFields({
       newCustomer: sampleCustomer,
       finalChamber: 'CH-03',
@@ -22,6 +22,8 @@ describe('Transfer Ownership Repacking Hamali Labor (Unit)', () => {
       referenceWeight: 6000,
       effectiveObligation: 0,
       isHybrid: false,
+      existingGrnBags: 100,
+      isExplicitRepack: true,
       input: {
         ...baseInput,
         repackedSmallBags: 80,
@@ -37,8 +39,31 @@ describe('Transfer Ownership Repacking Hamali Labor (Unit)', () => {
     expect(fields.bags).toBe(120);
     expect(fields.smallBags).toBe(80);
     expect(fields.bigBags).toBe(40);
-    expect(fields.hamaliAmount).toBe(900);
-    expect(fields.hamaliRate).toBe(7.5);
+    expect(fields.hamaliAmount).toBeUndefined();
+    expect(fields.hamaliRate).toBeUndefined();
+  });
+
+  it('preserves original intake grn.bags after partial deliveries when no repacking occurs', () => {
+    const fields = buildTransferGrnUpdateFields({
+      newCustomer: sampleCustomer,
+      finalChamber: 'CH-01',
+      resultingBagType: 'S/B',
+      finalBags: 40,
+      finalSmall: 25,
+      finalBig: 15,
+      updatedRemarks: 'Partial stock transferred without repack',
+      referenceWeight: null,
+      effectiveObligation: 0,
+      isHybrid: false,
+      existingGrnBags: 100,
+      isExplicitRepack: false,
+      input: baseInput,
+    });
+
+    expect(fields.bags).toBe(100);
+    expect(fields.smallBags).toBe(25);
+    expect(fields.bigBags).toBe(15);
+    expect(fields.hamaliAmount).toBeUndefined();
   });
 
   it('leaves hamaliAmount and hamaliRate untouched when transfer does not involve repacking labor', () => {

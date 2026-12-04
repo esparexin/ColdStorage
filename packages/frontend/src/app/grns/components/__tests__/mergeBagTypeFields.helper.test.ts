@@ -20,6 +20,19 @@ describe('mergeBagTypeFields.helper', () => {
       seasonalBagPrice: '',
     });
 
+    const toHybridPrefilled = buildBagTypeChangePatch('Hybrid', 40, DEFAULT_BAG_CONFIRMATION, false, {
+      seasonalBagPrice: 120,
+      monthlyBagPrice: 25,
+      bagPrice: 120,
+    });
+    expect(toHybridPrefilled).toMatchObject({
+      category: 'Hybrid',
+      quantity: 40,
+      seasonalBagPrice: 120,
+      monthlyBagPrice: 25,
+      bagPrice: 120,
+    });
+
     const toSb = buildBagTypeChangePatch('S/B', 40, { ...DEFAULT_BAG_CONFIRMATION, seasonalBagPrice: 90 }, true);
     expect(toSb).toMatchObject({
       category: 'S/B',

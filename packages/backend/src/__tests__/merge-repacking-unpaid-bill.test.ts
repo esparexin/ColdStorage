@@ -92,7 +92,7 @@ describe('Merge Repacking Unpaid Receivable Bill on Target GRN', () => {
 
     const sourceSummary = await rentService.getRentSummary(facilityId, sourceGrnId);
     expect(sourceSummary.totalPaid).toBe(0);
-    expect(sourceSummary.remainingBalance).toBe(910);
+    expect(sourceSummary.remainingBalance).toBe(810);
     expect(sourceSummary.paymentStatus).toBe('Not Settled');
 
     const targetSummary = await rentService.getRentSummary(facilityId, targetGrnId);

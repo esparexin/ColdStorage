@@ -3,10 +3,14 @@ import {
   isHybridBagCategory,
   resolveMergedBagType,
   type BagType,
+  type InternalMovementRecord,
   type MergeGrnInput,
   type RentPayment,
 } from '@cold-storage/contracts';
+import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
+import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
 import type { LedgerBalance } from '../../inventory/ledger-balance.js';
+import { toPaymentEntity } from '../../rent/rent.repository.js';
 import type { MergeSourceGrn, SourceRentResolution } from './merge-grn.helper.js';
 import { createMergeRepackHamaliPayment, type RepackHamaliResolution } from './merge-repack-hamali.helper.js';
 import { insertInternalMovementChallanBill } from '../movement-challan.helper.js';
@@ -139,43 +143,39 @@ export async function issueTargetRepackingBillWithOptionalPayment(params: {
   } = params;
   const isRepackedHybrid = Boolean(
     input.isRepackSelected &&
-      (isHybridBagCategory(input.sourceBagCategory) ||
-        isHybridBagCategory(input.sourceBagType) ||
-        isHybridBagCategory(input.targetBagCategory) ||
-        isHybridBagCategory(input.targetBagType)),
+      (isHybridBagCategory(input.sourceBagCategory) || isHybridBagCategory(input.sourceBagType) ||
+        isHybridBagCategory(input.targetBagCategory) || isHybridBagCategory(input.targetBagType)),
   );
   const repackBillBagType = isRepackedHybrid
     ? 'Hybrid'
-    : resolveMergedBagType({
-        targetBagType: targetGrn.bagType,
-        sourceBagTypes: sourceGrns.map((s) => s.bagType),
-        newSmallBags: totalMovedSmall,
-        newBigBags: totalMovedBig,
-      });
+    : resolveMergedBagType({ targetBagType: targetGrn.bagType, sourceBagTypes: sourceGrns.map((s) => s.bagType), newSmallBags: totalMovedSmall, newBigBags: totalMovedBig });
   const countMatchesSplit = totalMovedSmall + totalMovedBig === repackHamali.repackHamaliBags;
   const repackBill = await createTargetRepackingBill({
-    facilityId,
-    targetGrn: { ...targetGrn, chamber: destinationChamber },
-    moveDate,
-    repackHamali,
-    resultingBagType: repackBillBagType,
-    smallBags: countMatchesSplit ? totalMovedSmall : repackHamali.repackHamaliBags,
-    bigBags: countMatchesSplit ? totalMovedBig : 0,
-    userId,
-    session,
+    facilityId, targetGrn: { ...targetGrn, chamber: destinationChamber }, moveDate, repackHamali, resultingBagType: repackBillBagType,
+    smallBags: countMatchesSplit ? totalMovedSmall : repackHamali.repackHamaliBags, bigBags: countMatchesSplit ? totalMovedBig : 0, userId, session,
   });
   if (remainingPaymentPool > 0.01 && repackBill && repackHamali.repackHamaliCharge > 0) {
     const payAmount = Math.min(remainingPaymentPool, repackHamali.repackHamaliCharge);
     const paymentDoc = await createMergeRepackHamaliPayment({
       facilityId, targetGrn, moveDate, repackHamali: { ...repackHamali, repackHamaliCharge: payAmount },
-      deliveryId: repackBill.deliveryId, challanNumber: repackBill.challanNumber,
-      paymentMode: input.sourcePaymentMode, userId, session,
+      deliveryId: repackBill.deliveryId, challanNumber: repackBill.challanNumber, paymentMode: input.sourcePaymentMode, userId, session,
     });
-    return {
-      paymentDoc,
-      remainingPaymentPool: paymentDoc ? Math.max(0, Number((remainingPaymentPool - payAmount).toFixed(2))) : remainingPaymentPool,
-      isRepackedHybrid,
-    };
+    return { paymentDoc, remainingPaymentPool: paymentDoc ? Math.max(0, Number((remainingPaymentPool - payAmount).toFixed(2))) : remainingPaymentPool, isRepackedHybrid };
   }
   return { remainingPaymentPool, isRepackedHybrid };
+}
+
+/** Loads Cash Memos recorded during an earlier merge transaction for idempotent replay parity. */
+export async function findMergeReplayPayments(
+  facilityId: string, movement: InternalMovementRecord, session: mongoose.ClientSession,
+): Promise<RentPayment[]> {
+  const grnIds = [movement.targetGrnId, ...(movement.sourceGrnIds ?? [])].filter((id): id is string => Boolean(id));
+  if (grnIds.length === 0) return [];
+  const challans = await DeliveryChallanModel.find(
+    { facilityId, grnId: { $in: grnIds }, date: movement.movementDate, id: { $regex: /^del-(?:rpk|mrg)-/ } }, null, { session },
+  ).lean().exec();
+  const challanIds = challans.map((c) => c.id);
+  if (challanIds.length === 0) return [];
+  const docs = await RentPaymentModel.find({ facilityId, deliveryId: { $in: challanIds } }, null, { session }).lean().exec();
+  return docs.map((d) => toPaymentEntity(d as never));
 }
