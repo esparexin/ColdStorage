@@ -12,7 +12,7 @@ import styles from './page.module.css';
 function MergeScreenContent() {
   const {
     router, selectedFacilityId, canMerge, grns, commodities,
-    loading, submitting, error, mergedTarget, mergedMovement, mergedPayment, mergedPayments,
+    loading, submitting, error, mergedTarget, mergedMovement, mergedPayment, mergedPayments, mergedTargetSummary,
     sourceIdParam, initialTargetGrn, currentFacilityName,
     handleExecuteMerge, resetMerge,
   } = useGrnMergePage();
@@ -60,11 +60,8 @@ function MergeScreenContent() {
         <FeedbackStates.Loading label={LOADING_LABELS.grns} />
       ) : mergedTarget ? (
         <MergeSuccessCard
-          mergedTarget={mergedTarget}
-          mergedMovement={mergedMovement}
-          mergedPayment={mergedPayment}
-          mergedPayments={mergedPayments}
-          facilityId={selectedFacilityId}
+          mergedTarget={mergedTarget} mergedMovement={mergedMovement} mergedPayment={mergedPayment}
+          mergedPayments={mergedPayments} mergedTargetSummary={mergedTargetSummary} facilityId={selectedFacilityId}
           onViewInward={() => router.push(`/grns?selectedGrnId=${encodeURIComponent(mergedTarget.id)}`)}
           onReset={resetMerge}
         />

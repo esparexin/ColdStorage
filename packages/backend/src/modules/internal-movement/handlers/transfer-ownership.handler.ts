@@ -13,8 +13,8 @@ import { counterService } from '../../common/counter.service.js';
 import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
 import { createTargetRepackingBill } from './merge-source-settlement-bill.helper.js';
 import {
-  alignTransferLedger, buildTransferGrnUpdateFields, calculateTransferDues,
-  createTransferMovement, formatTransferAuditNote, settleTransferRent,
+  alignTransferLedger, applyTransferRepackTwoBillUpdates, buildTransferGrnUpdateFields, calculateTransferDues,
+  createTransferMovement, formatTransferAuditNote, refreshTransferRepackRentBalance, settleTransferRent,
 } from './transfer-ownership.helper.js';
 import { validateTransferBagConfirmation, validateTransferRepack } from './transfer-ownership-validation.helper.js';
 import { loadTransferGrnAndCustomer, logTransferAuditEvent } from '../transfer-audit.helper.js';
@@ -65,13 +65,6 @@ export async function transferOwnership(
       const confSmall = isHybrid ? bal.total : (typeof input.confirmedSmallBags === 'number' ? input.confirmedSmallBags : bal.smallBags);
       const confBig = isHybrid ? 0 : (typeof input.confirmedBigBags === 'number' ? input.confirmedBigBags : bal.bigBags);
 
-      const {
-        effectiveObligation, transferCommodity, lockInwardHamaliRate, lockInwardHamaliAmount,
-        totalDue, totalPaid, rentBal,
-      } = await calculateTransferDues({
-        facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, userId, session,
-      });
-
       const movementId = `mov-${randomUUID()}`;
       const isExplicitRepack = input.isRepackSelected !== undefined
         ? Boolean(input.isRepackSelected)
@@ -90,13 +83,20 @@ export async function transferOwnership(
         : (isExplicitRepack && typeof input.repackedBigBags === 'number' ? input.repackedBigBags : confBig);
       const finalChamber = input.destinationChamber ? input.destinationChamber.trim() : grn.chamber;
 
+      const {
+        effectiveObligation, transferHamaliShare, transferHamaliRate, transferCommodity, lockInwardHamaliRate, lockInwardHamaliAmount,
+        totalDue, totalPaid, rentBal,
+      } = await calculateTransferDues({
+        facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack, movementDate, input, userId, session,
+      });
+
       const repackHamali = await resolveMergeRepackHamali({
         commodityId: grn.commodityId, targetHamaliRate: grn.hamaliRate, isRepackSelected: isExplicitRepack,
         repackedSmallBags: finalSmall, repackedBigBags: finalBig,
         repackedBagCount: isRepackedHybrid ? finalSmall : undefined, totalMovedBags: finalSmall + finalBig, session,
       });
 
-      const { paymentRecord, effectiveRentBal } = await settleTransferRent({
+      const { paymentRecord, effectiveRentBal: initialRentBal } = await settleTransferRent({
         facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
         sourceCustomerId: grn.customerId, sourceCustomerName: grn.customerName,
         newCustomerId: newCustomer.id, newCustomerName: newCustomer.name,
@@ -122,6 +122,22 @@ export async function transferOwnership(
           })
         : null;
 
+      const twoBill = isExplicitRepack
+        ? await applyTransferRepackTwoBillUpdates({
+            facilityId, grn, newCustomer, balTotal: bal.total, confSmall, confBig, isHybrid,
+            isRepackedHybrid, resultingBagType, finalSmall, finalBig, transferHamaliRate,
+            settlementBilledAmount: rentBal.remainingBalance, input, movementDate, userId, session,
+          })
+        : null;
+      const finalObligation = twoBill ? twoBill.updatedRentAmount : effectiveObligation;
+      const effectiveRentBal = twoBill
+        ? await refreshTransferRepackRentBalance({
+            facilityId, grnId: grn.id, rentType: grn.rentType, updatedRentAmount: finalObligation,
+            totalBags: finalSmall + finalBig, totalPaid: initialRentBal.totalPaid,
+            zeroHamali: twoBill.zeroHamali, currentHamaliShare: transferHamaliShare, session,
+          })
+        : initialRentBal;
+
       await alignTransferLedger({
         facilityId, grn, movementId, movementDate, userId, bal,
         confSmall: finalSmall, confBig: finalBig, resultingBagType,
@@ -140,8 +156,10 @@ export async function transferOwnership(
 
       const updateFields = buildTransferGrnUpdateFields({
         newCustomer, finalChamber, resultingBagType, finalBags: finalSmall + finalBig, finalSmall, finalBig,
-        updatedRemarks, referenceWeight: input.referenceWeight, effectiveObligation, isHybrid, input,
-        existingGrnBags: grn.bags, isExplicitRepack, lockInwardHamaliRate, lockInwardHamaliAmount,
+        updatedRemarks, referenceWeight: input.referenceWeight, effectiveObligation: finalObligation, isHybrid, input,
+        existingGrnBags: grn.bags, isExplicitRepack, lockInwardHamaliRate,
+        lockInwardHamaliAmount: twoBill?.zeroHamali ? 0 : lockInwardHamaliAmount,
+        fallbackRates: twoBill?.fallbackRates, existingSmallBagPrice: grn.smallBagPrice, existingBigBagPrice: grn.bigBagPrice,
       });
 
       const updatedGrn = await GrnModel.findOneAndUpdate(

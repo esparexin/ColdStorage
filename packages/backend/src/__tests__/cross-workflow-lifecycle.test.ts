@@ -82,6 +82,7 @@ describe('Cross-Workflow Lifecycle: Inward -> Internal Movement -> Subsequent Ou
     expect(grnAfterRepack?.smallBags).toBe(60);
     expect(grnAfterRepack?.bigBags).toBe(40);
 
+    const s = await request(app).get(`/api/facilities/${facilityId}/rent/grn/${grnId}`).set('Authorization', `Bearer ${adminToken}`);
     const delDate = new Date(Date.now() + 2000);
     const delRes = await request(app)
       .post(`/api/facilities/${facilityId}/deliveries`)
@@ -89,7 +90,7 @@ describe('Cross-Workflow Lifecycle: Inward -> Internal Movement -> Subsequent Ou
       .send({
         grnId, date: delDate, smallBags: 60, bigBags: 40,
         remarks: 'Subsequent outward delivery from repacked lot',
-        paymentAmount: 2000, paymentMode: 'Cash',
+        paymentAmount: s.body.remainingBalance, paymentMode: 'Cash',
       });
     expect(delRes.status).toBe(201);
 
@@ -213,6 +214,7 @@ describe('Cross-Workflow Lifecycle: Inward -> Internal Movement -> Subsequent Ou
     const sourceAfterMerge = await GrnModel.findOne({ id: sourceId }).lean();
     expect(sourceAfterMerge?.status).toBe('CLOSED');
 
+    const s2 = await request(app).get(`/api/facilities/${facilityId}/rent/grn/${targetId}`).set('Authorization', `Bearer ${adminToken}`);
     const delDate = new Date('2026-01-30T10:00:00.000Z');
     const delRes = await request(app)
       .post(`/api/facilities/${facilityId}/deliveries`)
@@ -220,7 +222,7 @@ describe('Cross-Workflow Lifecycle: Inward -> Internal Movement -> Subsequent Ou
       .send({
         grnId: targetId, date: delDate, smallBags: 25, bigBags: 15,
         remarks: 'Full outward of merged lot',
-        paymentAmount: 1200, paymentMode: 'Cash',
+        paymentAmount: s2.body.remainingBalance, paymentMode: 'Cash',
       });
     expect(delRes.status).toBe(201);
 

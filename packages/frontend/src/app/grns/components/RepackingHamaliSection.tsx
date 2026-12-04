@@ -9,7 +9,6 @@ import {
   type RentType,
 } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
-import { Banner } from '@/components/ui/Banner';
 import { MergeRepackBagInputs } from './MergeRepackBagInputs';
 import lotStyles from './MergeLotCard.module.css';
 
@@ -36,8 +35,6 @@ export interface RepackingHamaliSectionProps {
   commodityHamaliRate: number;
   grnNumber?: string;
   submitting: boolean;
-  bannerId?: string;
-  showBanner?: boolean;
   alwaysShowBagInputs?: boolean;
   stockLabelPrefix?: string;
   hamaliLabel?: string;
@@ -55,7 +52,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange, targetSmallRate, targetBigRate,
     targetGrnRentType, nonRepackBags, commodityHamaliRate, grnNumber, submitting,
-    bannerId = `${idPrefix}-hamali-banner`, showBanner = true, alwaysShowBagInputs = false,
+    alwaysShowBagInputs = false,
     stockLabelPrefix = 'New Bags On GRN', hamaliLabel = 'Repacking Hamali charges:',
   } = props;
 
@@ -89,9 +86,6 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
             {REPACK_DECISION_COPY.deferLabel}
           </Button>
         </div>
-        {showBanner && repackMode && (
-          <Banner message={REPACK_DECISION_COPY.generateBanner} id={bannerId} />
-        )}
       </div>
 
       <div className={lotStyles.repackFieldsCol}>

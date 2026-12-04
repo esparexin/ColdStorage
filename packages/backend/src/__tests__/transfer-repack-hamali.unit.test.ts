@@ -29,8 +29,6 @@ describe('Transfer Ownership Repacking Hamali Labor (Unit)', () => {
         repackedSmallBags: 80,
         repackedBigBags: 40,
       },
-      repackHamaliCharge: 900,
-      repackHamaliRate: 7.5,
     });
 
     expect(fields.customerId).toBe('cust-transferee-01');
@@ -79,8 +77,6 @@ describe('Transfer Ownership Repacking Hamali Labor (Unit)', () => {
       effectiveObligation: 0,
       isHybrid: false,
       input: baseInput,
-      repackHamaliCharge: 0,
-      repackHamaliRate: 0,
     });
 
     expect(fields.customerId).toBe('cust-transferee-01');

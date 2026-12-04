@@ -5,6 +5,7 @@ import { CheckCircle2, Printer } from 'lucide-react';
 import type { RepackGrnResult } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
+import { useGrnRepackBills } from './useGrnRepackBills';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingStep2SuccessProps {
@@ -19,6 +20,7 @@ export function GrnSortingStep2Success({
   onDone,
 }: GrnSortingStep2SuccessProps) {
   const [printing, setPrinting] = useState(false);
+  const { oldBagsBill } = useGrnRepackBills(facilityId, repackResult.grn.id);
   const invoiceNumber = repackResult.sortingInvoiceNumber;
   const serviceCharge = repackResult.totalServiceCharge ?? repackResult.hamaliCharge ?? 0;
 
@@ -49,11 +51,20 @@ export function GrnSortingStep2Success({
         </div>
       )}
 
-      {repackResult.repackChallanNumber && (
+      {oldBagsBill && (
         <div className={styles.billDetailRow}>
-          <span>Repacking Bill (Collect in Rent):</span>
-          <strong style={{ color: 'var(--color-warning-text)' }}>
-            #{repackResult.repackChallanNumber} (Unpaid · ₹{serviceCharge.toFixed(2)})
+          <span>Old-Bags Bill{oldBagsBill.challanNumber ? ` (#${oldBagsBill.challanNumber})` : ''}:</span>
+          <strong style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
+            ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
+          </strong>
+        </div>
+      )}
+
+      {(repackResult.repackChallanNumber || serviceCharge > 0) && (
+        <div className={styles.billDetailRow}>
+          <span>Repacking Bill{repackResult.repackChallanNumber ? ` (#${repackResult.repackChallanNumber})` : ''}:</span>
+          <strong style={{ color: serviceCharge > 0 ? 'var(--color-warning-text)' : 'var(--color-text-primary)' }}>
+            ₹{serviceCharge.toFixed(2)}{repackResult.repackChallanNumber ? ' (Unpaid)' : ''}
           </strong>
         </div>
       )}
@@ -64,8 +75,8 @@ export function GrnSortingStep2Success({
       </div>
 
       <div className={styles.billDetailRow}>
-        <span>Service &amp; Labor Charges:</span>
-        <strong>₹{serviceCharge.toFixed(2)}</strong>
+        <span>Updated Rent Obligation:</span>
+        <strong>₹{(repackResult.grn.rentAmount ?? 0).toLocaleString('en-IN')}</strong>
       </div>
 
       <div style={{ marginTop: 'var(--space-3)', display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>

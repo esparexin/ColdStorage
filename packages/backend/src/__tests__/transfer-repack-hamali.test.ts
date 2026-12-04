@@ -68,21 +68,26 @@ describe('Phase 2B: Transfer of Ownership + del-rpk- Repacking & Bug Fixes', { t
       remarks: 'Transfer with repacking into 12 bags', idempotencyKey: 'trf-idem-repack-1',
     }, userId);
 
-    const rpkChallan = await DeliveryChallanModel.findOne({ grnId: grn.id, id: /^del-rpk-/ }).lean();
+    const rpkChallan = await DeliveryChallanModel.findOne({ grnId: grn.id, id: /^del-rpk-(?!old-)/ }).lean();
     expect(rpkChallan).toBeDefined();
     expect(rpkChallan?.rentCharge).toBe(300); // 12 bags * ₹25
+    expect(rpkChallan?.customerId).toBe(customerB);
+
+    const oldBagsChallan = await DeliveryChallanModel.findOne({ grnId: grn.id, id: /^del-rpk-old-/ }).lean();
+    expect(oldBagsChallan).toBeDefined();
+    expect(oldBagsChallan?.rentCharge).toBe(1400); // Live-season 10 old bags: 6*110 + 4*185 = 1400 (inclusive of inward hamali)
+    expect(oldBagsChallan?.customerId).toBe(customerB); // Default AGREED_PENDING -> billed to New Customer
 
     const trfChallan = await DeliveryChallanModel.findOne({ grnId: grn.id, id: /^del-trf-/ }).lean();
-    expect(trfChallan).toBeDefined();
-    expect(trfChallan?.rentCharge).toBe(250); // Live storage rent excluded; only unbilled Inward Hamali (10 * 25) assessed
+    expect(trfChallan).toBeNull(); // Active live-season old bags settled into del-rpk-old- instead of del-trf-
 
     const updatedGrn = await GrnModel.findOne({ id: grn.id }).lean().exec();
-    expect(updatedGrn?.hamaliAmount).toBe(250); // Preserved original 10 * 25 (NOT overwritten with 300)
-    expect(updatedGrn?.hamaliRate).toBe(25);
+    expect(updatedGrn?.hamaliAmount).toBe(0); // Inward hamali covered by del-rpk-old- (no outward double-billing)
+    expect(updatedGrn?.rentAmount).toBe(1620); // New 12 repacked bags: 8*110 + 4*185 = 1620
     expect(updatedGrn?.chamber).toBe('CH-09');
 
     const summary = await rentService.getRentSummary(facilityId, grn.id);
-    expect(summary.totalDue).toBe(550); // del-trf- (250) + del-rpk- (300)
+    expect(summary.totalDue).toBe(3320); // del-rpk-old- (1400) + del-rpk- (300) + new rentAmount (1620)
 
     const replay = await internalMovementService.transferOwnership(facilityId, {
       grnId: grn.id, newCustomerId: customerB, movementDate: new Date('2026-06-15'),
@@ -92,8 +97,41 @@ describe('Phase 2B: Transfer of Ownership + del-rpk- Repacking & Bug Fixes', { t
       remarks: 'Transfer with repacking into 12 bags', idempotencyKey: 'trf-idem-repack-1',
     }, userId);
     expect(replay.movement.id).toBe(res.movement.id);
-    expect(await DeliveryChallanModel.countDocuments({ grnId: grn.id, id: /^del-rpk-/ })).toBe(1);
+    expect(await DeliveryChallanModel.countDocuments({ grnId: grn.id, id: /^del-rpk-(?!old-)/ })).toBe(1);
+    expect(await DeliveryChallanModel.countDocuments({ grnId: grn.id, id: /^del-rpk-old-/ })).toBe(1);
     expect(await InternalMovementModel.countDocuments({ grnId: grn.id })).toBe(1);
+  });
+
+  it('assigns del-rpk-old- to Old Customer on SETTLE_NOW and falls back to commodity rates when GRN has ₹0 stored rent', async () => {
+    seq += 1;
+    const { grn } = await createGrn(facilityId, {
+      grnNumber: String(seq), date: new Date('2026-04-10'), customerId: customerA,
+      commodityId, chamber: 'CH-01', bags: 10, bagType: 'S/B', smallBags: 6, bigBags: 4,
+      rentType: 'Seasonal', rentAmount: 0,
+    }, userId);
+
+    await internalMovementService.transferOwnership(facilityId, {
+      grnId: grn.id, newCustomerId: customerB, movementDate: new Date('2026-06-15'),
+      confirmedSmallBags: 6, confirmedBigBags: 4, isRepackSelected: true,
+      destinationChamber: 'CH-09', resultingBagType: 'S/B',
+      repackedSmallBags: 5, repackedBigBags: 5,
+      paymentDecision: 'SETTLE_NOW',
+      remarks: 'Old owner settles prior stock bill at transfer+repack',
+    }, userId);
+
+    const oldBagsChallan = await DeliveryChallanModel.findOne({ grnId: grn.id, id: /^del-rpk-old-/ }).lean();
+    expect(oldBagsChallan?.customerId).toBe(customerA);
+    expect(oldBagsChallan?.rentCharge).toBe(1400);
+
+    const rpkChallan = await DeliveryChallanModel.findOne({ grnId: grn.id, id: /^del-rpk-(?!old-)/ }).lean();
+    expect(rpkChallan?.customerId).toBe(customerB);
+    expect(rpkChallan?.rentCharge).toBe(250);
+
+    const updatedGrn = await GrnModel.findOne({ id: grn.id }).lean().exec();
+    expect(updatedGrn?.rentAmount).toBe(1475); // 5*110 + 5*185
+    expect(updatedGrn?.hamaliAmount).toBe(0);
+    expect(updatedGrn?.smallBagPrice).toBe(110);
+    expect(updatedGrn?.bigBagPrice).toBe(185);
   });
 
   it('persists RentExtensionModel for completed historical periods, emits full del-trf- without truncation, and preserves intake grn.bags after partial deliveries', async () => {

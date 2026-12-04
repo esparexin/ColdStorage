@@ -88,7 +88,7 @@ export function OutwardRentBreakdown({
               </tr>
               <tr className={styles.totalRow}>
                 <td colSpan={2} style={{ textAlign: 'left' }}>
-                  One-Time Inward Hamali
+                  Inward Hamali
                 </td>
                 <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
                   ₹{hamaliAmount.toLocaleString('en-IN')}

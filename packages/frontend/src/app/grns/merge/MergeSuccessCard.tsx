@@ -2,9 +2,10 @@
 
 import React from 'react';
 import { CheckCircle, Printer } from 'lucide-react';
-import type { Grn, InternalMovementRecord, RentPayment } from '@cold-storage/contracts';
+import type { Grn, InternalMovementRecord, RentPayment, RentSummaryDto } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
+import { findRepackBillPair } from '../components/useGrnRepackBills';
 import styles from './page.module.css';
 
 interface MergeSuccessCardProps {
@@ -12,12 +13,14 @@ interface MergeSuccessCardProps {
   mergedMovement: InternalMovementRecord | null;
   mergedPayment: RentPayment | null;
   mergedPayments?: RentPayment[];
+  mergedTargetSummary?: RentSummaryDto | null;
   facilityId: string;
   onViewInward: () => void;
   onReset: () => void;
 }
 
 function isRepackingMemo(payment: RentPayment): boolean {
+  if (payment.deliveryId?.startsWith('del-rpk-old-')) return false;
   return Boolean(
     payment.notes?.startsWith('Repacking') ||
     payment.notes?.includes('Hamali') ||
@@ -30,6 +33,7 @@ export function MergeSuccessCard({
   mergedMovement,
   mergedPayment,
   mergedPayments = [],
+  mergedTargetSummary,
   facilityId,
   onViewInward,
   onReset,
@@ -37,6 +41,7 @@ export function MergeSuccessCard({
   const receipts = (mergedPayments.length > 0 ? mergedPayments : mergedPayment ? [mergedPayment] : [])
     .filter((p) => Boolean(p.receiptNumber));
   const hasPaidRepackMemo = receipts.some(isRepackingMemo);
+  const { oldBagsBill, repackBill } = findRepackBillPair(mergedTargetSummary);
 
   return (
     <div className={styles.successCard}>
@@ -66,11 +71,19 @@ export function MergeSuccessCard({
             </div>
           );
         })}
+        {oldBagsBill && (
+          <div>
+            <span>Target Old-Bags Bill{oldBagsBill.challanNumber ? ` (#${oldBagsBill.challanNumber})` : ''}: </span>
+            <strong style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
+              ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
+            </strong>
+          </div>
+        )}
         {(mergedMovement?.hamaliCharge ?? 0) > 0 && !hasPaidRepackMemo && (
           <div>
-            <span>Repacking Bill: </span>
+            <span>Repacking Bill{repackBill?.challanNumber ? ` (#${repackBill.challanNumber})` : ''}: </span>
             <strong style={{ color: 'var(--color-warning-text)' }}>
-              ₹{(mergedMovement?.hamaliCharge ?? 0).toFixed(2)} (Unpaid / Not Settled)
+              ₹{(mergedMovement?.hamaliCharge ?? 0).toFixed(2)} (Unpaid)
             </strong>
           </div>
         )}

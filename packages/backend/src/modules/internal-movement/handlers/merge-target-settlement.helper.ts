@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
+  calculateHamaliAmount,
   deriveBagPrice,
   extensionSnapshotDate,
   isHybridBagCategory,
@@ -18,8 +19,8 @@ import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
 import { commodityRateService } from '../../commodities/commodity-rate.service.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
-import { calculateHamaliAmount } from '@cold-storage/contracts';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
+import { resolveTargetOldBagsBill, type TargetOldBagsBillSummary } from '../target-prior-stock-bill.helper.js';
 import type { MergeSourceGrn } from './merge-grn.helper.js';
 
 export interface FinalizeTargetCompletedPeriodsParams {
@@ -44,6 +45,7 @@ export async function finalizeTargetCompletedMergePeriods(
   lockHamaliAmount?: number;
   effectiveTargetRentType: RentType;
   repackFallbackRates: { smallRate: number; bigRate: number } | null;
+  oldBagsBill?: TargetOldBagsBillSummary | null;
 }> {
   const {
     facilityId, targetGrn, input, confirmedSmallBags, confirmedBigBags, confirmedTotalBags,
@@ -131,21 +133,24 @@ export async function finalizeTargetCompletedMergePeriods(
     }
   }
 
+  const commodity = await CommodityModel.findOne({ id: targetGrn.commodityId }, null, { session }).lean().exec();
+  const effectiveTargetHamaliRate = resolveEffectiveHamaliRate(targetGrn.hamaliRate, commodity);
+
   let lockHamaliRate: number | undefined;
   let lockHamaliAmount: number | undefined;
-  if (targetGrn.hamaliAmount == null && confirmedTotalBags > 0) {
-    const commodity = await CommodityModel.findOne({ id: targetGrn.commodityId }, null, { session }).lean().exec();
-    const rate = resolveEffectiveHamaliRate(targetGrn.hamaliRate, commodity);
-    if (rate > 0) {
-      lockHamaliRate = rate;
-      lockHamaliAmount = calculateHamaliAmount(confirmedTotalBags, rate);
-    }
+  if (targetGrn.hamaliAmount == null && confirmedTotalBags > 0 && effectiveTargetHamaliRate > 0) {
+    lockHamaliRate = effectiveTargetHamaliRate;
+    lockHamaliAmount = calculateHamaliAmount(confirmedTotalBags, effectiveTargetHamaliRate);
   }
 
-  const needsRateFallback = Boolean(
+  const hasExplicitRepackCounts = Boolean(
     input.isRepackSelected &&
-    seasonYearForInwardDate(targetGrn.date) < seasonYearForInwardDate(moveDate) &&
-    (targetGrn.rentAmount ?? 0) > 0 &&
+    (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null || input.sourceQuantity != null),
+  );
+
+  const needsRateFallback = Boolean(
+    hasExplicitRepackCounts &&
+    !isTargetHybrid &&
     targetGrn.smallBagPrice == null && targetGrn.bigBagPrice == null && targetGrn.bagPrice == null,
   );
   const repackFallbackRates = needsRateFallback
@@ -154,8 +159,16 @@ export async function finalizeTargetCompletedMergePeriods(
     )
     : null;
 
+  const oldBagsBill = hasExplicitRepackCounts
+    ? await resolveTargetOldBagsBill({
+      facilityId, targetGrn, input, effectiveTargetRentType, effectiveBagType,
+      isTargetHybrid, confirmedTotalBags, snapshotSmallBags, snapshotBigBags,
+      effectiveTargetHamaliRate, moveDate, session,
+    })
+    : null;
+
   return {
     createdCount, totalExtensionAmount, lockHamaliRate, lockHamaliAmount,
-    effectiveTargetRentType, repackFallbackRates,
+    effectiveTargetRentType, repackFallbackRates, oldBagsBill,
   };
 }

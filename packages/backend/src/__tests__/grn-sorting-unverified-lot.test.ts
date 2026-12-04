@@ -180,6 +180,6 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
     expect(movement?.hamaliCharge).toBe(0);
     expect(movement?.sortingLaborCharge).toBe(0);
-    expect(await DeliveryChallanModel.countDocuments({ grnId, id: /^del-rpk-/ })).toBe(0);
+    expect(await DeliveryChallanModel.countDocuments({ grnId, id: /^del-rpk-(?!old-)/ })).toBe(0);
   });
 });

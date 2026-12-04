@@ -8,12 +8,10 @@ import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBr
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import type { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
-import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
 import lotStyles from './MergeLotCard.module.css';
 
 export interface MergeTargetSettlementCardProps {
   targetGrn: Grn;
-  targetSeason: number;
   targetCalc: ReturnType<typeof calculateMergeSourceRentSummary>;
   targetConfirmation?: BagConfirmationValue;
   targetSeasonalRates: { small: number; big: number };
@@ -24,7 +22,7 @@ export interface MergeTargetSettlementCardProps {
 }
 
 export function MergeTargetSettlementCard({
-  targetGrn, targetSeason, targetCalc, targetConfirmation, targetSeasonalRates,
+  targetGrn, targetCalc, targetConfirmation, targetSeasonalRates,
   targetMonthlyRates, commodityHamaliRate, movementDate, targetSummary,
 }: MergeTargetSettlementCardProps) {
   const effectiveRentType = resolveEffectiveGrnRentType({
@@ -51,69 +49,59 @@ export function MergeTargetSettlementCard({
         inwardDate={targetGrn.date}
         bags={targetGrn.closingBags ?? targetGrn.bags}
         bordered
-        rightBadges={
-          <>
-            <Badge variant="neutral">Season {targetSeason}</Badge>
-            <Badge variant={billing.lotBadgeVariant}>{billing.lotBadgeLabel}</Badge>
-            <Badge variant={billing.hamaliBadgeVariant}>{billing.hamaliBadgeLabel}</Badge>
-            <Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>
-          </>
-        }
+        rightBadges={<Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>}
       />
 
-      <OutwardRentBreakdown
-        hideHeader
-        rentType={targetGrn.rentType}
-        inwardDate={targetGrn.date}
-        deliveryDate={movementDate}
-        smallBags={targetCalc.smallBags}
-        bigBags={targetCalc.bigBags}
-        bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
-        bagPrice={
-          targetCalc.isHybrid
-            ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-              ? targetConfirmation.bagPrice
-              : targetGrn.bagPrice
-            : undefined
-        }
-        seasonalBagPrice={
-          targetCalc.isHybrid
-            ? typeof targetConfirmation?.seasonalBagPrice === 'number' && targetConfirmation.seasonalBagPrice > 0
-              ? targetConfirmation.seasonalBagPrice
-              : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
+      {hasTargetDues ? (
+        <OutwardRentBreakdown
+          hideHeader
+          rentType={targetGrn.rentType}
+          inwardDate={targetGrn.date}
+          deliveryDate={movementDate}
+          smallBags={targetCalc.smallBags}
+          bigBags={targetCalc.bigBags}
+          bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
+          bagPrice={
+            targetCalc.isHybrid
+              ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
                 ? targetConfirmation.bagPrice
-                : targetGrn.bagPrice ?? targetGrn.smallBagPrice ?? (targetSeasonalRates.small > 0 ? targetSeasonalRates.small : undefined)
-            : undefined
-        }
-        monthlyBagPrice={
-          targetCalc.isHybrid
-            ? typeof targetConfirmation?.monthlyBagPrice === 'number' && targetConfirmation.monthlyBagPrice > 0
-              ? targetConfirmation.monthlyBagPrice
-              : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                ? targetConfirmation.bagPrice
-                : targetGrn.bagPrice ?? (targetMonthlyRates.small > 0 ? targetMonthlyRates.small : undefined)
-            : undefined
-        }
-        seasonalRates={targetSeasonalRates}
-        monthlyRates={targetMonthlyRates}
-        totalRent={targetCalc.totalRent}
-        hamaliRate={targetCalc.hamaliRate}
-        currentCommodityHamaliRate={commodityHamaliRate}
-        excludePeriodKeys={targetCalc.excludePeriodKeys}
-        grnNumber={targetGrn.grnNumber}
-        livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
-      />
-
-      <div className={lotStyles.footerNoteBox}>
-        <div className={lotStyles.footerNoteRow}>
-          <span>Existing Target Stock ({targetGrn.closingBags ?? targetGrn.bags} bags):</span>
-          <span style={{ fontWeight: 'var(--font-semibold)' }}>
-            {hasTargetDues
-              ? `Active Season (${formatGrnSeasonLabel(movementDate)}) Preserved (Billed at Outward)`
-              : `Preserved under active ${effectiveRentType} subscription (₹0 Merge Dues)`}
-          </span>
+                : targetGrn.bagPrice
+              : undefined
+          }
+          seasonalBagPrice={
+            targetCalc.isHybrid
+              ? typeof targetConfirmation?.seasonalBagPrice === 'number' && targetConfirmation.seasonalBagPrice > 0
+                ? targetConfirmation.seasonalBagPrice
+                : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
+                  ? targetConfirmation.bagPrice
+                  : targetGrn.bagPrice ?? targetGrn.smallBagPrice ?? (targetSeasonalRates.small > 0 ? targetSeasonalRates.small : undefined)
+              : undefined
+          }
+          monthlyBagPrice={
+            targetCalc.isHybrid
+              ? typeof targetConfirmation?.monthlyBagPrice === 'number' && targetConfirmation.monthlyBagPrice > 0
+                ? targetConfirmation.monthlyBagPrice
+                : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
+                  ? targetConfirmation.bagPrice
+                  : targetGrn.bagPrice ?? (targetMonthlyRates.small > 0 ? targetMonthlyRates.small : undefined)
+              : undefined
+          }
+          seasonalRates={targetSeasonalRates}
+          monthlyRates={targetMonthlyRates}
+          totalRent={targetCalc.totalRent}
+          hamaliRate={targetCalc.hamaliRate}
+          currentCommodityHamaliRate={commodityHamaliRate}
+          excludePeriodKeys={targetCalc.excludePeriodKeys}
+          grnNumber={targetGrn.grnNumber}
+          livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
+        />
+      ) : (
+        <div className={lotStyles.footerNoteBox}>
+          <div className={lotStyles.footerNoteRow}>
+            <span>Active {effectiveRentType} subscription preserved — ₹0 due on merge (billed at Outward).</span>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

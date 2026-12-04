@@ -45,7 +45,8 @@ export function RentGrnCell({ row }: { row: RentBillTableRow }) {
       <span className={styles.tableSubtext}>{formatDisplayDate(row.inwardDate)}</span>
       {row.challanNumber && (
         <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-primary-text)', fontWeight: 'var(--font-medium)' }}>
-          {row.deliveryId?.startsWith('del-rpk-') ? `Repacking - ${row.challanNumber}`
+          {row.deliveryId?.startsWith('del-rpk-old-') ? `Old-Bags Bill - ${row.challanNumber}`
+            : row.deliveryId?.startsWith('del-rpk-') ? `Repacking - ${row.challanNumber}`
             : row.deliveryId?.startsWith('del-mrg-') ? `Merge Settlement - ${row.challanNumber}`
             : row.deliveryId?.startsWith('del-trf-') ? `Transfer Settlement - ${row.challanNumber}`
             : `OutWard - ${row.challanNumber}${row.gpNumber ? ` (${row.gpNumber})` : ''}`}

@@ -218,7 +218,7 @@ describe('outwardRentBreakdown.helper', () => {
         id: 'live-subscription-info',
         title: '(2026) Mar - Dec',
         periodMeta: '',
-        details: 'Live / Running Subscription (Carried Forward)',
+        details: 'Active Subscription (Billed at Outward)',
         amount: 0,
       });
     });

@@ -8,6 +8,7 @@ import {
   type OutwardBagCategory, type TransferPaymentDecision,
 } from '@cold-storage/contracts';
 import { Badge, Input } from '@/components/ui';
+import { MovementSettlementDecisionSection } from './MovementSettlementDecisionSection';
 import { TransferStep4RepackSection } from './TransferStep4RepackSection';
 import { resolveTransferRates } from './transferRentRates.helper';
 import { WizardStepActions } from './WizardStepActions';
@@ -30,6 +31,7 @@ interface TransferStep3ConfirmProps {
   movementDate: string; onMovementDateChange: (val: string) => void;
   hamaliRate?: number | null; hamaliAmount?: number; commodityHamaliRate?: number;
   assessedRent: number; totalPaid: number; effectiveDue: number; decision: TransferPaymentDecision;
+  onDecisionChange?: (d: TransferPaymentDecision) => void;
   reason: string; onReasonChange: (r: string) => void;
   remarks: string; onRemarksChange: (r: string) => void;
   submitting: boolean; onBack: () => void;
@@ -44,7 +46,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
     repackSeasonalBagPrice, onRepackSeasonalBagPriceChange, repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
     hamaliRate, hamaliAmount, commodityHamaliRate = 0, assessedRent, totalPaid, effectiveDue, decision,
-    reason, onReasonChange, remarks, onRemarksChange, submitting, onBack,
+    onDecisionChange, reason, onReasonChange, remarks, onRemarksChange, submitting, onBack,
   } = props;
   const isHybrid = isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType);
   const resolvedChamber = (destinationChamber || currentGrn.chamber).trim() || currentGrn.chamber;
@@ -76,6 +78,17 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
         targetGrnRentType={effectiveRentType} remainingBags={remainingBags}
         commodityHamaliRate={commodityHamaliRate} submitting={submitting}
       />
+      {repackMode && effectiveDue <= 0 && onDecisionChange && (
+        <MovementSettlementDecisionSection
+          pendingAmount={effectiveDue}
+          decision={decision}
+          onDecisionChange={onDecisionChange}
+          disabled={submitting}
+          transfereeOrTargetName={selectedNewCustomer?.name}
+          forceShowDecision
+          decisionHint="Choose who is billed for the prior stock's Old-Bags Bill prior to Repack (Repacking Bill and new stock rent stay with New Customer):"
+        />
+      )}
       <div className={styles.reviewGrid}>
         <div className={styles.compactCard}>
           <div className={styles.cardHeader}>

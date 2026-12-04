@@ -67,7 +67,7 @@ export async function buildMergeShiftingInvoiceDto(
 
   const repackChallan = (movement.hamaliCharge ?? 0) > 0
     ? await DeliveryChallanModel.findOne({
-      facilityId, grnId: targetGrn.id, date: movement.movementDate, id: /^del-rpk-/,
+      facilityId, grnId: targetGrn.id, date: movement.movementDate, id: /^del-rpk-(?!old-)/,
     }).sort({ createdAt: -1 }).lean().exec()
     : null;
   const hamaliPayment = repackChallan

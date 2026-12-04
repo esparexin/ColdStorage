@@ -89,7 +89,7 @@ export function TransferStep3Dues(props: TransferStep3DuesProps) {
         onBack={onBack}
         backLabel="Back to Bag Details"
         onNext={onNext}
-        nextLabel="Next: Repack & Confirm"
+        nextLabel="Next: Confirm & Save"
         submitting={submitting}
       />
     </div>

@@ -12,8 +12,6 @@ export const REPACK_DECISION_COPY = {
   sectionLabel: 'Repacking Hamali Generation *',
   generateLabel: 'Generate Hamali Charge',
   deferLabel: 'Do Not Generate Now',
-  generateBanner:
-    'Repacking Hamali charge will be generated now on confirmed repacked bags. Once billed, it will not be charged again during Outward Delivery, Merge, Sorting, or Ownership Transfer.',
 } as const;
 
 export interface RepackBagCountInput {

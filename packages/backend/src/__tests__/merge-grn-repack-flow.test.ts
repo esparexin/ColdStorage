@@ -89,8 +89,8 @@ describe('Integration: Internal Merge with Repacking Flow (GRN 23 = 150 bags, GR
     expect(updatedTarget?.smallBags).toBe(35);
     expect(updatedTarget?.bigBags).toBe(15);
     expect(updatedTarget?.isCompositionVerified).toBe(true);
-    // Target retains 3000 initial storage rent (repacking Hamali decoupled from rentAmount per SSOT)
-    expect(updatedTarget?.rentAmount).toBe(3000);
+    // Old 150-bag stock (90*20 + 60*25 = 3300) is billed via del-rpk-old-, while Target updates to 50 repacked bags (35*20 + 15*25 = 1075)
+    expect(updatedTarget?.rentAmount).toBe(1075);
 
     const updatedSource = await GrnModel.findOne({ id: sourceGrnId }).lean();
     expect(updatedSource?.status).toBe('CLOSED');

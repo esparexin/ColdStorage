@@ -79,13 +79,19 @@ describe('Merge Repacking Unpaid Receivable Bill on Target GRN', () => {
     expect(mergeRes.body.payment).toBeUndefined();
     expect(await RentPaymentModel.countDocuments({ facilityId }).exec()).toBe(0);
     expect(mergeRes.body.movement.financialSnapshot.totalPaid).toBe(0);
-    expect(mergeRes.body.movement.financialSnapshot.remainingBalance).toBe(500);
+    // Target GRN: Old-Bags Bill (71*125=8875) + New Repacked Rent (2*125 + 18*205=3940) + Repacking Bill (20*25=500) = 13315
+    expect(mergeRes.body.movement.financialSnapshot.remainingBalance).toBe(13315);
     expect(mergeRes.body.movement.financialSnapshot.paymentStatus).toBe('Not Settled');
 
     const targetDoc = await GrnModel.findOne({ id: targetGrnId }).lean().exec();
-    expect(targetDoc?.hamaliAmount).toBe(1775);
+    expect(targetDoc?.hamaliAmount).toBe(0);
+    expect(targetDoc?.rentAmount).toBe(3940);
 
-    const repackChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: targetGrnId, id: /^del-rpk-/ }).lean().exec();
+    const oldBagsChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: targetGrnId, id: /^del-rpk-old-/ }).lean().exec();
+    expect(oldBagsChallan).toBeDefined();
+    expect(oldBagsChallan?.rentCharge).toBe(8875);
+
+    const repackChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: targetGrnId, id: /^del-rpk-(?!old-)/ }).lean().exec();
     expect(repackChallan).toBeDefined();
     expect(repackChallan?.rentCharge).toBe(500);
     expect(repackChallan?.remarks).toContain('Repacking');
@@ -96,13 +102,14 @@ describe('Merge Repacking Unpaid Receivable Bill on Target GRN', () => {
     expect(sourceSummary.paymentStatus).toBe('Not Settled');
 
     const targetSummary = await rentService.getRentSummary(facilityId, targetGrnId);
-    expect(targetSummary.totalDue).toBe(500);
+    expect(targetSummary.totalDue).toBe(13315);
     expect(targetSummary.totalPaid).toBe(0);
-    expect(targetSummary.remainingBalance).toBe(500);
+    expect(targetSummary.remainingBalance).toBe(13315);
     expect(targetSummary.paymentStatus).toBe('Not Settled');
     expect(targetSummary.rentState).toBe('PENDING');
-    expect(targetSummary.deliveryBills).toHaveLength(1);
-    expect(targetSummary.deliveryBills?.[0].deliveryId).toBe(repackChallan!.id);
+    expect(targetSummary.deliveryBills).toHaveLength(2);
+    expect(targetSummary.deliveryBills?.some((b) => b.deliveryId === repackChallan!.id)).toBe(true);
+    expect(targetSummary.deliveryBills?.some((b) => b.deliveryId === oldBagsChallan!.id)).toBe(true);
 
     const collectRes = await request(app)
       .post(`/api/facilities/${facilityId}/rent/collect`)
@@ -113,8 +120,9 @@ describe('Merge Repacking Unpaid Receivable Bill on Target GRN', () => {
         notes: 'Repacking',
       });
     expect(collectRes.status).toBe(201);
-    expect(collectRes.body.summary.remainingBalance).toBe(0);
-    expect(collectRes.body.summary.paymentStatus).toBe('Settled');
+    expect(collectRes.body.summary.remainingBalance).toBe(12815);
+    expect(collectRes.body.summary.paymentStatus).toBe('Not Settled');
+    expect(collectRes.body.summary.rentState).toBe('PENDING');
 
     const receiptHtml = await rentService.renderReceipt(facilityId, collectRes.body.payment.receiptNumber, 'usr-repack-unpaid-admin');
     expect(receiptHtml).toContain('CASH MEMO / REPACKING RECEIPT');

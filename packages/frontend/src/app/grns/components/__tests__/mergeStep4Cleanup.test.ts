@@ -130,7 +130,9 @@ describe('Merge Step 4 Cleanup & Chamber Validation', () => {
     expect(source).toContain('onChange={(e) => onMovementDateChange?.(e.target.value)}');
     expect(source).not.toContain('aria-label="Merge Date (read-only)"');
 
-    // Repacking bag inputs are rendered only when repackMode is true
-    expect(source).toContain('{repackMode && (');
+    // Repacking bag inputs are delegated to RepackingHamaliSection and gated by repackMode
+    expect(source).toContain('repackMode={repackMode}');
+    const repackSectionSource = fs.readFileSync(path.resolve(__dirname, '../RepackingHamaliSection.tsx'), 'utf-8');
+    expect(repackSectionSource).toContain('{(repackMode || alwaysShowBagInputs) && (');
   });
 });

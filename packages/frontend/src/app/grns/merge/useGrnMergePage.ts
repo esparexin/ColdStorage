@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import type { Commodity, Grn, InternalMovementRecord, RentPayment } from '@cold-storage/contracts';
+import type { Commodity, Grn, InternalMovementRecord, RentPayment, RentSummaryDto } from '@cold-storage/contracts';
 import { useFacility } from '@/context/FacilityContext';
 import { usePermissions } from '@/hooks/usePermissions';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
@@ -29,6 +29,7 @@ export function useGrnMergePage() {
   const [mergedMovement, setMergedMovement] = useState<InternalMovementRecord | null>(null);
   const [mergedPayment, setMergedPayment] = useState<RentPayment | null>(null);
   const [mergedPayments, setMergedPayments] = useState<RentPayment[]>([]);
+  const [mergedTargetSummary, setMergedTargetSummary] = useState<RentSummaryDto | null>(null);
 
   const fetchMergeData = useCallback(async () => {
     if (!selectedFacilityId || !canMerge) return;
@@ -92,6 +93,10 @@ export function useGrnMergePage() {
       setMergedMovement(data.movement ?? null);
       setMergedPayments(nextPayments);
       setMergedPayment(nextPayments[0] ?? null);
+      try {
+        const sum = await requestApiJson<RentSummaryDto>(`/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/grn/${encodeURIComponent(data.targetGrn.id)}`);
+        setMergedTargetSummary(sum ?? null);
+      } catch { setMergedTargetSummary(null); }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Internal Movement Merge failed');
     } finally {
@@ -104,6 +109,7 @@ export function useGrnMergePage() {
     setMergedMovement(null);
     setMergedPayment(null);
     setMergedPayments([]);
+    setMergedTargetSummary(null);
     void fetchMergeData();
   };
 
@@ -122,6 +128,7 @@ export function useGrnMergePage() {
     mergedMovement,
     mergedPayment,
     mergedPayments,
+    mergedTargetSummary,
     sourceIdParam,
     initialTargetGrn,
     currentFacilityName,

@@ -19,6 +19,7 @@ import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { insertInternalMovementChallanBill } from '../movement-challan.helper.js';
+import { applySortRepackTwoBillUpdates } from '../target-prior-stock-bill.helper.js';
 import {
   createRepackLedgerTransactions,
   findIdempotentRepack,
@@ -26,7 +27,6 @@ import {
   logRepackAuditEvent,
   resolveAndValidateRepackComposition,
   snapshotRepackRentObligation,
-  updateRepackProspectiveRent,
 } from './repack-grn.rent.js';
 
 export async function executeRepackGrn(
@@ -100,24 +100,20 @@ export async function executeRepackGrn(
         outSmall: bal.smallBags, outBig: bal.bigBags, inSmall, inBig, actualRepackedBags, userId, movementDate, session,
       });
 
+      const effectiveIntakeRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
       if (grn.hamaliAmount == null) {
-        const effectiveIntakeRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
         grn.hamaliRate = effectiveIntakeRate;
         grn.hamaliAmount = calculateHamaliAmount(grn.bags, effectiveIntakeRate);
       }
-      grn.chamber = destinationChamber; grn.bagType = resultingBagType;
+      grn.chamber = destinationChamber;
       if (input.partyMark !== undefined) grn.partyMark = input.partyMark?.trim() || null;
-      if (isHybrid) {
-        const sPrice = input.repackSeasonalBagPrice ?? input.repackBagPrice;
-        const mPrice = input.repackMonthlyBagPrice ?? input.repackBagPrice;
-        const flat = input.repackBagPrice ?? sPrice ?? mPrice;
-        if (typeof flat === 'number' && flat > 0) grn.bagPrice = flat;
-        if (typeof sPrice === 'number' && sPrice > 0) grn.smallBagPrice = sPrice;
-        if (typeof mPrice === 'number' && mPrice > 0) grn.bigBagPrice = mPrice;
-      }
+      await applySortRepackTwoBillUpdates({
+        facilityId, grn, prevStock, originalBagType, originalIntakeBags, resultingBagType,
+        isHybrid, inSmall, inBig, actualRepackedBags,
+        effectiveIntakeHamaliRate: effectiveIntakeRate, movementDate, input, userId, session,
+      });
       grn.bags = actualRepackedBags; grn.smallBags = isHybrid ? 0 : inSmall; grn.bigBags = isHybrid ? 0 : inBig;
       grn.isCompositionVerified = true; grn.isSorted = false; grn.updatedAt = movementDate;
-      updateRepackProspectiveRent({ grn, originalIntakeBags, previousTotalBags: bal.total, actualRepackedBags, inSmall, inBig, movementDate });
       await grn.save({ session });
 
       let repackDeliveryId: string | undefined;

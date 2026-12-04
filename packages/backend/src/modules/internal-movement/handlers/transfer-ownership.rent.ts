@@ -1,8 +1,10 @@
 import mongoose from 'mongoose';
 import type { RentPayment, RentType, TransferOwnershipInput } from '@cold-storage/contracts';
 import {
+  resolveEffectiveGrnRentType,
   resolveInclusiveBillingBreakdown,
   resolveUncompletedPeriodKeys,
+  seasonYearForInwardDate,
   toExcludedPeriodKeys,
 } from '@cold-storage/contracts';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
@@ -24,12 +26,14 @@ export interface CalculateTransferDuesParams {
     hamaliRate?: number | null; hamaliAmount?: number | null;
   };
   bal: { total: number }; confSmall: number; confBig: number; isHybrid: boolean;
+  isExplicitRepack?: boolean;
   movementDate: Date; input: TransferOwnershipInput; userId: string; session: mongoose.ClientSession;
 }
 
 export async function calculateTransferDues(params: CalculateTransferDuesParams): Promise<{
   effectiveObligation: number;
   transferHamaliShare: number;
+  transferHamaliRate: number;
   transferCommodity: { name?: string; isHamaliApplicable?: boolean; hamaliRate?: number } | null;
   lockInwardHamaliRate?: number;
   lockInwardHamaliAmount?: number;
@@ -37,14 +41,35 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   totalPaid: number;
   rentBal: RentBalance;
 }> {
-  const { facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, userId, session } = params;
+  const { facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack = false, movementDate, input, userId, session } = params;
 
-  const [transferCommodity, transferExtensions] = await Promise.all([
+  const [transferCommodity, transferExtensions, existingPayments] = await Promise.all([
     CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
     rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
+    rentRepository.findPaymentsByGrnId(facilityId, grn.id, session),
   ]);
   const transferHamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, transferCommodity);
   const transferHamaliShare = computeFirstSeasonHamali(grn.bags, transferCommodity, transferExtensions, grn.hamaliRate, grn.hamaliAmount);
+  const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
+  const effectiveOldRentType = resolveEffectiveGrnRentType({
+    rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,
+  });
+  const isActiveSeasonalRepack = isExplicitRepack
+    && effectiveOldRentType !== 'Monthly'
+    && seasonYearForInwardDate(grn.date) >= seasonYearForInwardDate(movementDate);
+
+  if (isActiveSeasonalRepack) {
+    return {
+      effectiveObligation: 0,
+      transferHamaliShare: 0,
+      transferHamaliRate,
+      transferCommodity,
+      totalDue: 0,
+      totalPaid,
+      rentBal: computeRentBalance(0, totalPaid),
+    };
+  }
+
   const billedKeys = toExcludedPeriodKeys(transferExtensions);
   const createdExtKeys = await finalizeTransferCompletedExtensions({
     facilityId, grn, confSmall, confBig, totalBags: bal.total, isHybrid,
@@ -74,8 +99,6 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   const storedRent = grn.rentAmount ?? 0;
   let effectiveObligation = storedRent > 0 ? Math.max(storedRent, netExpected) : netExpected;
 
-  const existingPayments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
-  const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
   if (totalPaid > effectiveObligation + transferHamaliShare) {
     effectiveObligation = Math.max(0, totalPaid - transferHamaliShare);
   }
@@ -98,6 +121,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   return {
     effectiveObligation,
     transferHamaliShare,
+    transferHamaliRate,
     transferCommodity,
     ...(shouldLockHamali ? { lockInwardHamaliRate: transferHamaliRate, lockInwardHamaliAmount: transferHamaliShare } : {}),
     totalDue,
