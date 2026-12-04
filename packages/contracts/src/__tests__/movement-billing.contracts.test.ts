@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveInclusiveNetStorageRent } from '../hamali.js';
 import { resolveMovementBillingClassification } from '../movement-billing.js';
 
 describe('resolveMovementBillingClassification SSOT', () => {
@@ -56,5 +57,12 @@ describe('resolveMovementBillingClassification SSOT', () => {
     });
     expect(res.rentState).toBe('ACTIVE_PRESERVED');
     expect(res.rentBadgeLabel).toBe('Preserved (₹0 Due)');
+  });
+
+  it('resolveInclusiveNetStorageRent deducts pre-multiplied hamali share only when included', () => {
+    expect(resolveInclusiveNetStorageRent(880, 40, true)).toBe(840);
+    expect(resolveInclusiveNetStorageRent(880, 40, false)).toBe(880);
+    expect(resolveInclusiveNetStorageRent(30, 50, true)).toBe(0);
+    expect(resolveInclusiveNetStorageRent(0, 40, true)).toBe(0);
   });
 });

@@ -205,3 +205,20 @@ export function resolveInclusiveBillingBreakdown(
     totalAmount: Number((gross + totalHamali).toFixed(2)),
   };
 }
+
+/**
+ * Separates a pre-multiplied inward Hamali share from a gross storage charge
+ * when storage rates already include one-time inward Hamali.
+ */
+export function resolveInclusiveNetStorageRent(
+  grossRentTotal: number,
+  hamaliShare: number,
+  isHamaliIncluded: boolean,
+): number {
+  const gross = Number.isFinite(grossRentTotal) ? Number(grossRentTotal.toFixed(2)) : 0;
+  const share = Number.isFinite(hamaliShare) && hamaliShare > 0 ? Number(hamaliShare.toFixed(2)) : 0;
+  if (!isHamaliIncluded || gross <= 0 || share <= 0) {
+    return gross;
+  }
+  return Number(Math.max(0, gross - Math.min(gross, share)).toFixed(2));
+}

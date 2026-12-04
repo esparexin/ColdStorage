@@ -3,7 +3,6 @@ import type mongoose from 'mongoose';
 import {
   extensionPeriodKey,
   resolveEffectiveGrnRentType,
-  resolveInclusiveBillingBreakdown,
   resolveSeasonalElapsedPeriods,
   resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
@@ -16,7 +15,7 @@ import { CommodityModel } from '../../database/models/commodity.model.js';
 import { RentExtensionModel } from '../../database/models/rent-extension.model.js';
 import { counterService } from '../common/counter.service.js';
 import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../common/hamali-resolution.js';
-import { computeExpectedDeliveryRent } from '../delivery/handlers/delivery-rent.helper.js';
+import { computeMovementHistoricalNetRent } from './movement-historical-rent.helper.js';
 import { rentRepository, toPaymentEntity } from '../rent/rent.repository.js';
 import { insertInternalMovementChallanBill } from './movement-challan.helper.js';
 import { finalizeCompletedExtensions } from './handlers/movement-extensions.helper.js';
@@ -114,28 +113,19 @@ export async function settleSortHistoricalDue(params: {
       ? 0
       : (grn.rentAmount ?? 0) > 0
         ? Number(grn.rentAmount)
-        : await (async () => {
-            const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
-              grn: {
-                id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType,
-                commodityId: grn.commodityId, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
-                bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
-              },
-              withdrawal: { smallBags: confSmall, bigBags: confBig },
-              quantity: isHybrid ? balTotal : undefined,
-              deliveryDate: now,
-              session,
-              excludePeriodKeys: sortingExcludedKeys,
-            });
-            const billing = resolveInclusiveBillingBreakdown({
-              grossRentTotal: expectedRentCharge,
-              bags: 1,
-              hamaliRate: hamaliShare,
-              hasBilledStoragePeriod: expectedRentCharge > 0 && hamaliIncludedInExpectedRent,
-              isRatesInclusiveOfHamali: hamaliIncludedInExpectedRent,
-            });
-            return billing.additionalHamaliAmount === 0 ? billing.netStorageRent : expectedRentCharge;
-          })();
+        : await computeMovementHistoricalNetRent({
+            grn: {
+              id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType,
+              commodityId: grn.commodityId, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
+              bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
+            },
+            withdrawal: { smallBags: confSmall, bigBags: confBig },
+            quantity: isHybrid ? balTotal : undefined,
+            deliveryDate: now,
+            session,
+            excludePeriodKeys: sortingExcludedKeys,
+            hamaliShare,
+          });
 
   const historicalExtensions = allExtensions
     .filter((e) => !uncompletedKeys.includes(extensionPeriodKey(e.seasonYear, e.period)))
