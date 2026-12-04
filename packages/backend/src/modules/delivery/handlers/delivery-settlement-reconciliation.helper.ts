@@ -12,6 +12,7 @@
  *    every delivery is marked 'Settled'.
  */
 
+import { isRepackLaborBillId } from '@cold-storage/contracts';
 import {
   buildChallanLookups,
   compareChallanOrder,
@@ -71,7 +72,7 @@ export function reconcileDeliveriesWithPayments(
     const excessDirect = Math.max(0, directPaid - charge);
     unallocatedTotal += excessDirect;
 
-    if (c.id.startsWith('del-rpk-') && priorRemaining > 0) {
+    if (isRepackLaborBillId(c.id) && priorRemaining > 0) {
       const absorbed = Math.min(priorRemaining, unallocatedTotal);
       unallocatedTotal = Number((unallocatedTotal - absorbed).toFixed(2));
       priorRemaining = Number((priorRemaining - absorbed).toFixed(2));
