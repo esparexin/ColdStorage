@@ -19,6 +19,7 @@ function body(overrides = {}) {
     evidence: 'docs/00-p0-lock.md and parity unit tests.',
     checksRun: 'npm run hygiene, npm run line-budget, npm run build',
     mockedVsReal: 'Mocked DangerJS unit tests + real bash SSOT fixture checks.',
+    financialVerify: 'Technical (build/lint), Functional (GRN parity), Financial (persisted records, Rent/Hamali, totals, historical rate preservation verified on isolated test DB).',
     implApproval: 'Explicit owner scope approval recorded prior to edit.',
     reqApproval: 'N/A — pure centralization preserving verified behavior',
     finalAcceptance: 'Pending (AWAITING OWNER ACCEPTANCE)',
@@ -33,7 +34,7 @@ function body(overrides = {}) {
     '## Business Behavior Impact', `- **Impact**: ${f.impact}`,
     '## Before-and-After Behavior', `- **Before**: ${f.before}`, `- **After**: ${f.after}`,
     '## Business Requirement Evidence', `- **Evidence**: ${f.evidence}`,
-    '## Verification Results', `- **Checks Run**: ${f.checksRun}`, `- **Mocked vs Real Integration Testing**: ${f.mockedVsReal}`,
+    '## Verification Results', `- **Checks Run**: ${f.checksRun}`, `- **Mocked vs Real Integration Testing**: ${f.mockedVsReal}`, `- **Financial & Historical Billing Verification**: ${f.financialVerify}`,
     '## Approval & Authorization References',
     `- **Owner Implementation Approval**: ${f.implApproval}`,
     `- **Business Requirement Approval**: ${f.reqApproval}`,
@@ -187,4 +188,27 @@ test('Dangerfile TypeScript entrypoint compiles and emits blocking fail() violat
   );
   await new Promise((r) => setTimeout(r, 25));
   assert.ok(emitted.fail.length > 0);
+});
+
+test('positive & negative: Financial & Historical Billing Verification required for financial paths, N/A allowed only for non-financial paths', () => {
+  const nonFinancial = evaluatePrGovernance({
+    pr: basePr({ body: body({ financialVerify: 'N/A — non-financial scope' }) }),
+    git: baseGit({ modifiedFiles: ['README.md'] }),
+    reviews: [{ state: 'APPROVED', commitId: 'abc1234', userLogin: 'esparexin', isBot: false }],
+  });
+  assert.deepEqual(nonFinancial.failures, []);
+
+  const financialWithNa = evaluatePrGovernance({
+    pr: basePr({ body: body({ financialVerify: 'N/A — skipped' }) }),
+    git: baseGit({ modifiedFiles: ['packages/backend/src/modules/rent/rent.service.ts', 'packages/backend/src/__tests__/rent.test.ts'] }),
+    reviews: [{ state: 'APPROVED', commitId: 'abc1234', userLogin: 'esparexin', isBot: false }],
+  });
+  assert.ok(financialWithNa.failures.some((f) => f.includes('Financial & Historical Billing Verification` cannot be N/A')));
+
+  const financialMissing = evaluatePrGovernance({
+    pr: basePr({ body: body({ financialVerify: '' }) }),
+    git: baseGit({ modifiedFiles: ['README.md'] }),
+    reviews: [],
+  });
+  assert.ok(financialMissing.failures.some((f) => f.includes('Missing required `Financial & Historical Billing Verification`')));
 });

@@ -37,11 +37,13 @@ Inward Hamali is a strictly one-time gate intake fee (unloading labor) that occu
 ## 3. Outward Features, Functions & Backend Logics Freeze
 
 **Scope**:
+
 - Backend Outward Handlers: `packages/backend/src/modules/delivery/`
-- Delivery Helpers & SSOT: `packages/backend/src/services/delivery-rent.helper.ts`, `create-delivery.handler.ts`
+- Delivery Helpers & SSOT: `packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts`, `create-delivery.handler.ts`
 - Frontend Outward UI & Breakdown: `packages/frontend/src/app/deliveries/`
 
 **Rules**:
+
 1. **Zero Modifications to Outward Backend Logics**: Handlers for outward deliveries, rent plan derivations, challan numbering, gate pass assignments, and settlement reconciliation are completely locked.
 2. **Zero Modifications to Outward Calculation Flow**: Do not touch `resolveDeliveryPlan`, `resolveFirstSeasonOutwardShare`, or the outward seasonal breakdown integration.
 3. **Zero UI Redesigns or Field Removals**: The canonical outward delivery wizard, bag selection, rent breakdown modal, and receipt generation are preserved verbatim.

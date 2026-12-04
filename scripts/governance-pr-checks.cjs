@@ -3,6 +3,7 @@
 const {
   VALID_CLASSIFICATIONS,
   VALID_IMPACTS,
+  isNotApplicableValue,
   validatePrDeclarations,
 } = require('./governance-pr-declarations.cjs');
 
@@ -31,8 +32,16 @@ const PROTECTED_BUSINESS_MATCHERS = [
 const LOCKED_DELIVERY_HAMALI_MATCHERS = [
   /^packages\/contracts\/src\/seasonal-periods\.ts$/,
   /^packages\/backend\/src\/modules\/delivery\//,
-  /^packages\/backend\/src\/services\/delivery-rent\.helper\.ts$/,
+  /^packages\/backend\/src\/modules\/delivery\/handlers\/delivery-rent\.helper\.ts$/,
   /^packages\/frontend\/src\/app\/deliveries\//,
+];
+
+const FINANCIAL_BILLING_MATCHERS = [
+  /^packages\/contracts\/src\/(?:grn|delivery|rent|hamali|commodity|pricing|discriminated-pricing|seasonal-periods|outward-seasonal-transition|monthly-occupancy|merge-periods|merged-consignment|internal-movement|movement|sorting-invoice|merge-shifting-invoice|inventory|documents)/,
+  /^packages\/backend\/src\/modules\/(?:grn|delivery|rent|inventory|internal-movement|commodities)\//,
+  /^packages\/backend\/src\/routes\/(?:grn|delivery|rent|inventory|internal-movement|commodity)\.routes\.ts$/,
+  /^packages\/backend\/src\/database\/models\//,
+  /^packages\/frontend\/src\/app\/(?:grns|deliveries|rent|grn-stock)\//,
 ];
 
 const CRITICAL_NON_DELETABLE_GOVERNANCE = [
@@ -148,10 +157,11 @@ function evaluatePrGovernance(ctx) {
     }
   }
 
-  const { cleanBody, impact, matchedClasses } = validatePrDeclarations(String(pr.body || ''), failures);
+  const { cleanBody, impact, matchedClasses, financialVerifyVal } = validatePrDeclarations(String(pr.body || ''), failures);
   const touchesProtectedGovernance = allChangedFiles.some((f) => matchesAny(f, PROTECTED_GOVERNANCE_MATCHERS));
   const touchesProtectedBusiness = allChangedFiles.some((f) => !isTestFile(f) && matchesAny(f, PROTECTED_BUSINESS_MATCHERS));
   const touchesLockedDeliveryHamali = allChangedFiles.some((f) => !isTestFile(f) && matchesAny(f, LOCKED_DELIVERY_HAMALI_MATCHERS));
+  const touchesFinancialBilling = allChangedFiles.some((f) => !isTestFile(f) && matchesAny(f, FINANCIAL_BILLING_MATCHERS));
   const hasSourceChanges = nonDeletedChangedFiles.some((f) => f.startsWith('packages/') && (f.endsWith('.ts') || f.endsWith('.tsx')) && !isTestFile(f));
   const hasTestChanges = nonDeletedChangedFiles.some((f) => isTestFile(f));
 
@@ -159,6 +169,9 @@ function evaluatePrGovernance(ctx) {
     failures.push('Protected business code was modified without corresponding test coverage (`.test.` / `.spec.` / `__tests__/`). Self-declared NONE is not proof of behavioral parity.');
   } else if (hasSourceChanges && !hasTestChanges) {
     warnings.push('Source code in `packages/` was added or modified without corresponding test files. Please ensure test coverage.');
+  }
+  if (touchesFinancialBilling && financialVerifyVal && isNotApplicableValue(financialVerifyVal)) {
+    failures.push('Financial/billing code was modified: `Financial & Historical Billing Verification` cannot be N/A; document Technical vs Functional vs Financial verification and historical rate integrity.');
   }
   if (touchesLockedDeliveryHamali && !cleanBody.includes('CONFIRM_UNLOCK_HAMALI_2026')) {
     failures.push('Locked Delivery / Seasonal Hamali path was modified without explicit `CONFIRM_UNLOCK_HAMALI_2026` authorization reference.');
@@ -187,6 +200,7 @@ function evaluatePrGovernance(ctx) {
       touchesProtectedBusiness,
       touchesProtectedGovernance,
       touchesLockedDeliveryHamali,
+      touchesFinancialBilling,
       validApprovalsCount: validApprovals.length,
       staleApprovalsCount: staleApprovals.length,
     },

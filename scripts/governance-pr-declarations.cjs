@@ -54,7 +54,7 @@ function hasMeaningfulText(value) {
 }
 
 function isNotApplicableValue(value) {
-  return /^(?:n\/a|na|none|-)$/i.test(String(value || '').trim());
+  return /^(?:n\/a|na|none|-)(?:\b|[\s\u2014\u2013-]|$)/i.test(String(value || '').trim());
 }
 
 function validatePrDeclarations(body, failures) {
@@ -107,6 +107,10 @@ function validatePrDeclarations(body, failures) {
   if (!hasMeaningfulText(extractField(verifyText, 'Mocked vs Real Integration Testing'))) {
     failures.push('Missing required `Mocked vs Real Integration Testing` distinction under `## Verification Results`.');
   }
+  const financialVerifyVal = extractField(verifyText, 'Financial & Historical Billing Verification');
+  if (!hasMeaningfulText(financialVerifyVal)) {
+    failures.push('Missing required `Financial & Historical Billing Verification` under `## Verification Results`.');
+  }
 
   const approvalText = sections.get('approval & authorization references') || '';
   const implApprovalVal = extractField(approvalText, 'Owner Implementation Approval');
@@ -138,12 +142,13 @@ function validatePrDeclarations(body, failures) {
     }
   }
 
-  return { cleanBody, impact, matchedClasses };
+  return { cleanBody, impact, matchedClasses, financialVerifyVal };
 }
 
 module.exports = {
   VALID_CLASSIFICATIONS,
   VALID_IMPACTS,
+  isNotApplicableValue,
   stripHtmlComments,
   validatePrDeclarations,
 };
