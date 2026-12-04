@@ -3,6 +3,7 @@ import {
   calculateOutwardSeasonalBreakdown,
   isHybridBagCategory,
   resolveDiscriminatedOutwardRates,
+  resolveInclusiveBillingBreakdown,
   shouldEvaluateSeasonalBreakdown,
   type BagType,
   type DiscriminatedOutwardPricing,
@@ -37,10 +38,16 @@ export interface OutwardBreakdownStateParams {
   livePeriodLabel?: string;
 }
 
-export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams): {
+export interface OutwardBreakdownState {
   storageRent: number;
+  netStorageRent: number;
+  hamaliAmount: number;
+  additionalHamaliAmount: number;
+  totalAmount: number;
   rows: RentBreakdownItem[];
-} {
+}
+
+export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams): OutwardBreakdownState {
   const {
     rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
     bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
@@ -108,6 +115,11 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   }
 
   let rows: RentBreakdownItem[];
+  let netStorageRent: number;
+  let hamaliAmount: number;
+  let additionalHamaliAmount: number;
+  let totalAmount: number;
+
   if (
     isSeasonal &&
     seasonalBreakdown &&
@@ -117,9 +129,13 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
       periods: seasonalBreakdown.periods,
       isHybrid,
       totalWithdrawing,
-      hamaliRate,
+      hamaliRate: seasonalBreakdown.hamaliAmount > 0 ? hamaliRate : 0,
       livePeriodLabel,
     });
+    netStorageRent = seasonalBreakdown.netStorageRent ?? seasonalBreakdown.totalRent;
+    additionalHamaliAmount = seasonalBreakdown.hamaliAmount;
+    hamaliAmount = Number(((seasonalBreakdown.includedHamaliAmount ?? 0) + seasonalBreakdown.hamaliAmount).toFixed(2));
+    totalAmount = seasonalBreakdown.totalAmount;
   } else {
     const activeRates = isSeasonal || isSeasonal3M ? resolved.effectiveSeasonalRates : resolved.effectiveMonthlyRates;
     let detailsFormula = '';
@@ -154,6 +170,18 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
             : `${bigBags} Big × ₹${activeRates.big} (₹${(bigBags * activeRates.big).toLocaleString('en-IN')})`;
     }
 
+    const billing = resolveInclusiveBillingBreakdown({
+      grossRentTotal: totalRent,
+      bags: totalWithdrawing,
+      hamaliRate,
+      hasBilledStoragePeriod: totalRent > 0,
+      isRatesInclusiveOfHamali,
+    });
+    netStorageRent = billing.netStorageRent;
+    additionalHamaliAmount = billing.additionalHamaliAmount;
+    hamaliAmount = billing.inwardHamaliAmount;
+    totalAmount = billing.totalAmount;
+
     rows = appendHamaliRowIfNeeded(
       [
         {
@@ -165,9 +193,9 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
         },
       ],
       totalWithdrawing,
-      hamaliRate,
+      additionalHamaliAmount > 0 ? hamaliRate : 0,
     );
   }
 
-  return { storageRent, rows };
+  return { storageRent, netStorageRent, hamaliAmount, additionalHamaliAmount, totalAmount, rows };
 }

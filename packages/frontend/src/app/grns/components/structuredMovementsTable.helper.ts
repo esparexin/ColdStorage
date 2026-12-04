@@ -21,10 +21,6 @@ export function mapStructuredMovementsToTableRows(
       rec.hamaliCharge && rec.hamaliCharge > 0
         ? ` • Hamali: ₹${rec.hamaliCharge}${rec.hamaliRate ? ` (@₹${rec.hamaliRate}/bag)` : ''}`
         : '';
-    const feeSuffix =
-      typeof rec.transferFeeCharged === 'number' && rec.transferFeeCharged > 0
-        ? ` • Fee: ₹${rec.transferFeeCharged}${rec.feePayer ? ` (${rec.feePayer})` : ''}`
-        : '';
     const serviceSuffix =
       typeof rec.totalServiceCharge === 'number' && rec.totalServiceCharge > 0
         ? ` • Service: ₹${rec.totalServiceCharge}`
@@ -34,7 +30,7 @@ export function mapStructuredMovementsToTableRows(
       : rec.smallBagsMoved > 0 || rec.bigBagsMoved > 0
       ? `S: ${rec.smallBagsMoved.toLocaleString('en-IN')} • B: ${rec.bigBagsMoved.toLocaleString('en-IN')} (${effectiveBagType})`
       : `${rec.totalBagsMoved.toLocaleString('en-IN')} bags (${effectiveBagType})`;
-    const sbDetail = `${baseSb}${hamaliSuffix}${feeSuffix}${serviceSuffix}`;
+    const sbDetail = `${baseSb}${hamaliSuffix}${serviceSuffix}`;
 
     if (rec.movementType === 'MERGE') {
       const isTarget = rec.targetGrnId === currentGrn.id;

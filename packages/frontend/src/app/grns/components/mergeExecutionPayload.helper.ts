@@ -20,6 +20,7 @@ export type MergeExecuteHandler = (
   partyMark?: string, storageMark?: string,
   sourceConfirmations?: Record<string, SourceBagConfirmation>,
   repackBagPrice?: number, repackSeasonalBagPrice?: number, repackMonthlyBagPrice?: number,
+  idempotencyKey?: string,
 ) => Promise<void>;
 
 export interface MergeExecutionPayloadParams {
@@ -172,11 +173,12 @@ export function buildMergeExecuteArgs(params: {
   isTargetLiveSubscription: boolean;
   sourceConfirmations: Record<string, BagConfirmationValue>;
   payloadParams: MergeExecutionPayloadParams;
+  idempotencyKey?: string;
 }): Parameters<MergeExecuteHandler> {
   const {
     targetGrnId, selectedSourceIds, reason, remarks, movementDate, referenceWeight,
     effectiveChamber, partyMark, targetGrn, targetConfirmation, targetCurrentRemaining,
-    isTargetLiveSubscription, sourceConfirmations, payloadParams,
+    isTargetLiveSubscription, sourceConfirmations, payloadParams, idempotencyKey,
   } = params;
   const p = buildMergeExecutionPayload(payloadParams);
   const t = buildTargetMergeExecutionFields({
@@ -191,6 +193,6 @@ export function buildMergeExecuteArgs(params: {
     t.tSmall, t.tBig, t.tCat, t.tQty, t.tPrice, t.tSeasonalPrice, t.tMonthlyPrice,
     partyMark.trim() || undefined, (targetGrn.storageMark || targetGrn.grnNumber || '').trim() || undefined,
     formatSourceConfirmations(sourceConfirmations),
-    p.effRepackBagPrice, p.effRepackSeasonalPrice, p.effRepackMonthlyPrice,
+    p.effRepackBagPrice, p.effRepackSeasonalPrice, p.effRepackMonthlyPrice, idempotencyKey,
   ];
 }

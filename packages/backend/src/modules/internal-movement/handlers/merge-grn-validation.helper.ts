@@ -12,7 +12,8 @@ import { assertMergeDateAndSeasonCompatibility } from '../merge-persistence.help
 
 export interface TargetConfirmationValidationInput {
   smallBags?: number | null; bigBags?: number | null; bagType?: BagType | null; bagCategory?: OutwardBagCategory | null;
-  quantity?: number | null; bagPrice?: number | null; seasonalBagPrice?: number | null; monthlyBagPrice?: number | null; currentBags?: number;
+  quantity?: number | null; bagPrice?: number | null; seasonalBagPrice?: number | null; monthlyBagPrice?: number | null;
+  currentBags?: number; currentSmallBags?: number; currentBigBags?: number;
 }
 export interface ValidateMergeRepackedParams {
   targetGrn: {
@@ -165,8 +166,10 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
 
   // 4. Final bag totals reconciliation check
   const isRepack = Boolean(params.isRepackSelected);
-  const baseTargetSmall = isRepack ? 0 : (tConf?.smallBags ?? (isTargetHybridConf ? targetCurrentTotal : (targetGrn.isCompositionVerified ? targetGrn.smallBags : targetGrn.bags)));
-  const baseTargetBig = isRepack ? 0 : (tConf?.bigBags ?? (isTargetHybridConf ? 0 : (targetGrn.isCompositionVerified ? targetGrn.bigBags : 0)));
+  const verifiedTargetSmall = tConf?.currentSmallBags ?? targetGrn.smallBags;
+  const verifiedTargetBig = tConf?.currentBigBags ?? targetGrn.bigBags;
+  const baseTargetSmall = isRepack ? 0 : (tConf?.smallBags ?? (isTargetHybridConf ? targetCurrentTotal : (targetGrn.isCompositionVerified ? verifiedTargetSmall : targetGrn.bags)));
+  const baseTargetBig = isRepack ? 0 : (tConf?.bigBags ?? (isTargetHybridConf ? 0 : (targetGrn.isCompositionVerified ? verifiedTargetBig : 0)));
   const finalSmall = baseTargetSmall + smallMoved;
   const finalBig = baseTargetBig + bigMoved;
   const finalTotal = isRepack ? actualMovedBags : targetCurrentTotal + actualMovedBags;

@@ -121,7 +121,7 @@ describe('Outward rent-vs-Hamali gate (F2)', () => {
     const { delivery } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: dDate, smallBags: 10, bigBags: 0, rentCharge: rentOnly }, userId,
     );
-    expect(delivery.rentCharge).toBe(rentOnly + 40);
+    expect(delivery.rentCharge).toBe(rentOnly);
   }, 15000);
 
   it('accepts first-season delivery above the Hamali rate', async () => {
@@ -132,6 +132,6 @@ describe('Outward rent-vs-Hamali gate (F2)', () => {
     const { delivery } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: dDate, smallBags: 10, bigBags: 0, rentCharge: rentOnly }, userId,
     );
-    expect(delivery.rentCharge).toBe(rentOnly + 40);
+    expect(delivery.rentCharge).toBe(rentOnly);
   }, 15000);
 });

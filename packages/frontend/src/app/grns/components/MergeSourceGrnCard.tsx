@@ -3,10 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Package } from 'lucide-react';
 import {
-  resolveEffectiveGrnRentType,
-  type Commodity,
-  type Grn,
-  type RentSummaryDto,
+  formatInwardAgreedHamaliNotice, resolveEffectiveGrnRentType, resolveMovementBillingClassification,
+  type Commodity, type Grn, type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { Badge, Button } from '@/components/ui';
 import { MergeBagTypeFields } from './MergeBagTypeFields';
@@ -31,15 +29,8 @@ export interface MergeSourceGrnCardProps {
 }
 
 export function MergeSourceGrnCard({
-  source,
-  confirmation,
-  onConfirmationChange,
-  movementDate,
-  submitting,
-  commodityHamaliRate,
-  targetGrnDate,
-  summary,
-  commodity,
+  source, confirmation, onConfirmationChange, movementDate, submitting,
+  commodityHamaliRate, targetGrnDate, summary, commodity,
 }: MergeSourceGrnCardProps) {
   const [isCardExpanded, setIsCardExpanded] = useState(true);
   const [isBagTypeExpanded, setIsBagTypeExpanded] = useState(true);
@@ -63,6 +54,11 @@ export function MergeSourceGrnCard({
 
   const isConfirmed = rentCalc.isConfirmed;
   const isDbCompositionLocked = Boolean(source.isCompositionVerified);
+  const billing = resolveMovementBillingClassification({
+    isCompositionVerified: source.isCompositionVerified, bagType: source.bagType,
+    hamaliSnapshotAmount: source.hamaliAmount, computedHamaliAmount: rentCalc.hamaliAmount,
+    totalBillAmount: rentCalc.totalAmountToPay, totalPaid: summary?.totalPaid ?? 0,
+  });
 
   return (
     <div className={styles.compactCard} id={`source-card-${source.id}`}>
@@ -72,7 +68,7 @@ export function MergeSourceGrnCard({
         inwardDate={source.date}
         bags={sourceBags}
         leadingIcon={<Package size={14} aria-hidden="true" />}
-        rightBadges={<Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>}
+        rightBadges={<><Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge><Badge variant={billing.lotBadgeVariant}>{billing.lotBadgeLabel}</Badge></>}
         bordered
         isCardExpanded={isCardExpanded}
         onToggleExpand={() => setIsCardExpanded((prev) => !prev)}
@@ -100,7 +96,7 @@ export function MergeSourceGrnCard({
             </div>
             <div>
               <span className={lotStyles.metaMutedLabel}>Hamali Rate</span>
-              <span className={lotStyles.metaValueMedium}>{commodityHamaliRate > 0 ? `₹${commodityHamaliRate}/bag` : '—'}</span>
+              <span className={lotStyles.metaValueMedium}>{rentCalc.hamaliRate > 0 ? `₹${rentCalc.hamaliRate}/bag` : '—'}{(() => { const n = formatInwardAgreedHamaliNotice(rentCalc.hamaliRate, commodityHamaliRate); return n ? ` — ${n}` : ''; })()}</span>
             </div>
           </div>
 

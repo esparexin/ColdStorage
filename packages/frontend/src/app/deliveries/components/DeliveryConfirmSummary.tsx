@@ -1,11 +1,11 @@
 'use client';
 
 import React from 'react';
+import { formatInwardAgreedHamaliNotice, resolveInclusiveBillingBreakdown } from '@cold-storage/contracts';
 import {
   calculateProRataHamali,
   formatBagCompositionText,
   formatCurrencyAmount,
-  formatProRataHamaliText,
 } from './deliveryConfirmSummary.helper';
 import styles from './DeliveryConfirmSummary.module.css';
 
@@ -18,13 +18,14 @@ export interface DeliveryConfirmSummaryProps {
   totalBags: number;
   smallBags: number;
   bigBags: number;
-  outwardRent: number;
-  hamaliRate?: number | null;
+  outwardRent: number; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
   vehicleNumber?: string;
   gpNumber?: string;
   originalBags?: number | null;
   priorDeliveredBags?: number | null;
   totalHamaliAmount?: number | null;
+  inwardHamaliAlreadySettled?: boolean;
+  isRatesInclusiveOfHamali?: boolean;
 }
 
 export function DeliveryConfirmSummary({
@@ -36,13 +37,8 @@ export function DeliveryConfirmSummary({
   totalBags,
   smallBags,
   bigBags,
-  outwardRent,
-  hamaliRate,
-  vehicleNumber,
-  gpNumber,
-  originalBags,
-  priorDeliveredBags,
-  totalHamaliAmount,
+  outwardRent, hamaliRate, currentCommodityHamaliRate, vehicleNumber, gpNumber, originalBags, priorDeliveredBags, totalHamaliAmount,
+  inwardHamaliAlreadySettled, isRatesInclusiveOfHamali,
 }: DeliveryConfirmSummaryProps) {
   const compositionText = formatBagCompositionText(bagType, totalBags, smallBags, bigBags);
   const hamaliCharge = calculateProRataHamali(totalBags, hamaliRate, {
@@ -50,12 +46,20 @@ export function DeliveryConfirmSummary({
     priorDeliveredBags,
     totalHamaliAmount,
   });
-  const hamaliText = formatProRataHamaliText(totalBags, hamaliRate, {
-    originalBags,
-    priorDeliveredBags,
-    totalHamaliAmount,
+  const billing = resolveInclusiveBillingBreakdown({
+    grossRentTotal: outwardRent,
+    bags: 1,
+    hamaliRate: hamaliCharge,
+    hasBilledStoragePeriod: outwardRent > 0,
+    isRatesInclusiveOfHamali,
+    inwardHamaliAlreadySettled,
   });
-  const totalAmountToPay = Number((outwardRent + hamaliCharge).toFixed(2));
+  const hamaliNotice = billing.inwardHamaliAmount > 0 ? formatInwardAgreedHamaliNotice(hamaliRate, currentCommodityHamaliRate) : null;
+  const hamaliText = billing.inwardHamaliAmount > 0 && typeof hamaliRate === 'number'
+    ? `${formatCurrencyAmount(billing.inwardHamaliAmount)} (₹${hamaliRate}/bag)${hamaliNotice ? ` — ${hamaliNotice}` : ''}`
+    : inwardHamaliAlreadySettled
+      ? 'Already Settled'
+      : 'Not Applicable';
 
   return (
     <div className={styles.container}>
@@ -95,9 +99,9 @@ export function DeliveryConfirmSummary({
           </div>
 
           <div className={styles.item}>
-            <span className={styles.label}>Storage Rent</span>
+            <span className={styles.label}>Storage Rent (Net)</span>
             <span className={styles.value}>
-              {formatCurrencyAmount(outwardRent)}
+              {formatCurrencyAmount(billing.netStorageRent)}
             </span>
           </div>
           <div className={styles.item}>
@@ -108,7 +112,7 @@ export function DeliveryConfirmSummary({
           <div className={styles.totalRow}>
             <span className={styles.label}>Total Amount to Pay</span>
             <span className={styles.totalPayableValue}>
-              {formatCurrencyAmount(totalAmountToPay)}
+              {formatCurrencyAmount(billing.totalAmount)}
             </span>
           </div>
 

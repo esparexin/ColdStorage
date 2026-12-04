@@ -24,11 +24,16 @@ export interface TransferConfirmationArg {
 export interface TransferRepackArg {
   destinationChamber?: string;
   resultingBagType?: BagType;
+  isRepackSelected?: boolean;
   repackedSmallBags?: number;
   repackedBigBags?: number;
   repackedQuantity?: number;
+  repackBagPrice?: number;
+  repackSeasonalBagPrice?: number;
+  repackMonthlyBagPrice?: number;
   referenceWeight?: number;
   partyMark?: string;
+  idempotencyKey?: string;
 }
 
 export type ExecuteTransferFn = (
@@ -78,11 +83,16 @@ export function buildTransferPayload(
     sourceMonthlyBagPrice: confirmation?.sourceMonthlyBagPrice,
     destinationChamber: repack?.destinationChamber,
     partyMark: repack?.partyMark?.trim() || undefined,
+    isRepackSelected: repack?.isRepackSelected,
     resultingBagType: repack?.resultingBagType,
     repackedSmallBags: repack?.repackedSmallBags,
     repackedBigBags: repack?.repackedBigBags,
     repackedQuantity: repack?.repackedQuantity,
+    repackBagPrice: repack?.repackBagPrice,
+    repackSeasonalBagPrice: repack?.repackSeasonalBagPrice,
+    repackMonthlyBagPrice: repack?.repackMonthlyBagPrice,
     referenceWeight: repack?.referenceWeight,
+    idempotencyKey: repack?.idempotencyKey,
   };
 }
 
@@ -97,11 +107,16 @@ export function buildTransferExecutionArgs(params: {
   confirmedBigBags?: number | '';
   destinationChamber: string;
   resultingBagType: BagType;
+  isRepackSelected?: boolean;
   repackedSmallBags?: number | '';
   repackedBigBags?: number | '';
   repackedQuantity?: number | '';
+  repackBagPrice?: number | '';
+  repackSeasonalBagPrice?: number | '';
+  repackMonthlyBagPrice?: number | '';
   referenceWeight?: number | '';
   partyMark: string;
+  idempotencyKey?: string;
 }) {
   const conf = params.isHybrid ? {
     sourceBagCategory: params.sourceBagCategory || undefined,
@@ -112,14 +127,21 @@ export function buildTransferExecutionArgs(params: {
   } : typeof params.confirmedSmallBags === 'number' && typeof params.confirmedBigBags === 'number'
     ? { confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags } : undefined;
 
-  const repack = {
+  const isRepack = params.isRepackSelected;
+  const includeRepackCounts = isRepack !== false;
+  const repack: TransferRepackArg = {
     destinationChamber: params.destinationChamber.trim(),
     resultingBagType: params.resultingBagType,
-    repackedSmallBags: params.resultingBagType === 'Hybrid' ? undefined : (typeof params.repackedSmallBags === 'number' ? params.repackedSmallBags : undefined),
-    repackedBigBags: params.resultingBagType === 'Hybrid' ? undefined : (typeof params.repackedBigBags === 'number' ? params.repackedBigBags : undefined),
-    repackedQuantity: params.resultingBagType === 'Hybrid' ? (typeof params.repackedQuantity === 'number' ? params.repackedQuantity : undefined) : undefined,
+    ...(isRepack !== undefined ? { isRepackSelected: isRepack } : {}),
+    repackedSmallBags: includeRepackCounts && params.resultingBagType !== 'Hybrid' && typeof params.repackedSmallBags === 'number' ? params.repackedSmallBags : undefined,
+    repackedBigBags: includeRepackCounts && params.resultingBagType !== 'Hybrid' && typeof params.repackedBigBags === 'number' ? params.repackedBigBags : undefined,
+    repackedQuantity: includeRepackCounts && params.resultingBagType === 'Hybrid' && typeof params.repackedQuantity === 'number' ? params.repackedQuantity : undefined,
+    ...(includeRepackCounts && typeof params.repackBagPrice === 'number' && params.repackBagPrice > 0 ? { repackBagPrice: params.repackBagPrice } : {}),
+    ...(includeRepackCounts && typeof params.repackSeasonalBagPrice === 'number' && params.repackSeasonalBagPrice > 0 ? { repackSeasonalBagPrice: params.repackSeasonalBagPrice } : {}),
+    ...(includeRepackCounts && typeof params.repackMonthlyBagPrice === 'number' && params.repackMonthlyBagPrice > 0 ? { repackMonthlyBagPrice: params.repackMonthlyBagPrice } : {}),
     referenceWeight: typeof params.referenceWeight === 'number' && params.referenceWeight > 0 ? params.referenceWeight : undefined,
     partyMark: params.partyMark.trim() || undefined,
+    ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
   };
 
   return { conf, repack };

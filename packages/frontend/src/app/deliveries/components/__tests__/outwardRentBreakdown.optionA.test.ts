@@ -7,6 +7,7 @@ import {
 import {
   formatSeasonalBreakdownRows,
 } from '../outwardRentBreakdown.helper';
+import { buildOutwardBreakdownState } from '../outwardRentBreakdownRows.helper';
 
 describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot Scenario)', () => {
   // Exact scenario from the user screenshot:
@@ -103,6 +104,52 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
     // Grand total sum
     const grandTotal = rows.reduce((sum, r) => sum + r.amount, 0);
     expect(grandTotal).toBe(1065);
+  });
+
+  it('resolves GRN #0006 inclusive billing without double-charging hamali (₹840 net + ₹40 hamali = ₹880)', () => {
+    const state = buildOutwardBreakdownState({
+      rentType: 'Seasonal',
+      inwardDate: '2025-04-17',
+      deliveryDate: '2026-12-03',
+      smallBags: 1,
+      bigBags: 1,
+      bagType: 'S+B',
+      seasonalRates: { small: 135, big: 225 },
+      monthlyRates: { small: 40, big: 60 },
+      totalRent: 880,
+      hamaliRate: 20,
+    });
+    expect(state.storageRent).toBe(880);
+    expect(state.netStorageRent).toBe(840);
+    expect(state.hamaliAmount).toBe(40);
+    expect(state.additionalHamaliAmount).toBe(0);
+    expect(state.totalAmount).toBe(880);
+    expect(state.rows.some((r) => r.id === 'hamali-charges')).toBe(false);
+  });
+
+  it('resolves Monthly Hybrid inclusive billing without double-charging hamali (₹65 net + ₹25 hamali = ₹90)', () => {
+    const state = buildOutwardBreakdownState({
+      rentType: 'Monthly',
+      inwardDate: '2026-01-01',
+      deliveryDate: '2026-02-15',
+      smallBags: 1,
+      bigBags: 0,
+      bagType: 'Hybrid',
+      bagCategory: 'Hybrid',
+      monthlyBagPrice: 45,
+      seasonalRates: { small: 0, big: 0 },
+      monthlyRates: { small: 45, big: 45 },
+      rentMonths: 2,
+      totalRent: 90,
+      hamaliRate: 25,
+    });
+    expect(state.storageRent).toBe(90);
+    expect(state.netStorageRent).toBe(65);
+    expect(state.hamaliAmount).toBe(25);
+    expect(state.additionalHamaliAmount).toBe(0);
+    expect(state.totalAmount).toBe(90);
+    expect(state.rows).toHaveLength(1);
+    expect(state.rows[0].amount).toBe(90);
   });
 });
 

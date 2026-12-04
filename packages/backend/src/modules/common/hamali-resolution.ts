@@ -1,6 +1,6 @@
 import {
   calculateHamaliAmount,
-  resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
   type CommodityHamaliConfig,
   type ExtensionPeriod,
 } from '@cold-storage/contracts';
@@ -19,16 +19,7 @@ import {
  */
 
 export type HamaliCommodityConfig = CommodityHamaliConfig;
-
-export function resolveEffectiveHamaliRate(
-  inputOverride: number | null | undefined,
-  commodity: HamaliCommodityConfig | null | undefined,
-): number {
-  if (inputOverride !== null && inputOverride !== undefined) {
-    return inputOverride;
-  }
-  return resolveCommodityHamaliRate(commodity);
-}
+export { resolveEffectiveHamaliRate };
 
 /**
  * Full inward Hamali for a GRN's intake bag count.

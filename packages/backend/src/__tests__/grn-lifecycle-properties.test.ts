@@ -47,10 +47,10 @@ describe('GRN lifecycle properties: cumulative, concurrency, frozen dates', () =
   const auth = () => ({ Authorization: `Bearer ${adminToken}` });
 
   it('three-way split conserves rent, hamali and stock exactly', async () => {
-    const gid = await seedGrn({ facilityId: FAC, customerId: cust, customerName: 'Props Farmer', commodityId: hamCmd, commodityName: 'Ham Potato', chamber: 'CH-01', bags: 100, bagType: 'S', smallBags: 100, bigBags: 0, rentType: 'Seasonal', rentAmount: 1000, grnNumber: '0701', date: new Date('2026-06-01') });
-    // Hamali pool 100 x Rs 4 = Rs 400; rent 100 x Rs 10 = Rs 1000.
-    // 30 bags -> 300 rent + 120 hamali = 420; 40 bags -> 400 + 160 = 560.
-    const expected = [420, 420, 560];
+    const gid = await seedGrn({ facilityId: FAC, customerId: cust, customerName: 'Props Farmer', commodityId: hamCmd, commodityName: 'Ham Potato', chamber: 'CH-01', bags: 100, bagType: 'S', smallBags: 100, bigBags: 0, rentType: 'Seasonal', rentAmount: 0, grnNumber: '0701', date: new Date('2026-06-01') });
+    // Inclusive seasonal rate ₹10/bag includes ₹4/bag hamali:
+    // 30 bags -> 300, 30 bags -> 300, 40 bags -> 400 (total 1,000 = 600 net + 400 hamali).
+    const expected = [300, 300, 400];
     let n = 0;
     for (const [qty, gp] of [[30, 'GP-7101'], [30, 'GP-7102'], [40, 'GP-7103']] as const) {
       const res = await request(app).post(`/api/facilities/${FAC}/deliveries`).set(auth()).send({
@@ -64,9 +64,8 @@ describe('GRN lifecycle properties: cumulative, concurrency, frozen dates', () =
     const txns = await InventoryTransactionModel.find({ facilityId: FAC, grnId: gid, transactionType: 'OUTWARD_DELIVERY' }).lean().exec();
     expect(txns.reduce((s, t) => s + t.smallQuantity + t.bigQuantity, 0)).toBe(100);
     const sum = await request(app).get(`/api/facilities/${FAC}/rent/grn/${gid}`).set(auth());
-    // Rent 1000 + hamali 400 collected across parts; 1400 due, 0 paid.
-    expect(sum.body.totalDue).toBe(1400);
-    expect(sum.body.remainingBalance).toBe(1400);
+    expect(sum.body.totalDue).toBe(1000);
+    expect(sum.body.remainingBalance).toBe(1000);
   });
 
   it('concurrent oversell with distinct keys delivers at most the inward stock', async () => {

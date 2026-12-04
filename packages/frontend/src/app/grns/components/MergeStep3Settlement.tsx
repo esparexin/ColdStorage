@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { DollarSign } from 'lucide-react';
-import type { Commodity, Grn, RentSummaryDto } from '@cold-storage/contracts';
+import { resolveMovementBillingClassification, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
@@ -66,8 +66,16 @@ export function MergeStep3Settlement({
         {selectedSources.map((source) => {
           const conf = sourceConfirmations[source.id];
           const summary = sourceRentSummaries?.[source.id];
-          const { seasonalRates, monthlyRates, rentCalc, isSettled, livePeriodLabel } = deriveStep3SourceContext({
+          const { seasonalRates, monthlyRates, rentCalc, livePeriodLabel } = deriveStep3SourceContext({
             source, targetGrnDate: targetGrn.date, conf, summary, movementDate, commodities, commodityHamaliRate,
+          });
+          const billing = resolveMovementBillingClassification({
+            isCompositionVerified: source.isCompositionVerified,
+            bagType: source.bagType,
+            hamaliSnapshotAmount: source.hamaliAmount,
+            computedHamaliAmount: rentCalc.hamaliAmount,
+            totalBillAmount: rentCalc.totalAmountToPay,
+            totalPaid: summary?.totalPaid ?? 0,
           });
 
           return (
@@ -81,10 +89,9 @@ export function MergeStep3Settlement({
                 rightBadges={
                   <>
                     <Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>
-                    <Badge variant={source.hamaliAmount != null ? 'success' : rentCalc.hamaliAmount > 0 ? 'warning' : 'neutral'}>
-                      {source.hamaliAmount != null ? `Inward Hamali: Generated (₹${rentCalc.hamaliAmount})` : rentCalc.hamaliAmount > 0 ? `Inward Hamali: Billed on Merge (₹${rentCalc.hamaliAmount})` : 'Inward Hamali: Exempt'}
-                    </Badge>
-                    <Badge variant={isSettled ? 'success' : 'neutral'}>{isSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}</Badge>
+                    <Badge variant={billing.lotBadgeVariant}>{billing.lotBadgeLabel}</Badge>
+                    <Badge variant={billing.hamaliBadgeVariant}>{billing.hamaliBadgeLabel}</Badge>
+                    <Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>
                   </>
                 }
               />
@@ -103,7 +110,8 @@ export function MergeStep3Settlement({
                 seasonalRates={seasonalRates}
                 monthlyRates={monthlyRates}
                 totalRent={rentCalc.totalRent}
-                hamaliRate={commodityHamaliRate}
+                hamaliRate={rentCalc.hamaliRate}
+                currentCommodityHamaliRate={commodityHamaliRate}
                 excludePeriodKeys={rentCalc.excludePeriodKeys}
                 grnNumber={source.grnNumber}
                 livePeriodLabel={livePeriodLabel}

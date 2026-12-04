@@ -75,15 +75,17 @@ export function GrnSortingModal({
           <GrnSortingStep2Success
             facilityId={facilityId}
             repackResult={repackResult}
-            onDone={onClose}
+            onDone={handleClose}
           />
         ) : activeStep === 1 ? (
           <GrnSortingStep1Confirm
+            facilityId={facilityId}
             grn={currentGrn}
             commodity={commodity}
             submitting={submitting}
             onConfirmAndBill={handleConfirmAndBill}
             sortingResult={sortingResult}
+            onFinishSorting={handleClose}
             onProceedToRepack={() => setActiveStep(2)}
           />
         ) : (

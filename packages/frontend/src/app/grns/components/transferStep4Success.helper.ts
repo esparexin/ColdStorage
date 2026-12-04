@@ -6,10 +6,6 @@ export function resolveTransferDocumentUrl(facilityId: string, movementId: strin
   return `/api/facilities/${encodeURIComponent(facilityId)}/documents/transfer-deed/${encodeURIComponent(movementId)}`;
 }
 
-export function formatTransferReceiptTitle(invoiceNumber?: string | null): string {
-  return invoiceNumber ? `#${invoiceNumber}` : 'Pending Assignment';
-}
-
 export function formatTransferStockSummary(
   totalBags: number,
   resultingBagType?: string | null,

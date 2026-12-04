@@ -3,7 +3,10 @@ import {
   calculateNetRentAmount,
   calculateOutwardSeasonalBreakdown,
   deriveNetStorageRate,
+  formatInwardAgreedHamaliNotice,
   resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
+  resolveInclusiveBillingBreakdown,
   splitInclusiveRate,
 } from '../index.js';
 
@@ -204,6 +207,43 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
 
     it('returns 0 when commodity explicitly sets isHamaliApplicable to false', () => {
       expect(resolveCommodityHamaliRate({ isHamaliApplicable: false, hamaliRate: 25 }, 15)).toBe(0);
+    });
+  });
+
+  describe('resolveInclusiveBillingBreakdown', () => {
+    it('extracts embedded hamali for GRN #0006 without double-charging (840 net + 40 hamali = 880)', () => {
+      const bd = calculateOutwardSeasonalBreakdown({
+        inwardDate: '2025-04-17',
+        deliveryDate: '2026-12-03',
+        smallBags: 1,
+        bigBags: 1,
+        seasonalRates: { small: 135, big: 225 },
+        monthlyRates: { small: 40, big: 60 },
+        hamaliRate: 20,
+      });
+      expect(bd.totalRent).toBe(880);
+      expect(bd.netStorageRent).toBe(840);
+      expect(bd.includedHamaliAmount).toBe(40);
+      expect(bd.hamaliAmount).toBe(0);
+      expect(bd.totalAmount).toBe(880);
+    });
+
+    it('adds no extra hamali on inclusive Monthly periods (2 months * ₹45 = ₹90 total)', () => {
+      expect(resolveInclusiveBillingBreakdown({
+        grossRentTotal: 90, bags: 1, hamaliRate: 25, hasBilledStoragePeriod: true, isRatesInclusiveOfHamali: true,
+      })).toEqual({ netStorageRent: 65, inwardHamaliAmount: 25, additionalHamaliAmount: 0, totalAmount: 90 });
+    });
+  });
+
+  describe('resolveEffectiveHamaliRate & formatInwardAgreedHamaliNotice', () => {
+    it('prioritizes inward snapshot rate over updated commodity rate and formats simple notice', () => {
+      const agreed = resolveEffectiveHamaliRate(20, { isHamaliApplicable: true, hamaliRate: 25 });
+      expect(agreed).toBe(20);
+      expect(formatInwardAgreedHamaliNotice(agreed, 25)).toBe(
+        'Using inward agreed hamali rate (₹20/bag), not current commodity rate (₹25/bag).',
+      );
+      expect(formatInwardAgreedHamaliNotice(25, 25)).toBeNull();
+      expect(resolveEffectiveHamaliRate(null, { isHamaliApplicable: true, hamaliRate: 25 })).toBe(25);
     });
   });
 });

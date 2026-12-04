@@ -4,10 +4,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { grnService } from '../modules/grn/grn.service.js';
+import { rentService } from '../modules/rent/rent.service.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
 import {
@@ -40,6 +42,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await mongoose.connection.collection('rentpayments').deleteMany({});
+    await mongoose.connection.collection('deliverychallans').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'SRT', name: 'Sorting Facility' });
     customerId = await seedCustomer({ id: 'cust-srt-1', facilityId, name: 'Farmer Gopal' });
@@ -77,11 +80,16 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(resCount.status).toBe(400);
     expect(resCount.body.error).toContain('CONFIRMATION_MISMATCH');
 
-    // Mismatched bag type (operational mismatch: confirming Hybrid for S/B lot)
+    // Mismatched bag type on a verified S/B lot: confirming Hybrid is rejected
+    const verifiedGrnId = await seedGrn({
+      facilityId, customerId, customerName: 'Farmer Gopal', commodityId,
+      commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S/B',
+      smallBags: 60, bigBags: 40, rentType: 'Seasonal', rentAmount: 5000, grnNumber: 'GRN-26-27-0102V',
+    });
     const resType = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId, confirmedBagType: 'Hybrid', confirmedBags: 100 });
+      .send({ grnId: verifiedGrnId, confirmedBagType: 'Hybrid', confirmedBags: 100 });
     expect(resType.status).toBe(400);
     expect(resType.body.error).toContain('CONFIRMATION_MISMATCH');
 
@@ -115,7 +123,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(updated?.bagType).toBe('S/B');
   });
 
-  it('completes full workflow: sorting confirms, repacking preserves bags 1:1, and recalculates prospective rent', async () => {
+  it('completes full workflow: sorting confirms, repacking edits composition, issues del-rpk- bill, and recalculates prospective rent', async () => {
     const grnId = await createTestGrn('GRN-26-27-0104', 3000);
 
     // Step 1: Sorting confirms lot (active season debt excluded from Step 1)
@@ -136,69 +144,39 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(sortRes.body.billedAmount).toBe(0);
     expect(sortRes.body.receiptNumber).toBeUndefined();
 
-    // Step 2: Repacking fails if repacked bags do not equal source stock (1:1 preservation)
-    const failRepackRes = await request(app)
+    // Step 2: Validation blocks 0-bag repack even when isCustomerAgreed is false
+    const failZeroRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         grnId,
+        isCustomerAgreed: false,
         resultingBagType: 'S/B',
         destinationChamber: 'CH-09',
-        repackedSmallBags: 60,
-        repackedBigBags: 35, // 95 vs 100
-        remarks: 'Should fail 1:1 check',
+        repackedSmallBags: 0,
+        repackedBigBags: 0,
+        remarks: 'Should reject zero bags even without hamali',
       });
-    expect(failRepackRes.status).toBe(400);
-    expect(failRepackRes.body.error).toContain('EXACT_PRESERVATION_REQUIRED');
+    expect(failZeroRes.status).toBe(400);
 
-    // Step 2: Repacking fails if bag type is mutated (S/B -> Hybrid)
-    const failTypeRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        resultingBagType: 'Hybrid',
-        destinationChamber: 'CH-09',
-        repackedQuantity: 100,
-        remarks: 'Attempt bag type mutation',
-      });
-    expect(failTypeRes.status).toBe(400);
-    expect(failTypeRes.body.error).toContain('EXACT_PRESERVATION_REQUIRED');
+    // Step 2: Repacking into S/B (60 small + 40 big = 100 bags) issues actionable del-rpk- bill
+    const repackRes = await request(app).post(`/api/facilities/${facilityId}/internal-movements/repack`).set('Authorization', `Bearer ${adminToken}`).send({
+      grnId, resultingBagType: 'S/B', destinationChamber: 'CH-09', repackedSmallBags: 60, repackedBigBags: 40,
+      referenceWeight: 5000, remarks: 'Sorted and repacked for cold room storage',
+    });
 
-    // Step 2: Repacking fails if composition is altered (70S + 30B vs confirmed 60S + 40B)
-    const failCompRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        resultingBagType: 'S/B',
-        destinationChamber: 'CH-09',
-        repackedSmallBags: 70,
-        repackedBigBags: 30,
-        remarks: 'Attempt composition alteration',
-      });
-    expect(failCompRes.status).toBe(400);
-    expect(failCompRes.body.error).toContain('EXACT_PRESERVATION_REQUIRED');
-
-    // Step 2: Repacking into S/B with exact 1:1 preservation (60 small + 40 big = 100 bags)
-    const repackRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        resultingBagType: 'S/B',
-        destinationChamber: 'CH-09',
-        repackedSmallBags: 60,
-        repackedBigBags: 40,
-        referenceWeight: 5000,
-        remarks: 'Sorted and repacked for cold room storage',
-      });
-
-    expect(repackRes.status).toBe(200);
+    expect(repackRes.status, JSON.stringify(repackRes.body)).toBe(200);
     expect(repackRes.body.success).toBe(true);
     expect(repackRes.body.repackVariance).toBe(0);
-    // Hamali: 100 repacked bags * 4 = 400
+    // Hamali: 100 repacked bags * 4 = 400 + actionable del-rpk- challan
     expect(repackRes.body.hamaliCharge).toBe(400);
+    expect(repackRes.body.repackDeliveryId).toMatch(/^del-rpk-/);
+    expect(repackRes.body.repackChallanNumber).toBeDefined();
+
+    const rpkChallan = await DeliveryChallanModel.findOne({ id: repackRes.body.repackDeliveryId }).lean().exec();
+    expect(rpkChallan?.rentCharge).toBe(400);
+    const rentSummary = await rentService.getRentSummary(facilityId, grnId);
+    expect(rentSummary.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-') && b.rentCharge === 400 && b.rentPaymentStatus === 'Not Settled')).toBe(true);
 
     // Verify GRN document state: prospective rent recalculated for continuing subscription (100 * 30 = 3000)
     const grn = await GrnModel.findOne({ id: grnId }).lean().exec();
@@ -234,5 +212,31 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(entity?.bags).toBe(100);
     expect(entity?.closingBags).toBe(100);
     expect(entity?.netDeliveredBags).toBe(0);
+  });
+
+  it('supports editable repacked variance and S/B -> Hybrid conversion with del-rpk- billing', async () => {
+    const grnId = await createTestGrn('GRN-26-27-0105', 3000);
+    await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 });
+
+    const repackRes = await request(app).post(`/api/facilities/${facilityId}/internal-movements/repack`).set('Authorization', `Bearer ${adminToken}`).send({
+      grnId, resultingBagType: 'Hybrid', destinationChamber: 'CH-05', repackedQuantity: 90,
+      repackSeasonalBagPrice: 35, repackMonthlyBagPrice: 6, remarks: 'Sorted damaged bags and rebagged into 90 Hybrid bags',
+    });
+
+    expect(repackRes.status, JSON.stringify(repackRes.body)).toBe(200);
+    expect(repackRes.body.repackVariance).toBe(-10);
+    expect(repackRes.body.hamaliCharge).toBe(360);
+    expect(repackRes.body.repackDeliveryId).toMatch(/^del-rpk-/);
+
+    const updated = await GrnModel.findOne({ id: grnId }).lean().exec();
+    expect(updated?.bagType).toBe('Hybrid');
+    expect(updated?.bags).toBe(90);
+    expect(updated?.smallBags).toBe(0);
+    expect(updated?.bigBags).toBe(0);
+    expect(updated?.smallBagPrice).toBe(35);
+    expect(updated?.bigBagPrice).toBe(6);
   });
 });

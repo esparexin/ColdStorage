@@ -63,12 +63,12 @@ export function TransferSummaryStrip({
         <span className={styles.metaLabel}>Rent State</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
           <span className={styles.metaValue}>
-            {isUnbilled
+            {isUnbilled && pendingAmount === 0
               ? '₹0 due (At Outward / Dynamic)'
               : `₹${totalPaid.toLocaleString('en-IN')} paid / ₹${pendingAmount.toLocaleString('en-IN')} due`}
           </span>
-          <Badge variant={isUnbilled ? 'neutral' : pendingAmount > 0 ? 'warning' : 'success'}>
-            {rentLoading ? '...' : isUnbilled ? 'Unbilled' : pendingAmount > 0 ? 'Pending Dues' : 'Settled'}
+          <Badge variant={isUnbilled && pendingAmount === 0 ? 'neutral' : pendingAmount > 0 ? 'warning' : 'success'}>
+            {rentLoading ? '...' : isUnbilled && pendingAmount === 0 ? 'Unbilled' : pendingAmount > 0 ? 'Pending Dues' : 'Settled'}
           </Badge>
         </div>
       </div>

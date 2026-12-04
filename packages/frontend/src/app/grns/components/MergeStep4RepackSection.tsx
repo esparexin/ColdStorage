@@ -2,10 +2,10 @@
 
 import React from 'react';
 import { Layers } from 'lucide-react';
-import type { OperationalBagType, RentType } from '@cold-storage/contracts';
-import { Button, Input } from '@/components/ui';
+import { REPACK_DECISION_COPY, type OperationalBagType, type RentType } from '@cold-storage/contracts';
+import { Input } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
-import { MergeRepackBagInputs } from './MergeRepackBagInputs';
+import { RepackingHamaliSection } from './RepackingHamaliSection';
 import styles from './InternalMovementModal.module.css';
 import lotStyles from './MergeLotCard.module.css';
 
@@ -35,8 +35,8 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
-    referenceWeight, onReferenceWeightChange, repackHamaliCharge,
-    actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
+    referenceWeight, onReferenceWeightChange,
+    commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
     targetBigRate, submitting, targetGrnRentType, totalConsolidatedBags, targetGrnNumber,
   } = props;
 
@@ -49,70 +49,36 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         </span>
       </div>
 
-      <div className={lotStyles.repackSectionCol}>
-        <span className={lotStyles.sectionLabelXs}>Repacking Hamali Generation *</span>
-        <div className={lotStyles.flexRowGap2}>
-          <Button type="button" size="sm" variant={repackMode ? 'primary' : 'outline'} onClick={() => onRepackModeChange?.(true)} disabled={submitting}>
-            Generate Hamali Charge
-          </Button>
-          <Button type="button" size="sm" variant={!repackMode ? 'primary' : 'outline'} onClick={() => onRepackModeChange?.(false)} disabled={submitting}>
-            Do Not Generate Now
-          </Button>
-        </div>
-        {repackMode && (
-          <Banner
-            message="Repacking Hamali charge will be generated now on confirmed repacked bags. Once billed, it will not be charged again during Outward Delivery, Merge, Sorting, or Ownership Transfer."
-            id="generate-merge-hamali-banner"
-          />
-        )}
-      </div>
+      {repackMode && (
+        <Banner message={REPACK_DECISION_COPY.generateBanner} id="generate-merge-hamali-banner" />
+      )}
 
-      <div className={lotStyles.repackFieldsCol}>
-        {repackMode && (
-          <MergeRepackBagInputs
-            repackBagType={repackBagType}
-            onRepackBagTypeChange={onRepackBagTypeChange}
-            repackSmall={repackSmall}
-            onRepackSmallChange={onRepackSmallChange}
-            repackBig={repackBig}
-            onRepackBigChange={onRepackBigChange}
-            repackQuantity={repackQuantity}
-            onRepackQuantityChange={onRepackQuantityChange}
-            repackSeasonalBagPrice={repackSeasonalBagPrice}
-            onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
-            repackMonthlyBagPrice={repackMonthlyBagPrice}
-            onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
-            targetSmallRate={targetSmallRate}
-            targetBigRate={targetBigRate}
-            targetGrnRentType={targetGrnRentType}
-            submitting={submitting}
-          />
-        )}
-
-        <div className={lotStyles.flexRowGap2}>
-          <div className={lotStyles.summaryStatBox}>
-            <span>New Bags On GRN #{targetGrnNumber || storageMark}:</span>
-            <strong style={{ color: 'var(--color-primary-text)' }}>
-              {repackMode
-                ? `${actualRepackedBags} Bags${repackBagType === 'S/B' && typeof repackSmall === 'number' && typeof repackBig === 'number' ? ` (${repackSmall} Small, ${repackBig} Big)` : ''}, ${repackBagType}`
-                : `${totalConsolidatedBags ?? props.totalSourceBags} Bags`}
-            </strong>
-          </div>
-
-          <div className={`${lotStyles.summaryStatBox} ${lotStyles.summaryStatMuted}`}>
-            <span>Repacking Hamali charges:</span>
-            {repackMode && repackHamaliCharge > 0 ? (
-              <span>
-                <strong style={{ color: 'var(--color-text-primary)' }}>₹{repackHamaliCharge}</strong> ({actualRepackedBags} bags @ ₹{commodityHamaliRate}/bag)
-              </span>
-            ) : (
-              <span style={{ color: 'var(--color-text-muted)' }}>
-                {repackMode ? '₹0 (Exempt / ₹0 Commodity Rate)' : '₹0 (Not Generated Now)'}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+      <RepackingHamaliSection
+        repackMode={repackMode}
+        onRepackModeChange={onRepackModeChange}
+        repackBagType={repackBagType}
+        onRepackBagTypeChange={onRepackBagTypeChange}
+        repackSmall={repackSmall}
+        onRepackSmallChange={onRepackSmallChange}
+        repackBig={repackBig}
+        onRepackBigChange={onRepackBigChange}
+        repackQuantity={repackQuantity}
+        onRepackQuantityChange={onRepackQuantityChange}
+        repackSeasonalBagPrice={repackSeasonalBagPrice}
+        onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
+        repackMonthlyBagPrice={repackMonthlyBagPrice}
+        onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+        targetSmallRate={targetSmallRate}
+        targetBigRate={targetBigRate}
+        targetGrnRentType={targetGrnRentType}
+        nonRepackBags={totalConsolidatedBags ?? props.totalSourceBags}
+        commodityHamaliRate={commodityHamaliRate}
+        grnNumber={targetGrnNumber || storageMark}
+        submitting={submitting}
+        showBanner={false}
+        stockLabelPrefix="New Bags On GRN"
+        hamaliLabel="Repacking Hamali charges:"
+      />
 
       <div className={lotStyles.repackRowTop}>
         <div className={lotStyles.flex1}>

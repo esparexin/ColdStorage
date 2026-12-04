@@ -97,8 +97,6 @@ describe('Document Builder Split & Settlement Helpers (Unit)', () => {
         bigBags: 20,
         bagType: 'S/B',
         isHybrid: false,
-        transferFeeCharged: 0,
-        feePayer: null,
         repackHamaliCharge: 0,
         repackHamaliRate: 0,
         repackHamaliBags: 0,

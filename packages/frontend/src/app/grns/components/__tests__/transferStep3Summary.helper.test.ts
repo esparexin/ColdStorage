@@ -141,6 +141,27 @@ describe('transferStep3Summary.helper', () => {
       expect(args.repack.repackedQuantity).toBe(50);
       expect(args.repack.repackedSmallBags).toBeUndefined();
     });
+
+    it('omits repack counts and sends isRepackSelected=false + idempotencyKey when deferred', () => {
+      const args = buildTransferExecutionArgs({
+        isHybrid: false,
+        remainingBags: 100,
+        confirmedSmallBags: 60,
+        confirmedBigBags: 40,
+        destinationChamber: 'CH-02',
+        resultingBagType: 'S/B',
+        isRepackSelected: false,
+        repackedSmallBags: 70,
+        repackedBigBags: 30,
+        partyMark: 'KSN-99',
+        idempotencyKey: 'trf-idem-1',
+      });
+
+      expect(args.repack.isRepackSelected).toBe(false);
+      expect(args.repack.repackedSmallBags).toBeUndefined();
+      expect(args.repack.repackedBigBags).toBeUndefined();
+      expect(args.repack.idempotencyKey).toBe('trf-idem-1');
+    });
   });
 });
 

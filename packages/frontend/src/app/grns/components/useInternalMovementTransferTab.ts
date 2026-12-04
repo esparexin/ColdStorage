@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   clampBagAllocation, isHybridBagCategory, resolveStoredCompositionVerified, toOperationalBagType,
   type Commodity, type Customer, type Grn, type OutwardBagCategory, type TransferPaymentDecision,
@@ -13,13 +13,10 @@ import { validateTransferConfirmation, validateTransferStep1, validateTransferSu
 import { resolveCandidateTransferees } from './transferCandidateCustomer.helper';
 import { resolveInitialHybridTransferRates, resolveTransferRates } from './transferRentRates.helper';
 import { computeTransferTabRentState } from './transferRentAssessment.helper';
+import { useMergeRepackForm } from './useMergeRepackForm';
 
 export interface UseInternalMovementTransferTabProps {
-  currentGrn: Grn;
-  facilityId: string;
-  customers: Customer[];
-  commodities?: Commodity[];
-  onExecuteTransfer: ExecuteTransferFn;
+  currentGrn: Grn; facilityId: string; customers: Customer[]; commodities?: Commodity[]; onExecuteTransfer: ExecuteTransferFn;
 }
 
 export function useInternalMovementTransferTab({
@@ -29,25 +26,19 @@ export function useInternalMovementTransferTab({
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [newCustomerId, setNewCustomerId] = useState('');
   const [createdCustomers, setCreatedCustomers] = useState<Customer[]>([]);
-  const [movementDate] = useState(new Date().toISOString().slice(0, 10));
+  const [movementDate, setMovementDate] = useState(new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState('');
   const [remarks, setRemarks] = useState('');
   const [decision, setDecision] = useState<TransferPaymentDecision>('AGREED_PENDING');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef<string>(globalThis.crypto?.randomUUID?.() ?? `trf-${Date.now()}`);
 
   const remainingBags = currentGrn.closingBags ?? currentGrn.bags;
   const isVerified = resolveStoredCompositionVerified(currentGrn);
   const autoComp = useMemo(() => deriveAutoInheritedBagComposition([currentGrn], remainingBags), [currentGrn, remainingBags]);
-  const [confirmedSmallBags, setConfirmedSmallBags] = useState<number | ''>(
-    isVerified && typeof autoComp.smallBags === 'number' ? autoComp.smallBags : '',
-  );
-  const [confirmedBigBags, setConfirmedBigBags] = useState<number | ''>(
-    isVerified && typeof autoComp.bigBags === 'number' ? autoComp.bigBags : '',
-  );
-
-  const clampConfirmedBag = (
-    val: number | '', other: number | '', setSelf: (v: number | '') => void, setOther: (v: number | '') => void,
-  ) => {
+  const [confirmedSmallBags, setConfirmedSmallBags] = useState<number | ''>(isVerified && typeof autoComp.smallBags === 'number' ? autoComp.smallBags : '');
+  const [confirmedBigBags, setConfirmedBigBags] = useState<number | ''>(isVerified && typeof autoComp.bigBags === 'number' ? autoComp.bigBags : '');
+  const clampConfirmedBag = (val: number | '', other: number | '', setSelf: (v: number | '') => void, setOther: (v: number | '') => void) => {
     if (val === '') { setSelf(''); return; }
     const clamped = clampBagAllocation(val, typeof other === 'number' ? other : 0, remainingBags);
     setSelf(clamped);
@@ -60,79 +51,79 @@ export function useInternalMovementTransferTab({
   const [sourceBagPrice, setSourceBagPrice] = useState<number | ''>(initialHybridRates.bagPrice);
   const [sourceSeasonalBagPrice, setSourceSeasonalBagPrice] = useState<number | ''>(initialHybridRates.seasonalBagPrice);
   const [sourceMonthlyBagPrice, setSourceMonthlyBagPrice] = useState<number | ''>(initialHybridRates.monthlyBagPrice);
+  const repack = useMergeRepackForm(false, currentGrn.chamber || '', currentGrn.partyMark || '');
 
   const handleSourceBagCategoryChange = (nextCategory: OutwardBagCategory) => {
     setSourceBagCategory(nextCategory);
     if (!isHybridBagCategory(nextCategory)) {
       setSourceBagPrice(''); setSourceSeasonalBagPrice(''); setSourceMonthlyBagPrice('');
+    } else if (!sourceSeasonalBagPrice && !sourceMonthlyBagPrice && !sourceBagPrice) {
+      const defaults = resolveInitialHybridTransferRates({ ...currentGrn, bagType: 'Hybrid' }, commodity);
+      setSourceBagPrice(defaults.bagPrice); setSourceSeasonalBagPrice(defaults.seasonalBagPrice); setSourceMonthlyBagPrice(defaults.monthlyBagPrice);
     }
   };
-
-  const handleSourceSeasonalPriceChange = (val: number | '') => {
-    setSourceSeasonalBagPrice(val);
-    setSourceBagPrice(val);
-  };
-
   const { rentSummary, rentLoading, refreshRentGate } = useRentGate();
   useEffect(() => { void refreshRentGate(facilityId, currentGrn.id); }, [facilityId, currentGrn.id, refreshRentGate]);
 
-  const candidateCustomers = useMemo(
-    () => resolveCandidateTransferees(customers, currentGrn.customerId, createdCustomers),
-    [customers, currentGrn.customerId, createdCustomers],
-  );
+  const candidateCustomers = useMemo(() => resolveCandidateTransferees(customers, currentGrn.customerId, createdCustomers), [customers, currentGrn.customerId, createdCustomers]);
   const selectedNewCustomer = useMemo(() => candidateCustomers.find((c) => c.id === newCustomerId), [candidateCustomers, newCustomerId]);
   const isUnverified = !isVerified;
   const isHybrid = isHybridBagCategory(sourceBagCategory);
   const { seasonalRates, monthlyRates } = useMemo(() => resolveTransferRates(currentGrn, commodity), [currentGrn, commodity]);
+  const rentState = useMemo(() => computeTransferTabRentState({
+    currentGrn, commodity, sourceBagCategory, remainingBags, sourceBagPrice,
+    sourceSeasonalBagPrice, sourceMonthlyBagPrice, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary,
+  }), [currentGrn, commodity, sourceBagCategory, remainingBags, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary]);
 
-  const rentState = useMemo(
-    () => computeTransferTabRentState({
-      currentGrn, commodity, sourceBagCategory, remainingBags, sourceBagPrice,
-      sourceSeasonalBagPrice, sourceMonthlyBagPrice, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary,
-    }),
-    [currentGrn, commodity, sourceBagCategory, remainingBags, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary],
-  );
-
-  const runWithValidation = (err: string | null, onValid: () => void) => {
-    setValidationError(err);
-    if (!err) onValid();
-  };
-
-  const handleProceedToStep2 = () => runWithValidation(validateTransferStep1(newCustomerId, remainingBags), () => setStep(2));
-  const handleProceedToStep3 = () => runWithValidation(validateTransferConfirmation({
+  const step2ValidationError = useMemo(() => validateTransferConfirmation({
     remainingBags, confirmedSmallBags, confirmedBigBags, sourceBagCategory,
-    sourceQuantity: isHybrid ? remainingBags : undefined,
-    sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
-  }), () => setStep(3));
-  const handleProceedToStep4 = () => runWithValidation(validateTransferPayment(decision), () => setStep(4));
+    sourceQuantity: isHybrid ? remainingBags : undefined, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
+  }), [remainingBags, confirmedSmallBags, confirmedBigBags, sourceBagCategory, isHybrid, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice]);
+
+  const runWithValidation = (err: string | null, onValid: () => void) => { setValidationError(err); if (!err) onValid(); };
+  const handleProceedToStep2 = () => runWithValidation(validateTransferStep1(newCustomerId, remainingBags), () => setStep(2));
+  const handleProceedToStep3 = () => runWithValidation(step2ValidationError, () => setStep(3));
+  const handleProceedToStep4 = () => runWithValidation(validateTransferPayment(decision), () => {
+    repack.setRepackBagType(toOperationalBagType(sourceBagCategory));
+    if (isHybrid && !repack.repackSeasonalBagPrice && !repack.repackMonthlyBagPrice) {
+      repack.setRepackSeasonalBagPrice(sourceSeasonalBagPrice); repack.setRepackMonthlyBagPrice(sourceMonthlyBagPrice);
+    }
+    setStep(4);
+  });
   const handleTransferSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    runWithValidation(validateTransferSubmit(newCustomerId, remainingBags, reason), () => setShowConfirm(true));
+    runWithValidation(validateTransferSubmit(newCustomerId, remainingBags, reason, {
+      repackMode: repack.repackMode, repackBagType: repack.repackBagType, repackSmall: repack.repackSmall,
+      repackBig: repack.repackBig, repackQuantity: repack.repackQuantity, repackBagPrice: repack.repackBagPrice,
+      repackSeasonalBagPrice: repack.repackSeasonalBagPrice, repackMonthlyBagPrice: repack.repackMonthlyBagPrice,
+      destinationChamber: repack.destinationChamber,
+    }), () => setShowConfirm(true));
   };
-
   const doExecuteTransfer = async () => {
-    const { conf, repack } = buildTransferExecutionArgs({
+    const { conf, repack: repackArgs } = buildTransferExecutionArgs({
       isHybrid, sourceBagCategory, remainingBags, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
-      confirmedSmallBags, confirmedBigBags, destinationChamber: currentGrn.chamber || '',
-      resultingBagType: isHybrid ? 'Hybrid' : 'S/B', referenceWeight: currentGrn.totalBagsWeight ?? undefined,
-      partyMark: currentGrn.partyMark || '',
+      confirmedSmallBags, confirmedBigBags, destinationChamber: repack.destinationChamber || currentGrn.chamber || '',
+      resultingBagType: repack.repackMode ? repack.repackBagType : (isHybrid ? 'Hybrid' : 'S/B'),
+      isRepackSelected: repack.repackMode, repackedSmallBags: repack.repackSmall, repackedBigBags: repack.repackBig,
+      repackedQuantity: repack.repackQuantity, repackBagPrice: repack.repackBagPrice,
+      repackSeasonalBagPrice: repack.repackSeasonalBagPrice, repackMonthlyBagPrice: repack.repackMonthlyBagPrice,
+      referenceWeight: typeof repack.referenceWeight === 'number' ? repack.referenceWeight : (currentGrn.totalBagsWeight ?? undefined),
+      partyMark: repack.partyMark, idempotencyKey: idempotencyKeyRef.current,
     });
-    await onExecuteTransfer(
-      newCustomerId, movementDate, reason.trim(), remarks.trim() || undefined,
-      rentState.effectiveDue > 0 ? decision : undefined, undefined, conf, repack,
-    );
+    await onExecuteTransfer(newCustomerId, movementDate, reason.trim(), remarks.trim() || undefined,
+      rentState.effectiveDue > 0 ? decision : undefined, undefined, conf, repackArgs);
   };
 
   return {
-    step, setStep, showConfirm, setShowConfirm, newCustomerId, setNewCustomerId,
-    setCreatedCustomers, movementDate, reason, setReason, remarks, setRemarks,
-    decision, setDecision, validationError, remainingBags,
+    step, setStep, showConfirm, setShowConfirm, newCustomerId, setNewCustomerId, setCreatedCustomers,
+    movementDate, setMovementDate, reason, setReason, remarks, setRemarks, decision, setDecision,
+    validationError, remainingBags, commodity, isStep2Valid: step2ValidationError === null,
     confirmedSmallBags, setConfirmedSmallBags: (v: number | '') => clampConfirmedBag(v, confirmedBigBags, setConfirmedSmallBags, setConfirmedBigBags),
     confirmedBigBags, setConfirmedBigBags: (v: number | '') => clampConfirmedBag(v, confirmedSmallBags, setConfirmedBigBags, setConfirmedSmallBags),
     sourceBagCategory, setSourceBagCategory: handleSourceBagCategoryChange, sourceBagPrice, setSourceBagPrice,
-    sourceSeasonalBagPrice, setSourceSeasonalBagPrice: handleSourceSeasonalPriceChange, sourceMonthlyBagPrice, setSourceMonthlyBagPrice,
-    rentLoading, candidateCustomers, selectedNewCustomer, isUnverified, seasonalRates, monthlyRates,
-    ...rentState,
+    sourceSeasonalBagPrice, setSourceSeasonalBagPrice: (v: number | '') => { setSourceSeasonalBagPrice(v); setSourceBagPrice(v); },
+    sourceMonthlyBagPrice, setSourceMonthlyBagPrice, rentLoading, candidateCustomers, selectedNewCustomer,
+    isUnverified, seasonalRates, monthlyRates, repack, ...rentState,
     handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleTransferSubmit, doExecuteTransfer,
   };
 }

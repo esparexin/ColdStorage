@@ -4,8 +4,11 @@ import mongoose from 'mongoose';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { getGrnMovementHistory } from '../modules/common/grn-movement-history.js';
+import { readLedgerBalance } from '../modules/inventory/ledger-balance.js';
 import {
   connectToTestDatabase,
   disconnectTestDatabase,
@@ -38,6 +41,7 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await mongoose.connection.collection('rentpayments').deleteMany({});
+    await mongoose.connection.collection('deliverychallans').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'SVF', name: 'Sorting Unverified Facility' });
     customerId = await seedCustomer({ id: 'cust-svf-1', facilityId, name: 'Farmer Ravi' });
@@ -113,6 +117,38 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     expect(updated?.bigBags).toBe(35);
     expect(updated?.isCompositionVerified).toBe(true);
     expect(updated?.isSorted).toBe(true);
+
+    // Ledger split matches confirmed 65S / 35B and does not inflate netDeliveredBags
+    const bal = await readLedgerBalance(facilityId, grnId);
+    expect(bal.total).toBe(100);
+    expect(bal.smallBags).toBe(65);
+    expect(bal.bigBags).toBe(35);
+    const history = await getGrnMovementHistory(facilityId, grnId);
+    expect(history?.netDeliveredBags).toBe(0);
+  });
+
+  it('allows unverified S/B lot to confirm as Hybrid with rates without crashing GrnModel validation', async () => {
+    const grnId = await createUnverifiedGrn('GRN-26-27-0202H');
+    const res = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        grnId,
+        confirmedBagType: 'Hybrid',
+        confirmedBags: 100,
+        seasonalBagPrice: 48,
+        monthlyBagPrice: 8,
+      });
+
+    expect(res.status).toBe(200);
+    const updated = await GrnModel.findOne({ id: grnId }).lean().exec();
+    expect(updated?.bagType).toBe('Hybrid');
+    expect(updated?.smallBags).toBe(0);
+    expect(updated?.bigBags).toBe(0);
+    expect(updated?.smallBagPrice).toBe(48);
+    expect(updated?.bigBagPrice).toBe(8);
+    expect(updated?.isCompositionVerified).toBe(true);
+    expect(updated?.isSorted).toBe(true);
   });
 
   it('completes repacking with isCustomerAgreed: false yielding ₹0 hamali charge and clean reference bill', async () => {
@@ -144,5 +180,6 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
     expect(movement?.hamaliCharge).toBe(0);
     expect(movement?.sortingLaborCharge).toBe(0);
+    expect(await DeliveryChallanModel.countDocuments({ grnId, id: /^del-rpk-/ })).toBe(0);
   });
 });

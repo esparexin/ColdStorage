@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/ui';
 import { WizardStepper } from './WizardStepper';
 import { MergeConfirmSummary } from './MergeConfirmSummary';
 import { MergeWizardStepBody } from './MergeWizardStepBody';
+import { canNavigateMergeStep } from './mergeStepValidation.helper';
 import {
   useInternalMovementMergeTab,
   type UseInternalMovementMergeTabProps,
@@ -41,8 +42,15 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
         <WizardStepper
           steps={MERGE_GRN_STEPS}
           currentStep={merge.step}
-          onStepClick={(s) => merge.setStep(s as 1 | 2 | 3 | 4)}
-          canNavigateToStep={(s) => (s === 1 || merge.selectedSourceIds.length > 0)}
+          onStepClick={(s) => {
+            if (s === 2 && merge.step === 1) {
+              merge.handleProceedToStep2();
+              return;
+            }
+            merge.setValidationError(null);
+            merge.setStep(s as 1 | 2 | 3 | 4);
+          }}
+          canNavigateToStep={(s) => canNavigateMergeStep({ targetStep: s, targetGrnId: merge.targetGrnId, isTargetLoanHold: merge.isTargetLoanHold, targetGrn: merge.targetGrn, targetCurrentRemaining: merge.targetCurrentRemaining, selectedSourceIds: merge.selectedSourceIds, selectedSources: merge.selectedSources, sourceConfirmations: merge.sourceConfirmations, targetConfirmation: merge.targetConfirmation, movementDate: merge.movementDate })}
           disabled={submitting}
         />
         <MergeWizardStepBody

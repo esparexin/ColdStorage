@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  formatTransferReceiptTitle,
   formatTransferStockSummary,
   resolveTransferDocumentUrl,
 } from '../transferStep4Success.helper';
@@ -15,17 +14,6 @@ describe('transferStep4Success.helper', () => {
     it('handles special characters safely with URI encoding', () => {
       const url = resolveTransferDocumentUrl('fac/special#1', 'mov/batch 2');
       expect(url).toBe('/api/facilities/fac%2Fspecial%231/documents/transfer-deed/mov%2Fbatch%202');
-    });
-  });
-
-  describe('formatTransferReceiptTitle', () => {
-    it('returns prefixed number when invoice number is provided', () => {
-      expect(formatTransferReceiptTitle('TRF-INV-2026-0001')).toBe('#TRF-INV-2026-0001');
-    });
-
-    it('returns fallback label when invoice number is missing', () => {
-      expect(formatTransferReceiptTitle(null)).toBe('Pending Assignment');
-      expect(formatTransferReceiptTitle(undefined)).toBe('Pending Assignment');
     });
   });
 

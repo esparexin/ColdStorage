@@ -96,6 +96,7 @@ export function IssueDeliveryFormFields({
               fieldErrors={form.fieldErrors}
               rentSummary={form.rentSummary}
               hamaliRate={form.hamaliRate}
+              currentCommodityHamaliRate={form.currentCommodityHamaliRate}
             />
             <DeliveryTransportFields
               createDate={form.createDate}

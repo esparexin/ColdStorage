@@ -103,6 +103,7 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
       targetCurrentRemaining: 100,
       isTargetLiveSubscription: false,
       sourceConfirmations: {},
+      idempotencyKey: 'idem-ui-key-123',
       payloadParams: {
         repackMode: false, repackBagType: 'S/B', repackSmall: '', repackBig: '', repackQuantity: '',
         repackBagPrice: '', repackSeasonalBagPrice: '', repackMonthlyBagPrice: '',
@@ -117,5 +118,6 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
     expect(args[18]).toBe('CH-1');
     expect(args[26]).toBe('PM-1');
     expect(args[27]).toBe('1001');
+    expect(args[32]).toBe('idem-ui-key-123');
   });
 });

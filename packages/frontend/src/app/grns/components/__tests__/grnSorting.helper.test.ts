@@ -157,67 +157,48 @@ describe('grnSorting.helper', () => {
 
   describe('validateRepackOperation', () => {
     it('returns error when resulting bag type is not provided', () => {
-      const err = validateRepackOperation({ repackedSmallBags: 50, repackedBigBags: 50, remarks: 'Repacked' }, 100);
+      const err = validateRepackOperation({ repackedSmallBags: 50, repackedBigBags: 50, remarks: 'Repacked' });
       expect(err).toContain('select the resulting bag type');
     });
 
     it('returns error when repacked bags is zero or negative', () => {
-      // destinationChamber is now mandatory — supply a valid one so that the bag-count check fires
-      const err = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 0, repackedBigBags: 0, remarks: 'Zero bags' }, 100);
+      const err = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 0, repackedBigBags: 0, remarks: 'Zero bags' });
       expect(err).toContain('greater than zero');
     });
 
-    it('strictly enforces 1:1 bag preservation and rejects differing repacked counts', () => {
-      const errDiff = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 50, repackedBigBags: 45, remarks: 'Repacked lot' }, 100);
-      expect(errDiff).toContain('Exact 1:1 bag quantity preservation is required');
+    it('allows editable S/B repacked counts with variance via shared contracts SSOT', () => {
+      const validVariance = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 50, repackedBigBags: 45, remarks: 'Repacked lot' });
+      expect(validVariance).toBeNull();
 
-      const validExact = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 55, repackedBigBags: 45, remarks: 'Repacked lot' }, 100);
+      const validExact = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 55, repackedBigBags: 45, remarks: 'Repacked lot' });
       expect(validExact).toBeNull();
     });
 
     it('requires remarks with at least 3 characters', () => {
-      const err = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'ab' }, 100);
+      const err = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'ab' });
       expect(err).toContain('Remarks (minimum 3 characters)');
     });
 
     it('validates destination chamber is mandatory (missing or empty)', () => {
-      // Missing destinationChamber entirely
-      const errMissing = validateRepackOperation({ resultingBagType: 'S/B', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Repacked lot' }, 100);
-      expect(errMissing).toContain('Chamber');
+      const errMissing = validateRepackOperation({ resultingBagType: 'S/B', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Repacked lot' });
+      expect(errMissing?.toLowerCase()).toContain('chamber');
 
-      // Empty string destinationChamber
-      const errEmpty = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: '', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Repacked lot' }, 100);
-      expect(errEmpty).toContain('Chamber');
+      const errEmpty = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: '', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Repacked lot' });
+      expect(errEmpty?.toLowerCase()).toContain('chamber');
 
-      const validWithChamber = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-03', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Repacked lot' }, 100);
+      const validWithChamber = validateRepackOperation({ resultingBagType: 'S/B', destinationChamber: 'CH-03', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Repacked lot' });
       expect(validWithChamber).toBeNull();
     });
 
-    it('validates Hybrid repacking with quantity and strict 1:1 preservation', () => {
-      const err = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 0, remarks: 'Repack hybrid' }, 100);
+    it('validates Hybrid repacking with editable quantity via shared contracts SSOT', () => {
+      const err = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 0, remarks: 'Repack hybrid' });
       expect(err).toContain('greater than zero');
 
-      const errDiff = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 90, remarks: 'Repack hybrid' }, 100);
-      expect(errDiff).toContain('Exact 1:1 bag quantity preservation is required');
+      const validCustom = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 90, remarks: 'Repack hybrid' });
+      expect(validCustom).toBeNull();
 
-      const valid = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 100, remarks: 'Repack hybrid' }, 100);
+      const valid = validateRepackOperation({ resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 100, remarks: 'Repack hybrid' });
       expect(valid).toBeNull();
-    });
-
-    it('rejects composition alteration and bag type mutation when confirmed composition is provided', () => {
-      const errType = validateRepackOperation(
-        { resultingBagType: 'Hybrid', destinationChamber: 'CH-01', repackedQuantity: 100, remarks: 'Repacked lot' },
-        100,
-        { bagType: 'S/B', smallBags: 60, bigBags: 40 },
-      );
-      expect(errType).toContain('match confirmed stock');
-
-      const errComp = validateRepackOperation(
-        { resultingBagType: 'S/B', destinationChamber: 'CH-01', repackedSmallBags: 70, repackedBigBags: 30, remarks: 'Altered split' },
-        100,
-        { bagType: 'S/B', smallBags: 60, bigBags: 40 },
-      );
-      expect(errComp).toContain('Composition alteration is not permitted');
     });
   });
 

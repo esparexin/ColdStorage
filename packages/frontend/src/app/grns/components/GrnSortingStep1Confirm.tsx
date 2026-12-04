@@ -5,10 +5,11 @@ import {
   formatConfirmedBagComposition,
   type Commodity,
   type Grn,
+  type PaymentMode,
   type SortGrnInput,
   type SortGrnResult,
 } from '@cold-storage/contracts';
-import { Badge, Button, Input } from '@/components/ui';
+import { Badge, Button, Input, Select } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { useGrnSortingStep1Form } from '../hooks/useGrnSortingStep1Form';
 import { GrnSortingStep1BagFields } from './GrnSortingStep1BagFields';
@@ -17,21 +18,19 @@ import { GrnSortingStep1Success } from './GrnSortingStep1Success';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingStep1ConfirmProps {
+  facilityId: string;
   grn: Grn;
   commodity?: Commodity | null;
   submitting: boolean;
   onConfirmAndBill: (input: SortGrnInput) => Promise<void>;
   sortingResult: SortGrnResult | null;
+  onFinishSorting: () => void;
   onProceedToRepack: () => void;
 }
 
 export function GrnSortingStep1Confirm({
-  grn,
-  commodity,
-  submitting,
-  onConfirmAndBill,
-  sortingResult,
-  onProceedToRepack,
+  facilityId, grn, commodity, submitting, onConfirmAndBill,
+  sortingResult, onFinishSorting, onProceedToRepack,
 }: GrnSortingStep1ConfirmProps) {
   const form = useGrnSortingStep1Form(grn, onConfirmAndBill);
 
@@ -43,74 +42,79 @@ export function GrnSortingStep1Confirm({
 
       {sortingResult?.isSortingComplete ? (
         <GrnSortingStep1Success
-          sortingResult={sortingResult}
-          onProceedToRepack={onProceedToRepack}
+          facilityId={facilityId} sortingResult={sortingResult}
+          onFinishSorting={onFinishSorting} onProceedToRepack={onProceedToRepack}
         />
       ) : (
         <form onSubmit={form.handleSubmit} className={styles.formCard}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-            <div className={styles.formCardTitle}>Step 1: Confirm Existing Lot &amp; Generate Rent Bill</div>
+            <div className={styles.formCardTitle}>Step 1: Confirm Existing Lot &amp; Rent Assessment</div>
             {form.isAlreadyVerified && (
               <Badge variant="success">
                 Confirmed: {formatConfirmedBagComposition({
-                  isHybrid: form.isHybrid,
-                  remainingBags: form.availableBags,
-                  smallBags: Number(form.confirmedSmallBags),
-                  bigBags: Number(form.confirmedBigBags),
+                  isHybrid: form.isHybrid, remainingBags: form.availableBags,
+                  smallBags: Number(form.confirmedSmallBags), bigBags: Number(form.confirmedBigBags),
                 })}
               </Badge>
             )}
           </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
             {form.isAlreadyVerified
-              ? 'Bag details are confirmed from previous activity history. Review the rent obligation and bill before repacking.'
-              : 'Verify the existing lot details below. Rent obligation will be recalculated and billed before repacking is enabled.'}
+              ? 'Bag details are confirmed from previous activity history. Review completed rent obligations and confirm sorting.'
+              : 'Verify the existing lot composition below before completing sorting or proceeding to repacking.'}
           </p>
 
           <GrnSortingStep1BagFields
-            availableBags={form.availableBags}
-            isAlreadyVerified={form.isAlreadyVerified}
-            isHybrid={form.isHybrid}
-            confirmedBagType={form.confirmedBagType}
-            onBagTypeChange={form.setConfirmedBagType}
-            confirmedSmallBags={form.confirmedSmallBags}
-            confirmedBigBags={form.confirmedBigBags}
-            onBagChange={form.handleBagChange}
-            totalWeight={form.totalWeight}
-            onTotalWeightChange={form.setTotalWeight}
+            availableBags={form.availableBags} isAlreadyVerified={form.isAlreadyVerified} isHybrid={form.isHybrid}
+            confirmedBagType={form.confirmedBagType} onBagTypeChange={form.setConfirmedBagType}
+            confirmedSmallBags={form.confirmedSmallBags} confirmedBigBags={form.confirmedBigBags} onBagChange={form.handleBagChange}
+            seasonalBagPrice={form.seasonalBagPrice} onSeasonalBagPriceChange={form.setSeasonalBagPrice}
+            monthlyBagPrice={form.monthlyBagPrice} onMonthlyBagPriceChange={form.setMonthlyBagPrice}
+            totalWeight={form.totalWeight} onTotalWeightChange={form.setTotalWeight}
           />
+
+          <div className={styles.formGrid}>
+            <div className={styles.fieldGroup}>
+              <Select
+                id="sorting-payment-decision" label="Historical Rent Settlement" value={form.paymentDecision}
+                onChange={(e) => form.setPaymentDecision(e.target.value as 'SETTLE_NOW' | 'AGREED_PENDING')}
+              >
+                <option value="SETTLE_NOW">Pay Now (Rent Bill + Cash Memo)</option>
+                <option value="AGREED_PENDING">Generate Rent Bill Only (Pay Later)</option>
+              </Select>
+            </div>
+            {form.paymentDecision === 'SETTLE_NOW' && (
+              <div className={styles.fieldGroup}>
+                <Select
+                  id="sorting-payment-mode" label="Payment Mode" value={form.paymentMode}
+                  onChange={(e) => form.setPaymentMode(e.target.value as PaymentMode)}
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="UPI">UPI</option>
+                </Select>
+              </div>
+            )}
+          </div>
 
           <div className={styles.fieldGroup}>
             <Input
-              id="sorting-payment-notes"
-              label="Sorting Notes (optional)"
-              type="text"
-              maxLength={250}
-              value={form.paymentNotes}
-              onChange={(e) => form.setPaymentNotes(e.target.value)}
+              id="sorting-payment-notes" label="Sorting Notes (optional)" type="text" maxLength={250}
+              value={form.paymentNotes} onChange={(e) => form.setPaymentNotes(e.target.value)}
               placeholder="e.g. Verified by operator prior to rebagging"
             />
           </div>
 
           {form.isFormValid && (
             <GrnSortingStep1Breakdown
-              grn={grn}
-              commodity={commodity}
-              confirmedBagType={form.confirmedBagType}
+              grn={grn} commodity={commodity} confirmedBagType={form.confirmedBagType}
               smallBags={form.isHybrid ? form.availableBags : (form.parsedSmall ?? 0)}
               bigBags={form.isHybrid ? 0 : (form.parsedBig ?? 0)}
+              hybridSeasonalRate={form.parsedSeasonalPrice} hybridMonthlyRate={form.parsedMonthlyPrice}
             />
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'var(--space-1)' }}>
-            <Button
-              id="confirm-sort-btn"
-              type="submit"
-              variant="primary"
-              size="sm"
-              isLoading={submitting}
-              disabled={submitting || !form.isFormValid}
-            >
+            <Button id="confirm-sort-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting || !form.isFormValid}>
               Confirm Details &amp; Generate Bill
             </Button>
           </div>

@@ -90,8 +90,8 @@ describe('internalMovementNotes.helper (Transfer Ownership)', () => {
       expect(rows[0].reason).toBe('Transfer on contract clearance');
     });
 
-    it('maps structured TRANSFER_OWNERSHIP record with invoice number and transfer fee', () => {
-      const structuredTransferWithFee: InternalMovementRecord = {
+    it('maps structured TRANSFER_OWNERSHIP record with invoice number and composition details', () => {
+      const structuredTransferWithInvoice: InternalMovementRecord = {
         id: 'mov-4',
         facilityId: 'fac-1',
         movementType: 'TRANSFER_OWNERSHIP',
@@ -109,8 +109,6 @@ describe('internalMovementNotes.helper (Transfer Ownership)', () => {
         bigBagsMoved: 40,
         resultingBagType: 'S/B',
         transferInvoiceNumber: 'TRF-INV-2026-0001',
-        transferFeeCharged: 500,
-        feePayer: 'BUYER',
         financialSnapshot: {
           rentAmount: 15000,
           totalPaid: 15000,
@@ -122,14 +120,13 @@ describe('internalMovementNotes.helper (Transfer Ownership)', () => {
         createdAt: new Date('2026-11-05'),
       };
 
-      const rows = mapStructuredMovementsToTableRows([structuredTransferWithFee], baseGrn);
+      const rows = mapStructuredMovementsToTableRows([structuredTransferWithInvoice], baseGrn);
       expect(rows).toHaveLength(1);
       expect(rows[0].badgeLabel).toBe('👤 Transfer');
       expect(rows[0].totalBags).toBe('100 bags');
       expect(rows[0].grnLabel).toBe('#TRF-INV-2026-0001');
       expect(rows[0].refSub).toBe('GRN-0100');
       expect(rows[0].sbDetail).toContain('S: 60 • B: 40 (S/B)');
-      expect(rows[0].sbDetail).toContain('• Fee: ₹500 (BUYER)');
     });
   });
 });

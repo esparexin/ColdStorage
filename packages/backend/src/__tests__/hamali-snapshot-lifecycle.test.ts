@@ -105,16 +105,16 @@ describe('Hamali Snapshot Lifecycle & Historical Fallback Verification', () => {
     const { delivery: d1 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d1Date, smallBags: 40, bigBags: 0, rentCharge: rent1 }, userId,
     );
-    expect(d1.rentCharge).toBeCloseTo(rent1 + 160, 2);
+    expect(d1.rentCharge).toBeCloseTo(rent1, 2);
 
-    // Delivery 2: 60 bags @ ₹4 = ₹240
+    // Delivery 2: 60 bags @ ₹30 inclusive = ₹1,800 (includes ₹240 hamali)
     const d2Date = new Date('2025-07-20');
     const rent2 = await expectedRentOnly(grn.id, 60, d2Date);
     const { delivery: d2 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d2Date, smallBags: 60, bigBags: 0, rentCharge: rent2 }, userId,
     );
-    expect(d2.rentCharge).toBeCloseTo(rent2 + 240, 2);
-    expect(((d1.rentCharge ?? 0) - rent1) + ((d2.rentCharge ?? 0) - rent2)).toBeCloseTo(400, 2);
+    expect(d2.rentCharge).toBeCloseTo(rent2, 2);
+    expect((d1.rentCharge ?? 0) + (d2.rentCharge ?? 0)).toBeCloseTo(3000, 2);
   });
 
   it('preserves zero hamali obligation when commodity initially has hamali disabled', async () => {
@@ -193,11 +193,10 @@ describe('Hamali Snapshot Lifecycle & Historical Fallback Verification', () => {
       facilityId, { grnId: grn.id, date: d3Date, smallBags: 34, bigBags: 0, rentCharge: r3 }, userId,
     );
 
-    const h1 = (del1.rentCharge ?? 0) - r1, h2 = (del2.rentCharge ?? 0) - r2, h3 = (del3.rentCharge ?? 0) - r3;
-    expect(h1).toBeCloseTo(132, 2);
-    expect(h2).toBeCloseTo(132, 2);
-    expect(h3).toBeCloseTo(136, 2);
-    expect(h1 + h2 + h3).toBeCloseTo(400, 2);
+    expect(del1.rentCharge ?? 0).toBeCloseTo(r1, 2);
+    expect(del2.rentCharge ?? 0).toBeCloseTo(r2, 2);
+    expect(del3.rentCharge ?? 0).toBeCloseTo(r3, 2);
+    expect((del1.rentCharge ?? 0) + (del2.rentCharge ?? 0) + (del3.rentCharge ?? 0)).toBeCloseTo(3000, 2);
   });
 
   it('repeat requests produce deterministic calculations without drift', async () => {

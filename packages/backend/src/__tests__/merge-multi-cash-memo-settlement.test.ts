@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { deliveryService } from '../modules/delivery/delivery.service.js';
 import { rentService } from '../modules/rent/rent.service.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 import { useHistoricalTestingDates } from './helpers/historical-dates-env.js';
@@ -135,5 +136,63 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     const postPaySummary = await rentService.getRentSummary(facilityId, monthlySrcId);
     expect(postPaySummary.remainingBalance).toBe(0);
     expect(postPaySummary.paymentStatus).toBe('Settled');
+  });
+
+  it('replays actual recorded payments on duplicate idempotencyKey without creating duplicate movements or challans', async () => {
+    const targetGrnId = await seedGrn({
+      facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
+      chamber: 'CH-01', bags: 10, bagType: 'S/B', smallBags: 10, bigBags: 0,
+      rentType: 'Seasonal', rentAmount: 1250, grnNumber: 'GRN-26-27-0406', date: new Date('2026-04-05'),
+    });
+    const srcId = await seedGrn({
+      facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
+      chamber: 'CH-02', bags: 4, bagType: 'S/B', smallBags: 4, bigBags: 0,
+      rentType: 'Seasonal', rentAmount: 500, grnNumber: 'GRN-26-27-0407', date: new Date('2026-04-05'),
+    });
+    const body = {
+      targetGrnId, sourceGrnIds: [srcId], movementDate: new Date('2026-06-15'),
+      isRepackSelected: true, repackedSmallBags: 7, repackedBigBags: 7, destinationChamber: 'CH-01',
+      sourcePaymentAmount: 950, sourcePaymentMode: 'Cash', remarks: 'Idempotent merge replay',
+      idempotencyKey: 'idem-merge-replay-001',
+    };
+    const first = await request(app).post(`/api/facilities/${facilityId}/internal-movements/merge`).set('Authorization', `Bearer ${adminToken}`).send(body);
+    expect(first.status).toBe(200);
+    expect(first.body.payments).toHaveLength(2);
+
+    const replay = await request(app).post(`/api/facilities/${facilityId}/internal-movements/merge`).set('Authorization', `Bearer ${adminToken}`).send(body);
+    expect(replay.status).toBe(200);
+    expect(replay.body.movement.id).toBe(first.body.movement.id);
+    expect(replay.body.payments).toHaveLength(2);
+    expect(replay.body.payments.map((p: { receiptNumber: string }) => p.receiptNumber).sort()).toEqual(
+      first.body.payments.map((p: { receiptNumber: string }) => p.receiptNumber).sort(),
+    );
+  });
+
+  it('merges into partially-delivered verified Target lot using remaining balance without composition mismatch', async () => {
+    const targetGrnId = await seedGrn({
+      facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
+      chamber: 'CH-01', bags: 20, bagType: 'S/B', smallBags: 12, bigBags: 8,
+      rentType: 'Seasonal', rentAmount: 2500, grnNumber: 'GRN-26-27-0408', date: new Date('2026-04-05'),
+    });
+    await GrnModel.updateOne({ id: targetGrnId }, { $set: { isCompositionVerified: true } });
+    await deliveryService.createDelivery(facilityId, { grnId: targetGrnId, smallBags: 6, bigBags: 4, date: new Date('2026-05-01') }, 'usr-multi-memo-admin');
+
+    const srcId = await seedGrn({
+      facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
+      chamber: 'CH-02', bags: 5, bagType: 'S/B', smallBags: 3, bigBags: 2,
+      rentType: 'Seasonal', rentAmount: 650, grnNumber: 'GRN-26-27-0409', date: new Date('2026-04-05'),
+    });
+
+    const mergeRes = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/merge`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetGrnId, sourceGrnIds: [srcId], movementDate: new Date('2026-06-15'),
+        isRepackSelected: false, destinationChamber: 'CH-01', remarks: 'Merge into partially delivered verified target',
+      });
+    expect(mergeRes.status, JSON.stringify(mergeRes.body)).toBe(200);
+    expect(mergeRes.body.targetGrn.closingBags).toBe(15);
+    expect(mergeRes.body.targetGrn.smallBags).toBe(9);
+    expect(mergeRes.body.targetGrn.bigBags).toBe(6);
   });
 });

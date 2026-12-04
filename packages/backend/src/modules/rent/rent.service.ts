@@ -80,7 +80,7 @@ export class RentService {
       grn, payments, extensions, delivered, remaining,
       outwardInfo.total, hamaliShare, outwardInfo.earliestCreatedAt,
       { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
-      delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal,
+      delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal,
     );
   }
 
@@ -141,7 +141,7 @@ export class RentService {
         grn, paymentsByGrn.get(grn.id) ?? [], extensions, delivered, remaining,
         outwardInfo?.total ?? 0, hamaliShare, outwardInfo?.earliestCreatedAt ?? null,
         { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
-        delBillsMap.get(grn.id) ?? [], outwardInfo?.repackTotal ?? 0, outwardInfo?.transferTotal ?? 0,
+        delBillsMap.get(grn.id) ?? [], outwardInfo?.repackTotal ?? 0, outwardInfo?.transferTotal ?? 0, outwardInfo?.sortTotal ?? 0, outwardInfo?.mergeTotal ?? 0,
       );
     });
   }

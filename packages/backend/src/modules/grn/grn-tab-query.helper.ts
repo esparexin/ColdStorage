@@ -21,6 +21,8 @@ export function computeGrnTabLiability(params: {
   rentAmount?: number | null;
   outwardRentCharges: number;
   transferCharges?: number;
+  sortCharges?: number;
+  mergeCharges?: number;
   repackCharges: number;
   extensionAmounts?: number[];
   hamaliRate?: number | null;
@@ -43,6 +45,8 @@ export function computeGrnTabLiability(params: {
     rentAmount: params.rentAmount,
     outwardRentCharges: params.outwardRentCharges,
     transferCharges: params.transferCharges ?? 0,
+    sortCharges: params.sortCharges ?? 0,
+    mergeCharges: params.mergeCharges ?? 0,
     repackCharges: params.repackCharges,
     extensionAmounts: params.extensionAmounts,
     hamaliShare,
@@ -78,11 +82,12 @@ export async function resolveGrnFacilityTabSummaries(
 ): Promise<GrnFacilityTabResolution> {
   const isRepackId = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
   const isTransferId = { $regexMatch: { input: '$id', regex: '^del-trf-' } };
+  const isSortId = { $regexMatch: { input: '$id', regex: '^del-srt-' } };
   const isMergeId = { $regexMatch: { input: '$id', regex: '^del-mrg-' } };
-  const isNonDeliveryId = { $or: [isRepackId, isTransferId, isMergeId] };
+  const isNonDeliveryId = { $or: [isRepackId, isTransferId, isSortId, isMergeId] };
   const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg, commodities] = await Promise.all([
     DeliveryChallanModel.aggregate<{
-      _id: string; totalDelivered: number; totalRentCharge: number; totalTransferCharge: number; totalRepackCharge: number;
+      _id: string; totalDelivered: number; totalRentCharge: number; totalTransferCharge: number; totalSortCharge: number; totalMergeCharge: number; totalRepackCharge: number;
     }>([
       { $match: { facilityId, status: 'ISSUED' } },
       {
@@ -91,6 +96,8 @@ export async function resolveGrnFacilityTabSummaries(
           totalDelivered: { $sum: { $cond: [isNonDeliveryId, 0, { $add: ['$smallBags', '$bigBags'] }] } },
           totalRentCharge: { $sum: { $cond: [isNonDeliveryId, 0, '$rentCharge'] } },
           totalTransferCharge: { $sum: { $cond: [isTransferId, '$rentCharge', 0] } },
+          totalSortCharge: { $sum: { $cond: [isSortId, '$rentCharge', 0] } },
+          totalMergeCharge: { $sum: { $cond: [isMergeId, '$rentCharge', 0] } },
           totalRepackCharge: { $sum: { $cond: [isRepackId, '$rentCharge', 0] } },
         },
       },
@@ -123,6 +130,8 @@ export async function resolveGrnFacilityTabSummaries(
   const deliveredMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalDelivered]));
   const rentChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRentCharge]));
   const transferChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalTransferCharge]));
+  const sortChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalSortCharge]));
+  const mergeChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalMergeCharge]));
   const repackChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRepackCharge]));
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
   const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
@@ -155,6 +164,8 @@ export async function resolveGrnFacilityTabSummaries(
 
     const outwardRent = rentChargeMap.get(grn.id) ?? 0;
     const transferCharges = transferChargeMap.get(grn.id) ?? 0;
+    const sortCharges = sortChargeMap.get(grn.id) ?? 0;
+    const mergeCharges = mergeChargeMap.get(grn.id) ?? 0;
     const repackCharges = repackChargeMap.get(grn.id) ?? 0;
     const totalPaid = paymentMap.get(grn.id) ?? 0;
 
@@ -165,6 +176,8 @@ export async function resolveGrnFacilityTabSummaries(
       rentAmount: grn.rentAmount,
       outwardRentCharges: outwardRent,
       transferCharges,
+      sortCharges,
+      mergeCharges,
       repackCharges,
       extensionAmounts: extensionMap.get(grn.id),
       hamaliRate: grn.hamaliRate,
@@ -224,21 +237,11 @@ export async function resolveGrnFacilityTabSummaries(
     merged: mergedIds.length,
   };
 
-  let targetIds: string[] | undefined;
-  if (selectedTab === 'ACTIVE') {
-    targetIds = activeIds;
-  } else if (selectedTab === 'PARTIAL') {
-    targetIds = partialIds;
-  } else if (selectedTab === 'PENDING_PAYMENT') {
-    targetIds = pendingPaymentIds;
-  } else if (selectedTab === 'CLOSED') {
-    targetIds = closedIds;
-  } else if (selectedTab === 'MERGED') {
-    targetIds = mergedIds;
-  }
-
+  const tabMap: Partial<Record<GrnProfileTab, string[]>> = {
+    ACTIVE: activeIds, PARTIAL: partialIds, PENDING_PAYMENT: pendingPaymentIds, CLOSED: closedIds, MERGED: mergedIds,
+  };
   return {
-    targetIds,
+    targetIds: selectedTab ? tabMap[selectedTab] : undefined,
     counts,
     deliveredMap,
     rentBalanceMap,
