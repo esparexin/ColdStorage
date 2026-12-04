@@ -74,6 +74,9 @@ export const repackGrnInputSchema = z.object({
   repackedSmallBags: z.number().int().min(0).nullish(),
   repackedBigBags: z.number().int().min(0).nullish(),
   repackedQuantity: z.number().int().min(0).nullish(),
+  repackBagPrice: bagPriceSchema.nullish(),
+  repackSeasonalBagPrice: bagPriceSchema.nullish(),
+  repackMonthlyBagPrice: bagPriceSchema.nullish(),
   referenceWeight: z.number().positive('Reference weight must be greater than zero').nullish(),
   remarks: z.string().trim().min(3, 'Remarks must be at least 3 characters').max(500),
   sortingLaborRatePerBag: z.number().min(0).nullish(),
@@ -88,6 +91,8 @@ export const repackGrnResultSchema = z.object({
   movement: internalMovementRecordSchema,
   repackVariance: z.number().int(),
   hamaliCharge: z.number(),
+  repackDeliveryId: z.string().optional(),
+  repackChallanNumber: z.string().optional(),
   sortingInvoiceNumber: z.string().optional(),
   totalServiceCharge: z.number().optional(),
 });

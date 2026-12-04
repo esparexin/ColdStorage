@@ -38,6 +38,7 @@ export interface RepackingHamaliSectionProps {
   submitting: boolean;
   bannerId?: string;
   showBanner?: boolean;
+  alwaysShowBagInputs?: boolean;
   stockLabelPrefix?: string;
   hamaliLabel?: string;
 }
@@ -54,7 +55,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange, targetSmallRate, targetBigRate,
     targetGrnRentType, nonRepackBags, commodityHamaliRate, grnNumber, submitting,
-    bannerId = `${idPrefix}-hamali-banner`, showBanner = true,
+    bannerId = `${idPrefix}-hamali-banner`, showBanner = true, alwaysShowBagInputs = false,
     stockLabelPrefix = 'New Bags On GRN', hamaliLabel = 'Repacking Hamali charges:',
   } = props;
 
@@ -68,7 +69,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
   });
 
   const stockLabel = formatRepackStockLabel({
-    isRepackSelected: repackMode,
+    isRepackSelected: repackMode || alwaysShowBagInputs,
     bagType: repackBagType,
     smallBags: repackSmall,
     bigBags: repackBig,
@@ -94,7 +95,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
       </div>
 
       <div className={lotStyles.repackFieldsCol}>
-        {repackMode && (
+        {(repackMode || alwaysShowBagInputs) && (
           <MergeRepackBagInputs
             idPrefix={idPrefix}
             repackBagType={repackBagType}

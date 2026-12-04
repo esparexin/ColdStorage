@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { Commodity, Grn, RepackGrnInput } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { useGrnSortingStep2Form } from '../hooks/useGrnSortingStep2Form';
 import { GrnSortingStep2Fields } from './GrnSortingStep2Fields';
-import { GrnSortingStep2HamaliSection } from './GrnSortingStep2HamaliSection';
+import { RepackingHamaliSection } from './RepackingHamaliSection';
+import { resolveTransferRates } from './transferRentRates.helper';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingStep2RepackProps {
@@ -18,13 +19,11 @@ interface GrnSortingStep2RepackProps {
 }
 
 export function GrnSortingStep2Repack({
-  grn,
-  commodity,
-  submitting,
-  onExecuteRepack,
-  onBack,
+  grn, commodity, submitting, onExecuteRepack, onBack,
 }: GrnSortingStep2RepackProps) {
   const form = useGrnSortingStep2Form(grn, commodity, onExecuteRepack);
+  const resolvedRates = useMemo(() => resolveTransferRates(grn, commodity), [grn, commodity]);
+  const activeRates = grn.rentType === 'Monthly' ? resolvedRates.monthlyRates : resolvedRates.seasonalRates;
 
   return (
     <form onSubmit={form.handleSubmit} className={styles.formCard}>
@@ -32,20 +31,39 @@ export function GrnSortingStep2Repack({
 
       <div className={styles.formCardTitle}>Step 2: Repacking &amp; Service Invoicing</div>
       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-        Confirmed bag composition is preserved 1:1. Specify destination chamber, marks, and sorting labor rate.
+        Specify repacked bag counts, target chamber, marks, and sorting Hamali charges.
       </p>
 
-      {form.isConfirmed && (
-        <GrnSortingStep2HamaliSection
-          isCustomerAgreed={form.isCustomerAgreed}
-          onChangeAgreed={form.setIsCustomerAgreed}
-          submitting={submitting}
-        />
-      )}
+      <RepackingHamaliSection
+        idPrefix="sorting-repack"
+        repackMode={form.isCustomerAgreed}
+        onRepackModeChange={form.setIsCustomerAgreed}
+        repackBagType={form.repackBagType}
+        onRepackBagTypeChange={form.setRepackBagType}
+        repackSmall={form.repackSmall}
+        onRepackSmallChange={form.setRepackSmall}
+        repackBig={form.repackBig}
+        onRepackBigChange={form.setRepackBig}
+        repackQuantity={form.repackQuantity}
+        onRepackQuantityChange={form.setRepackQuantity}
+        repackSeasonalBagPrice={form.repackSeasonalBagPrice}
+        onRepackSeasonalBagPriceChange={form.setRepackSeasonalBagPrice}
+        repackMonthlyBagPrice={form.repackMonthlyBagPrice}
+        onRepackMonthlyBagPriceChange={form.setRepackMonthlyBagPrice}
+        targetSmallRate={activeRates.small}
+        targetBigRate={activeRates.big}
+        targetGrnRentType={grn.rentType}
+        nonRepackBags={form.originalBags}
+        commodityHamaliRate={form.parsedLaborRate}
+        grnNumber={grn.grnNumber}
+        submitting={submitting}
+        alwaysShowBagInputs={true}
+        stockLabelPrefix="Repacked Stock"
+        hamaliLabel="Labor / Hamali Charge:"
+      />
 
       <GrnSortingStep2Fields
         grn={grn}
-        originalBags={form.originalBags}
         submitting={submitting}
         destinationChamber={form.destinationChamber}
         onDestinationChamberChange={form.setDestinationChamber}
@@ -59,33 +77,6 @@ export function GrnSortingStep2Repack({
         remarks={form.remarks}
         onRemarksChange={form.setRemarks}
       />
-
-      <div className={styles.lotSummaryCard}>
-        <div className={styles.summaryGrid}>
-          <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Original Stock</span>
-            <span className={styles.summaryValue}>{form.originalBags} bags</span>
-          </div>
-          <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Repacked Stock</span>
-            <span className={styles.summaryValue}>{form.totalRepacked} bags</span>
-          </div>
-          <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Labor / Hamali Charge</span>
-            <span className={styles.summaryValue}>
-              {form.isCustomerAgreed
-                ? `₹${form.sortingLaborCharge.toFixed(2)}${form.parsedLaborRate > 0 ? ` (@ ₹${form.parsedLaborRate}/bag)` : ''}`
-                : 'Deferred to Next Movement (₹0.00)'}
-            </span>
-          </div>
-          <div className={styles.summaryItem}>
-            <span className={styles.summaryLabel}>Total Service Charges</span>
-            <span className={styles.summaryValue} style={{ color: 'var(--color-primary-text)', fontWeight: 'bold' }}>
-              ₹{form.totalServiceCharge.toFixed(2)}
-            </span>
-          </div>
-        </div>
-      </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)' }}>
         <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>

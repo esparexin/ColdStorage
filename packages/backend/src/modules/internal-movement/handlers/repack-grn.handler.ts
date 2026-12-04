@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
+  appendGrnRemarks,
   calculateHamaliAmount,
+  calculateRepackHamaliSummary,
   resolveCommodityHamaliRate,
   toOperationalBagType,
   type InternalMovementRecord,
@@ -16,11 +18,13 @@ import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
+import { insertInternalMovementChallanBill } from '../movement-challan.helper.js';
 import {
   createRepackLedgerTransactions,
   findIdempotentRepack,
   formatRepackAuditRemarks,
   logRepackAuditEvent,
+  resolveAndValidateRepackComposition,
   snapshotRepackRentObligation,
   updateRepackProspectiveRent,
 } from './repack-grn.rent.js';
@@ -32,157 +36,158 @@ export async function executeRepackGrn(
 ): Promise<RepackGrnResult> {
   const txOut = await runInTransaction(
     async (session) => {
-      let repackVariance = 0, sortingLaborCharge = 0, totalServiceCharge = 0;
       if (input.idempotencyKey) {
         const hit = await findIdempotentRepack(facilityId, input.idempotencyKey, session);
-        if (hit) return { ...hit, previousStock: { total: 0, smallBags: 0, bigBags: 0 } };
+        if (hit) {
+          return {
+            ...hit,
+            repackDeliveryId: undefined as string | undefined,
+            repackChallanNumber: undefined as string | undefined,
+            previousStock: { total: 0, smallBags: 0, bigBags: 0 },
+            wasReplayed: true,
+          };
+        }
       }
 
-        const grn = await GrnModel.findOne({ id: toEqId(input.grnId), facilityId: toEqId(facilityId) }, null, { session });
-        if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
-        if (grn.status === 'CLOSED') throw new Error(`Cannot repack CLOSED GRN '${grn.grnNumber}'`);
-        if (grn.loanStatus === 'TAKEN') throw new Error(`Cannot repack: Active loan hold against GRN '${grn.grnNumber}'`);
-        if (!grn.isSorted) throw new Error('PRECONDITION_FAILED: Sorting confirmation and rent bill generation must be completed before repacking');
+      const grn = await GrnModel.findOneAndUpdate(
+        { id: toEqId(input.grnId), facilityId: toEqId(facilityId) },
+        { $set: { updatedAt: new Date() } },
+        { session, new: true },
+      );
+      if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
+      if (grn.status === 'CLOSED') throw new Error(`Cannot repack CLOSED GRN '${grn.grnNumber}'`);
+      if (grn.loanStatus === 'TAKEN') throw new Error(`Cannot repack: Active loan hold against GRN '${grn.grnNumber}'`);
+      if (!grn.isSorted) throw new Error('PRECONDITION_FAILED: Sorting confirmation and rent bill generation must be completed before repacking');
 
-        const bal = await readLedgerBalance(facilityId, grn.id, session);
-        if (bal.total <= 0) throw new Error(`Cannot repack GRN '${grn.grnNumber}': No stock remaining`);
-        const prevStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
+      const bal = await readLedgerBalance(facilityId, grn.id, session);
+      if (bal.total <= 0) throw new Error(`Cannot repack GRN '${grn.grnNumber}': No stock remaining`);
+      const prevStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
-        const originalBagType = grn.bagType;
-        const expectedBagType = toOperationalBagType(originalBagType);
-        const isCustomerAgreed = input.isCustomerAgreed !== false;
-        const isConfirmed = grn.isCompositionVerified === true;
+      const originalBagType = grn.bagType;
+      const originalIntakeBags = grn.bags;
+      const resultingBagType = toOperationalBagType(input.resultingBagType ?? grn.bagType);
+      const destinationChamber = input.destinationChamber?.trim() || grn.chamber;
+      if (!destinationChamber) throw new Error('Destination chamber is required for repacking putaway');
 
-        if (isConfirmed && isCustomerAgreed && input.resultingBagType && toOperationalBagType(input.resultingBagType) !== expectedBagType) {
-          throw new Error(`EXACT_PRESERVATION_REQUIRED: Resulting bag type (${input.resultingBagType}) must match confirmed stock (${grn.bagType}). Bag type mutation is not permitted.`);
-        }
+      const {
+        isHybrid, inSmall, inBig, actualRepackedBags,
+      } = resolveAndValidateRepackComposition({ grn, bal, resultingBagType, input, destinationChamber });
+      const repackVariance = actualRepackedBags - bal.total;
 
-        const isHybrid = expectedBagType === 'Hybrid';
-        const splitOk = grn.smallBags != null && grn.bigBags != null && grn.smallBags + grn.bigBags === bal.total;
-        const targetSmall = splitOk ? grn.smallBags! : bal.smallBags, targetBig = splitOk ? grn.bigBags! : bal.bigBags;
-        const inSmall = isHybrid ? bal.total : (input.repackedSmallBags ?? targetSmall);
-        const inBig = isHybrid ? 0 : (input.repackedBigBags ?? targetBig);
-        const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? bal.total) : inSmall + inBig;
-        if (actualRepackedBags <= 0) throw new Error('Repacked bag count must be greater than zero');
-        if (isConfirmed && isCustomerAgreed) {
-          if (actualRepackedBags !== bal.total) {
-            throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked total bags (${actualRepackedBags}) must equal available stock (${bal.total}). Exact 1:1 bag quantity preservation is required.`);
-          }
-          if (!isHybrid && (inSmall !== targetSmall || inBig !== targetBig)) {
-            throw new Error(`EXACT_PRESERVATION_REQUIRED: Repacked bag composition (Small: ${inSmall}, Big: ${inBig}) must match confirmed stock (Small: ${targetSmall}, Big: ${targetBig}). Composition alteration is not permitted.`);
-          }
-        }
-        repackVariance = actualRepackedBags - bal.total;
+      const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
+      const isCustomerAgreed = input.isCustomerAgreed !== false;
+      const summary = calculateRepackHamaliSummary({
+        isRepackSelected: isCustomerAgreed, bagType: resultingBagType,
+        smallBags: isHybrid ? null : inSmall, bigBags: isHybrid ? null : inBig,
+        quantity: isHybrid ? actualRepackedBags : null,
+        hamaliRate: input.sortingLaborRatePerBag ?? resolveCommodityHamaliRate(commodity),
+      });
+      const sortingLaborRate = summary.hamaliRate;
+      const sortingLaborCharge = isCustomerAgreed ? (input.totalSortingLaborCharge ?? summary.hamaliCharge) : 0;
+      const totalServiceCharge = sortingLaborCharge;
 
-        // Service Invoicing: Labor only
-        const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-        let sortingLaborRate = 0;
-        if (isCustomerAgreed) {
-          sortingLaborRate = input.sortingLaborRatePerBag ?? resolveCommodityHamaliRate(commodity);
-          sortingLaborCharge = input.totalSortingLaborCharge ?? (sortingLaborRate > 0 ? calculateHamaliAmount(actualRepackedBags, sortingLaborRate) : 0);
-          totalServiceCharge = sortingLaborCharge;
-        } else {
-          sortingLaborCharge = 0;
-          totalServiceCharge = 0;
-        }
+      const movementDate = new Date();
+      const sortingInvoiceNumber = await counterService.generateSortingInvoiceNumber(facilityId, movementDate, session);
+      if (typeof input.referenceWeight === 'number' && input.referenceWeight > 0) {
+        grn.totalBagsWeight = input.referenceWeight;
+      } else if (grn.smallBagWeight != null && grn.bigBagWeight != null && !isHybrid) {
+        grn.totalBagsWeight = inSmall * grn.smallBagWeight + inBig * grn.bigBagWeight;
+      }
 
-        const movementDate = new Date();
-        const sortingInvoiceNumber = await counterService.generateSortingInvoiceNumber(facilityId, movementDate, session);
+      const movementId = `mov-${randomUUID()}`;
+      await createRepackLedgerTransactions({
+        facilityId, grn, movementId, destinationChamber, resultingBagType, isHybrid, balTotal: bal.total,
+        outSmall: bal.smallBags, outBig: bal.bigBags, inSmall, inBig, actualRepackedBags, userId, movementDate, session,
+      });
 
-        // Weight Synchronization across established locations
-        if (typeof input.referenceWeight === 'number' && input.referenceWeight > 0) {
-          grn.totalBagsWeight = input.referenceWeight;
-        } else if (grn.smallBagWeight != null && grn.bigBagWeight != null && !isHybrid) {
-          grn.totalBagsWeight = inSmall * grn.smallBagWeight + inBig * grn.bigBagWeight;
-        }
+      if (grn.hamaliAmount == null) {
+        const effectiveIntakeRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
+        grn.hamaliRate = effectiveIntakeRate;
+        grn.hamaliAmount = calculateHamaliAmount(grn.bags, effectiveIntakeRate);
+      }
+      grn.chamber = destinationChamber; grn.bagType = resultingBagType;
+      if (input.partyMark !== undefined) grn.partyMark = input.partyMark?.trim() || null;
+      if (isHybrid) {
+        const sPrice = input.repackSeasonalBagPrice ?? input.repackBagPrice;
+        const mPrice = input.repackMonthlyBagPrice ?? input.repackBagPrice;
+        const flat = input.repackBagPrice ?? sPrice ?? mPrice;
+        if (typeof flat === 'number' && flat > 0) grn.bagPrice = flat;
+        if (typeof sPrice === 'number' && sPrice > 0) grn.smallBagPrice = sPrice;
+        if (typeof mPrice === 'number' && mPrice > 0) grn.bigBagPrice = mPrice;
+      }
+      grn.bags = actualRepackedBags; grn.smallBags = isHybrid ? 0 : inSmall; grn.bigBags = isHybrid ? 0 : inBig;
+      grn.isCompositionVerified = true; grn.isSorted = false; grn.updatedAt = movementDate;
+      updateRepackProspectiveRent({ grn, originalIntakeBags, previousTotalBags: bal.total, actualRepackedBags, inSmall, inBig, movementDate });
+      await grn.save({ session });
 
-        const outSmall = bal.smallBags, outBig = bal.bigBags;
-        const movementId = `mov-${randomUUID()}`;
-        const destinationChamber = input.destinationChamber?.trim() || grn.chamber;
-        if (!destinationChamber) throw new Error('Destination chamber is required for repacking putaway');
-
-        // Ledger balance adjustment: outward old composition, inward repacked composition
-        await createRepackLedgerTransactions({
-          facilityId, grn, movementId, destinationChamber, resultingBagType: input.resultingBagType,
-          isHybrid, balTotal: bal.total, outSmall, outBig, inSmall, inBig, actualRepackedBags,
-          userId, movementDate, session,
+      let repackDeliveryId: string | undefined;
+      let repackChallanNumber: string | undefined;
+      if (isCustomerAgreed && sortingLaborCharge > 0) {
+        const rpkBill = await insertInternalMovementChallanBill({
+          idPrefix: 'del-rpk', facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+          customerId: grn.customerId, customerName: grn.customerName,
+          commodityId: grn.commodityId, commodityName: grn.commodityName,
+          chamber: destinationChamber, bagType: resultingBagType,
+          smallBags: inSmall, bigBags: inBig,
+          marks: grn.partyMark ?? grn.storageMark ?? null,
+          rentCharge: sortingLaborCharge,
+          remarks: `Repacking (${actualRepackedBags} bags @ ₹${sortingLaborRate}/bag, Inv #${sortingInvoiceNumber})`,
+          date: movementDate, userId, session,
         });
+        repackDeliveryId = rpkBill.deliveryId;
+        repackChallanNumber = rpkBill.challanNumber;
+      }
 
-        // Update GRN document
-        grn.chamber = destinationChamber;
-        grn.bagType = input.resultingBagType;
-        if (input.partyMark !== undefined) {
-          grn.partyMark = input.partyMark?.trim() || null;
-        }
-        if (grn.hamaliAmount == null) {
-          const effectiveIntakeRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
-          grn.hamaliRate = effectiveIntakeRate;
-          grn.hamaliAmount = calculateHamaliAmount(grn.bags, effectiveIntakeRate);
-        }
-        grn.bags = actualRepackedBags;
-        grn.smallBags = inSmall;
-        grn.bigBags = inBig;
-        grn.isCompositionVerified = true;
-        grn.isSorted = false;
-        grn.updatedAt = movementDate;
+      const rentBal = await snapshotRepackRentObligation(facilityId, grn, commodity, session);
+      const dateStr = movementDate.toISOString().slice(0, 10);
+      const authRemarks = formatRepackAuditRemarks({
+        dateStr, previousBags: bal.total, previousSmall: bal.smallBags, previousBig: bal.bigBags, previousBagType: originalBagType,
+        actualRepackedBags, repackedSmall: inSmall, repackedBig: inBig, resultingBagType, repackVariance,
+        sortingInvoiceNumber, repackChallanNumber, totalServiceCharge, sortingLaborCharge, customRemarks: input.remarks,
+      });
+      grn.remarks = appendGrnRemarks(grn.remarks, authRemarks);
+      await grn.save({ session });
 
-        // Prospective subscription recalculation
-        updateRepackProspectiveRent({ grn, previousTotalBags: bal.total, actualRepackedBags, inSmall, inBig, movementDate });
-        await grn.save({ session });
+      const movementDoc = await InternalMovementModel.create([{
+        id: movementId, facilityId, movementType: 'REPACK', movementDate,
+        targetGrnId: grn.id, targetGrnNumber: grn.grnNumber,
+        sourceGrnIds: [grn.id], sourceGrnNumbers: [grn.grnNumber], totalBagsMoved: actualRepackedBags,
+        smallBagsMoved: isHybrid ? 0 : inSmall, bigBagsMoved: isHybrid ? 0 : inBig,
+        destinationChamber, resultingBagType, sourceBagType: prevStock.total > 0 ? originalBagType : undefined,
+        hamaliBags: isCustomerAgreed ? actualRepackedBags : 0, hamaliRate: sortingLaborRate, hamaliCharge: sortingLaborCharge,
+        repackVariance, repackSourceBags: bal.total, referenceWeight: grn.totalBagsWeight,
+        sortingInvoiceNumber, sortingLaborCharge, totalServiceCharge,
+        financialSnapshot: {
+          rentAmount: rentBal.rentAmount, totalPaid: rentBal.totalPaid,
+          remainingBalance: rentBal.remainingBalance, paymentStatus: rentBal.paymentStatus,
+          rentState: rentBal.rentState, hamaliAmount: sortingLaborCharge,
+        },
+        remarks: authRemarks, idempotencyKey: input.idempotencyKey ?? null, performedBy: userId,
+      }], { session, ordered: true });
 
-        // Authoritative rent obligation & balance snapshot (SSOT)
-        const rentBal = await snapshotRepackRentObligation(facilityId, grn, commodity, session);
-
-        // Authoritative audit remarks with explicit composition and service invoice reference
-        const dateStr = movementDate.toISOString().slice(0, 10);
-        const authRemarks = formatRepackAuditRemarks({
-          dateStr, previousBags: bal.total, previousSmall: outSmall, previousBig: outBig, previousBagType: originalBagType,
-          actualRepackedBags, repackedSmall: inSmall, repackedBig: inBig, resultingBagType: input.resultingBagType,
-          repackVariance, sortingInvoiceNumber, totalServiceCharge, sortingLaborCharge, customRemarks: input.remarks,
-        });
-        grn.remarks = grn.remarks ? `${grn.remarks} | ${authRemarks}` : authRemarks;
-        await grn.save({ session });
-
-        // Record in InternalMovementModel for history and audit
-        const movementDoc = await InternalMovementModel.create([{
-          id: movementId, facilityId, movementType: 'REPACK', movementDate,
-          targetGrnId: grn.id, targetGrnNumber: grn.grnNumber,
-          sourceGrnIds: [grn.id], sourceGrnNumbers: [grn.grnNumber], totalBagsMoved: actualRepackedBags,
-          smallBagsMoved: isHybrid ? 0 : inSmall,
-          bigBagsMoved: isHybrid ? 0 : inBig,
-          destinationChamber, resultingBagType: input.resultingBagType, sourceBagType: prevStock.total > 0 ? originalBagType : undefined,
-          hamaliBags: actualRepackedBags, hamaliRate: sortingLaborRate, hamaliCharge: sortingLaborCharge,
-          repackVariance, repackSourceBags: bal.total, referenceWeight: grn.totalBagsWeight,
-          sortingInvoiceNumber, sortingLaborCharge, totalServiceCharge,
-          financialSnapshot: {
-            rentAmount: rentBal.rentAmount, totalPaid: rentBal.totalPaid,
-            remainingBalance: rentBal.remainingBalance, paymentStatus: rentBal.paymentStatus,
-            rentState: rentBal.rentState, hamaliAmount: sortingLaborCharge,
-          },
-          remarks: authRemarks,
-          idempotencyKey: input.idempotencyKey ?? null, performedBy: userId,
-        }], { session, ordered: true });
-
-        return {
-          grn: toGrnEntity(grn.toObject()),
-          movement: {
-            ...movementDoc[0].toObject(), id: movementDoc[0].id,
-            movementDate: new Date(movementDoc[0].movementDate), createdAt: new Date(movementDoc[0].createdAt),
-          } as InternalMovementRecord,
-          repackVariance, sortingLaborCharge, totalServiceCharge, sortingInvoiceNumber, previousStock: prevStock,
-        };
+      return {
+        grn: toGrnEntity(grn.toObject()),
+        movement: { ...movementDoc[0].toObject(), id: movementDoc[0].id, movementDate: new Date(movementDoc[0].movementDate), createdAt: new Date(movementDoc[0].createdAt) } as InternalMovementRecord,
+        repackVariance, sortingLaborCharge, totalServiceCharge, sortingInvoiceNumber,
+        repackDeliveryId, repackChallanNumber, previousStock: prevStock, wasReplayed: false,
+      };
     },
     { retry: true },
   );
 
-  await logRepackAuditEvent({
-    userId, facilityId, resultGrn: txOut.grn, resultMovement: txOut.movement, previousStock: txOut.previousStock, input,
-    sortingInvoiceNumber: txOut.sortingInvoiceNumber, totalServiceCharge: txOut.totalServiceCharge,
-    sortingLaborCharge: txOut.sortingLaborCharge, repackVariance: txOut.repackVariance,
-  });
+  if (!txOut.wasReplayed) {
+    await logRepackAuditEvent({
+      userId, facilityId, resultGrn: txOut.grn, resultMovement: txOut.movement, previousStock: txOut.previousStock, input,
+      sortingInvoiceNumber: txOut.sortingInvoiceNumber, repackDeliveryId: txOut.repackDeliveryId,
+      repackChallanNumber: txOut.repackChallanNumber, totalServiceCharge: txOut.totalServiceCharge,
+      sortingLaborCharge: txOut.sortingLaborCharge, repackVariance: txOut.repackVariance,
+    });
+  }
 
   return {
     grn: txOut.grn, movement: txOut.movement, repackVariance: txOut.repackVariance,
-    hamaliCharge: txOut.sortingLaborCharge, sortingInvoiceNumber: txOut.sortingInvoiceNumber, totalServiceCharge: txOut.totalServiceCharge,
+    hamaliCharge: txOut.sortingLaborCharge, repackDeliveryId: txOut.repackDeliveryId,
+    repackChallanNumber: txOut.repackChallanNumber, sortingInvoiceNumber: txOut.sortingInvoiceNumber,
+    totalServiceCharge: txOut.totalServiceCharge,
   };
 }

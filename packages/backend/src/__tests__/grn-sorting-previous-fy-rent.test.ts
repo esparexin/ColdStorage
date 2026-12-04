@@ -125,11 +125,11 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     // New Hamali charges calculated for current repacking activity: 100 repacked bags * 4 = 400
     expect(repackRes.body.hamaliCharge).toBe(400);
 
-    // Verify movement financialSnapshot captures truthful settled balance
+    // Verify movement financialSnapshot captures Step 1 settled (13900) + Step 2 unpaid del-rpk- (400)
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
-    expect(movement?.financialSnapshot.remainingBalance).toBe(0);
+    expect(movement?.financialSnapshot.remainingBalance).toBe(400);
     expect(movement?.financialSnapshot.totalPaid).toBe(13900);
-    expect(movement?.financialSnapshot.paymentStatus).toBe('Settled');
+    expect(movement?.financialSnapshot.paymentStatus).toBe('Not Settled');
     expect(movement?.financialSnapshot.hamaliAmount).toBe(400);
   });
 

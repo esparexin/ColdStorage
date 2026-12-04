@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { getGrnMovementHistory } from '../modules/common/grn-movement-history.js';
@@ -40,6 +41,7 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await mongoose.connection.collection('rentpayments').deleteMany({});
+    await mongoose.connection.collection('deliverychallans').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'SVF', name: 'Sorting Unverified Facility' });
     customerId = await seedCustomer({ id: 'cust-svf-1', facilityId, name: 'Farmer Ravi' });
@@ -178,5 +180,6 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
     expect(movement?.hamaliCharge).toBe(0);
     expect(movement?.sortingLaborCharge).toBe(0);
+    expect(await DeliveryChallanModel.countDocuments({ grnId, id: /^del-rpk-/ })).toBe(0);
   });
 });

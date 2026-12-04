@@ -1,13 +1,12 @@
 'use client';
 
 import React from 'react';
-import { formatConfirmedBagComposition, type Grn } from '@cold-storage/contracts';
+import type { Grn } from '@cold-storage/contracts';
 import { Input } from '@/components/ui';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingStep2FieldsProps {
   grn: Grn;
-  originalBags: number;
   submitting: boolean;
   destinationChamber: string;
   onDestinationChamberChange: (v: string) => void;
@@ -23,7 +22,7 @@ interface GrnSortingStep2FieldsProps {
 }
 
 export function GrnSortingStep2Fields({
-  grn, originalBags, submitting,
+  grn, submitting,
   destinationChamber, onDestinationChamberChange,
   partyMark, onPartyMarkChange,
   referenceWeight, onReferenceWeightChange,
@@ -33,23 +32,6 @@ export function GrnSortingStep2Fields({
   return (
     <>
       <div className={styles.formGrid}>
-        <div className={styles.fieldGroup}>
-          <Input
-            id="confirmed-bag-composition"
-            label="Confirmed Bag Composition (1:1 Preserved)"
-            type="text"
-            readOnly
-            tabIndex={-1}
-            value={formatConfirmedBagComposition({
-              bagType: grn.bagType,
-              smallBags: grn.smallBags,
-              bigBags: grn.bigBags,
-              remainingBags: originalBags,
-            })}
-            aria-label="Confirmed Bag Composition (Read-only, 1:1 preserved)"
-          />
-        </div>
-
         <div className={styles.fieldGroup}>
           <Input
             id="repack-destination-chamber"
