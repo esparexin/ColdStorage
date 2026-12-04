@@ -4,6 +4,7 @@ import {
   isTransferBillId,
   type Grn,
   type InternalMovementRecord,
+  type RentPayment,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
 
@@ -19,17 +20,15 @@ export const TRANSFER_ROW_TONE_COLOR = {
   muted: 'var(--color-text-secondary)',
 } as const;
 
-/** Shared bill extractor separating Bill 1 (`del-rpk-old-`), Bill 2 (`del-rpk-`), and Transfer Settlement (`del-trf-`). */
+/** Shared bill extractor separating Bill 1 (`del-rpk-old-`) and Bill 2 (`del-rpk-`). */
 export function findRepackBillPair(summary?: RentSummaryDto | null): {
   oldBagsBill?: DeliveryBillItem;
   repackBill?: DeliveryBillItem;
-  transferBill?: DeliveryBillItem;
 } {
   const bills = summary?.deliveryBills ?? [];
   return {
     oldBagsBill: bills.find((b) => isOldBagsBillId(b.deliveryId)),
     repackBill: bills.find((b) => isRepackLaborBillId(b.deliveryId)),
-    transferBill: [...bills].reverse().find((b) => isTransferBillId(b.deliveryId)),
   };
 }
 
@@ -125,6 +124,30 @@ export function buildTransferSettlementRows(
     emphasize: true,
   });
   return rows;
+}
+
+/**
+ * Resolves the transfer settlement challan number ONLY when an authoritative
+ * transaction-linked payment record confirms the new `del-trf-` challan.
+ * Never infers a challan from GRN summary history, dates, or amounts so stale
+ * historical or same-day challan references are never displayed on transfer success.
+ */
+export function resolveAuthoritativeTransferChallan(
+  financials: TransferSuccessFinancials,
+  payment?: Partial<RentPayment> | null,
+): string | null {
+  if (!financials.hasAuthoritativeSnapshot || !financials.settlementTotal || financials.settlementTotal <= 0) {
+    return null;
+  }
+  if (
+    typeof payment?.challanNumber === 'string' &&
+    payment.challanNumber.trim() !== '' &&
+    typeof payment.deliveryId === 'string' &&
+    isTransferBillId(payment.deliveryId)
+  ) {
+    return payment.challanNumber;
+  }
+  return null;
 }
 
 export function resolveTransferDocumentUrl(facilityId: string, movementId: string): string {

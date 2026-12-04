@@ -4,6 +4,7 @@ import {
   buildTransferSettlementRows,
   findRepackBillPair,
   formatTransferStockSummary,
+  resolveAuthoritativeTransferChallan,
   resolveTransferDocumentUrl,
   resolveTransferSuccessFinancials,
 } from '../transferStep4Success.helper';
@@ -158,31 +159,68 @@ describe('transferStep4Success.helper', () => {
     });
   });
 
-  describe('findRepackBillPair transfer bill extraction', () => {
-    it('extracts the latest active del-trf- challan alongside repack bills', () => {
+  describe('resolveAuthoritativeTransferChallan & findRepackBillPair', () => {
+    const mkBill = (deliveryId: string, challanNumber: string, date: string, rentCharge: number, rentTotalPaid: number) => ({
+      deliveryId, challanNumber, gpNumber: null, date: new Date(date),
+      totalBags: 5, smallBags: 5, bigBags: 0, rentCharge, rentTotalPaid,
+      rentRemainingBalance: rentCharge - rentTotalPaid,
+      rentPaymentStatus: rentCharge - rentTotalPaid <= 0 ? 'Settled' : 'Not Settled',
+    });
+
+    it('does not infer del-trf- challans from GRN deliveryBills history (different dates, same date, same amount, or pre-settled)', () => {
       const summary = {
         deliveryBills: [
-          {
-            deliveryId: 'del-trf-1',
-            challanNumber: 'CHL-26-27-0009',
-            gpNumber: null,
-            date: new Date('2026-12-04'),
-            totalBags: 5,
-            smallBags: 5,
-            bigBags: 0,
-            rentCharge: 1475,
-            rentTotalPaid: 0,
-            rentRemainingBalance: 1475,
-            rentPaymentStatus: 'Not Settled',
-          },
+          mkBill('del-trf-hist-0081', 'CHL-26-27-0081', '2026-06-15', 1475, 1475),
+          mkBill('del-trf-sameday-0002', 'CHL-26-27-0002', '2026-12-04', 1475, 0),
+          mkBill('del-rpk-old-1', 'CHL-26-27-0003', '2026-12-04', 500, 0),
+          mkBill('del-rpk-1', 'CHL-26-27-0004', '2026-12-04', 200, 0),
         ],
       } as unknown as RentSummaryDto;
 
       const pair = findRepackBillPair(summary);
-      expect(pair.transferBill?.challanNumber).toBe('CHL-26-27-0009');
-      expect(pair.transferBill?.rentCharge).toBe(1475);
-      expect(pair.oldBagsBill).toBeUndefined();
-      expect(pair.repackBill).toBeUndefined();
+      expect('transferBill' in pair).toBe(false);
+      expect(pair.oldBagsBill?.challanNumber).toBe('CHL-26-27-0003');
+      expect(pair.repackBill?.challanNumber).toBe('CHL-26-27-0004');
+    });
+
+    it('returns challanNumber only when an authoritative transaction-linked del-trf- payment exists', () => {
+      const settled = resolveTransferSuccessFinancials(
+        { financialSnapshot: { rentAmount: 1475, totalPaid: 1475, remainingBalance: 0, paymentStatus: 'Settled' } },
+        { rentAmount: 1375, hamaliAmount: 100 },
+      );
+      expect(resolveAuthoritativeTransferChallan(settled, { deliveryId: 'del-trf-new-1', challanNumber: 'CHL-26-27-0099' }))
+        .toBe('CHL-26-27-0099');
+
+      const partial = resolveTransferSuccessFinancials(
+        { financialSnapshot: { rentAmount: 1475, totalPaid: 475, remainingBalance: 1000, paymentStatus: 'Partially Paid' } },
+        { rentAmount: 1375, hamaliAmount: 100 },
+      );
+      expect(resolveAuthoritativeTransferChallan(partial, { deliveryId: 'del-trf-partial-1', challanNumber: 'CHL-26-27-0100' }))
+        .toBe('CHL-26-27-0100');
+    });
+
+    it('suppresses challan reference when payment is absent (pre-settled/agreed-pending), non-transfer bill, zero settlement, or legacy snapshot', () => {
+      const settledNoNewPayment = resolveTransferSuccessFinancials(
+        { financialSnapshot: { rentAmount: 1475, totalPaid: 1475, remainingBalance: 0, paymentStatus: 'Settled' } },
+        { rentAmount: 1375, hamaliAmount: 100 },
+      );
+      expect(resolveAuthoritativeTransferChallan(settledNoNewPayment, undefined)).toBeNull();
+      expect(resolveAuthoritativeTransferChallan(settledNoNewPayment, { deliveryId: 'del-rpk-1', challanNumber: 'CHL-26-27-0081' }))
+        .toBeNull();
+
+      const zeroSettlement = resolveTransferSuccessFinancials(
+        { financialSnapshot: { rentAmount: 0, totalPaid: 0, remainingBalance: 0, paymentStatus: 'Settled' } },
+        { rentAmount: 0, hamaliAmount: 0 },
+      );
+      expect(resolveAuthoritativeTransferChallan(zeroSettlement, { deliveryId: 'del-trf-0', challanNumber: 'CHL-26-27-0001' }))
+        .toBeNull();
+
+      const legacyMissing = resolveTransferSuccessFinancials(
+        { financialSnapshot: undefined },
+        { rentAmount: 1375, hamaliAmount: 100 },
+      );
+      expect(resolveAuthoritativeTransferChallan(legacyMissing, { deliveryId: 'del-trf-legacy', challanNumber: 'CHL-26-27-0001' }))
+        .toBeNull();
     });
   });
 });

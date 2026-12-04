@@ -2,13 +2,14 @@
 
 import React, { useState } from 'react';
 import { CheckCircle2, Printer } from 'lucide-react';
-import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
+import type { Grn, InternalMovementRecord, RentPayment } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
 import { useGrnRepackBills } from './useGrnRepackBills';
 import {
   buildTransferSettlementRows,
   formatTransferStockSummary,
+  resolveAuthoritativeTransferChallan,
   resolveTransferDocumentUrl,
   resolveTransferSuccessFinancials,
   TRANSFER_ROW_TONE_COLOR,
@@ -19,16 +20,18 @@ export interface TransferStep4SuccessProps {
   facilityId: string;
   grn: Grn;
   movement: InternalMovementRecord;
+  payment?: RentPayment;
   onDone: () => void;
 }
 
-export function TransferStep4Success({ facilityId, grn, movement, onDone }: TransferStep4SuccessProps) {
+export function TransferStep4Success({ facilityId, grn, movement, payment, onDone }: TransferStep4SuccessProps) {
   const [printing, setPrinting] = useState(false);
-  const { oldBagsBill, repackBill, transferBill } = useGrnRepackBills(facilityId, grn.id);
+  const { oldBagsBill, repackBill } = useGrnRepackBills(facilityId, grn.id);
   const invoiceNumber = movement.transferInvoiceNumber;
+  const financials = resolveTransferSuccessFinancials(movement, grn);
   const settlementRows = buildTransferSettlementRows(
-    resolveTransferSuccessFinancials(movement, grn),
-    transferBill?.challanNumber,
+    financials,
+    resolveAuthoritativeTransferChallan(financials, payment),
   );
 
   const handlePrint = async () => {

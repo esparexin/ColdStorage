@@ -7,6 +7,7 @@ import type {
   Customer,
   Grn,
   InternalMovementRecord,
+  RentPayment,
   TransferPaymentDecision,
   TransferSettlementDetails,
 } from '@cold-storage/contracts';
@@ -42,6 +43,7 @@ export function InternalMovementModal({
   const [transferResult, setTransferResult] = useState<{
     grn: Grn;
     movement: InternalMovementRecord;
+    payment?: RentPayment;
   } | null>(null);
 
   const handleRequestClose = () => {
@@ -67,7 +69,7 @@ export function InternalMovementModal({
     setSubmitting(true);
     setError(null);
     try {
-      const data = await requestApiJson<{ grn?: Grn; movement?: InternalMovementRecord }>(
+      const data = await requestApiJson<{ grn?: Grn; movement?: InternalMovementRecord; payment?: RentPayment }>(
         `/api/facilities/${encodeURIComponent(facilityId)}/internal-movements/transfer-ownership`,
         {
           method: 'POST',
@@ -79,7 +81,7 @@ export function InternalMovementModal({
       );
       if (!data.grn) throw new Error('Ownership transfer failed');
       if (data.movement) {
-        setTransferResult({ grn: data.grn, movement: data.movement });
+        setTransferResult({ grn: data.grn, movement: data.movement, payment: data.payment });
       } else {
         onSuccess(data.grn);
       }
@@ -119,6 +121,7 @@ export function InternalMovementModal({
             facilityId={facilityId}
             grn={transferResult.grn}
             movement={transferResult.movement}
+            payment={transferResult.payment}
             onDone={handleRequestClose}
           />
         ) : (
