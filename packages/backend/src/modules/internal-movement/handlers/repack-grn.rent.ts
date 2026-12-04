@@ -99,7 +99,7 @@ export async function snapshotRepackRentObligation(
   const totalDue = resolveTotalRentObligation({
     rentType: grn.rentType, rentAmount: grn.rentAmount, outwardRentCharges: outwardInfo.total,
     transferCharges: outwardInfo.transferTotal, sortCharges: outwardInfo.sortTotal,
-    repackCharges: outwardInfo.repackTotal, extensionAmounts: extensions.map((e) => e.finalAmount), hamaliShare,
+    mergeCharges: outwardInfo.mergeTotal, repackCharges: outwardInfo.repackTotal, extensionAmounts: extensions.map((e) => e.finalAmount), hamaliShare,
   });
   const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
   const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);

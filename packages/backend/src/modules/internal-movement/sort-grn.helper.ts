@@ -149,6 +149,7 @@ export async function settleSortHistoricalDue(params: {
     outwardRentCharges: outwardInfo.total,
     transferCharges: outwardInfo.transferTotal,
     sortCharges: outwardInfo.sortTotal,
+    mergeCharges: outwardInfo.mergeTotal,
     repackCharges: outwardInfo.repackTotal,
     extensionAmounts: historicalExtensions,
     hamaliShare: historicalHamaliShare,

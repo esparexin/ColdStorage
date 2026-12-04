@@ -29,6 +29,7 @@ export interface OutwardRentInfo {
   repackTotal: number;
   transferTotal: number;
   sortTotal: number;
+  mergeTotal: number;
   earliestCreatedAt: Date | null;
 }
 
@@ -53,6 +54,7 @@ function buildOutwardRentGroupStage(idExpr: string | null) {
       repackTotal: { $sum: { $cond: [isRepackChallanExpr, '$rentCharge', 0] } },
       transferTotal: { $sum: { $cond: [isTransferChallanExpr, '$rentCharge', 0] } },
       sortTotal: { $sum: { $cond: [isSortChallanExpr, '$rentCharge', 0] } },
+      mergeTotal: { $sum: { $cond: [isMergeChallanExpr, '$rentCharge', 0] } },
       earliestCreatedAt: {
         $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
       },
@@ -65,6 +67,7 @@ function toOutwardRentInfo(doc?: {
   repackTotal?: number;
   transferTotal?: number;
   sortTotal?: number;
+  mergeTotal?: number;
   earliestCreatedAt?: Date | string | null;
 }): OutwardRentInfo {
   return {
@@ -72,6 +75,7 @@ function toOutwardRentInfo(doc?: {
     repackTotal: doc?.repackTotal ?? 0,
     transferTotal: doc?.transferTotal ?? 0,
     sortTotal: doc?.sortTotal ?? 0,
+    mergeTotal: doc?.mergeTotal ?? 0,
     earliestCreatedAt: doc?.earliestCreatedAt ? new Date(doc.earliestCreatedAt) : null,
   };
 }

@@ -34,6 +34,7 @@ export async function resolveLockedGrnObligationForPayment(
       outwardRentCharges: outwardInfo.total,
       transferCharges: outwardInfo.transferTotal,
       sortCharges: outwardInfo.sortTotal,
+      mergeCharges: outwardInfo.mergeTotal,
       repackCharges: outwardInfo.repackTotal,
       hamaliShare,
     },

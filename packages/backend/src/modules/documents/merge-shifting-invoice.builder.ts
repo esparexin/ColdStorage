@@ -2,6 +2,7 @@ import {
   type MergeShiftingInvoiceDocumentDto,
   type MergeSourceLotSummary,
 } from '@cold-storage/contracts';
+import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
@@ -64,11 +65,18 @@ export async function buildMergeShiftingInvoiceDto(
   const resultingBagType = movement.resultingBagType || targetGrn.bagType || 'S/B';
   const destinationChamber = movement.destinationChamber || targetGrn.chamber || 'N/A';
 
-  const hamaliPayment = await RentPaymentModel.findOne({
-    facilityId,
-    grnId: targetGrn.id,
-    notes: { $regex: /^(?:Repacking|Consignment Merge Hamali Labor)/i },
-  }).sort({ createdAt: -1 }).lean().exec();
+  const repackChallan = (movement.hamaliCharge ?? 0) > 0
+    ? await DeliveryChallanModel.findOne({
+      facilityId, grnId: targetGrn.id, date: movement.movementDate, id: /^del-rpk-/,
+    }).sort({ createdAt: -1 }).lean().exec()
+    : null;
+  const hamaliPayment = repackChallan
+    ? await RentPaymentModel.findOne({ facilityId, deliveryId: repackChallan.id }).lean().exec()
+    : await RentPaymentModel.findOne({
+      facilityId,
+      grnId: targetGrn.id,
+      notes: { $regex: /^(?:Repacking|Consignment Merge Hamali Labor)/i },
+    }).sort({ createdAt: -1 }).lean().exec();
 
   return {
     organization,

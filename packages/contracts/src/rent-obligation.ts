@@ -41,6 +41,8 @@ export interface RentObligationInput {
   transferCharges?: number | null;
   /** Sum of rent charges on sorting settlement challans (`del-srt-*`). */
   sortCharges?: number | null;
+  /** Sum of rent charges on merge settlement challans (`del-mrg-*`). */
+  mergeCharges?: number | null;
   /** Sum of unpaid/billed Repacking service bills issued against the GRN. */
   repackCharges?: number | null;
   /** Per-period extension finalAmounts (seasonal renewal, Jan/Feb periods). */
@@ -107,6 +109,8 @@ export function resolveTotalRentObligation(input: RentObligationInput): number {
   const transferCharges = Number.isFinite(rawTransferCharges) && rawTransferCharges > 0 ? rawTransferCharges : 0;
   const rawSortCharges = Number(input.sortCharges ?? 0);
   const sortCharges = Number.isFinite(rawSortCharges) && rawSortCharges > 0 ? rawSortCharges : 0;
+  const rawMergeCharges = Number(input.mergeCharges ?? 0);
+  const mergeCharges = Number.isFinite(rawMergeCharges) && rawMergeCharges > 0 ? rawMergeCharges : 0;
   const rawRepackCharges = Number(input.repackCharges ?? 0);
   const repackCharges = Number.isFinite(rawRepackCharges) && rawRepackCharges > 0 ? rawRepackCharges : 0;
   const extensionAmounts = (input.extensionAmounts ?? []).map((v) => Number(v ?? 0));
@@ -125,7 +129,7 @@ export function resolveTotalRentObligation(input: RentObligationInput): number {
   );
   const rawBaseAndHamali = baseRent + hamali;
   const baseWithExtensions = totalRentDue(rawBaseAndHamali, extensionAmounts);
-  const settlementFloor = Math.max(transferCharges, sortCharges);
+  const settlementFloor = Math.max(transferCharges, sortCharges, mergeCharges);
   const effectiveObligation =
     settlementFloor > 0 && settlementFloor > Number(baseWithExtensions.toFixed(2))
       ? settlementFloor
@@ -181,6 +185,7 @@ export const rentObligationInputSchema = z.object({
   outwardRentCharges: z.number().nullish(),
   transferCharges: z.number().nullish(),
   sortCharges: z.number().nullish(),
+  mergeCharges: z.number().nullish(),
   repackCharges: z.number().nullish(),
   extensionAmounts: z.array(z.number().nullish()).nullish(),
   hamaliShare: z.number().nullish(),

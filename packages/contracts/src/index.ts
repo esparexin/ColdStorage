@@ -44,6 +44,7 @@ export * from './grn-sorting.js';
 export * from './sorting-invoice.js';
 export * from './merge-shifting-invoice.js';
 export * from './repacking.js';
+export * from './movement-billing.js';
 export * from './rent-settlement.js';
 export * from './date-kolkata.js';
 export * from './workflow-steps.js';

@@ -22,6 +22,7 @@ export function computeGrnTabLiability(params: {
   outwardRentCharges: number;
   transferCharges?: number;
   sortCharges?: number;
+  mergeCharges?: number;
   repackCharges: number;
   extensionAmounts?: number[];
   hamaliRate?: number | null;
@@ -45,6 +46,7 @@ export function computeGrnTabLiability(params: {
     outwardRentCharges: params.outwardRentCharges,
     transferCharges: params.transferCharges ?? 0,
     sortCharges: params.sortCharges ?? 0,
+    mergeCharges: params.mergeCharges ?? 0,
     repackCharges: params.repackCharges,
     extensionAmounts: params.extensionAmounts,
     hamaliShare,
@@ -85,7 +87,7 @@ export async function resolveGrnFacilityTabSummaries(
   const isNonDeliveryId = { $or: [isRepackId, isTransferId, isSortId, isMergeId] };
   const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg, commodities] = await Promise.all([
     DeliveryChallanModel.aggregate<{
-      _id: string; totalDelivered: number; totalRentCharge: number; totalTransferCharge: number; totalSortCharge: number; totalRepackCharge: number;
+      _id: string; totalDelivered: number; totalRentCharge: number; totalTransferCharge: number; totalSortCharge: number; totalMergeCharge: number; totalRepackCharge: number;
     }>([
       { $match: { facilityId, status: 'ISSUED' } },
       {
@@ -95,6 +97,7 @@ export async function resolveGrnFacilityTabSummaries(
           totalRentCharge: { $sum: { $cond: [isNonDeliveryId, 0, '$rentCharge'] } },
           totalTransferCharge: { $sum: { $cond: [isTransferId, '$rentCharge', 0] } },
           totalSortCharge: { $sum: { $cond: [isSortId, '$rentCharge', 0] } },
+          totalMergeCharge: { $sum: { $cond: [isMergeId, '$rentCharge', 0] } },
           totalRepackCharge: { $sum: { $cond: [isRepackId, '$rentCharge', 0] } },
         },
       },
@@ -128,6 +131,7 @@ export async function resolveGrnFacilityTabSummaries(
   const rentChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRentCharge]));
   const transferChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalTransferCharge]));
   const sortChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalSortCharge]));
+  const mergeChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalMergeCharge]));
   const repackChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRepackCharge]));
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
   const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
@@ -161,6 +165,7 @@ export async function resolveGrnFacilityTabSummaries(
     const outwardRent = rentChargeMap.get(grn.id) ?? 0;
     const transferCharges = transferChargeMap.get(grn.id) ?? 0;
     const sortCharges = sortChargeMap.get(grn.id) ?? 0;
+    const mergeCharges = mergeChargeMap.get(grn.id) ?? 0;
     const repackCharges = repackChargeMap.get(grn.id) ?? 0;
     const totalPaid = paymentMap.get(grn.id) ?? 0;
 
@@ -172,6 +177,7 @@ export async function resolveGrnFacilityTabSummaries(
       outwardRentCharges: outwardRent,
       transferCharges,
       sortCharges,
+      mergeCharges,
       repackCharges,
       extensionAmounts: extensionMap.get(grn.id),
       hamaliRate: grn.hamaliRate,

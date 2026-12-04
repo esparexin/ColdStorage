@@ -90,6 +90,7 @@ export function buildRentSummary(
   repackCharges = 0,
   transferCharges = 0,
   sortCharges = 0,
+  mergeCharges = 0,
 ): RentSummaryDto {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType as RentType,
@@ -102,6 +103,7 @@ export function buildRentSummary(
     outwardRentCharges,
     transferCharges,
     sortCharges,
+    mergeCharges,
     repackCharges,
     hamaliShare,
     extensionAmounts: extensions.map((e) => e.finalAmount),

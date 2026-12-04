@@ -140,3 +140,22 @@ export function validateMergeSubmit(params: MergeSubmitValidationParams): string
     requireHybridRates: true,
   });
 }
+
+/** Guards WizardStepper navigation so Step 2 bag confirmations cannot be bypassed. */
+export function canNavigateMergeStep(params: {
+  targetStep: number;
+  targetGrnId: string;
+  isTargetLoanHold: boolean;
+  targetGrn: Grn;
+  targetCurrentRemaining: number;
+  selectedSourceIds: string[];
+  selectedSources: Grn[];
+  sourceConfirmations: Record<string, BagConfirmationValue>;
+  targetConfirmation?: BagConfirmationValue;
+  movementDate: string;
+}): boolean {
+  if (params.targetStep <= 1) return true;
+  if (validateStep2Proceed({ ...params, targetGrnNumber: params.targetGrn.grnNumber }) !== null) return false;
+  if (params.targetStep === 2) return true;
+  return validateStep3Proceed(params) === null;
+}

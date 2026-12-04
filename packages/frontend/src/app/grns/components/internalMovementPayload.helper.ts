@@ -69,6 +69,7 @@ export function buildMergePayload(
   repackBagPrice?: number,
   repackSeasonalBagPrice?: number,
   repackMonthlyBagPrice?: number,
+  idempotencyKey?: string,
 ): MergePayload {
   return {
     targetGrnId,
@@ -102,6 +103,7 @@ export function buildMergePayload(
     referenceWeight,
     sourcePaymentAmount,
     sourcePaymentMode,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
   };
 }
 
