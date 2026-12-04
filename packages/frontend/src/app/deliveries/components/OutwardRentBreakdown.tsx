@@ -35,6 +35,7 @@ export interface OutwardRentBreakdownProps {
   isRatesInclusiveOfHamali?: boolean;
   caption?: string;
   livePeriodLabel?: string;
+  reconcileToTotalRent?: boolean;
 }
 
 export function OutwardRentBreakdown({
@@ -42,7 +43,7 @@ export function OutwardRentBreakdown({
   bagType, bagCategory, bagPrice, seasonalBagPrice, monthlyBagPrice,
   seasonalRates, monthlyRates, rentMonths, totalRent, hamaliRate,
   currentCommodityHamaliRate, excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
-  livePeriodLabel,
+  livePeriodLabel, reconcileToTotalRent,
 }: OutwardRentBreakdownProps) {
   const totalWithdrawing = smallBags + bigBags;
 
@@ -52,13 +53,13 @@ export function OutwardRentBreakdown({
         rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
         bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
         rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
-        isRatesInclusiveOfHamali, livePeriodLabel,
+        isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
       }),
     [
       rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
       bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
       rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
-      isRatesInclusiveOfHamali, livePeriodLabel,
+      isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
     ],
   );
 

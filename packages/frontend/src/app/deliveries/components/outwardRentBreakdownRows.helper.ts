@@ -36,6 +36,7 @@ export interface OutwardBreakdownStateParams {
   grnNumber?: string;
   isRatesInclusiveOfHamali?: boolean;
   livePeriodLabel?: string;
+  reconcileToTotalRent?: boolean;
 }
 
 export interface OutwardBreakdownState {
@@ -47,12 +48,42 @@ export interface OutwardBreakdownState {
   rows: RentBreakdownItem[];
 }
 
+function reconcilePersistedBreakdown(
+  state: OutwardBreakdownState,
+  totalRent: number,
+  totalWithdrawing: number,
+): OutwardBreakdownState {
+  if (!(totalRent > 0) || Math.abs(totalRent - state.totalAmount) <= 0.01) {
+    return state;
+  }
+  const hamaliIdx = state.rows.findIndex((r) => r.id === 'hamali-charges');
+  if (hamaliIdx >= 0 && totalRent >= state.netStorageRent) {
+    const persistedHamali = Number((totalRent - state.netStorageRent).toFixed(2));
+    const perBag = totalWithdrawing > 0 ? Number((persistedHamali / totalWithdrawing).toFixed(2)) : 0;
+    const rows = state.rows.map((r, idx) =>
+      idx === hamaliIdx
+        ? { ...r, details: perBag > 0 ? `${totalWithdrawing} bags × ₹${perBag.toFixed(2)} / bag` : r.details, amount: persistedHamali }
+        : r,
+    );
+    return { ...state, hamaliAmount: persistedHamali, additionalHamaliAmount: persistedHamali, totalAmount: totalRent, rows };
+  }
+  const diff = Number((totalRent - state.totalAmount).toFixed(2));
+  return {
+    ...state,
+    totalAmount: totalRent,
+    rows: [
+      ...state.rows,
+      { id: 'persisted-bill-adjustment', title: 'Billed Adjustment', periodMeta: '', details: 'Persisted challan amount', amount: diff },
+    ],
+  };
+}
+
 export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams): OutwardBreakdownState {
   const {
     rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
     bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
     rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
-    isRatesInclusiveOfHamali, livePeriodLabel,
+    isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
   } = params;
 
   const isSeasonalTransitioned = shouldEvaluateSeasonalBreakdown({
@@ -106,7 +137,7 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   const storageRent = isSeasonal && seasonalBreakdown ? seasonalBreakdown.totalRent : totalRent;
 
   // Development/test assertion: verify that upstream totalRent matches breakdown totalRent
-  if (process.env.NODE_ENV !== 'production' && isSeasonal && seasonalBreakdown) {
+  if (process.env.NODE_ENV !== 'production' && !reconcileToTotalRent && isSeasonal && seasonalBreakdown) {
     if (typeof totalRent === 'number' && totalRent > 0 && Math.abs(totalRent - seasonalBreakdown.totalRent) > 0.01) {
       console.warn(
         `[OutwardRentBreakdown] Mismatch detected: upstream totalRent (₹${totalRent}) != breakdown totalRent (₹${seasonalBreakdown.totalRent}) for GRN ${grnNumber ?? 'N/A'}`,
@@ -197,5 +228,6 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
     );
   }
 
-  return { storageRent, netStorageRent, hamaliAmount, additionalHamaliAmount, totalAmount, rows };
+  const state: OutwardBreakdownState = { storageRent, netStorageRent, hamaliAmount, additionalHamaliAmount, totalAmount, rows };
+  return reconcileToTotalRent ? reconcilePersistedBreakdown(state, totalRent, totalWithdrawing) : state;
 }

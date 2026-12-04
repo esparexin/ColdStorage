@@ -15,6 +15,9 @@ interface OutwardTransactionCardProps {
   delivery: DeliveryChallan;
   account: RentSummaryDto;
   agreedRates: { small: number; big: number };
+  monthlyRates: { small: number; big: number };
+  hamaliRate?: number;
+  currentCommodityHamaliRate?: number | null;
   excludePeriodKeys: string[];
   isExpanded: boolean;
   onToggleExpand: () => void;
@@ -24,6 +27,9 @@ export function OutwardTransactionCard({
   delivery: d,
   account,
   agreedRates,
+  monthlyRates,
+  hamaliRate,
+  currentCommodityHamaliRate,
   excludePeriodKeys,
   isExpanded,
   onToggleExpand,
@@ -102,10 +108,13 @@ export function OutwardTransactionCard({
             seasonalBagPrice={d.seasonalBagPrice}
             monthlyBagPrice={d.monthlyBagPrice}
             seasonalRates={agreedRates}
-            monthlyRates={agreedRates}
+            monthlyRates={monthlyRates}
             totalRent={d.rentCharge ?? 0}
+            hamaliRate={hamaliRate}
+            currentCommodityHamaliRate={currentCommodityHamaliRate}
             excludePeriodKeys={excludePeriodKeys}
             grnNumber={account.grnNumber}
+            reconcileToTotalRent={true}
           />
         </div>
       )}
