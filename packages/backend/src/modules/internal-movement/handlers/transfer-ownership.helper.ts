@@ -16,6 +16,10 @@ export {
   settleTransferRent,
   type SettleTransferRentParams,
 } from './transfer-ownership.rent.js';
+export {
+  applyTransferRepackTwoBillUpdates,
+  refreshTransferRepackRentBalance,
+} from './transfer-repack-bill.helper.js';
 export { buildTransferGrnUpdateFields, formatTransferAuditNote } from '../transfer-audit.helper.js';
 
 export async function alignTransferLedger(params: {

@@ -67,14 +67,15 @@ export function buildTransferGrnUpdateFields(params: {
   isExplicitRepack?: boolean;
   lockInwardHamaliRate?: number;
   lockInwardHamaliAmount?: number;
-  /** @deprecated No longer overwrites inward hamaliAmount; retained only as optional signature compat. */
-  repackHamaliCharge?: number;
-  repackHamaliRate?: number;
+  fallbackRates?: { smallRate: number; bigRate: number } | null;
+  existingSmallBagPrice?: number | null;
+  existingBigBagPrice?: number | null;
 }): Record<string, unknown> {
   const {
     newCustomer, finalChamber, resultingBagType, finalBags, finalSmall, finalBig,
     updatedRemarks, referenceWeight, effectiveObligation, isHybrid, input,
     existingGrnBags, isExplicitRepack = false, lockInwardHamaliRate, lockInwardHamaliAmount,
+    fallbackRates, existingSmallBagPrice, existingBigBagPrice,
   } = params;
   // Preserve original intake `grn.bags` after partial deliveries when no physical repacking occurred.
   const preservedBags = !isExplicitRepack && typeof existingGrnBags === 'number' && existingGrnBags > 0
@@ -92,6 +93,10 @@ export function buildTransferGrnUpdateFields(params: {
   if (lockInwardHamaliAmount != null) {
     updateFields.hamaliAmount = lockInwardHamaliAmount;
     if (lockInwardHamaliRate != null) updateFields.hamaliRate = lockInwardHamaliRate;
+  }
+  if (!isResHybrid && fallbackRates) {
+    if (existingSmallBagPrice == null && fallbackRates.smallRate > 0) updateFields.smallBagPrice = fallbackRates.smallRate;
+    if (existingBigBagPrice == null && fallbackRates.bigRate > 0) updateFields.bigBagPrice = fallbackRates.bigRate;
   }
   if (isHybrid || isResHybrid) {
     const seasonal = isExplicitRepack ? (input.repackSeasonalBagPrice ?? input.repackBagPrice) : input.sourceSeasonalBagPrice;

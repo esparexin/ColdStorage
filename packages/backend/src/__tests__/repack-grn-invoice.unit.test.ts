@@ -170,7 +170,7 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
       expect(mockGrn.rentAmount).toBe(8000);
     });
 
-    it('preserves rentAmount=0 when lot is unbilled at outward', () => {
+    it('computes updated prospective rent even when prior stored rentAmount=0 when per-bag rates exist', () => {
       const mockGrn = {
         date: new Date('2026-03-01'),
         rentType: 'Seasonal',
@@ -190,7 +190,7 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
         movementDate: new Date('2026-04-01'),
       });
 
-      expect(mockGrn.rentAmount).toBe(0);
+      expect(mockGrn.rentAmount).toBe(12000);
     });
   });
 });

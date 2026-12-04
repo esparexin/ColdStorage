@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientSession } from 'mongoose';
 import {
-  calculateRentAmount, deriveBagPrice, isHybridBagCategory, resolveTotalRentObligation,
-  validateRepackingInputs, type Grn, type InternalMovementRecord, type RepackGrnInput,
+  computeRepackedProspectiveRent, isHybridBagCategory, resolveEffectiveGrnRentType,
+  resolveTotalRentObligation, validateRepackingInputs,
+  type BagType, type Grn, type InternalMovementRecord, type RepackGrnInput,
 } from '@cold-storage/contracts';
 import { GrnModel, type GrnDoc } from '../../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
@@ -23,6 +24,10 @@ export interface RecalculateRepackRentInput {
   inSmall: number;
   inBig: number;
   movementDate: Date;
+  fallbackRates?: { smallRate: number; bigRate: number } | null;
+  repackBagPrice?: number | null;
+  repackSeasonalBagPrice?: number | null;
+  repackMonthlyBagPrice?: number | null;
 }
 
 /**
@@ -47,17 +52,12 @@ export function resolveAndValidateRepackComposition(params: {
   const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? bal.total) : (inSmall + inBig);
 
   const err = validateRepackingInputs({
-    isRepackSelected: true,
-    bagType: resultingBagType,
-    smallBags: isHybrid ? null : inSmall,
-    bigBags: isHybrid ? null : inBig,
-    quantity: isHybrid ? actualRepackedBags : null,
-    bagPrice: input.repackBagPrice ?? grn.bagPrice,
+    isRepackSelected: true, bagType: resultingBagType,
+    smallBags: isHybrid ? null : inSmall, bigBags: isHybrid ? null : inBig,
+    quantity: isHybrid ? actualRepackedBags : null, bagPrice: input.repackBagPrice ?? grn.bagPrice,
     seasonalBagPrice: input.repackSeasonalBagPrice ?? grn.smallBagPrice,
     monthlyBagPrice: input.repackMonthlyBagPrice ?? grn.bigBagPrice,
-    destinationChamber,
-    requireChamberWhenRepacking: true,
-    requireHybridRates: false,
+    destinationChamber, requireChamberWhenRepacking: true, requireHybridRates: false,
   });
   if (err) throw new Error(err);
 
@@ -69,22 +69,20 @@ export function resolveAndValidateRepackComposition(params: {
   };
 }
 
-/** Prospective subscription recalculation using original intake bag denominator to avoid partial-delivery rate inflation. */
+/** Prospective subscription recalculation delegated to contracts SSOT (updates even from ₹0 when rates exist). */
 export function updateRepackProspectiveRent(input: RecalculateRepackRentInput): void {
-  const { grn, originalIntakeBags, previousTotalBags, actualRepackedBags, inSmall, inBig } = input;
-  if (grn.rentAmount === 0 || grn.rentAmount == null) return;
-  if (grn.rentType === 'Seasonal' || grn.rentType === 'Seasonal_3M') {
-    const rateBasisBags = originalIntakeBags && originalIntakeBags > 0 ? originalIntakeBags : previousTotalBags;
-    const effectiveBagPrice = grn.bagPrice ?? deriveBagPrice({
-      rentType: grn.rentType, bags: rateBasisBags, rentAmount: grn.rentAmount,
-      smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
-    });
-    grn.rentAmount = calculateRentAmount({
-      rentType: grn.rentType, bags: actualRepackedBags, bagType: grn.bagType,
-      smallBags: inSmall, bigBags: inBig, bagPrice: effectiveBagPrice,
-      smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, rentAmount: grn.rentAmount,
-    });
-  }
+  const {
+    grn, originalIntakeBags, previousTotalBags, actualRepackedBags, inSmall, inBig,
+    movementDate, fallbackRates, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+  } = input;
+  const effectiveRentType = resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate });
+  const rateBasisBags = originalIntakeBags && originalIntakeBags > 0 ? originalIntakeBags : previousTotalBags;
+  grn.rentAmount = computeRepackedProspectiveRent({
+    rentType: effectiveRentType, resultingBagType: grn.bagType as BagType, newTotalBags: actualRepackedBags,
+    newSmallBags: inSmall, newBigBags: inBig, previousRentAmount: grn.rentAmount, previousBagsForDerive: rateBasisBags,
+    bagPrice: grn.bagPrice, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
+    fallbackRates, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+  });
 }
 
 export async function snapshotRepackRentObligation(
