@@ -2,13 +2,10 @@
 
 import React, { useMemo } from 'react';
 import { IndianRupee } from 'lucide-react';
-import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
+import { isOutwardDeliveryBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
-import {
-  findLinkedGatePassPayments,
-  resolveGatePassBillState,
-} from '../hooks/rentDeliveries.helper';
+import { findLinkedGatePassPayments, resolveGatePassBillState } from '../hooks/rentDeliveries.helper';
 import { GatePassLinkedPayments } from './GatePassLinkedPayments';
 import styles from '../page.module.css';
 
@@ -27,7 +24,7 @@ export interface GatePassRentBillCardProps {
   onPrintReceipt?: (receiptNumber: string) => void;
 }
 
-const repackingColumns: DataTableColumn<{ id: string; item: string; details: string; amount: number }>[] = [
+const settlementColumns: DataTableColumn<{ id: string; item: string; details: string; amount: number }>[] = [
   { key: 'item', header: 'Description', render: (r) => <span>{r.item}</span> },
   { key: 'details', header: 'Details', render: (r) => <span style={{ color: 'var(--color-text-secondary)' }}>{r.details}</span> },
   { key: 'amount', header: 'Amount', align: 'right', render: (r) => <strong>₹{r.amount.toLocaleString('en-IN')}</strong> },
@@ -58,10 +55,7 @@ export function GatePassRentBillCard({
     dateLabel,
   } = resolveGatePassBillState(account, d);
 
-  const linkedPayments = useMemo(
-    () => findLinkedGatePassPayments(account.payments, d, totalPaid),
-    [account.payments, d, totalPaid],
-  );
+  const linkedPayments = useMemo(() => findLinkedGatePassPayments(account.payments, d, totalPaid), [account.payments, d, totalPaid]);
   const summaryStats = [
     { label: 'Total Bill Amount', value: deliveryCharge, cls: styles.gatePassBillStatValue },
     { label: 'Total Paid', value: totalPaid, cls: styles.gatePassBillStatSuccess },
@@ -95,12 +89,12 @@ export function GatePassRentBillCard({
         )}
       </div>
 
-      {isRepackingBill ? (
+      {isRepackingBill || !isOutwardDeliveryBillId(d.id) ? (
         <DataTable
-          columns={repackingColumns}
-          rows={[{ id: d.id, item: 'Repacking', details: d.remarks || `${d.totalBags} bags (${d.smallBags} Small / ${d.bigBags} Big)`, amount: deliveryCharge }]}
+          columns={settlementColumns}
+          rows={[{ id: d.id, item: isRepackingBill ? 'Repacking' : billLabel, details: d.remarks || `${d.totalBags} bags (${d.smallBags} Small / ${d.bigBags} Big)`, amount: deliveryCharge }]}
           rowKey={(r) => r.id}
-          caption="Repacking bill breakdown"
+          caption="Settlement bill breakdown"
         />
       ) : (
         <OutwardRentBreakdown
@@ -121,6 +115,7 @@ export function GatePassRentBillCard({
           hamaliRate={hamaliRate}
           excludePeriodKeys={excludePeriodKeys}
           grnNumber={account.grnNumber}
+          reconcileToTotalRent={true}
         />
       )}
 

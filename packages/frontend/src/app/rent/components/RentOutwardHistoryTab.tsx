@@ -3,12 +3,17 @@
 import React, { useMemo, useState } from 'react';
 import {
   isRepackFamilyBillId,
-  resolveOutwardRates,
   toExcludedPeriodKeys,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
+import { useCommodityRates } from '@/app/commodities/hooks/useCommodityRates';
 import { FeedbackStates, StatCard, StatGrid } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
+import {
+  resolveBillingHamaliRate,
+  resolveBillingOutwardRates,
+  selectBillingCommodityRates,
+} from '../hooks/rentBillingCharges.helper';
 import { parseMergedGrnNotes, useGrnDeliveries } from '../hooks/useGrnDeliveries';
 import { OutwardMergedNotesSection } from './OutwardMergedNotesSection';
 import { OutwardTransactionCard } from './OutwardTransactionCard';
@@ -31,14 +36,27 @@ export function RentOutwardHistoryTab({ facilityId, account }: RentOutwardHistor
   const mergedNotes = useMemo(() => parseMergedGrnNotes(account.remarks), [account.remarks]);
   const [expandedChallanId, setExpandedChallanId] = useState<string | null>(null);
 
+  const { rates: commodityRates, hamaliRate: commodityHamaliRate } = useCommodityRates(
+    account.commodityId ?? null,
+  );
+  const { activeCommodityRate, monthlyCommodityRate } = useMemo(
+    () => selectBillingCommodityRates(commodityRates, account.rentType),
+    [commodityRates, account.rentType],
+  );
   const agreedRates = useMemo(
+    () => resolveBillingOutwardRates(account, activeCommodityRate),
+    [account, activeCommodityRate],
+  );
+  const monthlyRates = useMemo(
     () =>
-      resolveOutwardRates(account.rentType, {
-        smallBagPrice: account.smallBagPrice,
-        bigBagPrice: account.bigBagPrice,
-        bagPrice: account.bagPrice,
-      }),
-    [account.rentType, account.smallBagPrice, account.bigBagPrice, account.bagPrice],
+      monthlyCommodityRate
+        ? { small: monthlyCommodityRate.smallRate, big: monthlyCommodityRate.bigRate }
+        : agreedRates,
+    [monthlyCommodityRate, agreedRates],
+  );
+  const hamaliRate = useMemo(
+    () => resolveBillingHamaliRate(account, { hamaliRate: commodityHamaliRate }),
+    [account, commodityHamaliRate],
   );
 
   const excludePeriodKeys = useMemo(
@@ -91,6 +109,9 @@ export function RentOutwardHistoryTab({ facilityId, account }: RentOutwardHistor
               delivery={d}
               account={account}
               agreedRates={agreedRates}
+              monthlyRates={monthlyRates}
+              hamaliRate={hamaliRate}
+              currentCommodityHamaliRate={commodityHamaliRate}
               excludePeriodKeys={excludePeriodKeys}
               isExpanded={expandedChallanId === d.id}
               onToggleExpand={() =>

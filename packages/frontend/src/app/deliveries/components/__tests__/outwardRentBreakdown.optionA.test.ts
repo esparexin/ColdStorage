@@ -151,5 +151,46 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
     expect(state.rows).toHaveLength(1);
     expect(state.rows[0].amount).toBe(90);
   });
+
+  it('reconciles persisted challan charge when live hamali rate or historical charge differs', () => {
+    // Image 3 case: non-inclusive Jan-Feb 200 + persisted hamali 40 = 240, even if live hamaliRate is 25
+    const preSeason = buildOutwardBreakdownState({
+      rentType: 'Seasonal',
+      inwardDate: '2024-01-10',
+      deliveryDate: '2024-02-29',
+      smallBags: 1,
+      bigBags: 1,
+      bagType: 'S/B',
+      seasonalRates: { small: 135, big: 225 },
+      monthlyRates: { small: 40, big: 60 },
+      totalRent: 240,
+      hamaliRate: 25,
+      isRatesInclusiveOfHamali: false,
+      reconcileToTotalRent: true,
+    });
+    expect(preSeason.totalAmount).toBe(240);
+    expect(preSeason.hamaliAmount).toBe(40);
+    expect(preSeason.rows.find((r) => r.id === 'hamali-charges')?.amount).toBe(40);
+
+    // Image 1 historical case: persisted 1010 vs recomputed 985
+    const historical = buildOutwardBreakdownState({
+      rentType: 'Seasonal',
+      inwardDate: '2024-01-10',
+      deliveryDate: '2026-12-03',
+      smallBags: 1,
+      bigBags: 0,
+      bagType: 'Hybrid',
+      bagCategory: 'Hybrid',
+      seasonalBagPrice: 225,
+      monthlyBagPrice: 60,
+      seasonalRates: { small: 225, big: 225 },
+      monthlyRates: { small: 60, big: 60 },
+      totalRent: 1010,
+      hamaliRate: 25,
+      reconcileToTotalRent: true,
+    });
+    expect(historical.totalAmount).toBe(1010);
+    expect(historical.rows.find((r) => r.id === 'persisted-bill-adjustment')?.amount).toBe(25);
+  });
 });
 
