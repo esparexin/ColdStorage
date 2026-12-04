@@ -3,6 +3,7 @@ import type { DeliveryChallan } from '@cold-storage/contracts';
 import {
   computeLinkedPaymentApplied,
   findLinkedGatePassPayments,
+  formatRentRowChallanLabel,
   resolveGatePassBillState,
   type RentSummaryPayment,
 } from '../rentDeliveries.helper';
@@ -99,5 +100,26 @@ describe('gatePassBill helpers', () => {
       appliedAmount: 400,
       isLumpSumReceipt: true,
     });
+  });
+
+  it('distinguishes del-rpk-old- and del-srt- from del-rpk- repacking bills', () => {
+    const oldBagsState = resolveGatePassBillState(
+      { remainingBalance: 1400, totalPaid: 0 },
+      makeDelivery({ id: 'del-rpk-old-1', gpNumber: null, remarks: 'Old-Bags Rent Bill' }),
+    );
+    expect(oldBagsState.isRepackingBill).toBe(false);
+    expect(oldBagsState.billLabel).toBe('Old-Bags Bill · CHL-001');
+
+    const sortingState = resolveGatePassBillState(
+      { remainingBalance: 1400, totalPaid: 0 },
+      makeDelivery({ id: 'del-srt-1', gpNumber: null, remarks: 'Sorting Step 1 Rent Bill' }),
+    );
+    expect(sortingState.isRepackingBill).toBe(false);
+    expect(sortingState.billLabel).toBe('Sorting Settlement · CHL-001');
+
+    expect(formatRentRowChallanLabel({ deliveryId: 'del-rpk-old-1', challanNumber: 'CHL-001' })).toBe('Old-Bags Bill - CHL-001');
+    expect(formatRentRowChallanLabel({ deliveryId: 'del-rpk-1', challanNumber: 'CHL-001' })).toBe('Repacking - CHL-001');
+    expect(formatRentRowChallanLabel({ deliveryId: 'del-srt-1', challanNumber: 'CHL-001' })).toBe('Sorting Settlement - CHL-001');
+    expect(formatRentRowChallanLabel({ deliveryId: 'del-1', challanNumber: 'CHL-001', gpNumber: 'GP-001' })).toBe('OutWard - CHL-001 (GP-001)');
   });
 });

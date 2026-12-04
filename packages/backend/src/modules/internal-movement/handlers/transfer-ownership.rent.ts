@@ -48,7 +48,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     rentRepository.findPaymentsByGrnId(facilityId, grn.id, session),
   ]);
   const transferHamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, transferCommodity);
-  const transferHamaliShare = computeFirstSeasonHamali(grn.bags, transferCommodity, transferExtensions, grn.hamaliRate, grn.hamaliAmount);
+  const transferHamaliShare = computeFirstSeasonHamali(grn.bags, transferCommodity, grn.hamaliRate, grn.hamaliAmount);
   const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
   const effectiveOldRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,

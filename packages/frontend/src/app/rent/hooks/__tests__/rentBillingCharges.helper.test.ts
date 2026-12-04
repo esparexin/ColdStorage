@@ -102,7 +102,6 @@ describe('rentBillingCharges.helper', () => {
         account,
         originSeason: 2026,
         effectiveStorageAmount: 15250,
-        excludePeriodKeys: [],
         hamaliDue: 0,
       });
       expect(rows).toHaveLength(1);
@@ -118,7 +117,6 @@ describe('rentBillingCharges.helper', () => {
         account,
         originSeason: 2026,
         effectiveStorageAmount: 15250,
-        excludePeriodKeys: [],
         hamaliDue: 1250,
         hamaliRate: 25,
       });
@@ -138,7 +136,6 @@ describe('rentBillingCharges.helper', () => {
         account,
         originSeason: 2026,
         effectiveStorageAmount: 15250,
-        excludePeriodKeys: [],
         hamaliDue: 1250,
         hamaliRate: 25,
       });
@@ -156,7 +153,6 @@ describe('rentBillingCharges.helper', () => {
         account,
         originSeason: 2026,
         effectiveStorageAmount: 0,
-        excludePeriodKeys: [],
         hamaliDue: 50,
         hamaliRate: 25,
       });

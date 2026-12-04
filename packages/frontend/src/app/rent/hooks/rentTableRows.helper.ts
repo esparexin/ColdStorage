@@ -1,9 +1,10 @@
-import type {
-  PaymentStatus,
-  RentDeliveryBill,
-  RentState,
-  RentSummaryDto,
-  RentType,
+import {
+  isOutwardDeliveryBillId,
+  type PaymentStatus,
+  type RentDeliveryBill,
+  type RentState,
+  type RentSummaryDto,
+  type RentType,
 } from '@cold-storage/contracts';
 import {
   getRentStatusCategory,
@@ -100,7 +101,7 @@ export function projectRentBillRows(accounts: RentSummaryDto[]): RentBillTableRo
 
       // If there is also inward storage rent for remaining stock not yet outwarded, include it
       const totalOutwardBilled = deliveryBills
-        .filter((b) => !b.deliveryId.startsWith('del-rpk-') && !b.deliveryId.startsWith('del-mrg-') && !b.deliveryId.startsWith('del-trf-'))
+        .filter((b) => isOutwardDeliveryBillId(b.deliveryId))
         .reduce((s, b) => s + b.rentCharge, 0);
       const netDiff = Number((acc.rentAmount - totalOutwardBilled).toFixed(2));
       const remainingInwardRent = netDiff > 0 ? netDiff : 0;

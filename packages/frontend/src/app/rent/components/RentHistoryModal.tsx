@@ -75,6 +75,7 @@ export function RentHistoryModal({
       footer={
         <RentHistoryModalFooter
           account={account}
+          selectedDelivery={selectedDelivery}
           canCollect={canCollect}
           onClose={onClose}
           onOpenCollect={onOpenCollect}

@@ -1,23 +1,30 @@
 'use client';
 
 import React from 'react';
-import type { RentSummaryDto } from '@cold-storage/contracts';
+import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
 import styles from '../page.module.css';
 
 interface RentHistoryModalFooterProps {
   account: RentSummaryDto;
+  selectedDelivery?: DeliveryChallan;
   canCollect?: boolean;
   onClose: () => void;
-  onOpenCollect?: (account: RentSummaryDto) => void;
+  onOpenCollect?: (account: RentSummaryDto, delivery?: DeliveryChallan) => void;
 }
 
 export function RentHistoryModalFooter({
   account,
+  selectedDelivery,
   canCollect,
   onClose,
   onOpenCollect,
 }: RentHistoryModalFooterProps) {
+  const collectTarget =
+    selectedDelivery && (selectedDelivery.rentRemainingBalance ?? selectedDelivery.rentCharge ?? 0) > 0
+      ? selectedDelivery
+      : undefined;
+
   return (
     <div className={styles.modalFooterContent}>
       <div>
@@ -36,7 +43,7 @@ export function RentHistoryModalFooter({
             variant="primary"
             onClick={() => {
               onClose();
-              onOpenCollect(account);
+              onOpenCollect(account, collectTarget);
             }}
           >
             Pay ₹{account.remainingBalance.toLocaleString('en-IN')}

@@ -1,6 +1,12 @@
 import {
+  classifyChallanBillKind,
+  isOldBagsBillId,
+  isRepackFamilyBillId,
+  isRepackLaborBillId,
+  isSortingBillId,
   resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
+  type ChallanBillKind,
   type DeliveryChallan,
   type OutwardBagCategory,
   type RentSummaryDto,
@@ -70,7 +76,7 @@ export function summarizeOutwardRent(deliveries: DeliveryChallan[]): OutwardRent
   let reversedCount = 0;
 
   for (const d of deliveries) {
-    if (d.id.startsWith('del-rpk-')) continue;
+    if (isRepackFamilyBillId(d.id)) continue;
     if (d.status === 'ISSUED') {
       issuedCount += 1;
       totalRent += d.rentCharge ?? 0;
@@ -126,7 +132,7 @@ export function resolveGatePassBillState(
   const isPartiallyPaid = !isSettled && totalPaid > 0;
 
   const isRepackingBill = Boolean(
-    delivery.id.startsWith('del-rpk-') || delivery.remarks?.startsWith('Repacking'),
+    isRepackLaborBillId(delivery.id) || delivery.remarks?.startsWith('Repacking'),
   );
   const isTransferSettlement = Boolean(delivery.remarks?.includes('Transfer Settlement'));
   const isMergeSettlement = Boolean(delivery.remarks?.includes('Merge Settlement'));
@@ -136,13 +142,17 @@ export function resolveGatePassBillState(
 
   const billLabel = isRepackingBill
     ? `Repacking · ${delivery.challanNumber}`
-    : isTransferSettlement
-      ? `Transfer Settlement ${delivery.challanNumber}`
-      : isMergeSettlement
-        ? `Merge Settlement ${delivery.challanNumber}`
-        : isRepackSettlement
-          ? `Repack Settlement ${delivery.challanNumber}`
-          : `Gate Pass ${delivery.challanNumber}${delivery.gpNumber ? ` (${delivery.gpNumber})` : ''}`;
+    : isOldBagsBillId(delivery.id)
+      ? `Old-Bags Bill · ${delivery.challanNumber}`
+      : isSortingBillId(delivery.id)
+        ? `Sorting Settlement · ${delivery.challanNumber}`
+        : isTransferSettlement
+          ? `Transfer Settlement ${delivery.challanNumber}`
+          : isMergeSettlement
+            ? `Merge Settlement ${delivery.challanNumber}`
+            : isRepackSettlement
+              ? `Repack Settlement ${delivery.challanNumber}`
+              : `Gate Pass ${delivery.challanNumber}${delivery.gpNumber ? ` (${delivery.gpNumber})` : ''}`;
 
   const dateLabel = new Date(delivery.date).toLocaleDateString('en-IN', {
     day: '2-digit',
@@ -202,5 +212,25 @@ export function computeLinkedPaymentApplied(
     appliedAmount,
     isLumpSumReceipt: !isDirectMatch && payment.amountPaid > appliedAmount,
   };
+}
+
+const CHALLAN_CELL_PREFIX: Record<Exclude<ChallanBillKind, 'OUTWARD'>, string> = {
+  REPACK_OLD_BAGS: 'Old-Bags Bill',
+  REPACK_LABOR: 'Repacking',
+  SORTING: 'Sorting Settlement',
+  MERGE: 'Merge Settlement',
+  TRANSFER: 'Transfer Settlement',
+};
+
+export function formatRentRowChallanLabel(row: {
+  deliveryId?: string | null;
+  challanNumber?: string | null;
+  gpNumber?: string | null;
+}): string {
+  const kind = classifyChallanBillKind(row.deliveryId);
+  if (kind === 'OUTWARD') {
+    return `OutWard - ${row.challanNumber}${row.gpNumber ? ` (${row.gpNumber})` : ''}`;
+  }
+  return `${CHALLAN_CELL_PREFIX[kind]} - ${row.challanNumber}`;
 }
 

@@ -206,6 +206,20 @@ describe('delivery-settlement-reconciliation.helper', () => {
         { id: 'del-rpk-1', amount: 300 },
       ]);
     });
+
+    it('settles del-rpk-old- old-bags rent chronologically before del-rpk- repack labor', () => {
+      const twoBillChallans = [
+        { id: 'del-rpk-2', challanNumber: 'CHL-RPK-LABOR', rentCharge: 300, date: new Date('2026-11-01') },
+        { id: 'del-rpk-old-1', challanNumber: 'CHL-OLD-BAGS', rentCharge: 1400, date: new Date('2026-11-01') },
+      ];
+      const payments = [
+        { id: 'p-1', amountPaid: 1400, paymentDate: new Date('2026-11-02') },
+      ];
+      const credited = resolveCreditedChallansForPayment('p-1', twoBillChallans, payments);
+      expect(credited.map((c) => ({ id: c.id, amount: c.amountCredited }))).toEqual([
+        { id: 'del-rpk-old-1', amount: 1400 },
+      ]);
+    });
   });
 });
 

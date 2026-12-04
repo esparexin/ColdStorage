@@ -92,7 +92,6 @@ export function useRentBillingCharges(
       account,
       originSeason,
       effectiveStorageAmount,
-      excludePeriodKeys,
       hamaliDue,
       hamaliRate,
     });
@@ -101,7 +100,6 @@ export function useRentBillingCharges(
     account,
     originSeason,
     effectiveStorageAmount,
-    excludePeriodKeys,
     hamaliDue,
     hamaliRate,
   ]);
@@ -113,6 +111,7 @@ export function useRentBillingCharges(
     agreedRates,
     monthlyRates,
     hamaliRate,
+    commodityHamaliRate,
     isBilledAtOutward,
     storageRentTotal,
     unsettledCount,
