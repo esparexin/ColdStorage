@@ -63,7 +63,6 @@ export interface BuildRentCalculationRowsParams {
   account: RentSummaryDto;
   originSeason: number;
   effectiveStorageAmount: number;
-  excludePeriodKeys: string[];
   hamaliDue: number;
   hamaliRate?: number;
 }
