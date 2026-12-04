@@ -6,7 +6,13 @@ import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
 import { useGrnRepackBills } from './useGrnRepackBills';
-import { formatTransferStockSummary, resolveTransferDocumentUrl } from './transferStep4Success.helper';
+import {
+  buildTransferSettlementRows,
+  formatTransferStockSummary,
+  resolveTransferDocumentUrl,
+  resolveTransferSuccessFinancials,
+  TRANSFER_ROW_TONE_COLOR,
+} from './transferStep4Success.helper';
 import styles from './TransferStep4Success.module.css';
 
 export interface TransferStep4SuccessProps {
@@ -16,15 +22,14 @@ export interface TransferStep4SuccessProps {
   onDone: () => void;
 }
 
-export function TransferStep4Success({
-  facilityId,
-  grn,
-  movement,
-  onDone,
-}: TransferStep4SuccessProps) {
+export function TransferStep4Success({ facilityId, grn, movement, onDone }: TransferStep4SuccessProps) {
   const [printing, setPrinting] = useState(false);
-  const { oldBagsBill, repackBill } = useGrnRepackBills(facilityId, grn.id);
+  const { oldBagsBill, repackBill, transferBill } = useGrnRepackBills(facilityId, grn.id);
   const invoiceNumber = movement.transferInvoiceNumber;
+  const settlementRows = buildTransferSettlementRows(
+    resolveTransferSuccessFinancials(movement, grn),
+    transferBill?.challanNumber,
+  );
 
   const handlePrint = async () => {
     setPrinting(true);
@@ -99,10 +104,17 @@ export function TransferStep4Success({
         </div>
       )}
 
-      <div className={styles.detailRow}>
-        <span className={styles.detailLabel}>Updated Rent Obligation:</span>
-        <span className={styles.detailValue}>₹{(grn.rentAmount ?? 0).toLocaleString('en-IN')}</span>
-      </div>
+      {settlementRows.map((row) => (
+        <div key={row.label} className={styles.detailRow}>
+          <span className={styles.detailLabel}>{row.label}</span>
+          <span
+            className={styles.detailValue}
+            style={{ color: row.tone ? TRANSFER_ROW_TONE_COLOR[row.tone] : undefined, fontWeight: row.emphasize ? 'var(--font-bold)' : undefined }}
+          >
+            {row.value}
+          </span>
+        </div>
+      ))}
 
       <div className={styles.actions}>
         <Button
