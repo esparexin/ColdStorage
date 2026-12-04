@@ -36,6 +36,7 @@ export function RentBillingChargesSection({
     agreedRates,
     monthlyRates,
     hamaliRate,
+    commodityHamaliRate,
     isBilledAtOutward,
     storageRentTotal,
     unsettledCount,
@@ -84,6 +85,7 @@ export function RentBillingChargesSection({
               agreedRates={agreedRates}
               monthlyRates={monthlyRates}
               hamaliRate={hamaliRate}
+              currentCommodityHamaliRate={commodityHamaliRate}
               excludePeriodKeys={excludePeriodKeys}
               canCollect={canCollect}
               onCollectDelivery={onCollectDelivery}

@@ -19,6 +19,7 @@ export interface GatePassRentBillCardProps {
   agreedRates: { small: number; big: number };
   monthlyRates?: { small: number; big: number };
   hamaliRate?: number;
+  currentCommodityHamaliRate?: number | null;
   excludePeriodKeys: string[];
   canCollect?: boolean;
   onCollectDelivery?: (delivery: DeliveryChallan) => void;
@@ -40,6 +41,7 @@ export function GatePassRentBillCard({
   agreedRates,
   monthlyRates,
   hamaliRate,
+  currentCommodityHamaliRate,
   excludePeriodKeys,
   canCollect,
   onCollectDelivery,
@@ -119,6 +121,7 @@ export function GatePassRentBillCard({
           monthlyRates={monthlyRates ?? agreedRates}
           totalRent={d.rentCharge ?? 0}
           hamaliRate={hamaliRate}
+          currentCommodityHamaliRate={currentCommodityHamaliRate}
           excludePeriodKeys={excludePeriodKeys}
           grnNumber={account.grnNumber}
         />

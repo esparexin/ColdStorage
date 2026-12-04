@@ -113,6 +113,7 @@ export function useRentBillingCharges(
     agreedRates,
     monthlyRates,
     hamaliRate,
+    commodityHamaliRate,
     isBilledAtOutward,
     storageRentTotal,
     unsettledCount,
