@@ -111,7 +111,7 @@ export function useInternalMovementTransferTab({
       partyMark: repack.partyMark, idempotencyKey: idempotencyKeyRef.current,
     });
     await onExecuteTransfer(newCustomerId, movementDate, reason.trim(), remarks.trim() || undefined,
-      rentState.effectiveDue > 0 ? decision : undefined, undefined, conf, repackArgs);
+      (rentState.effectiveDue > 0 || repack.repackMode) ? decision : undefined, undefined, conf, repackArgs);
   };
 
   return {

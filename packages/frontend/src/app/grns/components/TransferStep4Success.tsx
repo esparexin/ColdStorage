@@ -5,6 +5,7 @@ import { CheckCircle2, Printer } from 'lucide-react';
 import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
+import { useGrnRepackBills } from './useGrnRepackBills';
 import { formatTransferStockSummary, resolveTransferDocumentUrl } from './transferStep4Success.helper';
 import styles from './TransferStep4Success.module.css';
 
@@ -22,6 +23,7 @@ export function TransferStep4Success({
   onDone,
 }: TransferStep4SuccessProps) {
   const [printing, setPrinting] = useState(false);
+  const { oldBagsBill, repackBill } = useGrnRepackBills(facilityId, grn.id);
   const invoiceNumber = movement.transferInvoiceNumber;
 
   const handlePrint = async () => {
@@ -72,14 +74,35 @@ export function TransferStep4Success({
         </div>
       )}
 
-      {(movement.hamaliCharge ?? 0) > 0 && (
+      {oldBagsBill && (
         <div className={styles.detailRow}>
-          <span className={styles.detailLabel}>Repacking Bill (del-rpk-):</span>
-          <span className={styles.detailValue} style={{ color: 'var(--color-warning-text)' }}>
-            ₹{(movement.hamaliCharge ?? 0).toFixed(2)} (Unpaid / Not Settled)
+          <span className={styles.detailLabel}>
+            Old-Bags Bill{oldBagsBill.challanNumber ? ` (#${oldBagsBill.challanNumber})` : ''}:
+          </span>
+          <span
+            className={styles.detailValue}
+            style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}
+          >
+            ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
           </span>
         </div>
       )}
+
+      {(movement.hamaliCharge ?? 0) > 0 && (
+        <div className={styles.detailRow}>
+          <span className={styles.detailLabel}>
+            Repacking Bill{repackBill?.challanNumber ? ` (#${repackBill.challanNumber})` : ''}:
+          </span>
+          <span className={styles.detailValue} style={{ color: 'var(--color-warning-text)' }}>
+            ₹{(movement.hamaliCharge ?? 0).toFixed(2)} (Unpaid)
+          </span>
+        </div>
+      )}
+
+      <div className={styles.detailRow}>
+        <span className={styles.detailLabel}>Updated Rent Obligation:</span>
+        <span className={styles.detailValue}>₹{(grn.rentAmount ?? 0).toLocaleString('en-IN')}</span>
+      </div>
 
       <div className={styles.actions}>
         <Button

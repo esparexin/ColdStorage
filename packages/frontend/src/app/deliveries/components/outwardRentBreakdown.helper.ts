@@ -133,7 +133,7 @@ export function formatSeasonalBreakdownRows(params: {
       id: 'live-subscription-info',
       title: params.livePeriodLabel,
       periodMeta: '',
-      details: 'Live / Running Subscription (Carried Forward)',
+      details: 'Active Subscription (Billed at Outward)',
       amount: 0,
     });
   }

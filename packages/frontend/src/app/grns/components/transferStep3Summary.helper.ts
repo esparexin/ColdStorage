@@ -118,7 +118,7 @@ export function buildTransferOverviewRows(params: {
     },
     { label: 'Applicable Hamali:', value: formatTransferHamali({ hamaliRate: params.hamaliRate, hamaliAmount: totalLabor }) },
     ...(repackSummary.isRepackSelected
-      ? [{ label: 'Repacking Hamali (del-rpk-):', value: formatTransferHamali({ hamaliRate: repackSummary.hamaliRate, hamaliAmount: repackSummary.hamaliCharge }) }]
+      ? [{ label: 'Repacking Hamali Bill:', value: formatTransferHamali({ hamaliRate: repackSummary.hamaliRate, hamaliAmount: repackSummary.hamaliCharge }) }]
       : []),
     { label: 'Total Rent Assessed:', value: `₹${totalApplicableRent.toLocaleString('en-IN')}`, dashedTop: true },
     { label: 'Already Paid:', value: `₹${params.totalPaid.toLocaleString('en-IN')}` },

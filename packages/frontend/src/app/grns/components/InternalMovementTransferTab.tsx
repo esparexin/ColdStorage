@@ -94,7 +94,8 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             movementDate={tab.movementDate} onMovementDateChange={tab.setMovementDate}
             hamaliRate={tab.effectiveHamaliRate} hamaliAmount={tab.hamaliAmount} commodityHamaliRate={tab.currentCommodityHamaliRate}
             assessedRent={tab.assessedRent} totalPaid={tab.totalPaid} effectiveDue={tab.effectiveDue}
-            decision={tab.decision} reason={tab.reason} onReasonChange={tab.setReason}
+            decision={tab.decision} onDecisionChange={tab.setDecision}
+            reason={tab.reason} onReasonChange={tab.setReason}
             remarks={tab.remarks} onRemarksChange={tab.setRemarks}
             submitting={submitting} onBack={() => tab.setStep(3)}
           />

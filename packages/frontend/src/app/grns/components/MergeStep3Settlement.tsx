@@ -1,17 +1,14 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { DollarSign } from 'lucide-react';
 import { resolveMovementBillingClassification, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
-import { formatGrnSeasonLabel } from './mergeSeasonDisplay.helper';
 import { deriveStep3SourceContext, deriveStep3TargetContext } from './mergeStep3.helper';
 import { MergeTargetSettlementCard } from './MergeTargetSettlementCard';
 import { WizardStepActions } from './WizardStepActions';
-import styles from './InternalMovementModal.module.css';
 import lotStyles from './MergeLotCard.module.css';
 
 export interface MergeStep3SettlementProps {
@@ -32,7 +29,7 @@ export function MergeStep3Settlement({
   targetGrn, targetConfirmation, selectedSources, sourceConfirmations, sourceRentSummaries,
   movementDate, commodities, commodityHamaliRate = 0, submitting, onBack, onNext,
 }: MergeStep3SettlementProps) {
-  const { targetSeason, targetSummary, targetSeasonalRates, targetMonthlyRates, targetCalc } = useMemo(
+  const { targetSummary, targetSeasonalRates, targetMonthlyRates, targetCalc } = useMemo(
     () => deriveStep3TargetContext({
       targetGrn, targetConfirmation, sourceRentSummaries, movementDate, commodities, commodityHamaliRate,
     }),
@@ -41,19 +38,9 @@ export function MergeStep3Settlement({
 
   return (
     <div className={lotStyles.stepStack}>
-      <div className={styles.compactCard}>
-        <div className={`${styles.cardHeader} ${lotStyles.headerRow}`}>
-          <span className={lotStyles.inlineIconRow}>
-            <DollarSign size={14} aria-hidden="true" />
-            <span>Step 3: Rent Settlement</span>
-          </span>
-        </div>
-      </div>
-
       <div className={lotStyles.stepStack}>
         <MergeTargetSettlementCard
           targetGrn={targetGrn}
-          targetSeason={targetSeason}
           targetCalc={targetCalc}
           targetConfirmation={targetConfirmation}
           targetSeasonalRates={targetSeasonalRates}
@@ -86,14 +73,7 @@ export function MergeStep3Settlement({
                 inwardDate={source.date}
                 bags={source.closingBags ?? source.bags}
                 bordered
-                rightBadges={
-                  <>
-                    <Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>
-                    <Badge variant={billing.lotBadgeVariant}>{billing.lotBadgeLabel}</Badge>
-                    <Badge variant={billing.hamaliBadgeVariant}>{billing.hamaliBadgeLabel}</Badge>
-                    <Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>
-                  </>
-                }
+                rightBadges={<Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>}
               />
 
               <OutwardRentBreakdown
@@ -123,9 +103,9 @@ export function MergeStep3Settlement({
 
       <WizardStepActions
         onBack={onBack}
-        backLabel="Back to Bag Type"
+        backLabel="Back to Bag Details"
         onNext={onNext}
-        nextLabel="Next: Repack & Confirm"
+        nextLabel="Next: Confirm & Save"
         submitting={submitting}
       />
     </div>

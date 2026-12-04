@@ -2,9 +2,8 @@
 
 import React from 'react';
 import { Layers } from 'lucide-react';
-import { REPACK_DECISION_COPY, type OperationalBagType, type RentType } from '@cold-storage/contracts';
+import type { OperationalBagType, RentType } from '@cold-storage/contracts';
 import { Input } from '@/components/ui';
-import { Banner } from '@/components/ui/Banner';
 import { RepackingHamaliSection } from './RepackingHamaliSection';
 import styles from './InternalMovementModal.module.css';
 import lotStyles from './MergeLotCard.module.css';
@@ -49,10 +48,6 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         </span>
       </div>
 
-      {repackMode && (
-        <Banner message={REPACK_DECISION_COPY.generateBanner} id="generate-merge-hamali-banner" />
-      )}
-
       <RepackingHamaliSection
         repackMode={repackMode}
         onRepackModeChange={onRepackModeChange}
@@ -75,7 +70,6 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         commodityHamaliRate={commodityHamaliRate}
         grnNumber={targetGrnNumber || storageMark}
         submitting={submitting}
-        showBanner={false}
         stockLabelPrefix="New Bags On GRN"
         hamaliLabel="Repacking Hamali charges:"
       />
