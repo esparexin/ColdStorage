@@ -8,7 +8,7 @@ export function renderRentReceiptTemplate(
   const isMultiOutward = Boolean(dto.creditedChallans && dto.creditedChallans.length > 1);
   const isRepackingReceipt = Boolean(
     dto.movementType === 'REPACKING' ||
-    dto.deliveryId?.startsWith('del-rpk-') ||
+    (dto.deliveryId?.startsWith('del-rpk-') && !dto.deliveryId?.startsWith('del-rpk-old-')) ||
     dto.operationDescription?.toLowerCase().startsWith('repacking'),
   );
   const isHamaliReceipt = Boolean(

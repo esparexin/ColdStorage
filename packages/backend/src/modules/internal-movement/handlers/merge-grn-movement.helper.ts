@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import {
-  calculateRentAmount, isHybridBagCategory,
+  computeRepackedProspectiveRent, isHybridBagCategory,
   type BagType, type MergeGrnInput, type RentType,
 } from '@cold-storage/contracts';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
@@ -35,23 +35,20 @@ export function resolveMergeTargetRentAmount(params: {
   if (!isRepackSelected) {
     return Number((targetGrn.rentAmount + finalCarriedRent).toFixed(2));
   }
-  const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
-  const isHybrid = resultingBagType === 'Hybrid' || isHybridBagCategory(resultingBagType);
-  const hybridRate = activeRentType === 'Monthly'
-    ? (repackMonthlyBagPrice ?? repackBagPrice ?? repackSeasonalBagPrice ?? targetGrn.bagPrice)
-    : (repackSeasonalBagPrice ?? repackBagPrice ?? repackMonthlyBagPrice ?? targetGrn.bagPrice);
-  const resolvedSmallPrice = targetGrn.smallBagPrice ?? fallbackRates?.smallRate;
-  const resolvedBigPrice = targetGrn.bigBagPrice ?? fallbackRates?.bigRate;
-  const repackedRent = calculateRentAmount({
-    rentType: activeRentType,
-    bags: actualMovedBags,
-    bagType: resultingBagType,
-    smallBags: newSmall,
-    bigBags: newBig,
-    bagPrice: isHybrid ? (hybridRate ?? undefined) : (targetGrn.bagPrice ?? undefined),
-    smallBagPrice: isHybrid ? undefined : resolvedSmallPrice,
-    bigBagPrice: isHybrid ? undefined : resolvedBigPrice,
-    rentAmount: targetGrn.rentAmount,
+  const repackedRent = computeRepackedProspectiveRent({
+    rentType: effectiveTargetRentType ?? targetGrn.rentType,
+    resultingBagType,
+    newTotalBags: actualMovedBags,
+    newSmallBags: newSmall,
+    newBigBags: newBig,
+    previousRentAmount: targetGrn.rentAmount,
+    bagPrice: targetGrn.bagPrice,
+    smallBagPrice: targetGrn.smallBagPrice,
+    bigBagPrice: targetGrn.bigBagPrice,
+    fallbackRates,
+    repackBagPrice,
+    repackSeasonalBagPrice,
+    repackMonthlyBagPrice,
   });
   return Number((repackedRent + finalCarriedRent).toFixed(2));
 }

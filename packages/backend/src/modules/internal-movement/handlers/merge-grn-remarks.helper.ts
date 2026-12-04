@@ -12,6 +12,7 @@ export interface BuildMergeTargetUpdatesParams {
   repackHamaliCharge: number; repackHamaliBags: number; repackHamaliRate: number;
   lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
   repackFallbackRates?: { smallRate: number; bigRate: number } | null;
+  oldBagsBillAmount?: number;
   finalCarriedRent: number; totalSourcePendingRent: number; sourceSummaries: string[]; mergeInvoiceNumber: string;
   targetGrn: { remarks?: string | null; storageMark?: string | null; partyMark?: string | null; hamaliAmount?: number | null; hamaliRate?: number | null; bags?: number | null; rentType?: string | null };
   input: MergeGrnInput;
@@ -26,7 +27,7 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
     newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig,
     repackVariance, repackHamaliCharge, repackHamaliBags, repackHamaliRate,
-    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, finalCarriedRent,
+    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, oldBagsBillAmount = 0, finalCarriedRent,
     totalSourcePendingRent,
     sourceSummaries,
     mergeInvoiceNumber,
@@ -77,7 +78,10 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     updatedAt: new Date(),
   };
 
-  if (lockTargetHamaliAmount != null && targetGrn.hamaliAmount == null) {
+  if (oldBagsBillAmount > 0) {
+    targetUpdateFields.hamaliAmount = 0;
+    if (lockTargetHamaliRate != null && targetGrn.hamaliRate == null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
+  } else if (lockTargetHamaliAmount != null && targetGrn.hamaliAmount == null) {
     targetUpdateFields.hamaliAmount = lockTargetHamaliAmount;
     if (lockTargetHamaliRate != null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
   }
