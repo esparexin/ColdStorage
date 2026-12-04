@@ -1,4 +1,9 @@
-import { isRepackFamilyBillId, isRepackLaborBillId, type CreditedChallanItem } from '@cold-storage/contracts';
+import {
+  isRepackFamilyBillId,
+  isRepackLaborBillId,
+  type CreditedChallanItem,
+} from '@cold-storage/contracts';
+export { resolveReceiptOperationInfo, type ResolvedReceiptOperationInfo } from './rent-receipt-format.helper.js';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
@@ -12,6 +17,8 @@ export interface ResolvedReceiptDeliveryInfo {
   gpNumber?: string;
   deliveryDate?: Date;
   deliveryBags?: number;
+  deliverySmallBags?: number;
+  deliveryBigBags?: number;
   deliveryObligation?: number;
   deliveryPaid?: number;
   deliveryRemaining?: number;
@@ -36,6 +43,8 @@ export async function resolveReceiptDeliveryInfo(
   let gpNumber = fallbackGpNumber ?? undefined;
   let deliveryDate: Date | undefined;
   let deliveryBags: number | undefined;
+  let deliverySmallBags: number | undefined;
+  let deliveryBigBags: number | undefined;
   let deliveryObligation: number | undefined;
   let deliveryPaid: number | undefined;
   let deliveryRemaining: number | undefined;
@@ -50,7 +59,9 @@ export async function resolveReceiptDeliveryInfo(
       challanNumber = delDoc.challanNumber;
       gpNumber = delDoc.gpNumber ?? undefined;
       deliveryDate = delDoc.date;
-      deliveryBags = (delDoc.smallBags ?? 0) + (delDoc.bigBags ?? 0);
+      deliverySmallBags = delDoc.smallBags ?? 0;
+      deliveryBigBags = delDoc.bigBags ?? 0;
+      deliveryBags = deliverySmallBags + deliveryBigBags;
       deliveryObligation = delDoc.rentCharge ?? 0;
       const allDelPayments = await RentPaymentModel.find({ facilityId, deliveryId: delDoc.id }).lean();
       const delPaid = allDelPayments.reduce((s, p) => s + p.amountPaid, 0);
@@ -94,18 +105,26 @@ export async function resolveReceiptDeliveryInfo(
       deliveryDate = new Date(latestTime);
 
       let totalBags = 0;
+      let totalSmallBags = 0;
+      let totalBigBags = 0;
       let totalObligation = 0;
       let totalReconPaid = 0;
       let totalReconRemaining = 0;
       for (const c of credited) {
         const doc = challanDocMap.get(c.id);
-        if (doc) totalBags += (doc.smallBags ?? 0) + (doc.bigBags ?? 0);
+        if (doc) {
+          totalSmallBags += doc.smallBags ?? 0;
+          totalBigBags += doc.bigBags ?? 0;
+          totalBags += (doc.smallBags ?? 0) + (doc.bigBags ?? 0);
+        }
         totalObligation += c.rentCharge;
         const recon = reconMap.get(c.id);
         totalReconPaid += recon?.rentTotalPaid ?? c.amountCredited;
         totalReconRemaining += recon?.rentRemainingBalance ?? 0;
       }
       deliveryBags = totalBags;
+      deliverySmallBags = totalSmallBags;
+      deliveryBigBags = totalBigBags;
       deliveryObligation = Number(totalObligation.toFixed(2));
       deliveryPaid = Number(totalReconPaid.toFixed(2));
       deliveryRemaining = Number(totalReconRemaining.toFixed(2));
@@ -125,59 +144,15 @@ export async function resolveReceiptDeliveryInfo(
 
       if (credited.every((c) => isRepackLaborBillId(c.id))) isRepacking = true;
       const breakdown = credited.map((c) => `${c.challanNumber || c.id}: ₹${c.amountCredited.toLocaleString('en-IN')}`).join(', ');
-      traceDetails = `Consolidated Settlement: ${credited.length} Gate Pass${credited.length > 1 ? 'es' : ''} (${breakdown})`;
+      traceDetails = credited.length > 1
+        ? `Consolidated Settlement: ${credited.length} Gate Passes (${breakdown})`
+        : breakdown;
     }
   }
 
-  return { challanNumber, gpNumber, deliveryDate, deliveryBags, deliveryObligation, deliveryPaid, deliveryRemaining, traceDetails, creditedChallans, isRepacking };
-}
-
-export interface ResolvedReceiptOperationInfo {
-  movementType?: string;
-  operationDescription?: string;
-  traceDetails?: string;
-  isHamaliOnly?: boolean;
-}
-
-export function resolveReceiptOperationInfo(notes?: string | null, grnNumber?: string): ResolvedReceiptOperationInfo {
-  const n = (notes || '').toLowerCase();
-  if (n.startsWith('repacking')) {
-    return {
-      movementType: 'REPACKING',
-      operationDescription: notes || 'Repacking',
-      traceDetails: `Audit Trace: Op=REPACKING | Lot=${grnNumber || '—'}`,
-      isHamaliOnly: true,
-    };
-  }
-  if (n.includes('consignment merge hamali labor') || (n.includes('merge') && n.includes('hamali'))) {
-    return {
-      movementType: 'MERGE_HAMALI_LABOR',
-      operationDescription: notes || 'Consignment Merge Hamali Labor Charges',
-      traceDetails: `Audit Trace: Op=MERGE_HAMALI_LABOR | Lot=${grnNumber || '—'}`,
-      isHamaliOnly: true,
-    };
-  }
-  if (n.includes('transfer')) {
-    return {
-      movementType: 'TRANSFER_OWNERSHIP',
-      operationDescription: notes || 'Ownership Transfer Settlement',
-      traceDetails: `Audit Trace: Op=TRANSFER_OWNERSHIP | Lot=${grnNumber || '—'}`,
-    };
-  }
-  if (n.includes('sorting') || n.includes('repack')) {
-    return {
-      movementType: 'SORTING_REPACKING',
-      operationDescription: notes || 'Sorting & Repacking Settlement',
-      traceDetails: `Audit Trace: Op=SORTING_REPACKING | Lot=${grnNumber || '—'}`,
-    };
-  }
-  if (n.includes('merge')) {
-    return {
-      movementType: 'MERGE',
-      operationDescription: notes || 'Merge Settlement',
-      traceDetails: `Audit Trace: Op=MERGE | Lot=${grnNumber || '—'}`,
-    };
-  }
-  return {};
+  return {
+    challanNumber, gpNumber, deliveryDate, deliveryBags, deliverySmallBags, deliveryBigBags,
+    deliveryObligation, deliveryPaid, deliveryRemaining, traceDetails, creditedChallans, isRepacking,
+  };
 }
 

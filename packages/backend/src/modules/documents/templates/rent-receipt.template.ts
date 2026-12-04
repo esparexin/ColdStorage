@@ -17,12 +17,19 @@ export function renderRentReceiptTemplate(
     (dto.notes && dto.notes.includes('Consignment Merge Hamali Labor'))),
   );
 
-  const priceStr =
-    dto.smallBagPrice != null || dto.bigBagPrice != null
-      ? `Small: ₹${(dto.smallBagPrice ?? 0).toFixed(2)} | Big: ₹${(dto.bigBagPrice ?? 0).toFixed(2)}`
-      : dto.bagPrice != null
-        ? `₹${dto.bagPrice.toFixed(2)} / bag`
-        : '—';
+  const hasSplitPrices =
+    (dto.smallBagPrice != null && dto.smallBagPrice > 0) ||
+    (dto.bigBagPrice != null && dto.bigBagPrice > 0);
+  const priceStr = hasSplitPrices
+    ? `Small: ₹${(dto.smallBagPrice ?? 0).toFixed(2)} | Big: ₹${(dto.bigBagPrice ?? 0).toFixed(2)}`
+    : dto.bagPrice != null && dto.bagPrice > 0
+      ? `₹${dto.bagPrice.toFixed(2)} / bag`
+      : '—';
+  const defaultOperation = isMultiOutward
+    ? 'Consolidated Settlement'
+    : dto.creditedChallans?.length === 1
+      ? 'Outward Settlement'
+      : 'Rent Settlement';
 
   const itemizedDeliveriesSection =
     dto.creditedChallans && dto.creditedChallans.length > 0
@@ -88,7 +95,7 @@ export function renderRentReceiptTemplate(
         dto.operationDescription || dto.movementType || dto.traceDetails
           ? `<tr>
         <th>Operation / Movement</th>
-        <td colspan="3"><strong>${escapeHtml(dto.operationDescription || dto.movementType || 'Consolidated Settlement')}</strong>${dto.traceDetails ? ` · ${escapeHtml(dto.traceDetails)}` : ''}${dto.confirmedComposition ? ` · Composition: ${escapeHtml(dto.confirmedComposition)}` : ''}${dto.previousStockBags != null ? ` · Prev Stock: ${dto.previousStockBags} bags` : ''}</td>
+        <td colspan="3"><strong>${escapeHtml(dto.operationDescription || dto.movementType || defaultOperation)}</strong>${dto.traceDetails ? ` · ${escapeHtml(dto.traceDetails)}` : ''}${dto.confirmedComposition ? ` · Composition: ${escapeHtml(dto.confirmedComposition)}` : ''}${dto.previousStockBags != null ? ` · Prev Stock: ${dto.previousStockBags} bags` : ''}</td>
       </tr>`
           : ''
       }

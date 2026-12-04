@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RentReceiptDocumentDto } from '@cold-storage/contracts';
 import { renderRentReceiptTemplate } from '../modules/documents/templates/rent-receipt.template.js';
+import { formatReceiptComposition, resolveReceiptBillingCycle } from '../modules/rent/handlers/rent-receipt-format.helper.js';
 
 describe('Consolidated Rent Payment Receipt for Multiple Partial Outwards (Unit)', () => {
   const baseOrg = {
@@ -160,5 +161,20 @@ describe('Consolidated Rent Payment Receipt for Multiple Partial Outwards (Unit)
     expect(html).toContain('Outward Delivery Details:');
     expect(html).toContain('CHL-2026-0001');
     expect(html).toContain('GP: GP-101');
+    expect(html).not.toContain('Consolidated Settlement');
+  });
+
+  it('resolves Jan-Feb billing cycle and delivery composition instead of GRN 0S/0B defaults', () => {
+    expect(
+      resolveReceiptBillingCycle(
+        new Date('2024-01-10T00:00:00.000Z'),
+        'Seasonal',
+        new Date('2026-12-03T00:00:00.000Z'),
+        new Date('2024-02-29T00:00:00.000Z'),
+      ),
+    ).toBe('(2024) Jan - Feb');
+
+    expect(formatReceiptComposition('S/B', 0, 0, 1, 1)).toBe('S/B (1S / 1B)');
+    expect(formatReceiptComposition('S/B', 0, 0, 0, 0)).toBeUndefined();
   });
 });
