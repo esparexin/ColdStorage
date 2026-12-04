@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { IndianRupee } from 'lucide-react';
-import { isOutwardDeliveryBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
+import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { findLinkedGatePassPayments, resolveGatePassBillState } from '../hooks/rentDeliveries.helper';
@@ -53,6 +53,7 @@ export function GatePassRentBillCard({
     isSettled,
     isPartiallyPaid,
     isRepackingBill,
+    isSettlementBill,
     billLabel,
     dateLabel,
   } = resolveGatePassBillState(account, d);
@@ -91,7 +92,7 @@ export function GatePassRentBillCard({
         )}
       </div>
 
-      {isRepackingBill || !isOutwardDeliveryBillId(d.id) ? (
+      {isSettlementBill ? (
         <DataTable
           columns={settlementColumns}
           rows={[{ id: d.id, item: isRepackingBill ? 'Repacking' : billLabel, details: d.remarks || `${d.totalBags} bags (${d.smallBags} Small / ${d.bigBags} Big)`, amount: deliveryCharge }]}

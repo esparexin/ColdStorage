@@ -4,6 +4,8 @@ import {
   computeLinkedPaymentApplied,
   findLinkedGatePassPayments,
   formatRentRowChallanLabel,
+  isSettlementBill,
+  resolveDeliverySettlementKind,
   resolveGatePassBillState,
   type RentSummaryPayment,
 } from '../rentDeliveries.helper';
@@ -121,5 +123,30 @@ describe('gatePassBill helpers', () => {
     expect(formatRentRowChallanLabel({ deliveryId: 'del-rpk-1', challanNumber: 'CHL-001' })).toBe('Repacking - CHL-001');
     expect(formatRentRowChallanLabel({ deliveryId: 'del-srt-1', challanNumber: 'CHL-001' })).toBe('Sorting Settlement - CHL-001');
     expect(formatRentRowChallanLabel({ deliveryId: 'del-1', challanNumber: 'CHL-001', gpNumber: 'GP-001' })).toBe('OutWard - CHL-001 (GP-001)');
+  });
+
+  it('classifies del-mrg-, del-trf-, del-srt-, del-rpk-old-, del-rpk- and legacy remarks as settlement bills', () => {
+    expect(isSettlementBill(makeDelivery({ id: 'del-out-1', remarks: null }))).toBe(false);
+    expect(resolveDeliverySettlementKind(makeDelivery({ id: 'del-out-1', remarks: null }))).toBe('OUTWARD');
+
+    for (const [id, remarks, expectedKind, expectedLabel] of [
+      ['del-mrg-1', 'Consignment Merge Settlement into GRN 0002', 'MERGE', 'Merge Settlement CHL-001'],
+      ['del-trf-1', 'Ownership Transfer Settlement', 'TRANSFER', 'Transfer Settlement CHL-001'],
+      ['del-srt-1', 'Sorting Settlement', 'SORTING', 'Sorting Settlement · CHL-001'],
+      ['del-rpk-old-1', 'Old-Bags Rent Settlement', 'REPACK_OLD_BAGS', 'Old-Bags Bill · CHL-001'],
+      ['del-rpk-1', 'Repacking (20 bags @ ₹25/bag)', 'REPACK_LABOR', 'Repacking · CHL-001'],
+      ['del-legacy-1', 'Legacy Merge Settlement', 'MERGE', 'Merge Settlement CHL-001'],
+      ['del-legacy-2', 'Legacy Transfer Settlement', 'TRANSFER', 'Transfer Settlement CHL-001'],
+      ['del-legacy-3', 'Legacy Repack Settlement', 'REPACK_LABOR', 'Repack Settlement CHL-001'],
+    ] as const) {
+      const bill = makeDelivery({ id, gpNumber: null, remarks, rentCharge: 960, rentTotalPaid: 400, rentRemainingBalance: 560 });
+      expect(isSettlementBill(bill)).toBe(true);
+      expect(resolveDeliverySettlementKind(bill)).toBe(expectedKind);
+      const state = resolveGatePassBillState({ remainingBalance: 560, totalPaid: 400 }, bill);
+      expect(state.isSettlementBill).toBe(true);
+      expect(state.billLabel).toBe(expectedLabel);
+      expect(state.isPartiallyPaid).toBe(true);
+      expect(state.isSettled).toBe(false);
+    }
   });
 });

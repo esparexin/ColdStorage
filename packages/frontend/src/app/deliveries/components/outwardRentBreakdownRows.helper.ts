@@ -68,8 +68,14 @@ function reconcilePersistedBreakdown(
     return { ...state, hamaliAmount: persistedHamali, additionalHamaliAmount: persistedHamali, totalAmount: totalRent, rows };
   }
   const diff = Number((totalRent - state.totalAmount).toFixed(2));
+  const netStorageRent = totalRent >= state.hamaliAmount
+    ? Number((totalRent - state.hamaliAmount).toFixed(2))
+    : 0;
+  const hamaliAmount = totalRent >= state.hamaliAmount ? state.hamaliAmount : totalRent;
   return {
     ...state,
+    netStorageRent,
+    hamaliAmount,
     totalAmount: totalRent,
     rows: [
       ...state.rows,

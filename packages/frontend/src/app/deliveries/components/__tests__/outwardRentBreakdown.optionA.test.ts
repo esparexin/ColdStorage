@@ -190,7 +190,27 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
       reconcileToTotalRent: true,
     });
     expect(historical.totalAmount).toBe(1010);
+    expect(historical.netStorageRent).toBe(985);
+    expect(historical.hamaliAmount).toBe(25);
     expect(historical.rows.find((r) => r.id === 'persisted-bill-adjustment')?.amount).toBe(25);
+
+    const negativeAdj = buildOutwardBreakdownState({
+      rentType: 'Seasonal',
+      inwardDate: '2025-04-15',
+      deliveryDate: '2026-12-04',
+      smallBags: 6,
+      bigBags: 0,
+      bagType: 'S/B',
+      seasonalRates: { small: 100, big: 150 },
+      monthlyRates: { small: 30, big: 45 },
+      totalRent: 960,
+      hamaliRate: 25,
+      reconcileToTotalRent: true,
+    });
+    expect(negativeAdj.totalAmount).toBe(960);
+    expect(negativeAdj.hamaliAmount).toBe(150);
+    expect(negativeAdj.netStorageRent).toBe(810);
+    expect(negativeAdj.rows.find((r) => r.id === 'persisted-bill-adjustment')?.amount).toBe(-450);
   });
 
   it('preserves GRN 0001 ₹300 Rent + ₹120 Hamali = ₹420 breakdown across multiple commodity rate changes', async () => {

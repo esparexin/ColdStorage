@@ -6,6 +6,7 @@ import { isRepackFamilyBillId, type DeliveryChallan, type RentSummaryDto } from 
 import { Badge, Button, FeedbackStates } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { formatReceivedBy } from '../hooks/rentDisplay.helper';
+import type { ResolvedAccountBillingRates } from '../hooks/useRentBillingCharges';
 import { RentBillingChargesSection } from './RentBillingChargesSection';
 import styles from '../page.module.css';
 
@@ -14,6 +15,7 @@ export interface RentCashMemosTabProps {
   selectedDeliveryId?: string;
   selectedDeliveryChallanNumber?: string | null;
   originSeason: number;
+  resolvedRates?: ResolvedAccountBillingRates;
   canPrint: boolean;
   canCollect?: boolean;
   printingReceiptNum: string | null;
@@ -27,6 +29,7 @@ export function RentCashMemosTab({
   selectedDeliveryId,
   selectedDeliveryChallanNumber,
   originSeason,
+  resolvedRates,
   canPrint,
   canCollect,
   printingReceiptNum,
@@ -63,6 +66,7 @@ export function RentCashMemosTab({
         account={account}
         selectedDeliveryId={selectedDeliveryId}
         originSeason={originSeason}
+        resolvedRates={resolvedRates}
         canCollect={canCollect}
         onCollectDelivery={onCollectDelivery}
         canPrint={canPrint}

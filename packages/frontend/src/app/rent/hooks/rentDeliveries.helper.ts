@@ -1,9 +1,5 @@
 import {
   classifyChallanBillKind,
-  isOldBagsBillId,
-  isRepackFamilyBillId,
-  isRepackLaborBillId,
-  isSortingBillId,
   resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
   type ChallanBillKind,
@@ -67,6 +63,28 @@ export interface OutwardRentSummaryMetrics {
   reversedCount: number;
 }
 
+/**
+ * Classifies a delivery/bill record via contracts prefix SSOT first, preserving
+ * intentional remarks-based compatibility for historical `del-` settlement rows.
+ */
+export function resolveDeliverySettlementKind(
+  delivery: Pick<DeliveryChallan, 'id' | 'remarks'>,
+): ChallanBillKind {
+  const byId = classifyChallanBillKind(delivery.id);
+  if (byId !== 'OUTWARD') return byId;
+  const remarks = delivery.remarks;
+  if (remarks?.startsWith('Repacking') || remarks?.includes('Repack Settlement')) return 'REPACK_LABOR';
+  if (remarks?.includes('Old-Bags')) return 'REPACK_OLD_BAGS';
+  if (remarks?.includes('Sorting & Repack') || remarks?.includes('Sorting Settlement')) return 'SORTING';
+  if (remarks?.includes('Merge Settlement')) return 'MERGE';
+  if (remarks?.includes('Transfer Settlement')) return 'TRANSFER';
+  return 'OUTWARD';
+}
+
+export function isSettlementBill(delivery: Pick<DeliveryChallan, 'id' | 'remarks'>): boolean {
+  return resolveDeliverySettlementKind(delivery) !== 'OUTWARD';
+}
+
 export function summarizeOutwardRent(deliveries: DeliveryChallan[]): OutwardRentSummaryMetrics {
   let totalRent = 0;
   let totalBags = 0;
@@ -76,7 +94,7 @@ export function summarizeOutwardRent(deliveries: DeliveryChallan[]): OutwardRent
   let reversedCount = 0;
 
   for (const d of deliveries) {
-    if (isRepackFamilyBillId(d.id)) continue;
+    if (isSettlementBill(d)) continue;
     if (d.status === 'ISSUED') {
       issuedCount += 1;
       totalRent += d.rentCharge ?? 0;
@@ -110,13 +128,12 @@ export interface GatePassBillState {
   isSettled: boolean;
   isPartiallyPaid: boolean;
   isRepackingBill: boolean;
+  isSettlementBill: boolean;
+  billKind: ChallanBillKind;
   billLabel: string;
   dateLabel: string;
 }
 
-/**
- * Derives display labels and settlement status for a Gate Pass rent bill card.
- */
 export function resolveGatePassBillState(
   account: Pick<RentSummaryDto, 'remainingBalance' | 'totalPaid'>,
   delivery: Pick<
@@ -131,44 +148,31 @@ export function resolveGatePassBillState(
   const isSettled = remainingDue <= 0 && (totalPaid > 0 || isGrnSettled);
   const isPartiallyPaid = !isSettled && totalPaid > 0;
 
-  const isRepackingBill = Boolean(
-    isRepackLaborBillId(delivery.id) || delivery.remarks?.startsWith('Repacking'),
-  );
-  const isTransferSettlement = Boolean(delivery.remarks?.includes('Transfer Settlement'));
-  const isMergeSettlement = Boolean(delivery.remarks?.includes('Merge Settlement'));
-  const isRepackSettlement = Boolean(
-    delivery.remarks?.includes('Repack Settlement') || delivery.remarks?.includes('Sorting & Repack'),
-  );
+  const billKind = resolveDeliverySettlementKind(delivery);
+  const isRepackLegacyText = Boolean(delivery.remarks?.includes('Repack Settlement') || delivery.remarks?.includes('Sorting & Repack'));
+  const isRepackingBill = billKind === 'REPACK_LABOR' && !isRepackLegacyText;
 
   const billLabel = isRepackingBill
     ? `Repacking · ${delivery.challanNumber}`
-    : isOldBagsBillId(delivery.id)
+    : billKind === 'REPACK_OLD_BAGS'
       ? `Old-Bags Bill · ${delivery.challanNumber}`
-      : isSortingBillId(delivery.id)
-        ? `Sorting Settlement · ${delivery.challanNumber}`
-        : isTransferSettlement
+      : billKind === 'SORTING'
+        ? (delivery.remarks?.includes('Sorting & Repack') ? `Repack Settlement ${delivery.challanNumber}` : `Sorting Settlement · ${delivery.challanNumber}`)
+        : billKind === 'TRANSFER'
           ? `Transfer Settlement ${delivery.challanNumber}`
-          : isMergeSettlement
+          : billKind === 'MERGE'
             ? `Merge Settlement ${delivery.challanNumber}`
-            : isRepackSettlement
+            : billKind === 'REPACK_LABOR'
               ? `Repack Settlement ${delivery.challanNumber}`
               : `Gate Pass ${delivery.challanNumber}${delivery.gpNumber ? ` (${delivery.gpNumber})` : ''}`;
 
   const dateLabel = new Date(delivery.date).toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
+    day: '2-digit', month: 'short', year: 'numeric',
   });
 
   return {
-    deliveryCharge,
-    remainingDue,
-    totalPaid,
-    isSettled,
-    isPartiallyPaid,
-    isRepackingBill,
-    billLabel,
-    dateLabel,
+    deliveryCharge, remainingDue, totalPaid, isSettled, isPartiallyPaid,
+    isRepackingBill, isSettlementBill: billKind !== 'OUTWARD', billKind, billLabel, dateLabel,
   };
 }
 
