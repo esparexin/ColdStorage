@@ -26,9 +26,6 @@ export interface MovementBillingClassification {
   lotClassification: LotClassification;
   lotBadgeLabel: string;
   lotBadgeVariant: 'success' | 'warning';
-  hamaliState: ThreeStateBillingStatus;
-  hamaliBadgeLabel: string;
-  hamaliBadgeVariant: 'success' | 'warning' | 'neutral';
   rentState: ThreeStateBillingStatus | 'ACTIVE_PRESERVED';
   rentBadgeLabel: string;
   rentBadgeVariant: 'success' | 'warning' | 'neutral';
@@ -49,43 +46,15 @@ export function resolveMovementBillingClassification(
 
   const paid = Number(input.totalPaid ?? 0);
   const due = Number(input.totalBillAmount ?? 0);
-  const hamaliAmt = Number(input.computedHamaliAmount ?? 0);
   const hasHamaliSnapshot = input.hamaliSnapshotAmount != null;
-
-  let hamaliState: ThreeStateBillingStatus;
-  let hamaliBadgeLabel: string;
-  let hamaliBadgeVariant: 'success' | 'warning' | 'neutral';
-
-  if (hamaliAmt <= 0 && (!hasHamaliSnapshot || Number(input.hamaliSnapshotAmount) === 0)) {
-    hamaliState = 'EXEMPT';
-    hamaliBadgeLabel = 'Inward Hamali: Exempt';
-    hamaliBadgeVariant = 'neutral';
-  } else if (due > 0 && paid >= due) {
-    hamaliState = 'GENERATED_PAID';
-    hamaliBadgeLabel = `Inward Hamali: Paid (₹${hamaliAmt})`;
-    hamaliBadgeVariant = 'success';
-  } else if (hasHamaliSnapshot) {
-    hamaliState = 'GENERATED_UNPAID';
-    hamaliBadgeLabel = `Inward Hamali: Generated Unpaid (₹${hamaliAmt})`;
-    hamaliBadgeVariant = 'warning';
-  } else {
-    hamaliState = 'BILL_NOT_GENERATED';
-    hamaliBadgeLabel = input.isTargetRole
-      ? `Inward Hamali: Will Lock (₹${hamaliAmt})`
-      : `Inward Hamali: Billed on Merge (₹${hamaliAmt})`;
-    hamaliBadgeVariant = 'warning';
-  }
 
   if (input.isLivePreserved && due <= 0) {
     return {
       lotClassification,
       lotBadgeLabel,
       lotBadgeVariant,
-      hamaliState,
-      hamaliBadgeLabel,
-      hamaliBadgeVariant,
       rentState: 'ACTIVE_PRESERVED',
-      rentBadgeLabel: 'Preserved Active Subscription (₹0 Merge Dues)',
+      rentBadgeLabel: 'Preserved (₹0 Due)',
       rentBadgeVariant: 'success',
     };
   }
@@ -95,9 +64,6 @@ export function resolveMovementBillingClassification(
       lotClassification,
       lotBadgeLabel,
       lotBadgeVariant,
-      hamaliState,
-      hamaliBadgeLabel,
-      hamaliBadgeVariant,
       rentState: 'EXEMPT',
       rentBadgeLabel: 'Settled (₹0 Due)',
       rentBadgeVariant: 'success',
@@ -109,9 +75,6 @@ export function resolveMovementBillingClassification(
       lotClassification,
       lotBadgeLabel,
       lotBadgeVariant,
-      hamaliState,
-      hamaliBadgeLabel,
-      hamaliBadgeVariant,
       rentState: 'GENERATED_PAID',
       rentBadgeLabel: 'Paid (₹0 Due)',
       rentBadgeVariant: 'success',
@@ -123,11 +86,8 @@ export function resolveMovementBillingClassification(
       lotClassification,
       lotBadgeLabel,
       lotBadgeVariant,
-      hamaliState,
-      hamaliBadgeLabel,
-      hamaliBadgeVariant,
       rentState: 'GENERATED_UNPAID',
-      rentBadgeLabel: input.isTargetRole ? 'Pending Settlement' : 'Generated / Pending Bill',
+      rentBadgeLabel: input.isTargetRole ? 'Pending Settlement' : 'Pending',
       rentBadgeVariant: 'warning',
     };
   }
@@ -136,11 +96,8 @@ export function resolveMovementBillingClassification(
     lotClassification,
     lotBadgeLabel,
     lotBadgeVariant,
-    hamaliState,
-    hamaliBadgeLabel,
-    hamaliBadgeVariant,
     rentState: 'BILL_NOT_GENERATED',
-    rentBadgeLabel: 'Bill Not Generated (Assessed Now)',
+    rentBadgeLabel: 'Assessed on Merge',
     rentBadgeVariant: 'warning',
   };
 }

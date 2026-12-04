@@ -12,8 +12,6 @@ describe('resolveMovementBillingClassification SSOT', () => {
       totalPaid: 0,
     });
     expect(res.lotClassification).toBe('TYPE_1_UNVERIFIED');
-    expect(res.hamaliState).toBe('BILL_NOT_GENERATED');
-    expect(res.hamaliBadgeLabel).toContain('Billed on Merge');
     expect(res.rentState).toBe('BILL_NOT_GENERATED');
   });
 
@@ -27,7 +25,6 @@ describe('resolveMovementBillingClassification SSOT', () => {
       totalPaid: 1500,
     });
     expect(res.lotClassification).toBe('TYPE_2_VERIFIED');
-    expect(res.hamaliState).toBe('GENERATED_PAID');
     expect(res.rentState).toBe('GENERATED_PAID');
   });
 
@@ -42,12 +39,11 @@ describe('resolveMovementBillingClassification SSOT', () => {
       isTargetRole: true,
     });
     expect(res.lotClassification).toBe('TYPE_2_VERIFIED');
-    expect(res.hamaliState).toBe('GENERATED_UNPAID');
     expect(res.rentState).toBe('GENERATED_UNPAID');
     expect(res.rentBadgeLabel).toBe('Pending Settlement');
   });
 
-  it('classifies live preserved target with zero dues as ACTIVE_PRESERVED and hamali exempt when zero', () => {
+  it('classifies live preserved target with zero dues as ACTIVE_PRESERVED', () => {
     const res = resolveMovementBillingClassification({
       isCompositionVerified: true,
       bagType: 'S/B',
@@ -58,8 +54,7 @@ describe('resolveMovementBillingClassification SSOT', () => {
       isLivePreserved: true,
       isTargetRole: true,
     });
-    expect(res.hamaliState).toBe('EXEMPT');
     expect(res.rentState).toBe('ACTIVE_PRESERVED');
-    expect(res.rentBadgeLabel).toContain('Preserved Active Subscription');
+    expect(res.rentBadgeLabel).toBe('Preserved (₹0 Due)');
   });
 });
