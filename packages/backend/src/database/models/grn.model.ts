@@ -174,10 +174,13 @@ grnSchema.index({ facilityId: 1, loanStatus: 1 });
 grnSchema.index({ facilityId: 1, groupId: 1 });
 
 // `bags` is authoritative; when composition is verified, smallBags + bigBags must match.
-// Unverified lots (isCompositionVerified: false) record 0,0 placeholder until verified downstream.
+// Unverified lots (isCompositionVerified: false) and Hybrid lots store 0,0 placeholder.
 grnSchema.pre('validate', function assertCompositionMatchesTotal(next) {
   const doc = this as GrnDoc;
   if (doc.isCompositionVerified === false && doc.smallBags === 0 && doc.bigBags === 0) {
+    return next();
+  }
+  if (doc.bagType === 'Hybrid' && doc.smallBags === 0 && doc.bigBags === 0) {
     return next();
   }
   if (doc.smallBags + doc.bigBags !== doc.bags) {

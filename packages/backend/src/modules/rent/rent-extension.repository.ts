@@ -100,6 +100,7 @@ export class RentExtensionRepository {
       rentType: RentObligationInput['rentType'];
       outwardRentCharges?: number | null;
       transferCharges?: number | null;
+      sortCharges?: number | null;
       repackCharges?: number | null;
       hamaliShare?: number | null;
       remainingBags?: number | null;
@@ -116,6 +117,7 @@ export class RentExtensionRepository {
       rentAmount: grn.rentAmount,
       outwardRentCharges: grn.outwardRentCharges,
       transferCharges: grn.transferCharges,
+      sortCharges: grn.sortCharges,
       repackCharges: grn.repackCharges,
       hamaliShare: grn.hamaliShare,
       extensionAmounts: [Number(agg[0]?.total ?? 0)],

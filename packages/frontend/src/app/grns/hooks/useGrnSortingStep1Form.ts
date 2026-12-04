@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   toOperationalBagType,
   type Grn,
   type OperationalBagType,
+  type PaymentMode,
   type SortGrnInput,
+  type TransferPaymentDecision,
 } from '@cold-storage/contracts';
 import { deriveAutoInheritedBagComposition } from '../components/bagConfirmation.helper';
 import {
@@ -33,11 +35,24 @@ export function useGrnSortingStep1Form(
 
   const [confirmedSmallBags, setConfirmedSmallBags] = useState<string>(initialSmall);
   const [confirmedBigBags, setConfirmedBigBags] = useState<string>(initialBig);
+  const [seasonalBagPrice, setSeasonalBagPrice] = useState<string>(
+    grn.smallBagPrice != null ? String(grn.smallBagPrice) : '',
+  );
+  const [monthlyBagPrice, setMonthlyBagPrice] = useState<string>(
+    grn.bigBagPrice != null ? String(grn.bigBagPrice) : '',
+  );
   const [totalWeight, setTotalWeight] = useState<string>(
     grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '',
   );
+  const [paymentDecision, setPaymentDecision] = useState<TransferPaymentDecision>('SETTLE_NOW');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef(
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `srt-${crypto.randomUUID()}`
+      : `srt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  );
 
   const handleBagChange = (isSmall: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.trim();
@@ -55,6 +70,9 @@ export function useGrnSortingStep1Form(
       isHybrid, confirmedSmallBags, confirmedBigBags, totalWeight, availableBags,
     });
 
+  const parsedSeasonalPrice = seasonalBagPrice.trim() ? Number(seasonalBagPrice) : undefined;
+  const parsedMonthlyPrice = monthlyBagPrice.trim() ? Number(monthlyBagPrice) : undefined;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
@@ -69,15 +87,27 @@ export function useGrnSortingStep1Form(
     if (error) return setValidationError(error);
 
     await onConfirmAndBill({
-      grnId: grn.id, confirmedBagType, confirmedBags: parsedBags, confirmedSmallBags: parsedSmall,
-      confirmedBigBags: parsedBig, totalBagsWeight: parsedWeight, paymentMode: 'Cash',
+      grnId: grn.id,
+      confirmedBagType,
+      confirmedBags: parsedBags,
+      confirmedSmallBags: parsedSmall,
+      confirmedBigBags: parsedBig,
+      seasonalBagPrice: isHybrid && parsedSeasonalPrice != null && parsedSeasonalPrice > 0 ? parsedSeasonalPrice : undefined,
+      monthlyBagPrice: isHybrid && parsedMonthlyPrice != null && parsedMonthlyPrice > 0 ? parsedMonthlyPrice : undefined,
+      bagPrice: isHybrid ? (parsedSeasonalPrice ?? parsedMonthlyPrice) : undefined,
+      totalBagsWeight: parsedWeight,
+      paymentDecision,
+      paymentMode,
       paymentNotes: paymentNotes.trim() || undefined,
+      idempotencyKey: idempotencyKeyRef.current,
     });
   };
 
   return {
     availableBags, isAlreadyVerified, confirmedBagType, setConfirmedBagType, isHybrid,
-    confirmedSmallBags, confirmedBigBags, totalWeight, setTotalWeight,
+    confirmedSmallBags, confirmedBigBags, seasonalBagPrice, setSeasonalBagPrice,
+    monthlyBagPrice, setMonthlyBagPrice, parsedSeasonalPrice, parsedMonthlyPrice,
+    totalWeight, setTotalWeight, paymentDecision, setPaymentDecision, paymentMode, setPaymentMode,
     paymentNotes, setPaymentNotes, validationError, handleBagChange,
     parsedSmall, parsedBig, isFormValid, liveMismatchNotice, handleSubmit,
   };

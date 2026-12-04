@@ -88,7 +88,7 @@ export async function getGrnMovementHistory(
 
   const isInternalAdjustmentOut = (t: (typeof txs)[0]) =>
     t.transactionType === 'OUTWARD_DELIVERY' && !challanMap.has(t.referenceId) &&
-    (/(repack|ownership transfer|merged into)/i.test(t.notes || '') ||
+    (/(repack|ownership transfer|merged into|sorting verification)/i.test(t.notes || '') ||
       ['REPACK', 'TRANSFER_OWNERSHIP', 'MERGE'].includes(movRefMap.get(getMovId(t.referenceId))?.movementType || ''));
 
   const getOpTime = (item: TimelineItem): number => {
@@ -142,7 +142,7 @@ export async function getGrnMovementHistory(
       const isTransferIn = mov?.movementType === 'TRANSFER_OWNERSHIP' ||
         (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().includes('ownership transfer')));
       const isRepack = !isMergeIn && !isTransferIn &&
-        (mov?.movementType === 'REPACK' || (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().includes('repack'))));
+        (mov?.movementType === 'REPACK' || (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().match(/repack|sorting verification/))));
       if (isRepack || isTransferIn) {
         runningSmall = t.smallQuantity;
         runningBig = t.bigQuantity;
@@ -164,7 +164,7 @@ export async function getGrnMovementHistory(
       const isTransferOut = !isMergeOut && (mov?.movementType === 'TRANSFER_OWNERSHIP' ||
         (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().includes('ownership transfer'))));
       const isRepack = !isMergeOut && !isTransferOut && !challanMap.has(t.referenceId) &&
-        (mov?.movementType === 'REPACK' || Boolean(t.notes?.toLowerCase().includes('repack')));
+        (mov?.movementType === 'REPACK' || Boolean(t.notes?.toLowerCase().match(/repack|sorting verification/)));
       const closing = Math.max(0, runningBalance - deltaTotal);
       let closingSmall: number | null = null;
       let closingBig: number | null = null;

@@ -8,9 +8,8 @@ export interface GrnCorrectionGuardState {
 }
 
 /**
- * Backend SSOT mirror for the correction guard: any challan history freezes
- * bags/commodity; an active ISSUED challan blocks structural modification.
- * Null = loading/failed, and the modal falls back to the conservative receipt-level heuristic.
+ * Backend SSOT mirror for the correction guard: any challan history or completed
+ * sorting freezes structural edits; an active ISSUED challan blocks structural modification.
  */
 export function useGrnCorrectionGuard(
   correctModalGrn: Grn | null,
@@ -24,7 +23,8 @@ export function useGrnCorrectionGuard(
       return;
     }
     let live = true;
-    setCorrectionGuard(null);
+    const isSortedLocked = Boolean(correctModalGrn.isSorted);
+    setCorrectionGuard(isSortedLocked ? { hasMovement: true, hasActiveIssued: false } : null);
     void (async () => {
       try {
         const data = await requestApiJson<{ history: GrnMovementHistory }>(
@@ -32,12 +32,18 @@ export function useGrnCorrectionGuard(
         );
         if (!live) return;
         const entries = data.history.entries ?? [];
-        const outward = entries.filter(
+        const hasOutward = entries.some(
           (e) => e.type === 'PARTIAL_OUTWARD' || e.type === 'FINAL_OUTWARD',
-        ).length;
-        setCorrectionGuard({ hasMovement: outward > 0, hasActiveIssued: outward > 0 });
+        );
+        const hasAnyMovement =
+          isSortedLocked ||
+          hasOutward ||
+          entries.some((e) => e.type === 'INTERNAL_REPACK' || e.type === 'OWNERSHIP_TRANSFER' || e.type === 'INTERNAL_MERGE_IN' || e.type === 'INTERNAL_MERGE_OUT');
+        setCorrectionGuard({ hasMovement: hasAnyMovement, hasActiveIssued: hasOutward });
       } catch {
-        // History unavailable: CreateGrnModal keeps the receipt-level heuristic.
+        if (live && isSortedLocked) {
+          setCorrectionGuard({ hasMovement: true, hasActiveIssued: false });
+        }
       }
     })();
     return () => {

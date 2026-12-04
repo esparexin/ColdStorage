@@ -77,11 +77,16 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(resCount.status).toBe(400);
     expect(resCount.body.error).toContain('CONFIRMATION_MISMATCH');
 
-    // Mismatched bag type (operational mismatch: confirming Hybrid for S/B lot)
+    // Mismatched bag type on a verified S/B lot: confirming Hybrid is rejected
+    const verifiedGrnId = await seedGrn({
+      facilityId, customerId, customerName: 'Farmer Gopal', commodityId,
+      commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S/B',
+      smallBags: 60, bigBags: 40, rentType: 'Seasonal', rentAmount: 5000, grnNumber: 'GRN-26-27-0102V',
+    });
     const resType = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId, confirmedBagType: 'Hybrid', confirmedBags: 100 });
+      .send({ grnId: verifiedGrnId, confirmedBagType: 'Hybrid', confirmedBags: 100 });
     expect(resType.status).toBe(400);
     expect(resType.body.error).toContain('CONFIRMATION_MISMATCH');
 
