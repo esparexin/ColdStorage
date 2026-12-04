@@ -6,34 +6,14 @@ import {
 } from '@cold-storage/contracts';
 
 export interface BuildMergeTargetUpdatesParams {
-  destinationChamber: string;
-  resultingBagType: BagType;
-  newBags: number;
-  newSmall: number;
-  newBig: number;
-  newIsCompositionVerified: boolean;
-  newRentAmount: number;
-  moveDate: Date;
-  actualMovedBags: number;
-  totalMovedBags: number;
-  totalMovedSmall: number;
-  totalMovedBig: number;
-  repackVariance: number;
-  repackHamaliCharge: number;
-  repackHamaliBags: number;
-  repackHamaliRate: number;
-  finalCarriedRent: number;
-  totalSourcePendingRent: number;
-  sourceSummaries: string[];
-  mergeInvoiceNumber: string;
-  targetGrn: {
-    remarks?: string | null;
-    storageMark?: string | null;
-    partyMark?: string | null;
-    hamaliAmount?: number | null;
-    hamaliRate?: number | null;
-    bags?: number | null;
-  };
+  destinationChamber: string; resultingBagType: BagType; newBags: number; newSmall: number; newBig: number;
+  newIsCompositionVerified: boolean; newRentAmount: number; moveDate: Date; actualMovedBags: number;
+  totalMovedBags: number; totalMovedSmall: number; totalMovedBig: number; repackVariance: number;
+  repackHamaliCharge: number; repackHamaliBags: number; repackHamaliRate: number;
+  lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
+  repackFallbackRates?: { smallRate: number; bigRate: number } | null;
+  finalCarriedRent: number; totalSourcePendingRent: number; sourceSummaries: string[]; mergeInvoiceNumber: string;
+  targetGrn: { remarks?: string | null; storageMark?: string | null; partyMark?: string | null; hamaliAmount?: number | null; hamaliRate?: number | null; bags?: number | null; rentType?: string | null };
   input: MergeGrnInput;
 }
 
@@ -43,23 +23,10 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
   targetUpdateFields: Record<string, unknown>;
 } {
   const {
-    destinationChamber,
-    resultingBagType,
-    newBags,
-    newSmall,
-    newBig,
-    newIsCompositionVerified,
-    newRentAmount,
-    moveDate,
-    actualMovedBags,
-    totalMovedBags,
-    totalMovedSmall,
-    totalMovedBig,
-    repackVariance,
-    repackHamaliCharge,
-    repackHamaliBags,
-    repackHamaliRate,
-    finalCarriedRent,
+    destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
+    newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig,
+    repackVariance, repackHamaliCharge, repackHamaliBags, repackHamaliRate,
+    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, finalCarriedRent,
     totalSourcePendingRent,
     sourceSummaries,
     mergeInvoiceNumber,
@@ -109,6 +76,26 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     remarks: updatedTargetRemarks,
     updatedAt: new Date(),
   };
+
+  if (lockTargetHamaliAmount != null && targetGrn.hamaliAmount == null) {
+    targetUpdateFields.hamaliAmount = lockTargetHamaliAmount;
+    if (lockTargetHamaliRate != null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
+  }
+
+  if (input.isRepackSelected && isHybrid) {
+    const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
+    const hybridRate = activeRentType === 'Monthly'
+      ? (input.repackMonthlyBagPrice ?? input.repackBagPrice ?? input.repackSeasonalBagPrice)
+      : (input.repackSeasonalBagPrice ?? input.repackBagPrice ?? input.repackMonthlyBagPrice);
+    if (typeof hybridRate === 'number' && hybridRate > 0) {
+      targetUpdateFields.bagPrice = hybridRate;
+      targetUpdateFields.smallBagPrice = null;
+      targetUpdateFields.bigBagPrice = null;
+    }
+  } else if (input.isRepackSelected && !isHybrid && repackFallbackRates) {
+    targetUpdateFields.smallBagPrice = repackFallbackRates.smallRate;
+    targetUpdateFields.bigBagPrice = repackFallbackRates.bigRate;
+  }
 
   if (input.partyMark?.trim()) targetUpdateFields.partyMark = input.partyMark.trim();
   if (input.storageMark?.trim()) targetUpdateFields.storageMark = input.storageMark.trim();

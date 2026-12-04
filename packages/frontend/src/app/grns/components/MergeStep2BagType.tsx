@@ -103,14 +103,12 @@ export function MergeStep2BagType({
               <span className={lotStyles.metaMutedLabel}>Commodity / Chamber</span>
               <span className={lotStyles.metaValueMedium}>{targetGrn.commodityName} (Ch. {targetGrn.chamber})</span>
             </div>
-            {(targetGrn.isCompositionVerified || isTargetHybrid || !isTargetLiveSubscription) && (
-              <div>
-                <span className={lotStyles.metaMutedLabel}>Bag Classification</span>
-                <span className={lotStyles.badgeSlot}>
-                  <Badge variant={isTargetConfirmed ? 'success' : 'warning'}>{confirmedClassificationLabel}</Badge>
-                </span>
-              </div>
-            )}
+            <div>
+              <span className={lotStyles.metaMutedLabel}>Bag Classification</span>
+              <span className={lotStyles.badgeSlot}>
+                <Badge variant={isTargetConfirmed ? 'success' : 'warning'}>{confirmedClassificationLabel}</Badge>
+              </span>
+            </div>
             <div>
               <span className={lotStyles.metaMutedLabel}>Active Subscription</span>
               <span className={lotStyles.metaValueMedium}>{effectiveTargetRentType}</span>
@@ -121,7 +119,7 @@ export function MergeStep2BagType({
             </div>
           </div>
 
-          {!isTargetLiveSubscription && !isTargetHybrid && !targetGrn.isCompositionVerified && targetConfirmation && onTargetConfirmationChange && (
+          {!isTargetHybrid && !targetGrn.isCompositionVerified && targetConfirmation && onTargetConfirmationChange && (
             <div className={lotStyles.targetConfigWrap}>
               <div className={lotStyles.targetConfigTitle}>Bag Type Configuration</div>
               <MergeBagTypeFields idPrefix={`target-${targetGrn.id}`} value={targetConfirmation} onChange={onTargetConfirmationChange} totalMovedBags={targetCurrentRemaining} rentType={effectiveTargetRentType} inwardDate={targetGrn.date} movementDate={movementDate} submitting={submitting} rates={targetRates} sourceBagType={targetGrn.bagType} />

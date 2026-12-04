@@ -1,5 +1,7 @@
 import {
   calculateHamaliAmount,
+  resolveCommodityHamaliRate,
+  type CommodityHamaliConfig,
   type ExtensionPeriod,
 } from '@cold-storage/contracts';
 
@@ -16,10 +18,7 @@ import {
  * - One-time charge: `calculateHamaliAmount(bags, rate)` without rent months.
  */
 
-export interface HamaliCommodityConfig {
-  isHamaliApplicable?: boolean | null;
-  hamaliRate?: number | null;
-}
+export type HamaliCommodityConfig = CommodityHamaliConfig;
 
 export function resolveEffectiveHamaliRate(
   inputOverride: number | null | undefined,
@@ -28,12 +27,7 @@ export function resolveEffectiveHamaliRate(
   if (inputOverride !== null && inputOverride !== undefined) {
     return inputOverride;
   }
-  const isApplicable =
-    commodity?.isHamaliApplicable !== undefined && commodity?.isHamaliApplicable !== null
-      ? commodity.isHamaliApplicable
-      : (commodity?.hamaliRate ?? 0) > 0;
-  if (!isApplicable) return 0;
-  return commodity?.hamaliRate ?? 0;
+  return resolveCommodityHamaliRate(commodity);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  resolveEffectiveGrnRentType, resolveMergedBagType,
+  isHybridBagCategory, resolveMergedBagType,
   type Grn, type InternalMovementRecord,
   type MergeGrnInput, type RentPayment,
 } from '@cold-storage/contracts';
@@ -16,6 +16,7 @@ import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { createMergePutawayTransaction, createMergeMovementRecord, resolveMergeTargetRentAmount } from './merge-grn-movement.helper.js';
 import { buildMergeTargetUpdates } from './merge-grn-remarks.helper.js';
+import { finalizeTargetCompletedMergePeriods } from './merge-target-settlement.helper.js';
 import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
 import { issueTargetRepackingBillWithOptionalPayment } from './merge-source-settlement-bill.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
@@ -25,12 +26,12 @@ export async function mergeGrn(
   facilityId: string,
   input: MergeGrnInput,
   userId: string,
-): Promise<{ targetGrn: Grn; movement: InternalMovementRecord; payment?: RentPayment }> {
+): Promise<{ targetGrn: Grn; movement: InternalMovementRecord; payment?: RentPayment; payments?: RentPayment[] }> {
   if (input.sourceGrnIds.includes(input.targetGrnId)) throw new Error('Target GRN cannot be included in source GRNs list');
   if (new Set(input.sourceGrnIds).size !== input.sourceGrnIds.length) throw new Error('Duplicate source GRN IDs are not allowed');
 
   const {
-    resultTargetDoc, resultMovementDoc, resultPaymentDoc, finalCarriedRent,
+    resultTargetDoc, resultMovementDoc, resultPaymentDocs, finalCarriedRent,
     repackHamaliCharge, totalSourcePendingRent, idempotentHit, previousStock,
   } = await runInTransaction(
     async (session) => {
@@ -40,7 +41,7 @@ export async function mergeGrn(
           return {
             resultTargetDoc: hit.existingTarget as unknown,
             resultMovementDoc: hit.existingMovement as unknown,
-            resultPaymentDoc: undefined as RentPayment | undefined,
+            resultPaymentDocs: [] as RentPayment[],
             finalCarriedRent: 0, repackHamaliCharge: 0, totalSourcePendingRent: 0,
             idempotentHit: true,
             previousStock: { targetStock: 0, targetSmallBags: 0, targetBigBags: 0, totalSourceBags: 0 },
@@ -66,7 +67,7 @@ export async function mergeGrn(
 
       const movementId = `mov-${randomUUID()}`;
       let totalMovedBags = 0, totalMovedSmall = 0, totalMovedBig = 0, txSourcePendingRent = 0;
-      let txPaymentDoc: RentPayment | undefined;
+      const txPaymentDocs: RentPayment[] = [];
       const sourceSummaries: string[] = [];
       const moveDate = validateOperationalDate(input.movementDate, { label: 'Merge' });
       const confirmed = await validateProspectiveMergeMove({
@@ -91,7 +92,7 @@ export async function mergeGrn(
       });
       const isRepackedHybrid = repackOutcome.isRepackedHybrid;
       remainingPaymentPool = repackOutcome.remainingPaymentPool;
-      if (repackOutcome.paymentDoc) txPaymentDoc = repackOutcome.paymentDoc;
+      if (repackOutcome.paymentDoc) txPaymentDocs.push(repackOutcome.paymentDoc);
 
       for (const s of sourceGrns) {
         const step = await processMergeSource({
@@ -102,16 +103,19 @@ export async function mergeGrn(
         txSourcePendingRent += step.pendingRent;
         totalMovedBags += step.movedTotal;
         sourceSummaries.push(step.summary);
-        if (step.paymentDoc && !txPaymentDoc) txPaymentDoc = step.paymentDoc;
+        if (step.paymentDoc) txPaymentDocs.push(step.paymentDoc);
       }
       prevStock.totalSourceBags = totalMovedBags;
 
-      if (remainingPaymentPool > 0.01) {
-        throw new Error(`Requested payment ₹${input.sourcePaymentAmount} exceeds total remaining rent balance across source GRNs`);
-      }
+      if (remainingPaymentPool > 0.01) throw new Error(`Requested payment ₹${input.sourcePaymentAmount} exceeds total remaining rent balance across source GRNs`);
 
-      const { targetWasVerified, newIsCompositionVerified } = resolveMergeCompositionFlags({
-        targetGrn, sourceGrns: sourceGrns as unknown as Record<string, unknown>[], input, explicitConfirmation,
+      const { targetWasVerified, newIsCompositionVerified } = resolveMergeCompositionFlags({ targetGrn, sourceGrns: sourceGrns as unknown as Record<string, unknown>[], input, explicitConfirmation });
+      const targetSettlement = await finalizeTargetCompletedMergePeriods({
+        facilityId, targetGrn, input,
+        confirmedSmallBags: input.targetSmallBags ?? (targetWasVerified ? targetGrn.smallBags : prevStock.targetSmallBags),
+        confirmedBigBags: input.targetBigBags ?? (targetWasVerified ? targetGrn.bigBags : prevStock.targetBigBags),
+        confirmedTotalBags: input.targetSmallBags != null && input.targetBigBags != null ? input.targetSmallBags + input.targetBigBags : prevStock.targetStock,
+        moveDate, userId, session,
       });
 
       // Source GRN pending rent strictly remains as separate pending bills on source GRNs.
@@ -128,13 +132,13 @@ export async function mergeGrn(
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;
       const isRepacked = Boolean(isRepackedHybrid);
       const effectiveSourceBagTypes = isRepacked ? ['Hybrid' as const] : sourceGrns.map((s) => s.bagType);
-      const resultingBagType = isRepacked ? 'Hybrid' : resolveMergedBagType({
-        targetBagType: targetGrn.bagType, sourceBagTypes: effectiveSourceBagTypes,
-        newSmallBags: newSmall, newBigBags: newBig,
-      });
+      const targetEffectiveBagType = input.targetBagType === 'Hybrid' || isHybridBagCategory(input.targetBagCategory) ? 'Hybrid' : targetGrn.bagType;
+      const resultingBagType = isRepacked ? 'Hybrid' : resolveMergedBagType({ targetBagType: targetEffectiveBagType, sourceBagTypes: effectiveSourceBagTypes, newSmallBags: newSmall, newBigBags: newBig });
       const newRentAmount = resolveMergeTargetRentAmount({
         isRepackSelected: input.isRepackSelected, actualMovedBags, resultingBagType,
         newSmall, newBig, targetGrn, finalCarriedRent,
+        effectiveTargetRentType: targetSettlement.effectiveTargetRentType, fallbackRates: targetSettlement.repackFallbackRates,
+        repackBagPrice: input.repackBagPrice, repackSeasonalBagPrice: input.repackSeasonalBagPrice, repackMonthlyBagPrice: input.repackMonthlyBagPrice,
       });
 
       await createMergePutawayTransaction({
@@ -151,17 +155,18 @@ export async function mergeGrn(
         destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
         newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig, repackVariance,
         repackHamaliCharge: repackHamali.repackHamaliCharge, repackHamaliBags: repackHamali.repackHamaliBags, repackHamaliRate: repackHamali.repackHamaliRate,
+        lockTargetHamaliRate: targetSettlement.lockHamaliRate, lockTargetHamaliAmount: targetSettlement.lockHamaliAmount,
+        effectiveTargetRentType: targetSettlement.effectiveTargetRentType, repackFallbackRates: targetSettlement.repackFallbackRates,
         finalCarriedRent, totalSourcePendingRent: txSourcePendingRent, sourceSummaries, mergeInvoiceNumber, targetGrn, input,
       });
 
       const updatedTarget = await GrnModel.findOneAndUpdate({ id: targetGrn.id }, { $set: targetUpdateFields }, { session, new: true }).lean().exec();
 
       const targetPaid = (await rentRepository.findPaymentsByGrnId(facilityId, targetGrn.id, session)).reduce((sum, p) => sum + p.amountPaid, 0);
-      const effectiveTargetRentType = resolveEffectiveGrnRentType({ rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: moveDate });
-      const target = { id: targetGrn.id, rentAmount: newRentAmount, rentType: effectiveTargetRentType, hamaliShare: targetGrn.hamaliAmount ?? 0 };
+      const effectiveTargetRentType = targetSettlement.effectiveTargetRentType;
+      const target = { id: targetGrn.id, rentAmount: newRentAmount, rentType: effectiveTargetRentType, hamaliShare: targetSettlement.lockHamaliAmount ?? targetGrn.hamaliAmount ?? 0 };
       const targetTotalDue = await resolveMovementObligation(facilityId, target, session);
       const targetRentBal = computeRentBalance(targetTotalDue, targetPaid);
-
       const movementDoc = await createMergeMovementRecord({
         facilityId, movementId, moveDate, targetGrn, sourceGrns, totalMovedBags: actualMovedBags, totalMovedSmall, totalMovedBig,
         newRentAmount, targetPaid, targetRentBal, hamaliBags: repackHamali.repackHamaliBags, hamaliRate: repackHamali.repackHamaliRate,
@@ -170,7 +175,7 @@ export async function mergeGrn(
       });
       return {
         resultTargetDoc: updatedTarget as unknown, resultMovementDoc: movementDoc as unknown,
-        resultPaymentDoc: txPaymentDoc, finalCarriedRent,
+        resultPaymentDocs: txPaymentDocs, finalCarriedRent,
         repackHamaliCharge: repackHamali.repackHamaliCharge, totalSourcePendingRent: txSourcePendingRent,
         idempotentHit: false, previousStock: prevStock,
       };
@@ -188,5 +193,5 @@ export async function mergeGrn(
     });
   }
 
-  return { targetGrn: targetEntity, movement: movementRecord, payment: resultPaymentDoc };
+  return { targetGrn: targetEntity, movement: movementRecord, payment: resultPaymentDocs[0], ...(resultPaymentDocs.length > 0 ? { payments: resultPaymentDocs } : {}) };
 }

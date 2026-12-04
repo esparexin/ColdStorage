@@ -21,16 +21,37 @@ export function resolveMergeTargetRentAmount(params: {
     smallBagPrice?: number | null;
     bigBagPrice?: number | null;
   };
+  effectiveTargetRentType?: RentType;
+  fallbackRates?: { smallRate: number; bigRate: number } | null;
   finalCarriedRent: number;
+  repackBagPrice?: number | null;
+  repackSeasonalBagPrice?: number | null;
+  repackMonthlyBagPrice?: number | null;
 }): number {
-  const { isRepackSelected, actualMovedBags, resultingBagType, newSmall, newBig, targetGrn, finalCarriedRent } = params;
+  const {
+    isRepackSelected, actualMovedBags, resultingBagType, newSmall, newBig, targetGrn,
+    effectiveTargetRentType, fallbackRates, finalCarriedRent, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+  } = params;
   if (!isRepackSelected) {
     return Number((targetGrn.rentAmount + finalCarriedRent).toFixed(2));
   }
+  const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
+  const isHybrid = resultingBagType === 'Hybrid' || isHybridBagCategory(resultingBagType);
+  const hybridRate = activeRentType === 'Monthly'
+    ? (repackMonthlyBagPrice ?? repackBagPrice ?? repackSeasonalBagPrice ?? targetGrn.bagPrice)
+    : (repackSeasonalBagPrice ?? repackBagPrice ?? repackMonthlyBagPrice ?? targetGrn.bagPrice);
+  const resolvedSmallPrice = targetGrn.smallBagPrice ?? fallbackRates?.smallRate;
+  const resolvedBigPrice = targetGrn.bigBagPrice ?? fallbackRates?.bigRate;
   const repackedRent = calculateRentAmount({
-    rentType: targetGrn.rentType, bags: actualMovedBags, bagType: resultingBagType,
-    smallBags: newSmall, bigBags: newBig, bagPrice: targetGrn.bagPrice ?? undefined,
-    smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice, rentAmount: targetGrn.rentAmount,
+    rentType: activeRentType,
+    bags: actualMovedBags,
+    bagType: resultingBagType,
+    smallBags: newSmall,
+    bigBags: newBig,
+    bagPrice: isHybrid ? (hybridRate ?? undefined) : (targetGrn.bagPrice ?? undefined),
+    smallBagPrice: isHybrid ? undefined : resolvedSmallPrice,
+    bigBagPrice: isHybrid ? undefined : resolvedBigPrice,
+    rentAmount: targetGrn.rentAmount,
   });
   return Number((repackedRent + finalCarriedRent).toFixed(2));
 }

@@ -36,7 +36,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
 
   afterAll(disconnectTestDatabase);
 
-  async function seedPair(opts?: { sourceBags?: number; sourceBagType?: 'S' | 'B' | 'S+B'; smallBags?: number; bigBags?: number }) {
+  async function seedPair(opts?: { sourceBags?: number; sourceBagType?: 'S' | 'B' | 'S+B'; smallBags?: number; bigBags?: number; targetDate?: Date; sourceDate?: Date }) {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});
     await CommodityRateModel.create([{ id: 'crt-cmd-bagcat-s', commodityId: 'cmd-bagcat', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-bagcat-m', commodityId: 'cmd-bagcat', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
@@ -54,13 +54,13 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     const target = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Bagcat', commodityId,
       commodityName: 'Bagcat Paddy', chamber: 'CH-01', bags: 100, bagType: 'S',
-      rentAmount: 2000, grnNumber: 'GRN-BC-0100',
+      rentAmount: 2000, grnNumber: 'GRN-BC-0100', date: opts?.targetDate,
     });
     const source = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Bagcat', commodityId,
       commodityName: 'Bagcat Paddy', chamber: 'CH-02', bags: opts?.sourceBags ?? 50,
       bagType: opts?.sourceBagType ?? 'S', smallBags: opts?.smallBags, bigBags: opts?.bigBags,
-      rentAmount: 1000, grnNumber: 'GRN-BC-0050',
+      rentAmount: 1000, grnNumber: 'GRN-BC-0050', date: opts?.sourceDate,
     });
     return { target, source };
   }
@@ -123,7 +123,11 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     });
     expect(plain.status).toBe(200);
 
-    const { target: target2, source: source2 } = await seedPair();
+    // Seed Feb 2026 source merging into Mar 2026 target so Feb (1 completed period) accrues Hybrid rent while live Season 2026 continues on target
+    const { target: target2, source: source2 } = await seedPair({
+      sourceDate: new Date('2026-02-10'),
+      targetDate: new Date('2026-03-10'),
+    });
     const hybrid = await postMerge({
       targetGrnId: target2, sourceGrnIds: [source2], movementDate: new Date(),
       remarks: 'Hybrid confirmed merge', sourceBagCategory: 'Hybrid',
@@ -240,8 +244,6 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(res.status).toBe(200);
     expect(res.body.movement.smallBagsMoved).toBe(25);
     expect(res.body.movement.bigBagsMoved).toBe(15);
-    expect(res.body.targetGrn.bags).toBe(140);
-    expect(res.body.targetGrn.smallBags).toBe(125);
-    expect(res.body.targetGrn.bigBags).toBe(15);
+    expect(res.body.targetGrn).toMatchObject({ bags: 140, smallBags: 125, bigBags: 15 });
   });
 });

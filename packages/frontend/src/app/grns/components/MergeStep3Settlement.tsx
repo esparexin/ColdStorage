@@ -29,17 +29,8 @@ export interface MergeStep3SettlementProps {
 }
 
 export function MergeStep3Settlement({
-  targetGrn,
-  targetConfirmation,
-  selectedSources,
-  sourceConfirmations,
-  sourceRentSummaries,
-  movementDate,
-  commodities,
-  commodityHamaliRate = 0,
-  submitting,
-  onBack,
-  onNext,
+  targetGrn, targetConfirmation, selectedSources, sourceConfirmations, sourceRentSummaries,
+  movementDate, commodities, commodityHamaliRate = 0, submitting, onBack, onNext,
 }: MergeStep3SettlementProps) {
   const { targetSeason, targetSummary, targetSeasonalRates, targetMonthlyRates, targetCalc } = useMemo(
     () => deriveStep3TargetContext({
@@ -90,6 +81,9 @@ export function MergeStep3Settlement({
                 rightBadges={
                   <>
                     <Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>
+                    <Badge variant={source.hamaliAmount != null ? 'success' : rentCalc.hamaliAmount > 0 ? 'warning' : 'neutral'}>
+                      {source.hamaliAmount != null ? `Inward Hamali: Generated (₹${rentCalc.hamaliAmount})` : rentCalc.hamaliAmount > 0 ? `Inward Hamali: Billed on Merge (₹${rentCalc.hamaliAmount})` : 'Inward Hamali: Exempt'}
+                    </Badge>
                     <Badge variant={isSettled ? 'success' : 'neutral'}>{isSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}</Badge>
                   </>
                 }

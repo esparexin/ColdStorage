@@ -28,6 +28,7 @@ export function useGrnMergePage() {
   const [mergedTarget, setMergedTarget] = useState<Grn | null>(null);
   const [mergedMovement, setMergedMovement] = useState<InternalMovementRecord | null>(null);
   const [mergedPayment, setMergedPayment] = useState<RentPayment | null>(null);
+  const [mergedPayments, setMergedPayments] = useState<RentPayment[]>([]);
 
   const fetchMergeData = useCallback(async () => {
     if (!selectedFacilityId || !canMerge) return;
@@ -80,14 +81,17 @@ export function useGrnMergePage() {
         targetGrn?: Grn;
         movement?: InternalMovementRecord;
         payment?: RentPayment;
+        payments?: RentPayment[];
       }>(
         `/api/facilities/${encodeURIComponent(selectedFacilityId)}/internal-movements/merge`,
         { method: 'POST', jsonBody: buildMergePayload(...args) },
       );
       if (!data.targetGrn) throw new Error('GRN Merge failed');
+      const nextPayments = data.payments?.length ? data.payments : data.payment ? [data.payment] : [];
       setMergedTarget(data.targetGrn);
       setMergedMovement(data.movement ?? null);
-      setMergedPayment(data.payment ?? null);
+      setMergedPayments(nextPayments);
+      setMergedPayment(nextPayments[0] ?? null);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Internal Movement Merge failed');
     } finally {
@@ -99,6 +103,7 @@ export function useGrnMergePage() {
     setMergedTarget(null);
     setMergedMovement(null);
     setMergedPayment(null);
+    setMergedPayments([]);
     void fetchMergeData();
   };
 
@@ -116,6 +121,7 @@ export function useGrnMergePage() {
     mergedTarget,
     mergedMovement,
     mergedPayment,
+    mergedPayments,
     sourceIdParam,
     initialTargetGrn,
     currentFacilityName,

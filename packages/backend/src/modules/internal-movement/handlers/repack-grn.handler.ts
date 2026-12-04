@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
+  resolveCommodityHamaliRate,
   toOperationalBagType,
   type InternalMovementRecord,
   type RepackGrnInput,
@@ -75,10 +76,9 @@ export async function executeRepackGrn(
 
         // Service Invoicing: Labor only
         const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-        const isApplicable = commodity?.isHamaliApplicable ?? ((commodity?.hamaliRate ?? 0) > 0);
         let sortingLaborRate = 0;
         if (isCustomerAgreed) {
-          sortingLaborRate = input.sortingLaborRatePerBag ?? (isApplicable ? (commodity?.hamaliRate ?? 0) : 0);
+          sortingLaborRate = input.sortingLaborRatePerBag ?? resolveCommodityHamaliRate(commodity);
           sortingLaborCharge = input.totalSortingLaborCharge ?? (sortingLaborRate > 0 ? calculateHamaliAmount(actualRepackedBags, sortingLaborRate) : 0);
           totalServiceCharge = sortingLaborCharge;
         } else {

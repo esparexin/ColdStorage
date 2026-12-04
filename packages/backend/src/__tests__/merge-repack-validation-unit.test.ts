@@ -44,8 +44,8 @@ describe('validateMergeRepackedCounts (Unit)', () => {
     expect(result.actualMovedBags).toBe(140);
     expect(result.smallMoved).toBe(70);
     expect(result.bigMoved).toBe(70);
-    // Source bags = 96. Variance = 140 - 96 = +44
-    expect(result.repackVariance).toBe(44);
+    // Final repacked counts are authoritative; variance is zero.
+    expect(result.repackVariance).toBe(0);
     expect(result.explicitConfirmation).toBe(true);
   });
 
@@ -71,8 +71,8 @@ describe('validateMergeRepackedCounts (Unit)', () => {
     expect(result.actualMovedBags).toBe(25);
     expect(result.smallMoved).toBe(15);
     expect(result.bigMoved).toBe(10);
-    // Source bags = 30. Variance = 25 - 30 = -5
-    expect(result.repackVariance).toBe(-5);
+    // Final repacked counts are authoritative; variance is zero.
+    expect(result.repackVariance).toBe(0);
     expect(result.explicitConfirmation).toBe(true);
   });
 
@@ -92,25 +92,41 @@ describe('validateMergeRepackedCounts (Unit)', () => {
     expect(result.explicitConfirmation).toBe(true);
   });
 
-  it('exempts unverified composition check for current-year live subscription target GRN', () => {
+  it('enforces composition confirmation even for current-year live subscription target GRN', () => {
     const unverifiedLiveTarget = {
       ...targetGrn,
+      bags: 96,
+      smallBags: 0,
+      bigBags: 0,
       date: new Date('2026-04-01'),
       isCompositionVerified: false,
       rentType: 'Seasonal',
     };
     const verifiedSource = {
       ...sourceGrn,
+      date: new Date('2026-04-01'),
       isCompositionVerified: true,
     };
-    const result = validateMergeRepackedCounts({
+    expect(() =>
+      validateMergeRepackedCounts({
+        targetGrn: unverifiedLiveTarget,
+        sourceGrns: [verifiedSource],
+        totalMovedBags: 96,
+        movementDate: new Date('2026-06-01'),
+        isRepackSelected: false,
+      }),
+    ).toThrow('Confirmed small and big bag counts are required when merging lots with unverified composition');
+
+    const confirmed = validateMergeRepackedCounts({
       targetGrn: unverifiedLiveTarget,
       sourceGrns: [verifiedSource],
       totalMovedBags: 96,
       movementDate: new Date('2026-06-01'),
       isRepackSelected: false,
+      targetConfirmation: { smallBags: 60, bigBags: 36, currentBags: 96 },
     });
-    expect(result.actualMovedBags).toBe(96);
+    expect(confirmed.actualMovedBags).toBe(96);
+    expect(confirmed.explicitConfirmation).toBe(true);
   });
 
   it('enforces composition check when target GRN belongs to historical season', () => {

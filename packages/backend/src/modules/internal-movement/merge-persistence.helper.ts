@@ -71,20 +71,11 @@ export async function computeMergeSourceEffectiveRent(params: {
   extensions: Awaited<ReturnType<typeof rentExtensionRepository.findExtensionsByGrn>>;
 }> {
   const { facilityId, sourceGrn, targetGrnDate, movementDate, isHybrid, session } = params;
-  const targetSeason = seasonYearForInwardDate(targetGrnDate);
-  const sourceSeason = seasonYearForInwardDate(sourceGrn.date);
   let effectiveRentAmount = sourceGrn.rentAmount ?? 0;
   const extensions = await rentExtensionRepository.findExtensionsByGrn(facilityId, sourceGrn.id, session);
-  const excludedKeys = toExcludedPeriodKeys(extensions);
-  const isCrossSeason = targetSeason > sourceSeason && new Date(sourceGrn.date).getFullYear() < new Date(targetGrnDate).getFullYear();
-  if (isCrossSeason) {
-    const mergeExcluded = resolveMergeExcludedPeriodKeys({
-      inwardDate: sourceGrn.date, movementDate, targetGrnDate, billedExtensionKeys: excludedKeys,
-    });
-    for (const k of mergeExcluded) {
-      if (!excludedKeys.includes(k)) excludedKeys.push(k);
-    }
-  }
+  const excludedKeys = resolveMergeExcludedPeriodKeys({
+    inwardDate: sourceGrn.date, movementDate, targetGrnDate, billedExtensionKeys: toExcludedPeriodKeys(extensions),
+  });
   const effectiveSourceRentType = resolveEffectiveGrnRentType({
     rentType: sourceGrn.rentType, inwardDate: sourceGrn.date, asOfDate: movementDate,
   });

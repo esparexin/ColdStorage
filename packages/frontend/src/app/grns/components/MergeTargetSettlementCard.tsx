@@ -24,15 +24,8 @@ export interface MergeTargetSettlementCardProps {
 }
 
 export function MergeTargetSettlementCard({
-  targetGrn,
-  targetSeason,
-  targetCalc,
-  targetConfirmation,
-  targetSeasonalRates,
-  targetMonthlyRates,
-  commodityHamaliRate,
-  movementDate,
-  targetSummary,
+  targetGrn, targetSeason, targetCalc, targetConfirmation, targetSeasonalRates,
+  targetMonthlyRates, commodityHamaliRate, movementDate, targetSummary,
 }: MergeTargetSettlementCardProps) {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
@@ -54,6 +47,9 @@ export function MergeTargetSettlementCard({
         rightBadges={
           <>
             <Badge variant="neutral">Season {targetSeason}</Badge>
+            <Badge variant={targetGrn.hamaliAmount != null ? 'success' : targetCalc.hamaliAmount > 0 ? 'warning' : 'neutral'}>
+              {targetGrn.hamaliAmount != null ? `Inward Hamali: Generated (₹${targetCalc.hamaliAmount})` : targetCalc.hamaliAmount > 0 ? `Inward Hamali: Will Lock (₹${targetCalc.hamaliAmount})` : 'Inward Hamali: Exempt'}
+            </Badge>
             {hasTargetDues ? (
               <Badge variant={isTargetSettled ? 'success' : 'neutral'}>
                 {isTargetSettled ? 'Settled (₹0 Due)' : 'Pending Settlement'}

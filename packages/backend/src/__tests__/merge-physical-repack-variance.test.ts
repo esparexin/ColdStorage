@@ -52,7 +52,7 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
       {
         grnNumber: `${8200 + seq}`, date: inwardDate, customerId, commodityId: 'cmd-repack',
         chamber: 'CH-1', bags, smallBags: small, bigBags: big, bagType, rentType: 'Seasonal',
-        smallBagPrice: 20, bigBagPrice: 25, bagPrice: 20, rentAmount: bags * 20,
+        smallBagPrice: 20, bigBagPrice: 25, bagPrice: 20, rentAmount: small * 20 + big * 25,
       },
       userId,
       { requireRates: false },
@@ -114,18 +114,16 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     expect(res.movement.hamaliBags).toBe(350);
     expect(res.movement.hamaliRate).toBe(5);
     expect(res.movement.hamaliCharge).toBe(1750);
-    expect(res.movement.repackVariance).toBe(-50);
+    expect(res.movement.repackVariance).toBe(0);
     expect(res.movement.repackSourceBags).toBe(400);
 
-    // Target remarks must include variance note
-    expect(res.targetGrn.remarks).toContain('Repacked: 200 S + 150 B = 350 bags; Variance from 400 source bags: -50 bags');
+    // Target remarks record authoritative repacked counts without variance
+    expect(res.targetGrn.remarks).toContain('Repacked: 200 S + 150 B = 350 bags');
+    expect(res.targetGrn.remarks).not.toContain('Variance from');
 
-    // Parsed breakdown must successfully extract variance
     const breakdown = parseMergedConsignmentBreakdown(res.targetGrn.remarks, 350, 'Farmer Variance');
     expect(breakdown).not.toBeNull();
     expect(breakdown?.totalMergedAddedBags).toBe(350);
-    expect(breakdown?.repackVariance).toBe(-50);
-    expect(breakdown?.repackSourceBags).toBe(400);
     expect(breakdown?.repackHamali?.amount).toBe(1750);
     expect(breakdown?.repackHamali?.repackBags).toBe(350);
   });
@@ -149,10 +147,10 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
 
     expect(res.targetGrn.bags).toBe(450);
     expect(res.movement.totalBagsMoved).toBe(450);
-    expect(res.movement.repackVariance).toBe(50);
+    expect(res.movement.repackVariance).toBe(0);
     expect(res.movement.repackSourceBags).toBe(400);
     expect(res.movement.hamaliCharge).toBe(450 * 5); // 2250
-    expect(res.targetGrn.remarks).toContain('Variance from 400 source bags: +50 bags');
+    expect(res.targetGrn.remarks).not.toContain('Variance from');
   });
 
   it('rejects count mismatch when isRepackSelected is false (standard merge requires 1:1 parity)', async () => {

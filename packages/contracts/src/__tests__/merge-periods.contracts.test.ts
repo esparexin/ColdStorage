@@ -4,6 +4,7 @@ import {
   deriveHybridRateVisibility,
   isEligibleCurrentLiveSubscriptionGrn,
   resolveActiveSubscriptionPeriodKey,
+  resolveCompletedMergePeriods,
   resolveMergeExcludedPeriodKeys,
 } from '../merge-periods.js';
 
@@ -187,49 +188,52 @@ describe('merge-periods & active period SSOT contracts', () => {
       })).toBe(true);
     });
 
-    it('returns true for current-year January target inwarded in Jan and merged in Jan or Nov', () => {
+    it('returns true for Jan/Feb target merged within same Jan/Feb, and false once March season starts (Jan-Feb completed)', () => {
       expect(isEligibleCurrentLiveSubscriptionGrn({
         inwardDate: '2026-01-15', asOfDate: '2026-01-20', rentType: 'Seasonal',
       })).toBe(true);
       expect(isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: '2026-01-15', asOfDate: '2026-11-28', rentType: 'Seasonal',
-      })).toBe(true);
+        inwardDate: '2026-01-01', asOfDate: '2026-12-03', rentType: 'Seasonal',
+      })).toBe(false);
       expect(isEligibleCurrentLiveSubscriptionGrn({
         inwardDate: '2026-02-10', asOfDate: '2026-11-28', rentType: 'Seasonal',
-      })).toBe(true);
+      })).toBe(false);
+    });
+
+    it('resolves completed periods accurately for Jan 2024, Jan 2026, and Jun 2026 merged in Dec 2026', () => {
+      const jan24 = resolveCompletedMergePeriods({ inwardDate: '2024-01-01', movementDate: '2026-12-03' });
+      expect(jan24.completedPeriods.map((p) => p.key)).toEqual([
+        'JANUARY_2024', 'FEBRUARY_2024', 'SEASON_2024',
+        'JANUARY_2025', 'FEBRUARY_2025', 'SEASON_2025',
+        'JANUARY_2026', 'FEBRUARY_2026',
+      ]);
+
+      const jan26 = resolveCompletedMergePeriods({ inwardDate: '2026-01-01', movementDate: '2026-12-03' });
+      expect(jan26.completedPeriods.map((p) => p.key)).toEqual(['JANUARY_2026', 'FEBRUARY_2026']);
+
+      const jun26 = resolveCompletedMergePeriods({ inwardDate: '2026-06-01', movementDate: '2026-12-03' });
+      expect(jun26.completedPeriods).toHaveLength(0);
     });
 
     it('returns true for current-year August target inwarded in Aug and merged in Aug or Nov', () => {
-      expect(isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: '2026-08-01', asOfDate: '2026-08-15', rentType: 'Seasonal',
-      })).toBe(true);
-      expect(isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: '2026-08-10', asOfDate: '2026-11-28', rentType: 'Seasonal',
-      })).toBe(true);
+      expect(isEligibleCurrentLiveSubscriptionGrn({ inwardDate: '2026-08-01', asOfDate: '2026-08-15', rentType: 'Seasonal' })).toBe(true);
+      expect(isEligibleCurrentLiveSubscriptionGrn({ inwardDate: '2026-08-10', asOfDate: '2026-11-28', rentType: 'Seasonal' })).toBe(true);
     });
 
     it('returns true for current-year Monthly target inwarded in current year', () => {
-      expect(isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: '2026-05-10', asOfDate: '2026-07-15', rentType: 'Monthly',
-      })).toBe(true);
+      expect(isEligibleCurrentLiveSubscriptionGrn({ inwardDate: '2026-05-10', asOfDate: '2026-07-15', rentType: 'Monthly' })).toBe(true);
     });
 
     it('returns false for previous-year 2023 target merged in 2026', () => {
-      expect(isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: '2023-04-10', asOfDate: '2026-06-15', rentType: 'Seasonal',
-      })).toBe(false);
+      expect(isEligibleCurrentLiveSubscriptionGrn({ inwardDate: '2023-04-10', asOfDate: '2026-06-15', rentType: 'Seasonal' })).toBe(false);
     });
 
     it('returns false for previous-year Monthly target inwarded in 2024 and merged in 2026', () => {
-      expect(isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: '2024-05-10', asOfDate: '2026-06-15', rentType: 'Monthly',
-      })).toBe(false);
+      expect(isEligibleCurrentLiveSubscriptionGrn({ inwardDate: '2024-05-10', asOfDate: '2026-06-15', rentType: 'Monthly' })).toBe(false);
     });
 
     it('returns false when target has billed extensions', () => {
-      expect(isEligibleCurrentLiveSubscriptionGrn({
-        inwardDate: '2026-04-10', asOfDate: '2026-06-15', rentType: 'Seasonal', hasBilledExtensions: true,
-      })).toBe(false);
+      expect(isEligibleCurrentLiveSubscriptionGrn({ inwardDate: '2026-04-10', asOfDate: '2026-06-15', rentType: 'Seasonal', hasBilledExtensions: true })).toBe(false);
     });
   });
 });

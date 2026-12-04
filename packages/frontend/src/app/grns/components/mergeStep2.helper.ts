@@ -44,7 +44,6 @@ export function deriveTargetStep2Summary(params: {
   });
 
   const isTargetConfirmed =
-    isTargetLiveSubscription ||
     isTargetHybrid ||
     Boolean(targetGrn.isCompositionVerified) ||
     (typeof targetConfirmation?.smallBags === 'number' && typeof targetConfirmation?.bigBags === 'number') ||

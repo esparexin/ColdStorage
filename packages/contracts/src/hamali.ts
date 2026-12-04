@@ -95,3 +95,24 @@ export function splitInclusiveRate(
     hamaliComponent: Number(Math.min(inclusiveRate, hamali).toFixed(2)),
   };
 }
+
+export interface CommodityHamaliConfig {
+  isHamaliApplicable?: boolean | null;
+  hamaliRate?: number | null;
+}
+
+/**
+ * Resolves the effective per-bag Hamali rate from commodity master config,
+ * falling back to an optional legacy/GRN snapshot when commodity rate is missing.
+ */
+export function resolveCommodityHamaliRate(
+  commodity?: CommodityHamaliConfig | null,
+  fallbackRate?: number | null,
+): number {
+  const configuredRate = (commodity?.hamaliRate ?? 0) > 0 ? (commodity?.hamaliRate ?? 0) : (fallbackRate ?? 0);
+  const isApplicable =
+    commodity?.isHamaliApplicable !== undefined && commodity?.isHamaliApplicable !== null
+      ? commodity.isHamaliApplicable
+      : configuredRate > 0;
+  return isApplicable && configuredRate > 0 ? Number(configuredRate.toFixed(2)) : 0;
+}

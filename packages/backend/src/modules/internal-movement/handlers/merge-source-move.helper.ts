@@ -4,7 +4,12 @@ import { isHybridBagCategory, resolveEffectiveGrnRentType, type MergeGrnInput, t
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { readLedgerBalance, type LedgerBalance } from '../../inventory/ledger-balance.js';
-import { resolveSourceRentObligation, type MergeSourceGrn, type SourceRentResolution } from './merge-grn.helper.js';
+import {
+  createSourceMergeSettlementPayment,
+  resolveSourceRentObligation,
+  type MergeSourceGrn,
+  type SourceRentResolution,
+} from './merge-grn.helper.js';
 import { validateMergeRepackedCounts } from './merge-grn-validation.helper.js';
 import { formatMergeSourceAuditNote, formatMergeSourceSummary } from './merge-grn-remarks.helper.js';
 import { createMergeSourceSettlementBill } from './merge-source-settlement-bill.helper.js';
@@ -17,7 +22,9 @@ export interface CloseSourceGrnParams {
   confirmedSmallBags?: number; confirmedBigBags?: number;
 }
 
-export async function closeSourceGrnOnMerge(params: CloseSourceGrnParams): Promise<string> {
+export async function closeSourceGrnOnMerge(
+  params: CloseSourceGrnParams,
+): Promise<{ summary: string; settlementBill: { deliveryId: string; challanNumber: string } | null }> {
   const { facilityId, sourceGrn, targetGrnNumber, targetGrnId, movementId, movementDate, ledgerBalance, rentResolution, remarks, userId, session, confirmedBagType } = params;
 
   // Conforms strictly to @cold-storage/contracts SSOT:
@@ -44,21 +51,15 @@ export async function closeSourceGrnOnMerge(params: CloseSourceGrnParams): Promi
     { session, ordered: true },
   );
 
-  await createMergeSourceSettlementBill({
+  const settlementBill = await createMergeSourceSettlementBill({
     facilityId, sourceGrn, targetGrnNumber, movementDate, ledgerBalance,
     rentResolution, resolvedBagType, userId, session,
-    confirmedSmallBags: params.confirmedSmallBags,
-    confirmedBigBags: params.confirmedBigBags,
+    confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags,
   });
 
   const sourceNote = formatMergeSourceAuditNote({
-    targetGrnNumber,
-    movementDate,
-    ledgerBalance,
-    rentResolution,
-    customerName: sourceGrn.customerName,
-    remarks,
-    resolvedBagType,
+    targetGrnNumber, movementDate, ledgerBalance, rentResolution,
+    customerName: sourceGrn.customerName, remarks, resolvedBagType,
   });
   const updatedSourceRemarks = sourceGrn.remarks ? `${sourceGrn.remarks}\n${sourceNote}` : sourceNote;
 
@@ -79,15 +80,11 @@ export async function closeSourceGrnOnMerge(params: CloseSourceGrnParams): Promi
     { session },
   );
 
-  return formatMergeSourceSummary({
-    grnNumber: sourceGrn.grnNumber,
-    inwardReceiptNumber: sourceGrn.inwardReceiptNumber,
-    inwardDate: sourceGrn.date,
-    customerName: sourceGrn.customerName,
-    ledgerBalance,
-    rentResolution,
-    resolvedBagType,
+  const summary = formatMergeSourceSummary({
+    grnNumber: sourceGrn.grnNumber, inwardReceiptNumber: sourceGrn.inwardReceiptNumber, inwardDate: sourceGrn.date,
+    customerName: sourceGrn.customerName, ledgerBalance, rentResolution, resolvedBagType,
   });
+  return { summary, settlementBill };
 }
 
 /**
@@ -120,23 +117,25 @@ export async function validateProspectiveMergeMove(params: {
     prospectiveSmall += bal.smallBags;
     prospectiveBig += bal.bigBags;
   }
+  const hasExplicitRepack = Boolean(input.isRepackSelected && (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null || input.sourceQuantity != null));
+  const targetBal = await readLedgerBalance(facilityId, targetGrn.id, session);
+  const poolDefaultSmall = hasExplicitRepack ? prospectiveSmall + (input.targetSmallBags ?? targetBal.smallBags) : prospectiveSmall;
+  const poolDefaultBig = hasExplicitRepack ? prospectiveBig + (input.targetBigBags ?? targetBal.bigBags) : prospectiveBig;
   const confirmed = validateMergeRepackedCounts({
     targetGrn: {
-      bagType: targetGrn.bagType, bags: targetGrn.bags, smallBags: targetGrn.smallBags,
-      bigBags: targetGrn.bigBags, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice,
-      date: targetGrn.date, grnNumber: targetGrn.grnNumber,
-      isCompositionVerified: targetGrn.isCompositionVerified ?? null,
-      rentType: targetGrn.rentType,
+      bagType: targetGrn.bagType, bags: targetGrn.bags, smallBags: targetGrn.smallBags, bigBags: targetGrn.bigBags,
+      smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice, date: targetGrn.date,
+      grnNumber: targetGrn.grnNumber, isCompositionVerified: targetGrn.isCompositionVerified ?? null, rentType: targetGrn.rentType,
     },
-    sourceGrns,
-    repackedSmallBags: input.repackedSmallBags, repackedBigBags: input.repackedBigBags,
-    repackedBagCount: input.repackedBagCount,
-    sourceBagType: input.sourceBagType ?? null,
+    sourceGrns, repackedSmallBags: input.repackedSmallBags, repackedBigBags: input.repackedBigBags,
+    repackedBagCount: input.repackedBagCount, sourceBagType: input.sourceBagType ?? null,
     sourceBagCategory: input.sourceBagCategory ?? null, sourceQuantity: input.sourceQuantity ?? null,
     sourceBagPrice: input.sourceBagPrice ?? null, sourceSeasonalBagPrice: input.sourceSeasonalBagPrice ?? null,
-    sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null,
-    totalMovedBags: prospectiveBags, defaultSmallMoved: prospectiveSmall, defaultBigMoved: prospectiveBig,
+    sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null, repackBagPrice: input.repackBagPrice ?? null,
+    repackSeasonalBagPrice: input.repackSeasonalBagPrice ?? null, repackMonthlyBagPrice: input.repackMonthlyBagPrice ?? null,
+    totalMovedBags: prospectiveBags, defaultSmallMoved: poolDefaultSmall, defaultBigMoved: poolDefaultBig,
     movementDate: moveDate, isRepackSelected: input.isRepackSelected,
+    targetConfirmation: { smallBags: input.targetSmallBags, bigBags: input.targetBigBags, bagType: input.targetBagType, bagCategory: input.targetBagCategory, quantity: input.targetQuantity, bagPrice: input.targetBagPrice, seasonalBagPrice: input.targetSeasonalBagPrice, monthlyBagPrice: input.targetMonthlyBagPrice, currentBags: targetBal.total },
   });
   return { totalMovedBags: prospectiveBags, ...confirmed };
 }
@@ -147,12 +146,8 @@ export function assertSourceMergeable(sourceGrn: MergeSourceGrn, targetGrn: Merg
   if (s.status === 'CLOSED') throw new Error(`Source GRN '${s.grnNumber}' is already CLOSED`);
   if (s.commodityId !== targetGrn.commodityId) throw new Error(`Commodity mismatch: Source GRN '${s.grnNumber}' does not match Target GRN '${targetGrn.grnNumber}'`);
   if (s.loanStatus === 'TAKEN') throw new Error(`Source GRN '${s.grnNumber}' has an active loan hold`);
-  const effectiveSourceRentType = resolveEffectiveGrnRentType({
-    rentType: s.rentType, inwardDate: s.date, asOfDate: moveDate ?? new Date(),
-  });
-  const effectiveTargetRentType = resolveEffectiveGrnRentType({
-    rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: moveDate ?? new Date(),
-  });
+  const effectiveSourceRentType = resolveEffectiveGrnRentType({ rentType: s.rentType, inwardDate: s.date, asOfDate: moveDate ?? new Date() });
+  const effectiveTargetRentType = resolveEffectiveGrnRentType({ rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: moveDate ?? new Date() });
   if (effectiveSourceRentType !== effectiveTargetRentType) {
     throw new Error(`Rent type mismatch: Source GRN '${s.grnNumber}' (${effectiveSourceRentType}) cannot merge into Target '${targetGrn.grnNumber}' (${effectiveTargetRentType}). Same rent type required.`);
   }
@@ -171,15 +166,15 @@ export async function processMergeSource(params: {
   const effectivePayment = allocatedPayment !== undefined ? allocatedPayment : input.sourcePaymentAmount;
   const sourceConf = input.sourceConfirmations?.[s.id];
   const isSourceHybrid = s.bagType === 'Hybrid' || isHybridBagCategory(s.bagType) || sourceConf?.category === 'Hybrid' || isHybridBagCategory(sourceConf?.category);
-  const effectiveCategory = sourceConf?.category ?? (input.sourceGrnIds.length === 1 ? (input.sourceBagCategory ?? (isSourceHybrid ? 'Hybrid' : undefined)) : (isSourceHybrid ? 'Hybrid' : undefined));
+  const effectiveCategory = sourceConf?.category ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? (input.sourceBagCategory ?? (isSourceHybrid ? 'Hybrid' : undefined)) : (isSourceHybrid ? 'Hybrid' : undefined));
 
-  const confirmedSmall = sourceConf?.smallBags ?? (input.sourceGrnIds.length === 1 ? input.repackedSmallBags : undefined) ?? (bal.smallBags > 0 ? bal.smallBags : undefined);
-  const confirmedBig = sourceConf?.bigBags ?? (input.sourceGrnIds.length === 1 ? input.repackedBigBags : undefined) ?? (bal.bigBags > 0 ? bal.bigBags : undefined);
+  const confirmedSmall = sourceConf?.smallBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedSmallBags : undefined) ?? (bal.smallBags > 0 ? bal.smallBags : undefined);
+  const confirmedBig = sourceConf?.bigBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedBigBags : undefined) ?? (bal.bigBags > 0 ? bal.bigBags : undefined);
 
   const rentResolution = await resolveSourceRentObligation({
     facilityId, sourceGrn: s, targetGrnDate: targetGrn.date, movementDate: moveDate,
     targetGrnNumber: targetGrn.grnNumber,
-    sourcePaymentAmount: effectivePayment, sourcePaymentMode: input.sourcePaymentMode, userId, session,
+    sourcePaymentAmount: effectivePayment, session,
     sourceBagCategory: effectiveCategory, sourceQuantity: sourceConf?.quantity ?? bal.total,
     sourceBagPrice: sourceConf?.bagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceBagPrice : s.bagPrice),
     sourceSeasonalBagPrice: sourceConf?.seasonalBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceSeasonalBagPrice : (s.smallBagPrice ?? s.bagPrice)),
@@ -188,12 +183,16 @@ export async function processMergeSource(params: {
     isSingleSource: input.sourceGrnIds.length === 1,
     isRepackSelected: Boolean(input.isRepackSelected),
   });
-  const summary = await closeSourceGrnOnMerge({
+  const { summary, settlementBill } = await closeSourceGrnOnMerge({
     facilityId, sourceGrn: s, targetGrnNumber: targetGrn.grnNumber, targetGrnId: targetGrn.id,
     movementId, movementDate: moveDate, ledgerBalance: bal, rentResolution, remarks: input.remarks, userId, session,
-    confirmedBagType: effectiveCategory,
-    confirmedSmallBags: confirmedSmall,
-    confirmedBigBags: confirmedBig,
+    confirmedBagType: effectiveCategory, confirmedSmallBags: confirmedSmall, confirmedBigBags: confirmedBig,
   });
-  return { movedTotal: bal.total, movedSmall: confirmedSmall ?? bal.smallBags, movedBig: confirmedBig ?? bal.bigBags, summary, pendingRent: rentResolution.rentBal.remainingBalance, paidAmount: rentResolution.paidAmount, paymentDoc: rentResolution.paymentDoc };
+  const paymentDoc = rentResolution.paidAmount > 0
+    ? await createSourceMergeSettlementPayment({
+      facilityId, sourceGrn: s, targetGrnNumber: targetGrn.grnNumber, movementDate: moveDate,
+      amountPaid: rentResolution.paidAmount, paymentMode: input.sourcePaymentMode, settlementBill, userId, session,
+    })
+    : undefined;
+  return { movedTotal: bal.total, movedSmall: confirmedSmall ?? bal.smallBags, movedBig: confirmedBig ?? bal.bigBags, summary, pendingRent: rentResolution.rentBal.remainingBalance, paidAmount: rentResolution.paidAmount, paymentDoc };
 }

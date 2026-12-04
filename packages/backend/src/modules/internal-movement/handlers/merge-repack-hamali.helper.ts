@@ -2,6 +2,7 @@ import type mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   calculateHamaliAmount,
+  resolveCommodityHamaliRate,
   type RentPayment,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
@@ -52,12 +53,7 @@ export async function resolveMergeRepackHamali(params: {
   }
 
   const commodity = await CommodityModel.findOne({ id: commodityId }, null, { session }).lean().exec();
-  const effectiveHamaliRate: number = (commodity?.hamaliRate ?? 0) > 0 ? (commodity?.hamaliRate ?? 0) : (targetHamaliRate ?? 0);
-  const isApplicable =
-    commodity?.isHamaliApplicable !== undefined && commodity?.isHamaliApplicable !== null
-      ? commodity.isHamaliApplicable
-      : effectiveHamaliRate > 0;
-  const rate: number = isApplicable ? effectiveHamaliRate : 0;
+  const rate = resolveCommodityHamaliRate(commodity, targetHamaliRate);
   const charge = rate > 0 ? calculateHamaliAmount(actualRepackedBags, rate) : 0;
 
   return {

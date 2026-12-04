@@ -3,6 +3,7 @@ import {
   calculateNetRentAmount,
   calculateOutwardSeasonalBreakdown,
   deriveNetStorageRate,
+  resolveCommodityHamaliRate,
   splitInclusiveRate,
 } from '../index.js';
 
@@ -188,6 +189,21 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       expect(breakdown.totalRent).toBe(2580);
       expect(breakdown.hamaliAmount).toBe(0);
       expect(breakdown.totalAmount).toBe(2580);
+    });
+  });
+
+  describe('resolveCommodityHamaliRate', () => {
+    it('uses commodity hamaliRate when applicable and overrides fallback rate', () => {
+      expect(resolveCommodityHamaliRate({ isHamaliApplicable: true, hamaliRate: 25 }, 10)).toBe(25);
+    });
+
+    it('falls back to legacy rate only when commodity hamaliRate is absent or zero', () => {
+      expect(resolveCommodityHamaliRate({ isHamaliApplicable: true, hamaliRate: 0 }, 15)).toBe(15);
+      expect(resolveCommodityHamaliRate(null, 12)).toBe(12);
+    });
+
+    it('returns 0 when commodity explicitly sets isHamaliApplicable to false', () => {
+      expect(resolveCommodityHamaliRate({ isHamaliApplicable: false, hamaliRate: 25 }, 15)).toBe(0);
     });
   });
 });

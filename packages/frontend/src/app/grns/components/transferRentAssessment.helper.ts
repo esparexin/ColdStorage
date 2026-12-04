@@ -1,6 +1,7 @@
 import {
   calculateHamaliAmount,
   isHybridBagCategory,
+  resolveCommodityHamaliRate,
   resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
   type Commodity,
@@ -114,7 +115,7 @@ export function computeTransferTabRentState(params: {
   const isHybrid = isHybridBagCategory(sourceBagCategory);
   const effectiveHamaliRate = typeof currentGrn.hamaliRate === 'number'
     ? currentGrn.hamaliRate
-    : ((commodity?.isHamaliApplicable ?? ((commodity?.hamaliRate ?? 0) > 0)) ? (commodity?.hamaliRate ?? 0) : 0);
+    : resolveCommodityHamaliRate(commodity);
 
   const bagConfirmation: BagConfirmationValue = {
     category: (sourceBagCategory || 'S/B') as OutwardBagCategory,

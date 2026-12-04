@@ -33,12 +33,13 @@ export interface OutwardRentInfo {
 
 const isRepackChallanExpr = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
 const isTransferChallanExpr = { $regexMatch: { input: '$id', regex: '^del-trf-' } };
+const isMergeChallanExpr = { $regexMatch: { input: '$id', regex: '^del-mrg-' } };
 
 function buildOutwardRentGroupStage(idExpr: string | null) {
   return {
     $group: {
       _id: idExpr,
-      total: { $sum: { $cond: [{ $or: [isRepackChallanExpr, isTransferChallanExpr] }, 0, '$rentCharge'] } },
+      total: { $sum: { $cond: [{ $or: [isRepackChallanExpr, isTransferChallanExpr, isMergeChallanExpr] }, 0, '$rentCharge'] } },
       repackTotal: { $sum: { $cond: [isRepackChallanExpr, '$rentCharge', 0] } },
       transferTotal: { $sum: { $cond: [isTransferChallanExpr, '$rentCharge', 0] } },
       earliestCreatedAt: {
