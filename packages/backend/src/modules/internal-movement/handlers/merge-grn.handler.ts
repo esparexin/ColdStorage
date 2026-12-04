@@ -61,7 +61,11 @@ export async function mergeGrn(
       if (targetBal.total <= 0) throw new Error(`Cannot merge into Target GRN '${targetGrn.grnNumber}' with zero remaining stock`);
       const prevStock = { targetStock: targetBal.total, targetSmallBags: targetBal.smallBags, targetBigBags: targetBal.bigBags, totalSourceBags: 0 };
 
-      const sourceGrns = await GrnModel.find({ id: { $in: input.sourceGrnIds }, facilityId }, null, { session }).lean().exec();
+      const rawSourceGrns = await GrnModel.find({ id: { $in: input.sourceGrnIds }, facilityId }, null, { session }).lean().exec();
+      const sourceById = new Map(rawSourceGrns.map((s) => [s.id, s]));
+      const sourceGrns = input.sourceGrnIds
+        .map((id) => sourceById.get(id))
+        .filter((s): s is NonNullable<typeof s> => Boolean(s));
       if (sourceGrns.length !== input.sourceGrnIds.length) {
         throw new Error('One or more source GRNs were not found in this facility');
       }
