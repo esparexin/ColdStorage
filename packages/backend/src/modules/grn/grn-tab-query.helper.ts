@@ -36,7 +36,6 @@ export function computeGrnTabLiability(params: {
   const hamaliShare = computeFirstSeasonHamali(
     params.bags,
     params.commodity,
-    undefined,
     params.hamaliRate,
     params.hamaliAmount,
   );

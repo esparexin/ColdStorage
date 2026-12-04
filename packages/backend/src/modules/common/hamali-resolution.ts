@@ -2,7 +2,6 @@ import {
   calculateHamaliAmount,
   resolveEffectiveHamaliRate,
   type CommodityHamaliConfig,
-  type ExtensionPeriod,
 } from '@cold-storage/contracts';
 
 /**
@@ -30,7 +29,6 @@ export { resolveEffectiveHamaliRate };
 export function computeFirstSeasonHamali(
   grnBags: number,
   commodity: HamaliCommodityConfig | null | undefined,
-  _extensions?: Array<{ period: ExtensionPeriod }>,
   storedHamaliRate?: number | null,
   storedHamaliAmount?: number | null,
 ): number {

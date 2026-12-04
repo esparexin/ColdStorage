@@ -67,7 +67,7 @@ export class RentService {
     const delivered = netDelivered?.total ?? 0;
     const remaining = balance?.total ?? Math.max(0, grn.bags - delivered);
     const commodity = await CommodityModel.findOne({ id: grn.commodityId }).lean().exec();
-    const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount);
+    const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
     const priorObl = (grn.rentAmount ?? 0) > 0 ? (grn.rentAmount ?? 0) + hamaliShare : 0;
     const delBillsMap = await findDeliveryBillsForGrns(facilityId, [grn.id], new Map([[grn.id, payments]]), new Map([[grn.id, priorObl]]));
     const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
@@ -119,7 +119,7 @@ export class RentService {
     const commodityMap = new Map(commodityDocs.map((c) => [c.id, c]));
     const rateMap = new Map(rateDocs.map((r) => [`${r.commodityId}:${r.rentType}`, r]));
     const priorMap = new Map(grns.map((g) => {
-      const h = computeFirstSeasonHamali(g.bags, commodityMap.get(g.commodityId) ?? null, extensionsByGrn.get(g.id) ?? [], g.hamaliRate, g.hamaliAmount);
+      const h = computeFirstSeasonHamali(g.bags, commodityMap.get(g.commodityId) ?? null, g.hamaliRate, g.hamaliAmount);
       return [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) + h : 0];
     }));
     const delBillsMap = await findDeliveryBillsForGrns(facilityId, grnIds, paymentsByGrn, priorMap);
@@ -130,7 +130,7 @@ export class RentService {
       const extensions = extensionsByGrn.get(grn.id) ?? [];
       const comm = commodityMap.get(grn.commodityId);
       const hamaliShare = computeFirstSeasonHamali(
-        grn.bags, comm ?? null, extensions, grn.hamaliRate, grn.hamaliAmount,
+        grn.bags, comm ?? null, grn.hamaliRate, grn.hamaliAmount,
       );
       const outwardInfo = outwardRentMap.get(grn.id);
       const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';

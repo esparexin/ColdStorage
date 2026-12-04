@@ -17,13 +17,10 @@ export async function resolveLockedGrnObligationForPayment(
 ): Promise<{ totalDue: number; totalPaidBefore: number; remainingBalance: number }> {
   const totalPaidBefore = await rentRepository.getTotalPaidForGrn(facilityId, grn.id, session);
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
-  const [commodity, extensions] = await Promise.all([
-    CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
-    rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
-  ]);
+  const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
   const hamaliShare =
     grn.rentAmount > 0
-      ? computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount)
+      ? computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount)
       : 0;
   const totalDue = await rentExtensionRepository.resolveTotalDue(
     facilityId,

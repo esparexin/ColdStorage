@@ -117,7 +117,6 @@ export async function resolveEffectiveDeliveryObligation(
   const hamali = computeFirstSeasonHamali(
     grn.bags,
     commodity,
-    extensions,
     grn.hamaliRate,
     grn.hamaliAmount,
   );

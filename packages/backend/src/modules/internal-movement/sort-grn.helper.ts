@@ -50,7 +50,7 @@ export async function settleSortHistoricalDue(params: {
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
   const existingExtensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
   const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, existingExtensions, grn.hamaliRate, grn.hamaliAmount);
+  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
   if (grn.hamaliAmount == null) {
     grn.hamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
     grn.hamaliAmount = hamaliShare;
