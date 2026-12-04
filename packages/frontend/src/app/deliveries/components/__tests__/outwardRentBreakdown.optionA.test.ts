@@ -192,5 +192,33 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
     expect(historical.totalAmount).toBe(1010);
     expect(historical.rows.find((r) => r.id === 'persisted-bill-adjustment')?.amount).toBe(25);
   });
+
+  it('preserves GRN 0001 ₹300 Rent + ₹120 Hamali = ₹420 breakdown across multiple commodity rate changes', async () => {
+    const { formatInwardAgreedHamaliNotice } = await import('@cold-storage/contracts');
+    const agreedHamaliRate = 20;
+
+    for (const currentCommodityHamaliRate of [25, 40]) {
+      const state = buildOutwardBreakdownState({
+        rentType: 'Seasonal',
+        inwardDate: '2024-01-10',
+        deliveryDate: '2024-02-29',
+        smallBags: 4,
+        bigBags: 2,
+        bagType: 'S/B',
+        seasonalRates: { small: 100, big: 150 },
+        monthlyRates: { small: 30, big: 45 },
+        totalRent: 420,
+        hamaliRate: agreedHamaliRate,
+        reconcileToTotalRent: true,
+      });
+
+      expect(state.netStorageRent).toBe(300);
+      expect(state.hamaliAmount).toBe(120);
+      expect(state.totalAmount).toBe(420);
+      expect(formatInwardAgreedHamaliNotice(agreedHamaliRate, currentCommodityHamaliRate)).toBe(
+        `Using inward agreed hamali rate (₹20/bag), not current commodity rate (₹${currentCommodityHamaliRate}/bag).`,
+      );
+    }
+  });
 });
 

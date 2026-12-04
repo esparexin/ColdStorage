@@ -3,17 +3,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   isRepackFamilyBillId,
-  toExcludedPeriodKeys,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
-import { useCommodityRates } from '@/app/commodities/hooks/useCommodityRates';
 import { FeedbackStates, StatCard, StatGrid } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
-import {
-  resolveBillingHamaliRate,
-  resolveBillingOutwardRates,
-  selectBillingCommodityRates,
-} from '../hooks/rentBillingCharges.helper';
+import { useResolvedAccountBillingRates } from '../hooks/useRentBillingCharges';
 import { parseMergedGrnNotes, useGrnDeliveries } from '../hooks/useGrnDeliveries';
 import { OutwardMergedNotesSection } from './OutwardMergedNotesSection';
 import { OutwardTransactionCard } from './OutwardTransactionCard';
@@ -36,33 +30,13 @@ export function RentOutwardHistoryTab({ facilityId, account }: RentOutwardHistor
   const mergedNotes = useMemo(() => parseMergedGrnNotes(account.remarks), [account.remarks]);
   const [expandedChallanId, setExpandedChallanId] = useState<string | null>(null);
 
-  const { rates: commodityRates, hamaliRate: commodityHamaliRate } = useCommodityRates(
-    account.commodityId ?? null,
-  );
-  const { activeCommodityRate, monthlyCommodityRate } = useMemo(
-    () => selectBillingCommodityRates(commodityRates, account.rentType),
-    [commodityRates, account.rentType],
-  );
-  const agreedRates = useMemo(
-    () => resolveBillingOutwardRates(account, activeCommodityRate),
-    [account, activeCommodityRate],
-  );
-  const monthlyRates = useMemo(
-    () =>
-      monthlyCommodityRate
-        ? { small: monthlyCommodityRate.smallRate, big: monthlyCommodityRate.bigRate }
-        : agreedRates,
-    [monthlyCommodityRate, agreedRates],
-  );
-  const hamaliRate = useMemo(
-    () => resolveBillingHamaliRate(account, { hamaliRate: commodityHamaliRate }),
-    [account, commodityHamaliRate],
-  );
-
-  const excludePeriodKeys = useMemo(
-    () => toExcludedPeriodKeys(account.extensions ?? []),
-    [account.extensions],
-  );
+  const {
+    excludePeriodKeys,
+    agreedRates,
+    monthlyRates,
+    hamaliRate,
+    commodityHamaliRate,
+  } = useResolvedAccountBillingRates(account);
 
   if (loading) {
     return <FeedbackStates.Loading label="Loading outward rent records..." />;

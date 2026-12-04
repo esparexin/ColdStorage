@@ -93,6 +93,33 @@ describe('rentBillingCharges.helper', () => {
       const account = makeMockAccount({ totalBags: 100, hamaliShare: 0 });
       expect(resolveBillingHamaliRate(account, null)).toBeUndefined();
     });
+
+    it('prioritizes persisted inward GRN hamaliRate over updated commodity rate changes and post-transfer snapshots', () => {
+      const account = makeMockAccount({ totalBags: 15, hamaliShare: 300 });
+      expect(resolveBillingHamaliRate(account, { hamaliRate: 25 }, 20)).toBe(20);
+      expect(resolveBillingHamaliRate(account, { hamaliRate: 40 }, 20)).toBe(20);
+    });
+
+    it('derives genesis hamaliRate on merged lots when commodity rate changed and GRN rate is absent', () => {
+      const mergedAccount = makeMockAccount({
+        totalBags: 8,
+        hamaliShare: 50,
+        mergedConsignment: {
+          isMergedTarget: true,
+          totalMergedAddedBags: 6,
+          totalCarriedRent: 0,
+          totalSeparateSourceRent: 0,
+          sources: [],
+          genesisBags: 2,
+        },
+      });
+      expect(resolveBillingHamaliRate(mergedAccount, { hamaliRate: 35 }, null)).toBe(25);
+    });
+
+    it('preserves zero-hamali state after repacking even when GRN still stores original hamaliRate', () => {
+      const repackedAccount = makeMockAccount({ totalBags: 10, hamaliShare: 0 });
+      expect(resolveBillingHamaliRate(repackedAccount, { hamaliRate: 25 }, 20)).toBeUndefined();
+    });
   });
 
   describe('buildRentCalculationRows', () => {

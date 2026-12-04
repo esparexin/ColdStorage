@@ -39,16 +39,29 @@ export function resolveBillingOutwardRates(
  *
  * Invariant (4 Lifecycle Billing Flows):
  * - Hamali is NOT re-calculated on live resting chamber bags after a merge or repack.
- * - Prioritizes the authoritative commodity master rate when configured.
  * - Preserves explicit zero-hamali exemptions (`hamaliShare === 0`).
- * - Only falls back to dividing `hamaliShare / totalBags` when no commodity rate is configured.
+ * - Prioritizes the persisted agreed GRN `hamaliRate` snapshot (then genesis-bag ratio on
+ *   merged targets) so commodity rate edits never rewrite historical bill breakdowns.
+ * - Falls back to live commodity rate or `hamaliShare / totalBags` when no snapshot exists.
  */
 export function resolveBillingHamaliRate(
   account: RentSummaryDto,
   activeCommodityRate?: { hamaliRate?: number | null } | null,
+  persistedGrnHamaliRate?: number | null,
 ): number | undefined {
   if (account.hamaliShare === 0) {
     return undefined;
+  }
+  if (typeof persistedGrnHamaliRate === 'number' && Number.isFinite(persistedGrnHamaliRate)) {
+    return persistedGrnHamaliRate > 0 ? persistedGrnHamaliRate : undefined;
+  }
+  if (
+    account.mergedConsignment?.isMergedTarget &&
+    account.mergedConsignment.genesisBags > 0 &&
+    typeof account.hamaliShare === 'number' &&
+    account.hamaliShare > 0
+  ) {
+    return Number((account.hamaliShare / account.mergedConsignment.genesisBags).toFixed(2));
   }
   if (typeof activeCommodityRate?.hamaliRate === 'number' && activeCommodityRate.hamaliRate > 0) {
     return activeCommodityRate.hamaliRate;

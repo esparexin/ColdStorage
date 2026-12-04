@@ -1,8 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
-import { toExcludedPeriodKeys, type RentSummaryDto } from '@cold-storage/contracts';
+import { useEffect, useMemo, useState } from 'react';
+import { toExcludedPeriodKeys, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { useCommodityRates } from '@/app/commodities/hooks/useCommodityRates';
+import { useRequestGuard } from '@/hooks/useRequestGuard';
+import { requestApiJson } from '@/lib/api-response';
 import { deriveHamaliChargeFromSummary } from './rentDisplay.helper';
 import { useGrnDeliveries } from './useGrnDeliveries';
 import {
@@ -11,6 +13,45 @@ import {
   resolveBillingOutwardRates,
   selectBillingCommodityRates,
 } from './rentBillingCharges.helper';
+
+/** Shared rate, cycle, and persisted inward Hamali resolution for Cash Memo & Outward History. */
+export function useResolvedAccountBillingRates(account: RentSummaryDto) {
+  const { rates: commodityRates, hamaliRate: commodityHamaliRate } = useCommodityRates(account.commodityId ?? null);
+  const [persistedHamaliRate, setPersistedHamaliRate] = useState<number | null>(null);
+  const beginRequest = useRequestGuard();
+
+  useEffect(() => {
+    if (!account.grnId || account.hamaliShare === 0) {
+      setPersistedHamaliRate(null);
+      return;
+    }
+    const isCurrent = beginRequest();
+    requestApiJson<{ grn?: Pick<Grn, 'hamaliRate'> }>(`/api/grns/${encodeURIComponent(account.grnId)}`)
+      .then((data) => {
+        if (isCurrent()) setPersistedHamaliRate(data.grn?.hamaliRate ?? null);
+      })
+      .catch(() => {
+        if (isCurrent()) setPersistedHamaliRate(null);
+      });
+  }, [account.grnId, account.hamaliShare, beginRequest]);
+
+  const { activeCommodityRate, monthlyCommodityRate } = useMemo(
+    () => selectBillingCommodityRates(commodityRates, account.rentType),
+    [commodityRates, account.rentType],
+  );
+  const excludePeriodKeys = useMemo(() => toExcludedPeriodKeys(account.extensions ?? []), [account.extensions]);
+  const agreedRates = useMemo(() => resolveBillingOutwardRates(account, activeCommodityRate), [account, activeCommodityRate]);
+  const monthlyRates = useMemo(
+    () => (monthlyCommodityRate ? { small: monthlyCommodityRate.smallRate, big: monthlyCommodityRate.bigRate } : agreedRates),
+    [monthlyCommodityRate, agreedRates],
+  );
+  const hamaliRate = useMemo(
+    () => resolveBillingHamaliRate(account, { hamaliRate: commodityHamaliRate }, persistedHamaliRate),
+    [account, commodityHamaliRate, persistedHamaliRate],
+  );
+
+  return { excludePeriodKeys, agreedRates, monthlyRates, hamaliRate, commodityHamaliRate };
+}
 
 export function useRentBillingCharges(
   account: RentSummaryDto,
@@ -30,36 +71,13 @@ export function useRentBillingCharges(
     return valid;
   }, [deliveries, selectedDeliveryId]);
 
-  const { rates: commodityRates, hamaliRate: commodityHamaliRate } = useCommodityRates(
-    account.commodityId ?? null,
-  );
-  const { activeCommodityRate, monthlyCommodityRate } = useMemo(
-    () => selectBillingCommodityRates(commodityRates, account.rentType),
-    [commodityRates, account.rentType],
-  );
-
-  const excludePeriodKeys = useMemo(
-    () => toExcludedPeriodKeys(account.extensions ?? []),
-    [account.extensions],
-  );
-
-  const agreedRates = useMemo(
-    () => resolveBillingOutwardRates(account, activeCommodityRate),
-    [account, activeCommodityRate],
-  );
-
-  const monthlyRates = useMemo(
-    () =>
-      monthlyCommodityRate
-        ? { small: monthlyCommodityRate.smallRate, big: monthlyCommodityRate.bigRate }
-        : agreedRates,
-    [monthlyCommodityRate, agreedRates],
-  );
-
-  const hamaliRate = useMemo(
-    () => resolveBillingHamaliRate(account, { hamaliRate: commodityHamaliRate }),
-    [account, commodityHamaliRate],
-  );
+  const {
+    excludePeriodKeys,
+    agreedRates,
+    monthlyRates,
+    hamaliRate,
+    commodityHamaliRate,
+  } = useResolvedAccountBillingRates(account);
 
   const hamaliDue = deriveHamaliChargeFromSummary(
     account.totalDue,
