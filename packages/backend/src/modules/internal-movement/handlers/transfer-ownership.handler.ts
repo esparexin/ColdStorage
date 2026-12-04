@@ -18,6 +18,7 @@ import {
 } from './transfer-ownership.helper.js';
 import { validateTransferBagConfirmation, validateTransferRepack } from './transfer-ownership-validation.helper.js';
 import { loadTransferGrnAndCustomer, logTransferAuditEvent } from '../transfer-audit.helper.js';
+import { sanitizeId, toEqId } from '../../../utils/query-sanitizer.js';
 
 export async function transferOwnership(
   facilityId: string,
@@ -26,12 +27,13 @@ export async function transferOwnership(
 ): Promise<{ grn: Grn; movement: InternalMovementRecord; payment?: RentPayment }> {
   const { resultGrnDoc, resultMovementDoc, resultPayment, repackChallanNumber, previousStock, idempotentHit } = await runInTransaction(
     async (session) => {
-      if (input.idempotencyKey) {
+      const idempotencyKey = sanitizeId(input.idempotencyKey);
+      if (idempotencyKey) {
         const existingMovement = await InternalMovementModel.findOne(
-          { facilityId, idempotencyKey: input.idempotencyKey, movementType: 'TRANSFER_OWNERSHIP' }, null, { session },
+          { facilityId: toEqId(facilityId), idempotencyKey: toEqId(idempotencyKey), movementType: 'TRANSFER_OWNERSHIP' }, null, { session },
         ).lean().exec();
         if (existingMovement) {
-          const existingGrn = await GrnModel.findOne({ id: existingMovement.grnId ?? input.grnId, facilityId }, null, { session }).lean().exec();
+          const existingGrn = await GrnModel.findOne({ id: toEqId(existingMovement.grnId ?? input.grnId), facilityId: toEqId(facilityId) }, null, { session }).lean().exec();
           if (existingGrn) {
             return {
               resultGrnDoc: existingGrn as unknown, resultMovementDoc: existingMovement as unknown,
