@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { RentSummaryDto } from '@cold-storage/contracts';
+import { isOldBagsBillId, isRepackLaborBillId, type RentSummaryDto } from '@cold-storage/contracts';
 import { requestApiJson } from '@/lib/api-response';
 
 type DeliveryBillItem = NonNullable<RentSummaryDto['deliveryBills']>[number];
@@ -13,8 +13,8 @@ export function findRepackBillPair(summary?: RentSummaryDto | null): {
 } {
   const bills = summary?.deliveryBills ?? [];
   return {
-    oldBagsBill: bills.find((b) => b.deliveryId.startsWith('del-rpk-old-')),
-    repackBill: bills.find((b) => b.deliveryId.startsWith('del-rpk-') && !b.deliveryId.startsWith('del-rpk-old-')),
+    oldBagsBill: bills.find((b) => isOldBagsBillId(b.deliveryId)),
+    repackBill: bills.find((b) => isRepackLaborBillId(b.deliveryId)),
   };
 }
 

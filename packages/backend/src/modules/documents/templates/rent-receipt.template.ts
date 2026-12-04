@@ -1,4 +1,4 @@
-import { formatDisplayBagType, type RentReceiptDocumentDto, type RentReceiptPreviewDto } from '@cold-storage/contracts';
+import { formatDisplayBagType, isRepackLaborBillId, type RentReceiptDocumentDto, type RentReceiptPreviewDto } from '@cold-storage/contracts';
 import { escapeHtml, renderBaseLayout } from './base.layout.js';
 
 export function renderRentReceiptTemplate(
@@ -8,7 +8,7 @@ export function renderRentReceiptTemplate(
   const isMultiOutward = Boolean(dto.creditedChallans && dto.creditedChallans.length > 1);
   const isRepackingReceipt = Boolean(
     dto.movementType === 'REPACKING' ||
-    (dto.deliveryId?.startsWith('del-rpk-') && !dto.deliveryId?.startsWith('del-rpk-old-')) ||
+    isRepackLaborBillId(dto.deliveryId) ||
     dto.operationDescription?.toLowerCase().startsWith('repacking'),
   );
   const isHamaliReceipt = Boolean(

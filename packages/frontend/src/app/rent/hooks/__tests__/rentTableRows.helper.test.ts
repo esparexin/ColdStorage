@@ -219,5 +219,25 @@ describe('rentTableRows.helper', () => {
     const noDues = filterRentBillRows(rows, { searchTerm: '', statusFilter: 'NO_DUES', typeFilter: '' });
     expect(noDues.map((r) => r.grnNumber)).toEqual(['0014']);
   });
+
+  it('excludes del-srt- sorting bills from outward billed subtraction when projecting remaining inward rent', () => {
+    const grnWithSortBill = makeMockAccount({
+      grnId: 'grn-sort',
+      grnNumber: '0020',
+      rentAmount: 2000,
+      remainingBags: 10,
+      remainingBalance: 2000,
+      deliveryBills: [
+        {
+          deliveryId: 'del-srt-1', challanNumber: 'CHL-26-27-0020', gpNumber: null,
+          date: new Date('2026-12-01'), totalBags: 10, smallBags: 5, bigBags: 5,
+          rentCharge: 1200, rentTotalPaid: 0, rentRemainingBalance: 1200, rentPaymentStatus: 'Not Settled',
+        },
+      ],
+    });
+    const rows = projectRentBillRows([grnWithSortBill]);
+    const inwardRow = rows.find((r) => r.id === 'grn-sort_inward');
+    expect(inwardRow?.totalDue).toBe(2000);
+  });
 });
 

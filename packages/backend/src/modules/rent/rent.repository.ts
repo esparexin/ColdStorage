@@ -1,5 +1,5 @@
 import type { ClientSession } from 'mongoose';
-import type { RentPayment } from '@cold-storage/contracts';
+import { CHALLAN_ID_REGEX_PATTERNS, type RentPayment } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/rent-payment.model.js';
 
@@ -33,10 +33,10 @@ export interface OutwardRentInfo {
   earliestCreatedAt: Date | null;
 }
 
-const isRepackChallanExpr = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
-const isTransferChallanExpr = { $regexMatch: { input: '$id', regex: '^del-trf-' } };
-const isSortChallanExpr = { $regexMatch: { input: '$id', regex: '^del-srt-' } };
-const isMergeChallanExpr = { $regexMatch: { input: '$id', regex: '^del-mrg-' } };
+const isRepackChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } };
+const isTransferChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.transfer } };
+const isSortChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } };
+const isMergeChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } };
 
 function buildOutwardRentGroupStage(idExpr: string | null) {
   return {

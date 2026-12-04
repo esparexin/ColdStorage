@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { CheckCircle, Printer } from 'lucide-react';
-import type { Grn, InternalMovementRecord, RentPayment, RentSummaryDto } from '@cold-storage/contracts';
+import { isOldBagsBillId, isRepackLaborBillId, type Grn, type InternalMovementRecord, type RentPayment, type RentSummaryDto } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
 import { findRepackBillPair } from '../components/useGrnRepackBills';
@@ -20,11 +20,11 @@ interface MergeSuccessCardProps {
 }
 
 function isRepackingMemo(payment: RentPayment): boolean {
-  if (payment.deliveryId?.startsWith('del-rpk-old-')) return false;
+  if (isOldBagsBillId(payment.deliveryId)) return false;
   return Boolean(
     payment.notes?.startsWith('Repacking') ||
     payment.notes?.includes('Hamali') ||
-    payment.deliveryId?.startsWith('del-rpk-'),
+    isRepackLaborBillId(payment.deliveryId),
   );
 }
 

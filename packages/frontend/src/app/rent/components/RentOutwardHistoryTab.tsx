@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  isRepackFamilyBillId,
   resolveOutwardRates,
   toExcludedPeriodKeys,
   type RentSummaryDto,
@@ -24,7 +25,7 @@ export function RentOutwardHistoryTab({ facilityId, account }: RentOutwardHistor
     account.grnId,
   );
   const deliveries = useMemo(
-    () => rawDeliveries.filter((d) => !d.id.startsWith('del-rpk-')),
+    () => rawDeliveries.filter((d) => !isRepackFamilyBillId(d.id)),
     [rawDeliveries],
   );
   const mergedNotes = useMemo(() => parseMergedGrnNotes(account.remarks), [account.remarks]);

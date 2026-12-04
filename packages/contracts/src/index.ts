@@ -17,6 +17,7 @@ export * from './grn.js';
 export * from './grn-acknowledgement.js';
 export * from './inventory.js';
 export * from './delivery.js';
+export * from './challan-kind.js';
 export * from './dashboard.js';
 export * from './import-export.js';
 export * from './documents.js';

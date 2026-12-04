@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { Printer } from 'lucide-react';
-import { type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
+import { isRepackFamilyBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, FeedbackStates } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { formatReceivedBy } from '../hooks/rentDisplay.helper';
@@ -47,7 +47,7 @@ export function RentCashMemosTab({
   }, [account.payments, selectedDeliveryId, selectedDeliveryChallanNumber]);
 
   const hasOutwardDeliveries = Boolean(
-    account.deliveryBills?.some((b) => !b.deliveryId.startsWith('del-rpk-')),
+    account.deliveryBills?.some((b) => !isRepackFamilyBillId(b.deliveryId)),
   );
   const isOutwardAssessed =
     (account.outwardRentCharges ?? 0) > 0 ||

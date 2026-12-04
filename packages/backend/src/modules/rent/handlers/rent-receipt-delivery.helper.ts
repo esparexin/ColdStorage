@@ -1,4 +1,4 @@
-import type { CreditedChallanItem } from '@cold-storage/contracts';
+import { isRepackFamilyBillId, isRepackLaborBillId, type CreditedChallanItem } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
@@ -46,7 +46,7 @@ export async function resolveReceiptDeliveryInfo(
   if (deliveryId) {
     const delDoc = await DeliveryChallanModel.findOne({ id: deliveryId, facilityId }).lean();
     if (delDoc) {
-      isRepacking = delDoc.id.startsWith('del-rpk-');
+      isRepacking = isRepackLaborBillId(delDoc.id);
       challanNumber = delDoc.challanNumber;
       gpNumber = delDoc.gpNumber ?? undefined;
       deliveryDate = delDoc.date;
@@ -74,7 +74,7 @@ export async function resolveReceiptDeliveryInfo(
       RentPaymentModel.find({ facilityId, grnId: paymentContext.grnId }).lean(),
     ]);
 
-    const hasRepack = challanDocs.some((c) => c.id.startsWith('del-rpk-'));
+    const hasRepack = challanDocs.some((c) => isRepackFamilyBillId(c.id));
     const grnDoc = hasRepack
       ? await GrnModel.findOne({ id: paymentContext.grnId, facilityId }).select('rentAmount hamaliAmount').lean()
       : null;
@@ -123,7 +123,7 @@ export async function resolveReceiptDeliveryInfo(
         };
       });
 
-      if (credited.every((c) => c.id.startsWith('del-rpk-'))) isRepacking = true;
+      if (credited.every((c) => isRepackLaborBillId(c.id))) isRepacking = true;
       const breakdown = credited.map((c) => `${c.challanNumber || c.id}: ₹${c.amountCredited.toLocaleString('en-IN')}`).join(', ');
       traceDetails = `Consolidated Settlement: ${credited.length} Gate Pass${credited.length > 1 ? 'es' : ''} (${breakdown})`;
     }

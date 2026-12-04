@@ -1,4 +1,4 @@
-import type { TransferDeedDocumentDto } from '@cold-storage/contracts';
+import { isTransferBillId, type TransferDeedDocumentDto } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
@@ -81,7 +81,7 @@ export async function buildTransferDeedDto(
         facilityId,
         grnId: grn.id,
         date: movement.movementDate,
-      }).sort({ createdAt: -1 }).lean().exec()).find((c) => c.id.startsWith('del-trf-')) ?? null
+      }).sort({ createdAt: -1 }).lean().exec()).find((c) => isTransferBillId(c.id)) ?? null
     : null;
 
   const settlement = resolveTransferDeedSettlement({
