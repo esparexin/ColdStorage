@@ -3,6 +3,7 @@ import {
   hasPositiveHybridRate,
   isHybridBagCategory,
   validateHybridQuantityInput,
+  validateRepackingInputs,
   type TransferOwnershipInput,
 } from '@cold-storage/contracts';
 
@@ -17,14 +18,27 @@ export function validateTransferRepack(
       throw new Error(res.error.issues[0]?.message ?? 'Chamber is required');
     }
   }
-  if (input.resultingBagType === 'Hybrid') {
-    if (input.repackedQuantity != null) {
+  const err = validateRepackingInputs({
+    isRepackSelected: Boolean(input.isRepackSelected),
+    bagType: input.resultingBagType,
+    smallBags: input.repackedSmallBags,
+    bigBags: input.repackedBigBags,
+    quantity: input.repackedQuantity,
+    bagPrice: input.repackBagPrice,
+    seasonalBagPrice: input.repackSeasonalBagPrice,
+    monthlyBagPrice: input.repackMonthlyBagPrice,
+    destinationChamber: input.destinationChamber,
+    requireChamberWhenRepacking: Boolean(input.isRepackSelected),
+    requireHybridRates: false,
+  });
+  if (err) throw new Error(err);
+
+  if (input.isRepackSelected !== true) {
+    if (input.resultingBagType === 'Hybrid' && input.repackedQuantity != null) {
       if (!Number.isInteger(input.repackedQuantity) || input.repackedQuantity <= 0) {
         throw new Error('Repacked Hybrid quantity must be a positive whole number');
       }
-    }
-  } else if (input.resultingBagType === 'S/B' || input.repackedSmallBags != null || input.repackedBigBags != null) {
-    if (input.repackedSmallBags != null || input.repackedBigBags != null) {
+    } else if (input.repackedSmallBags != null || input.repackedBigBags != null) {
       const s = input.repackedSmallBags ?? 0;
       const b = input.repackedBigBags ?? 0;
       if (!Number.isInteger(s) || !Number.isInteger(b) || s < 0 || b < 0) {

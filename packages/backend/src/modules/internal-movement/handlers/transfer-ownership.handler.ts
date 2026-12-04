@@ -1,21 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import {
-  appendGrnRemarks, calculateHamaliAmount, isHybridBagCategory,
-  resolveStoredCompositionVerified,
+  appendGrnRemarks, isHybridBagCategory, resolveStoredCompositionVerified,
   type TransferOwnershipInput, type Grn, type InternalMovementRecord, type RentPayment,
 } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
+import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
+import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { counterService } from '../../common/counter.service.js';
+import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
+import { createTargetRepackingBill } from './merge-source-settlement-bill.helper.js';
 import {
-  alignTransferLedger,
-  buildTransferGrnUpdateFields,
-  calculateTransferDues,
-  createTransferMovement,
-  formatTransferAuditNote,
-  settleTransferRent,
+  alignTransferLedger, buildTransferGrnUpdateFields, calculateTransferDues,
+  createTransferMovement, formatTransferAuditNote, settleTransferRent,
 } from './transfer-ownership.helper.js';
 import { validateTransferBagConfirmation, validateTransferRepack } from './transfer-ownership-validation.helper.js';
 import { loadTransferGrnAndCustomer, logTransferAuditEvent } from '../transfer-audit.helper.js';
@@ -25,137 +24,139 @@ export async function transferOwnership(
   input: TransferOwnershipInput,
   userId: string,
 ): Promise<{ grn: Grn; movement: InternalMovementRecord; payment?: RentPayment }> {
-  const { resultGrnDoc, resultMovementDoc, resultPayment, previousStock } = await runInTransaction(
+  const { resultGrnDoc, resultMovementDoc, resultPayment, repackChallanNumber, previousStock, idempotentHit } = await runInTransaction(
     async (session) => {
+      if (input.idempotencyKey) {
+        const existingMovement = await InternalMovementModel.findOne(
+          { facilityId, idempotencyKey: input.idempotencyKey, movementType: 'TRANSFER_OWNERSHIP' }, null, { session },
+        ).lean().exec();
+        if (existingMovement) {
+          const existingGrn = await GrnModel.findOne({ id: existingMovement.grnId ?? input.grnId, facilityId }, null, { session }).lean().exec();
+          if (existingGrn) {
+            return {
+              resultGrnDoc: existingGrn as unknown, resultMovementDoc: existingMovement as unknown,
+              resultPayment: undefined, repackChallanNumber: null as string | null,
+              previousStock: { total: 0, smallBags: 0, bigBags: 0 }, idempotentHit: true,
+            };
+          }
+        }
+      }
+
       const { grn, newCustomer } = await loadTransferGrnAndCustomer(facilityId, input, session);
+      const movementDate = validateOperationalDate(input.movementDate, { label: 'Ownership transfer' });
+      if (movementDate.toISOString().slice(0, 10) < new Date(grn.date).toISOString().slice(0, 10)) {
+        throw new Error(`Ownership transfer date cannot predate GRN '${grn.grnNumber}' receipt date`);
+      }
 
       const bal = await readLedgerBalance(facilityId, grn.id, session);
-      if (bal.total <= 0) {
-        throw new Error(`Cannot transfer ownership: No stock remaining in GRN '${grn.grnNumber}'`);
-      }
+      if (bal.total <= 0) throw new Error(`Cannot transfer ownership: No stock remaining in GRN '${grn.grnNumber}'`);
       const prevStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
-      // Unverified lots must not transfer silently; verified lots stay compatible.
       const isVerified = resolveStoredCompositionVerified({
         isCompositionVerified: grn.isCompositionVerified ?? null,
-        bagType: grn.bagType,
-        bags: grn.bags,
-        smallBags: grn.smallBags,
-        bigBags: grn.bigBags,
+        bagType: grn.bagType, bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
       });
       validateTransferBagConfirmation(input, bal.total, grn.grnNumber, isVerified);
       validateTransferRepack(input, bal.total, grn.grnNumber);
 
-      const movementDate = new Date(input.movementDate);
       const isHybrid = input.sourceBagType === 'Hybrid' || grn.bagType === 'Hybrid' || isHybridBagCategory(input.sourceBagCategory);
       const confSmall = isHybrid ? bal.total : (typeof input.confirmedSmallBags === 'number' ? input.confirmedSmallBags : bal.smallBags);
       const confBig = isHybrid ? 0 : (typeof input.confirmedBigBags === 'number' ? input.confirmedBigBags : bal.bigBags);
 
-      const { effectiveObligation, transferHamaliShare, transferCommodity, totalDue, totalPaid, rentBal } =
-        await calculateTransferDues({
-          facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, session,
-        });
+      const {
+        effectiveObligation, transferCommodity, lockInwardHamaliRate, lockInwardHamaliAmount,
+        totalDue, totalPaid, rentBal,
+      } = await calculateTransferDues({
+        facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, userId, session,
+      });
 
       const movementId = `mov-${randomUUID()}`;
-      // Repacking / Rebagging during Ownership Transfer:
-      // If the buyer/seller agreed on physical rebagging as part of the ownership transfer,
-      // the resulting bag composition and counts are applied. Otherwise, the confirmed stock
-      // composition is retained.
-      const isRepackedHybrid = input.resultingBagType === 'Hybrid' || (!input.resultingBagType && isHybrid);
-      const resultingBagType = input.resultingBagType ?? (isHybrid ? 'Hybrid' : 'S/B');
+      const isExplicitRepack = input.isRepackSelected !== undefined
+        ? Boolean(input.isRepackSelected)
+        : (typeof input.repackedSmallBags === 'number' || typeof input.repackedBigBags === 'number' || typeof input.repackedQuantity === 'number');
+      const isRepackedHybrid = isExplicitRepack
+        ? input.resultingBagType === 'Hybrid' || (!input.resultingBagType && isHybrid)
+        : isHybrid;
+      const resultingBagType = isExplicitRepack
+        ? (input.resultingBagType ?? (isHybrid ? 'Hybrid' : 'S/B'))
+        : (isHybrid ? 'Hybrid' : 'S/B');
       const finalSmall = isRepackedHybrid
-        ? (input.repackedQuantity ?? confSmall)
-        : (typeof input.repackedSmallBags === 'number' ? input.repackedSmallBags : confSmall);
+        ? (isExplicitRepack ? (input.repackedQuantity ?? confSmall) : confSmall)
+        : (isExplicitRepack && typeof input.repackedSmallBags === 'number' ? input.repackedSmallBags : confSmall);
       const finalBig = isRepackedHybrid
         ? 0
-        : (typeof input.repackedBigBags === 'number' ? input.repackedBigBags : confBig);
+        : (isExplicitRepack && typeof input.repackedBigBags === 'number' ? input.repackedBigBags : confBig);
       const finalChamber = input.destinationChamber ? input.destinationChamber.trim() : grn.chamber;
-      const isExplicitRepack =
-        typeof input.repackedSmallBags === 'number' ||
-        typeof input.repackedBigBags === 'number' ||
-        typeof input.repackedQuantity === 'number';
-      const isHamaliApp =
-        transferCommodity?.isHamaliApplicable ?? ((transferCommodity?.hamaliRate ?? 0) > 0);
-      const repackHamaliRate = isHamaliApp ? (transferCommodity?.hamaliRate ?? 0) : 0;
-      const repackedCount = isRepackedHybrid
-        ? (input.repackedQuantity ?? (finalSmall + finalBig))
-        : (finalSmall + finalBig);
-      const repackHamaliCharge =
-        isExplicitRepack && repackHamaliRate > 0 ? calculateHamaliAmount(repackedCount, repackHamaliRate) : 0;
 
-      // 2. Settlement gate: Settles dues under SETTLE_NOW or carries forward under AGREED_PENDING
+      const repackHamali = await resolveMergeRepackHamali({
+        commodityId: grn.commodityId, targetHamaliRate: grn.hamaliRate, isRepackSelected: isExplicitRepack,
+        repackedSmallBags: finalSmall, repackedBigBags: finalBig,
+        repackedBagCount: isRepackedHybrid ? finalSmall : undefined, totalMovedBags: finalSmall + finalBig, session,
+      });
+
       const { paymentRecord, effectiveRentBal } = await settleTransferRent({
         facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
         sourceCustomerId: grn.customerId, sourceCustomerName: grn.customerName,
         newCustomerId: newCustomer.id, newCustomerName: newCustomer.name,
         commodityId: grn.commodityId,
-        commodityName: (transferCommodity as { name?: string } | null)?.name || 'Commodity',
-        chamber: finalChamber, resultingBagType,
-        confSmall: finalSmall, confBig: finalBig,
-        movementDate, totalDue, totalPaid,
-        rentBal, input, userId, session,
-        effectiveObligation, transferHamaliShare,
+        commodityName: transferCommodity?.name || 'Commodity',
+        chamber: finalChamber, resultingBagType, confSmall: finalSmall, confBig: finalBig,
+        movementDate, totalDue, totalPaid, rentBal, input, userId, session,
       });
 
-      // Align inventory ledger: atomically decants original stock and puts away confirmed/repacked stock
+      const repackBill = repackHamali.isRepackingSelected && repackHamali.repackHamaliCharge > 0
+        ? await createTargetRepackingBill({
+            facilityId,
+            targetGrn: {
+              id: grn.id, grnNumber: grn.grnNumber, inwardReceiptNumber: grn.inwardReceiptNumber, date: grn.date,
+              customerId: newCustomer.id, customerName: newCustomer.name, commodityId: grn.commodityId,
+              commodityName: transferCommodity?.name || grn.commodityName || 'Commodity',
+              chamber: finalChamber, bagType: resultingBagType as Grn['bagType'],
+              rentType: grn.rentType, rentAmount: effectiveObligation,
+              bags: grn.bags, smallBags: finalSmall, bigBags: finalBig,
+            },
+            moveDate: movementDate, repackHamali, resultingBagType,
+            smallBags: finalSmall, bigBags: finalBig, userId, session,
+          })
+        : null;
+
       await alignTransferLedger({
         facilityId, grn, movementId, movementDate, userId, bal,
         confSmall: finalSmall, confBig: finalBig, resultingBagType,
         destinationChamber: finalChamber, session,
       });
 
-      const transferInvoiceNumber = await counterService.generateTransferInvoiceNumber(
-        facilityId,
-        movementDate,
-        session,
-      );
-
+      const transferInvoiceNumber = await counterService.generateTransferInvoiceNumber(facilityId, movementDate, session);
       const transferDateStr = movementDate.toISOString().split('T')[0];
       const transferNote = formatTransferAuditNote({
-        transferDateStr,
-        fromName: grn.customerName,
-        fromId: grn.customerId,
-        toName: newCustomer.name,
-        toId: newCustomer.id,
-        totalBags: finalSmall + finalBig,
-        smallBags: finalSmall,
-        bigBags: finalBig,
-        bagType: resultingBagType,
-        transferInvoiceNumber,
-        paymentRecord,
-        effectiveRentBal,
-        remarks: input.remarks,
+        transferDateStr, fromName: grn.customerName, fromId: grn.customerId,
+        toName: newCustomer.name, toId: newCustomer.id, totalBags: finalSmall + finalBig,
+        smallBags: finalSmall, bigBags: finalBig, bagType: resultingBagType,
+        transferInvoiceNumber, paymentRecord, effectiveRentBal, remarks: input.remarks,
       });
       const updatedRemarks = appendGrnRemarks(grn.remarks, transferNote);
 
       const updateFields = buildTransferGrnUpdateFields({
-        newCustomer, finalChamber, resultingBagType,
-        finalBags: finalSmall + finalBig, finalSmall, finalBig,
-        updatedRemarks, referenceWeight: input.referenceWeight,
-        effectiveObligation, isHybrid, input,
-        repackHamaliCharge, repackHamaliRate,
+        newCustomer, finalChamber, resultingBagType, finalBags: finalSmall + finalBig, finalSmall, finalBig,
+        updatedRemarks, referenceWeight: input.referenceWeight, effectiveObligation, isHybrid, input,
+        existingGrnBags: grn.bags, isExplicitRepack, lockInwardHamaliRate, lockInwardHamaliAmount,
       });
 
       const updatedGrn = await GrnModel.findOneAndUpdate(
-        { id: grn.id },
-        { $set: updateFields },
-        { session, new: true },
+        { id: grn.id }, { $set: updateFields }, { session, new: true },
       ).lean().exec();
 
       const movementDoc = await createTransferMovement({
-        movementId, facilityId, input, grn, newCustomer, bal,
-        finalSmall, finalBig, finalChamber, resultingBagType,
-        transferInvoiceNumber,
-        effectiveRentBal,
-        repackHamaliCharge, repackHamaliRate, repackedCount, isExplicitRepack,
-        userId, session,
+        movementId, facilityId, input, grn, newCustomer, bal, finalSmall, finalBig, finalChamber, resultingBagType,
+        transferInvoiceNumber, effectiveRentBal, repackHamaliCharge: repackHamali.repackHamaliCharge,
+        repackHamaliRate: repackHamali.repackHamaliRate, repackedCount: repackHamali.repackHamaliBags,
+        isExplicitRepack, userId, session,
       });
 
       return {
-        resultGrnDoc: updatedGrn as unknown,
-        resultMovementDoc: movementDoc as unknown,
-        resultPayment: paymentRecord,
-        previousStock: prevStock,
+        resultGrnDoc: updatedGrn as unknown, resultMovementDoc: movementDoc as unknown,
+        resultPayment: paymentRecord, repackChallanNumber: repackBill?.challanNumber ?? null,
+        previousStock: prevStock, idempotentHit: false,
       };
     },
     { retry: true },
@@ -164,9 +165,11 @@ export async function transferOwnership(
   const movementRecord = resultMovementDoc as InternalMovementRecord;
   const grnEntity = toGrnEntity(resultGrnDoc as import('../../../database/models/grn.model.js').GrnDoc);
 
-  await logTransferAuditEvent({
-    userId, facilityId, grnEntity, movementRecord, previousStock, resultPayment, input,
-  });
+  if (!idempotentHit) {
+    await logTransferAuditEvent({
+      userId, facilityId, grnEntity, movementRecord, previousStock, resultPayment, repackChallanNumber, input,
+    });
+  }
 
   return { grn: grnEntity, movement: movementRecord, payment: resultPayment };
 }

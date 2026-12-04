@@ -79,7 +79,7 @@ export function TransferStep1Customer({
           addLabel="+ Add Customer"
           placeholder="Search customer by name…"
           emptyPrompt="Type customer name to search…"
-          isLoading={rentLoading}
+          isLoading={false}
           disabled={submitting}
           onAddCustomer={onOpenAddCustomer}
         />

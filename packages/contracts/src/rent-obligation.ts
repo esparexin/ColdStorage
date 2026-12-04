@@ -120,10 +120,13 @@ export function resolveTotalRentObligation(input: RentObligationInput): number {
     totalBags,
   );
   const rawBaseAndHamali = baseRent + hamali;
-  const effectiveBaseAndHamali =
-    transferCharges > Number(rawBaseAndHamali.toFixed(2)) ? transferCharges : rawBaseAndHamali;
+  const baseWithExtensions = totalRentDue(rawBaseAndHamali, extensionAmounts);
+  const effectiveObligation =
+    transferCharges > 0 && transferCharges > Number(baseWithExtensions.toFixed(2))
+      ? transferCharges
+      : baseWithExtensions;
 
-  return Number((totalRentDue(effectiveBaseAndHamali, extensionAmounts) + repackCharges).toFixed(2));
+  return Number((effectiveObligation + repackCharges).toFixed(2));
 }
 
 /**

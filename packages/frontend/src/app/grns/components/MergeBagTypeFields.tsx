@@ -31,6 +31,11 @@ interface MergeBagTypeFieldsProps {
   sourceBagType?: BagType;
   disabled?: boolean;
   isConfirmed?: boolean;
+  defaultHybridRates?: {
+    bagPrice?: number | '';
+    seasonalBagPrice?: number | '';
+    monthlyBagPrice?: number | '';
+  };
 }
 
 export function MergeBagTypeFields({
@@ -46,6 +51,7 @@ export function MergeBagTypeFields({
   sourceBagType,
   disabled = false,
   isConfirmed = false,
+  defaultHybridRates,
 }: MergeBagTypeFieldsProps) {
   const isHybrid =
     value.category === 'Hybrid' ||
@@ -62,7 +68,7 @@ export function MergeBagTypeFields({
   const maxAllowedBig = Math.max(0, totalMovedBags - smallQty);
 
   const handleBagTypeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onChange(buildBagTypeChangePatch(e.target.value, totalMovedBags, value, isHybrid));
+    onChange(buildBagTypeChangePatch(e.target.value, totalMovedBags, value, isHybrid, defaultHybridRates));
   };
 
   const handleSplitChange = (side: 'small' | 'big') => (e: React.ChangeEvent<HTMLInputElement>) => {

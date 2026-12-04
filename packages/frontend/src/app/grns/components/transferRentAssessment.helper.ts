@@ -149,14 +149,14 @@ export function computeTransferTabRentState(params: {
   const effectiveObligation = resolveTotalRentObligation({
     rentType: currentGrn.rentType,
     rentAmount: rentCalc.netStorageRent,
-    outwardRentCharges: 0,
+    outwardRentCharges: rentSummary?.outwardRentCharges ?? 0,
     extensionAmounts: rentSummary?.extensions?.map((e) => e.finalAmount),
     hamaliShare: rentCalc.hamaliAmount,
     remainingBags: currentGrn.closingBags ?? currentGrn.bags,
     totalBags: currentGrn.bags,
   });
   const effectiveDue = Math.max(0, effectiveObligation - totalPaid);
-  const isUnbilled = totalPaid === 0 && effectiveDue === 0 && (rentSummary?.rentAmount ?? 0) === 0;
+  const isUnbilled = totalPaid === 0 && effectiveDue === 0 && pendingAmount === 0 && (rentSummary?.rentAmount ?? 0) === 0;
 
   return {
     effectiveHamaliRate,

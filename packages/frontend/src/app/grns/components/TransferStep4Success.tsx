@@ -72,6 +72,15 @@ export function TransferStep4Success({
         </div>
       )}
 
+      {(movement.hamaliCharge ?? 0) > 0 && (
+        <div className={styles.detailRow}>
+          <span className={styles.detailLabel}>Repacking Bill (del-rpk-):</span>
+          <span className={styles.detailValue} style={{ color: 'var(--color-warning-text)' }}>
+            ₹{(movement.hamaliCharge ?? 0).toFixed(2)} (Unpaid / Not Settled)
+          </span>
+        </div>
+      )}
+
       <div className={styles.actions}>
         <Button
           id="print-transfer-receipt-btn"

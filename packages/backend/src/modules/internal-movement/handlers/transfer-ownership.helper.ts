@@ -1,12 +1,22 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
+  deriveBagPrice,
+  extensionSnapshotDate,
   isHybridBagCategory,
-  type TransferOwnershipInput,
+  resolveCompletedMergePeriods,
+  resolveEffectiveGrnRentType,
+  resolvePeriodEffectiveRate,
+  seasonYearForInwardDate,
+  type BagType,
+  type ExtensionPeriod,
   type InternalMovementRecord,
+  type TransferOwnershipInput,
 } from '@cold-storage/contracts';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
+import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
+import { commodityRateService } from '../../commodities/commodity-rate.service.js';
 import type { RentBalance } from '../../common/rent-balance.js';
 export {
   calculateTransferDues,
@@ -70,7 +80,7 @@ export interface CreateTransferMovementParams {
   newCustomer: { id: string; name: string };
   bal: { total: number }; finalSmall: number; finalBig: number;
   finalChamber: string; resultingBagType: string;
-  transferInvoiceNumber?: string | null;
+  transferInvoiceNumber: string | null | undefined,
   effectiveRentBal: RentBalance; userId: string; session: mongoose.ClientSession;
   repackHamaliCharge?: number; repackHamaliRate?: number; repackedCount?: number; isExplicitRepack?: boolean;
 }
@@ -104,6 +114,7 @@ export async function createTransferMovement(
         hamaliRate: isExplicitRepack ? repackHamaliRate : undefined,
         hamaliCharge: isExplicitRepack ? repackHamaliCharge : undefined,
         referenceWeight: input.referenceWeight ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
         sourceBagType: input.sourceBagType ?? resultingBagType,
         sourceBagCategory: input.sourceBagCategory ?? resultingBagType,
         sourceQuantity: input.sourceQuantity ?? null,
@@ -125,4 +136,65 @@ export async function createTransferMovement(
   );
 
   return docs[0].toObject() as InternalMovementRecord;
+}
+
+/** Finalizes completed post-origin periods in RentExtensionModel so subsequent transfers/outwards never double-bill. */
+export async function finalizeTransferCompletedExtensions(params: {
+  facilityId: string;
+  grn: {
+    id: string; grnNumber: string; date: Date; commodityId: string; bagType: string;
+    rentType: string; bags: number; rentAmount?: number | null; rentMonths?: number | null;
+    bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
+  };
+  confSmall: number; confBig: number; totalBags: number; isHybrid: boolean;
+  movementDate: Date; billedKeys: string[]; input: TransferOwnershipInput;
+  existing: Array<{ seasonYear: number; period: ExtensionPeriod }>;
+  userId: string; session: mongoose.ClientSession;
+}): Promise<string[]> {
+  const { facilityId, grn, confSmall, confBig, totalBags, isHybrid, movementDate, billedKeys, input, existing, userId, session } = params;
+  const effectiveRentType = resolveEffectiveGrnRentType({
+    rentType: grn.rentType as 'Seasonal' | 'Monthly' | 'Seasonal_3M', inwardDate: grn.date, asOfDate: movementDate,
+  });
+  if (effectiveRentType !== 'Seasonal' || totalBags <= 0) return [];
+  const { completedPeriods } = resolveCompletedMergePeriods({
+    inwardDate: grn.date, movementDate, billedExtensionKeys: billedKeys,
+  });
+  const originSeason = seasonYearForInwardDate(grn.date);
+  const effBagType: BagType = isHybrid ? 'Hybrid' : (input.sourceBagType ?? (grn.bagType as BagType));
+  const legacySingle = grn.bagPrice ?? deriveBagPrice({
+    rentType: effectiveRentType, bags: grn.bags, bagPrice: grn.bagPrice,
+    rentMonths: grn.rentMonths ?? null, rentAmount: grn.rentAmount ?? 0,
+  }) ?? null;
+  const createdKeys: string[] = [];
+  for (const p of completedPeriods) {
+    if (existing.some((e) => e.seasonYear === p.seasonYear && e.period === p.period)) continue;
+    if (p.period === 'SEASON' && p.seasonYear === originSeason) continue;
+    const override = p.period === 'SEASON'
+      ? (input.sourceSeasonalBagPrice ?? input.sourceBagPrice ?? null)
+      : (input.sourceMonthlyBagPrice ?? input.sourceBagPrice ?? null);
+    let pair = isHybrid && typeof override === 'number' && override > 0
+      ? { smallRate: override, bigRate: override }
+      : await commodityRateService.resolvePeriodPair(grn.commodityId, p.period, legacySingle);
+    if (!pair && (grn.smallBagPrice != null || grn.bigBagPrice != null)) {
+      const sR = grn.smallBagPrice ?? grn.bigBagPrice ?? 0;
+      const bR = grn.bigBagPrice ?? grn.smallBagPrice ?? 0;
+      if (sR > 0 || bR > 0) pair = { smallRate: sR, bigRate: bR };
+    }
+    if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) continue;
+    const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({
+      period: p.period as ExtensionPeriod, bagType: effBagType,
+      snapshotSmallBags: isHybrid ? totalBags : confSmall, snapshotBigBags: isHybrid ? 0 : confBig,
+      smallRate: pair.smallRate, bigRate: pair.bigRate,
+    });
+    if (calculatedAmount <= 0) continue;
+    await RentExtensionModel.create([{
+      id: `re-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+      seasonYear: p.seasonYear, period: p.period as ExtensionPeriod,
+      snapshotDate: extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod),
+      snapshotBags: totalBags, bagRate, calculatedAmount, manualAmount: null, finalAmount: calculatedAmount,
+      overrideReason: null, overriddenBy: null, overriddenAt: null, finalizedBy: userId, finalizedAt: movementDate,
+    }], { session });
+    createdKeys.push(p.key);
+  }
+  return createdKeys;
 }

@@ -6,6 +6,7 @@ import { Input, Select } from '@/components/ui';
 import lotStyles from './MergeLotCard.module.css';
 
 interface MergeRepackBagInputsProps {
+  idPrefix?: string;
   repackBagType: OperationalBagType;
   onRepackBagTypeChange: (type: OperationalBagType) => void;
   repackSmall: number | '';
@@ -31,6 +32,7 @@ const parseNumOrEmpty = (raw: string, float = false): number | '' => {
 
 export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
   const {
+    idPrefix = 'repack',
     repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange,
@@ -42,7 +44,7 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
   return (
     <>
       <Select
-        id="repack-bag-type-select"
+        id={`${idPrefix}-bag-type-select`}
         label="Bag Type"
         value={toOperationalBagType(repackBagType)}
         onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
@@ -55,23 +57,23 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
       {repackBagType === 'S/B' ? (
         <div className={lotStyles.flexRowGap2}>
           <div className={lotStyles.flex1}>
-            <Input id="repack-small-step4" label={`Repacked Small Bags * (₹${targetSmallRate}/bag)`} type="number" min={0} placeholder="Small Bags" value={repackSmall} onChange={(e) => onRepackSmallChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
+            <Input id={`${idPrefix}-small-step4`} label={`Repacked Small Bags * (₹${targetSmallRate}/bag)`} type="number" min={0} placeholder="Small Bags" value={repackSmall} onChange={(e) => onRepackSmallChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
           </div>
           <div className={lotStyles.flex1}>
-            <Input id="repack-big-step4" label={`Repacked Big Bags * (₹${targetBigRate}/bag)`} type="number" min={0} placeholder="Big Bags" value={repackBig} onChange={(e) => onRepackBigChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
+            <Input id={`${idPrefix}-big-step4`} label={`Repacked Big Bags * (₹${targetBigRate}/bag)`} type="number" min={0} placeholder="Big Bags" value={repackBig} onChange={(e) => onRepackBigChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
           </div>
         </div>
       ) : (
         <>
-          <Input id="repack-hybrid-quantity-step4" label="Repacked Hybrid Bags *" type="number" min={1} placeholder="e.g. 35" value={repackQuantity} onChange={(e) => onRepackQuantityChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
+          <Input id={`${idPrefix}-hybrid-quantity-step4`} label="Repacked Hybrid Bags *" type="number" min={1} placeholder="e.g. 35" value={repackQuantity} onChange={(e) => onRepackQuantityChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
           <div className={lotStyles.flexRowGap2}>
             {targetGrnRentType !== 'Monthly' && (
               <div className={lotStyles.flex1}>
-                <Input id="repack-seasonal-rate-step4" label="Seasonal Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackSeasonalBagPrice} onChange={(e) => onRepackSeasonalBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
+                <Input id={`${idPrefix}-seasonal-rate-step4`} label="Seasonal Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackSeasonalBagPrice} onChange={(e) => onRepackSeasonalBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
               </div>
             )}
             <div className={lotStyles.flex1}>
-              <Input id="repack-monthly-rate-step4" label="Monthly Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackMonthlyBagPrice} onChange={(e) => onRepackMonthlyBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
+              <Input id={`${idPrefix}-monthly-rate-step4`} label="Monthly Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackMonthlyBagPrice} onChange={(e) => onRepackMonthlyBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
             </div>
           </div>
         </>

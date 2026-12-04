@@ -27,4 +27,19 @@ describe('resolveTotalRentObligation: ownership-transfer challans (PR B1)', () =
     expect(resolveTotalRentObligation(input)).toBe(3000);
     expect(rentObligationInputSchema.safeParse(input).success).toBe(true);
   });
+
+  it('does not double-count extensionAmounts already included inside transferCharges', () => {
+    expect(
+      resolveTotalRentObligation({
+        rentType: 'Seasonal',
+        rentAmount: 410,
+        outwardRentCharges: 440,
+        transferCharges: 950,
+        extensionAmounts: [180, 180],
+        hamaliShare: 250,
+        remainingBags: 6,
+        totalBags: 10,
+      }),
+    ).toBe(950);
+  });
 });

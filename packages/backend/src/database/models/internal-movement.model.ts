@@ -95,7 +95,7 @@ const internalMovementSchema = new Schema<InternalMovementDoc>(
     // @deprecated Legacy column: retained for historical rows; never written.
     hamaliCarried: { type: Number, min: 0 },
     referenceWeight: { type: Number, default: null },
-    idempotencyKey: { type: String, trim: true, default: null, index: true },
+    idempotencyKey: { type: String, trim: true, default: null },
     grnId: { type: String, default: null, index: true },
     grnNumber: { type: String, default: null },
     fromCustomerId: { type: String, default: null },
@@ -130,6 +130,10 @@ const internalMovementSchema = new Schema<InternalMovementDoc>(
 internalMovementSchema.index({ facilityId: 1, movementDate: -1 });
 internalMovementSchema.index({ facilityId: 1, targetGrnId: 1 });
 internalMovementSchema.index({ facilityId: 1, grnId: 1 });
+internalMovementSchema.index(
+  { facilityId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+);
 
 export const InternalMovementModel: Model<InternalMovementDoc> =
   (mongoose.models.InternalMovement as Model<InternalMovementDoc>) ||

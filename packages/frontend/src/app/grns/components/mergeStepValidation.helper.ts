@@ -1,9 +1,7 @@
 import {
-  chamberTextSchema,
   deriveHybridRateVisibility,
-  hasPositiveHybridRate,
-  HYBRID_RATE_REQUIRED_MESSAGE,
   isHybridBagCategory,
+  validateRepackingInputs,
   type Grn,
   type OperationalBagType,
 } from '@cold-storage/contracts';
@@ -128,32 +126,17 @@ export function validateMergeSubmit(params: MergeSubmitValidationParams): string
   if (reason.trim().length < 5) return 'Audit reason must be at least 5 characters.';
   if (isTargetLoanHold) return `Target GRN '${targetGrnNumber}' has an active loan hold.`;
 
-  if (destinationChamber !== undefined && destinationChamber.trim().length > 0) {
-    const chamberRes = chamberTextSchema.safeParse(destinationChamber);
-    if (!chamberRes.success) {
-      return chamberRes.error.issues[0]?.message ?? 'Chamber is required.';
-    }
-  } else if (repackMode) {
-    return 'Destination chamber is required when repacking.';
-  }
-
-  if (repackMode) {
-    if (repackBagType === 'S/B') {
-      if (!isRepackFilled || Number(repackSmall) < 0 || Number(repackBig) < 0 || Number(repackSmall) + Number(repackBig) <= 0) {
-        return 'Both Repacked Small and Big bag counts are required and must total greater than zero.';
-      }
-    } else {
-      if (!isRepackFilled || Number(repackQuantity) <= 0) {
-        return 'Repacked Hybrid bag count is required and must be greater than zero.';
-      }
-      const hasRate = hasPositiveHybridRate({
-        bagPrice: typeof repackBagPrice === 'number' ? repackBagPrice : undefined,
-        seasonalBagPrice: typeof repackSeasonalBagPrice === 'number' ? repackSeasonalBagPrice : undefined,
-        monthlyBagPrice: typeof repackMonthlyBagPrice === 'number' ? repackMonthlyBagPrice : undefined,
-      });
-      if (!hasRate) return HYBRID_RATE_REQUIRED_MESSAGE;
-    }
-  }
-
-  return null;
+  return validateRepackingInputs({
+    isRepackSelected: repackMode,
+    bagType: repackBagType,
+    smallBags: isRepackFilled ? repackSmall : '',
+    bigBags: isRepackFilled ? repackBig : '',
+    quantity: isRepackFilled ? repackQuantity : '',
+    bagPrice: repackBagPrice,
+    seasonalBagPrice: repackSeasonalBagPrice,
+    monthlyBagPrice: repackMonthlyBagPrice,
+    destinationChamber,
+    requireChamberWhenRepacking: true,
+    requireHybridRates: true,
+  });
 }

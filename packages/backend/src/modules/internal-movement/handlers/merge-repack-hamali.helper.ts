@@ -1,7 +1,7 @@
 import type mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
-  calculateHamaliAmount,
+  calculateRepackHamaliSummary,
   resolveCommodityHamaliRate,
   type RentPayment,
 } from '@cold-storage/contracts';
@@ -54,13 +54,19 @@ export async function resolveMergeRepackHamali(params: {
 
   const commodity = await CommodityModel.findOne({ id: commodityId }, null, { session }).lean().exec();
   const rate = resolveCommodityHamaliRate(commodity, targetHamaliRate);
-  const charge = rate > 0 ? calculateHamaliAmount(actualRepackedBags, rate) : 0;
+  const summary = calculateRepackHamaliSummary({
+    isRepackSelected: true,
+    bagType: 'S/B',
+    smallBags: actualRepackedBags,
+    bigBags: 0,
+    hamaliRate: rate,
+  });
 
   return {
-    isRepackingSelected: Boolean(isRepackSelected),
-    repackHamaliBags: actualRepackedBags,
-    repackHamaliRate: rate,
-    repackHamaliCharge: charge,
+    isRepackingSelected: summary.isRepackSelected,
+    repackHamaliBags: summary.totalBags,
+    repackHamaliRate: summary.hamaliRate,
+    repackHamaliCharge: summary.hamaliCharge,
   };
 }
 

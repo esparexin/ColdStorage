@@ -12,13 +12,17 @@ import { toEqId } from '../../utils/query-sanitizer.js';
 import { auditService } from '../audit/audit.service.js';
 import type { RentBalance } from '../common/rent-balance.js';
 
-/** Validates and loads target GRN and receiving customer for ownership transfer. */
+/** Locks and loads target GRN and receiving customer for ownership transfer. */
 export async function loadTransferGrnAndCustomer(
   facilityId: string,
   input: TransferOwnershipInput,
   session: mongoose.ClientSession,
 ) {
-  const grn = await GrnModel.findOne({ id: toEqId(input.grnId), facilityId: toEqId(facilityId) }, null, { session }).lean().exec();
+  const grn = await GrnModel.findOneAndUpdate(
+    { id: toEqId(input.grnId), facilityId: toEqId(facilityId) },
+    { $set: { updatedAt: new Date() } },
+    { session, new: true },
+  ).lean().exec();
   if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
   if (grn.status === 'CLOSED') throw new Error(`Cannot transfer ownership of CLOSED GRN '${grn.grnNumber}'`);
   if (grn.loanStatus === 'TAKEN') throw new Error(`Cannot transfer ownership: Active loan hold against GRN '${grn.grnNumber}'`);
@@ -58,24 +62,44 @@ export function buildTransferGrnUpdateFields(params: {
   newCustomer: { id: string; name: string }; finalChamber: string; resultingBagType: string;
   finalBags: number; finalSmall: number; finalBig: number; updatedRemarks: string;
   referenceWeight?: number | null; effectiveObligation: number; isHybrid: boolean;
-  input: TransferOwnershipInput; repackHamaliCharge?: number; repackHamaliRate?: number;
+  input: TransferOwnershipInput;
+  existingGrnBags?: number | null;
+  isExplicitRepack?: boolean;
+  lockInwardHamaliRate?: number;
+  lockInwardHamaliAmount?: number;
+  /** @deprecated No longer overwrites inward hamaliAmount; retained only as optional signature compat. */
+  repackHamaliCharge?: number;
+  repackHamaliRate?: number;
 }): Record<string, unknown> {
-  const { newCustomer, finalChamber, resultingBagType, finalBags, finalSmall, finalBig, updatedRemarks, referenceWeight, effectiveObligation, isHybrid, input, repackHamaliCharge, repackHamaliRate } = params;
+  const {
+    newCustomer, finalChamber, resultingBagType, finalBags, finalSmall, finalBig,
+    updatedRemarks, referenceWeight, effectiveObligation, isHybrid, input,
+    existingGrnBags, isExplicitRepack = false, lockInwardHamaliRate, lockInwardHamaliAmount,
+  } = params;
+  // Preserve original intake `grn.bags` after partial deliveries when no physical repacking occurred.
+  const preservedBags = !isExplicitRepack && typeof existingGrnBags === 'number' && existingGrnBags > 0
+    ? existingGrnBags
+    : finalBags;
+  const isResHybrid = resultingBagType === 'Hybrid' || isHybridBagCategory(resultingBagType);
   const updateFields: Record<string, unknown> = {
     customerId: newCustomer.id, customerName: newCustomer.name, chamber: finalChamber, bagType: resultingBagType,
-    bags: finalBags, smallBags: finalSmall, bigBags: finalBig, isCompositionVerified: true, remarks: updatedRemarks, updatedAt: new Date(),
+    bags: preservedBags, smallBags: isResHybrid ? 0 : finalSmall, bigBags: isResHybrid ? 0 : finalBig,
+    isCompositionVerified: true, remarks: updatedRemarks, updatedAt: new Date(),
   };
   if (referenceWeight !== undefined && referenceWeight !== null) updateFields.totalBagsWeight = referenceWeight;
   if (input.partyMark !== undefined) updateFields.partyMark = input.partyMark?.trim() || null;
   if (effectiveObligation > 0) updateFields.rentAmount = effectiveObligation;
-  if (repackHamaliCharge !== undefined && repackHamaliCharge > 0) {
-    updateFields.hamaliAmount = repackHamaliCharge;
-    if (repackHamaliRate !== undefined && repackHamaliRate > 0) updateFields.hamaliRate = repackHamaliRate;
+  if (lockInwardHamaliAmount != null) {
+    updateFields.hamaliAmount = lockInwardHamaliAmount;
+    if (lockInwardHamaliRate != null) updateFields.hamaliRate = lockInwardHamaliRate;
   }
-  if (isHybrid) {
-    if (typeof input.sourceBagPrice === 'number' && input.sourceBagPrice > 0) updateFields.bagPrice = input.sourceBagPrice;
-    if (typeof input.sourceSeasonalBagPrice === 'number' && input.sourceSeasonalBagPrice > 0) updateFields.smallBagPrice = input.sourceSeasonalBagPrice;
-    if (typeof input.sourceMonthlyBagPrice === 'number' && input.sourceMonthlyBagPrice > 0) updateFields.bigBagPrice = input.sourceMonthlyBagPrice;
+  if (isHybrid || isResHybrid) {
+    const seasonal = isExplicitRepack ? (input.repackSeasonalBagPrice ?? input.repackBagPrice) : input.sourceSeasonalBagPrice;
+    const monthly = isExplicitRepack ? (input.repackMonthlyBagPrice ?? input.repackBagPrice) : input.sourceMonthlyBagPrice;
+    const flat = isExplicitRepack ? (input.repackBagPrice ?? seasonal ?? monthly) : input.sourceBagPrice;
+    if (typeof flat === 'number' && flat > 0) updateFields.bagPrice = flat;
+    if (typeof seasonal === 'number' && seasonal > 0) updateFields.smallBagPrice = seasonal;
+    if (typeof monthly === 'number' && monthly > 0) updateFields.bigBagPrice = monthly;
   }
   return updateFields;
 }
@@ -84,9 +108,9 @@ export function buildTransferGrnUpdateFields(params: {
 export async function logTransferAuditEvent(params: {
   userId: string; facilityId: string; grnEntity: Grn; movementRecord: InternalMovementRecord;
   previousStock: { total: number; smallBags: number; bigBags: number };
-  resultPayment?: RentPayment; input: TransferOwnershipInput;
+  resultPayment?: RentPayment; repackChallanNumber?: string | null; input: TransferOwnershipInput;
 }): Promise<void> {
-  const { userId, facilityId, grnEntity, movementRecord, previousStock, resultPayment, input } = params;
+  const { userId, facilityId, grnEntity, movementRecord, previousStock, resultPayment, repackChallanNumber, input } = params;
   await auditService.log({
     eventType: 'INTERNAL_MOVEMENT_TRANSFER', severity: 'INFO', userId, facilityId,
     resource: 'grn', resourceId: grnEntity.id,
@@ -105,6 +129,7 @@ export async function logTransferAuditEvent(params: {
       billReferences: {
         receiptNumber: resultPayment?.receiptNumber ?? null, amountPaid: resultPayment?.amountPaid ?? 0,
         paymentDecision: input.paymentDecision, hamaliCharge: movementRecord.hamaliCharge ?? 0,
+        repackChallanNumber: repackChallanNumber ?? null,
         transferInvoiceNumber: movementRecord.transferInvoiceNumber ?? null,
       },
       pendingRent: movementRecord.financialSnapshot.remainingBalance, paymentDecision: input.paymentDecision,

@@ -63,6 +63,7 @@ export function InternalMovementModal({
     confirmation?: TransferConfirmationArg,
     repack?: TransferRepackArg,
   ) => {
+    if (submitting) return;
     setSubmitting(true);
     setError(null);
     try {

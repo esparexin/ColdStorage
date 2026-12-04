@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateTransferConfirmation } from '../transferTabValidation.helper';
+import { validateTransferConfirmation, validateTransferSubmit } from '../transferTabValidation.helper';
 
 describe('validateTransferConfirmation', () => {
   it('requires confirmed Small and Big counts before transfer', () => {
@@ -194,5 +194,29 @@ describe('validateTransferConfirmation', () => {
   it('requires confirmed split counts for default and S/B transfers', () => {
     expect(validateTransferConfirmation({ isUnverified: false, remainingBags: 120, confirmedSmallBags: '', confirmedBigBags: '', sourceBagCategory: '' })).toContain('Confirmed composition required');
     expect(validateTransferConfirmation({ isUnverified: false, remainingBags: 120, confirmedSmallBags: 80, confirmedBigBags: 40, sourceBagCategory: 'S/B' })).toBeNull();
+  });
+
+  it('validates optional transfer repacking via shared SSOT contracts', () => {
+    expect(
+      validateTransferSubmit('cust-2', 50, 'Sale with repacking', {
+        repackMode: true,
+        repackBagType: 'S/B',
+        repackSmall: 0,
+        repackBig: 0,
+        repackQuantity: '',
+        destinationChamber: 'CH-01',
+      }),
+    ).toContain('greater than zero');
+
+    expect(
+      validateTransferSubmit('cust-2', 50, 'Sale without repacking', {
+        repackMode: false,
+        repackBagType: 'S/B',
+        repackSmall: '',
+        repackBig: '',
+        repackQuantity: '',
+        destinationChamber: 'CH-01',
+      }),
+    ).toBeNull();
   });
 });

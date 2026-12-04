@@ -2,64 +2,80 @@
 
 import React from 'react';
 import { UserCheck } from 'lucide-react';
-import type { Customer, Grn, OutwardBagCategory, TransferPaymentDecision } from '@cold-storage/contracts';
-import { isHybridBagCategory } from '@cold-storage/contracts';
+import {
+  isHybridBagCategory, resolveEffectiveGrnRentType,
+  type Commodity, type Customer, type Grn, type OperationalBagType,
+  type OutwardBagCategory, type TransferPaymentDecision,
+} from '@cold-storage/contracts';
 import { Badge, Input } from '@/components/ui';
+import { TransferStep4RepackSection } from './TransferStep4RepackSection';
+import { resolveTransferRates } from './transferRentRates.helper';
 import { WizardStepActions } from './WizardStepActions';
 import { buildTransferOverviewRows } from './transferStep3Summary.helper';
 import styles from './InternalMovementModal.module.css';
 
 interface TransferStep3ConfirmProps {
-  currentGrn: Grn;
-  selectedNewCustomer?: Customer;
-  remainingBags: number;
-  confirmedSmallBags?: number | '';
-  confirmedBigBags?: number | '';
-  sourceBagCategory: OutwardBagCategory | '';
-  destinationChamber?: string;
-  hamaliRate?: number | null;
-  hamaliAmount?: number;
-  assessedRent: number;
-  totalPaid: number;
-  effectiveDue: number;
-  decision: TransferPaymentDecision;
-  movementDate: string;
-  reason: string;
-  onReasonChange: (r: string) => void;
-  remarks: string;
-  onRemarksChange: (r: string) => void;
-  submitting: boolean;
-  onBack: () => void;
+  currentGrn: Grn; selectedNewCustomer?: Customer; commodity?: Commodity; remainingBags: number;
+  confirmedSmallBags?: number | ''; confirmedBigBags?: number | ''; sourceBagCategory: OutwardBagCategory | '';
+  destinationChamber: string; onDestinationChamberChange: (val: string) => void;
+  partyMark: string; onPartyMarkChange: (val: string) => void;
+  repackMode: boolean; onRepackModeChange: (active: boolean) => void;
+  repackBagType: OperationalBagType; onRepackBagTypeChange: (type: OperationalBagType) => void;
+  repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
+  repackBig: number | ''; onRepackBigChange: (val: number | '') => void;
+  repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
+  repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
+  repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
+  referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
+  movementDate: string; onMovementDateChange: (val: string) => void;
+  hamaliRate?: number | null; hamaliAmount?: number; commodityHamaliRate?: number;
+  assessedRent: number; totalPaid: number; effectiveDue: number; decision: TransferPaymentDecision;
+  reason: string; onReasonChange: (r: string) => void;
+  remarks: string; onRemarksChange: (r: string) => void;
+  submitting: boolean; onBack: () => void;
 }
 
 export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
   const {
-    currentGrn, selectedNewCustomer, remainingBags, confirmedSmallBags, confirmedBigBags,
-    sourceBagCategory, destinationChamber, hamaliRate, hamaliAmount, assessedRent,
-    totalPaid, effectiveDue, decision, movementDate, reason, onReasonChange,
-    remarks, onRemarksChange, submitting, onBack,
+    currentGrn, selectedNewCustomer, commodity, remainingBags, confirmedSmallBags, confirmedBigBags,
+    sourceBagCategory, destinationChamber, onDestinationChamberChange, partyMark, onPartyMarkChange,
+    repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
+    repackSmall, onRepackSmallChange, repackBig, onRepackBigChange, repackQuantity, onRepackQuantityChange,
+    repackSeasonalBagPrice, onRepackSeasonalBagPriceChange, repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
+    referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
+    hamaliRate, hamaliAmount, commodityHamaliRate = 0, assessedRent, totalPaid, effectiveDue, decision,
+    reason, onReasonChange, remarks, onRemarksChange, submitting, onBack,
   } = props;
   const isHybrid = isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType);
-  const resolvedChamber = destinationChamber || currentGrn.chamber;
+  const resolvedChamber = (destinationChamber || currentGrn.chamber).trim() || currentGrn.chamber;
+  const effectiveRentType = resolveEffectiveGrnRentType({
+    rentType: currentGrn.rentType, inwardDate: currentGrn.date, asOfDate: movementDate,
+  });
+  const { seasonalRates, monthlyRates } = resolveTransferRates(currentGrn, commodity);
+  const effectiveRates = effectiveRentType === 'Monthly' ? monthlyRates : seasonalRates;
   const overviewRows = buildTransferOverviewRows({
-    currentGrn,
-    newCustomerName: selectedNewCustomer?.name,
-    remainingBags,
-    confirmedSmallBags,
-    confirmedBigBags,
-    isHybrid,
-    resolvedChamber,
-    hamaliRate,
-    hamaliAmount,
-    assessedRent,
-    totalPaid,
-    effectiveDue,
-    decision,
-    movementDate,
+    currentGrn, newCustomerName: selectedNewCustomer?.name, remainingBags,
+    confirmedSmallBags, confirmedBigBags, isHybrid, resolvedChamber,
+    hamaliRate, hamaliAmount, assessedRent, totalPaid, effectiveDue, decision, movementDate,
+    repackMode, repackBagType, repackSmall, repackBig, repackQuantity, commodityHamaliRate,
   });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+      <TransferStep4RepackSection
+        grnNumber={currentGrn.grnNumber} destinationChamber={destinationChamber} onDestinationChamberChange={onDestinationChamberChange}
+        partyMark={partyMark} onPartyMarkChange={onPartyMarkChange} storageMark={currentGrn.storageMark || currentGrn.grnNumber}
+        repackMode={repackMode} onRepackModeChange={onRepackModeChange} repackBagType={repackBagType} onRepackBagTypeChange={onRepackBagTypeChange}
+        repackSmall={repackSmall} onRepackSmallChange={onRepackSmallChange} repackBig={repackBig} onRepackBigChange={onRepackBigChange}
+        repackQuantity={repackQuantity} onRepackQuantityChange={onRepackQuantityChange}
+        repackSeasonalBagPrice={repackSeasonalBagPrice} onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
+        repackMonthlyBagPrice={repackMonthlyBagPrice} onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+        referenceWeight={referenceWeight} onReferenceWeightChange={onReferenceWeightChange}
+        movementDate={movementDate} onMovementDateChange={onMovementDateChange}
+        targetSmallRate={effectiveRates.small} targetBigRate={effectiveRates.big}
+        targetGrnRentType={effectiveRentType} remainingBags={remainingBags}
+        commodityHamaliRate={commodityHamaliRate} submitting={submitting}
+      />
       <div className={styles.reviewGrid}>
         <div className={styles.compactCard}>
           <div className={styles.cardHeader}>
@@ -69,70 +85,29 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
             </span>
             <Badge variant="primary">Transfer</Badge>
           </div>
-
           {overviewRows.map((row) => (
-            <div
-              key={row.label}
-              className={styles.detailRow}
-              style={row.dashedTop ? { borderTop: '1px dashed var(--color-border)', paddingTop: 'var(--space-1)' } : undefined}
-            >
+            <div key={row.label} className={styles.detailRow} style={row.dashedTop ? { borderTop: '1px dashed var(--color-border)', paddingTop: 'var(--space-1)' } : undefined}>
               <span className={styles.detailLabel}>{row.label}</span>
-              <span
-                className={styles.detailValue}
-                style={{
-                  ...(row.primaryValue ? { color: 'var(--color-primary-text)' } : undefined),
-                  ...(row.boldValue ? { fontWeight: 'var(--font-bold)' } : undefined),
-                }}
-              >
+              <span className={styles.detailValue} style={{ ...(row.primaryValue ? { color: 'var(--color-primary-text)' } : undefined), ...(row.boldValue ? { fontWeight: 'var(--font-bold)' } : undefined) }}>
                 {row.badgeVariant ? <Badge variant={row.badgeVariant}>{row.value}</Badge> : row.value}
               </span>
             </div>
           ))}
         </div>
-
         <div className={styles.compactCard}>
           <div className={styles.cardHeader}>
             <span>Governance & Audit</span>
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-danger-text)' }}>*Required</span>
           </div>
-
-          <Input
-            id="transfer-reason"
-            label="Audit Reason (min 5 chars)"
-            placeholder="e.g. Sale of lot / Farmer transfer"
-            value={reason}
-            onChange={(e) => onReasonChange(e.target.value)}
-            disabled={submitting}
-            required
-          />
-
+          <Input id="transfer-reason" label="Audit Reason (min 5 chars)" placeholder="e.g. Sale of lot / Farmer transfer" value={reason} onChange={(e) => onReasonChange(e.target.value)} disabled={submitting} required />
           <div className={styles.formSection}>
             <label htmlFor="transfer-remarks" className={styles.inputLabel}>Additional Remarks (Optional)</label>
-            <textarea
-              id="transfer-remarks"
-              aria-label="Additional Remarks"
-              rows={2}
-              className={styles.textarea}
-              placeholder="Internal notes..."
-              value={remarks}
-              onChange={(e) => onRemarksChange(e.target.value)}
-              disabled={submitting}
-            />
+            <textarea id="transfer-remarks" aria-label="Additional Remarks" rows={2} className={styles.textarea} placeholder="Internal notes..." value={remarks} onChange={(e) => onRemarksChange(e.target.value)} disabled={submitting} />
           </div>
-
-          <div className={styles.noticeBox}>
-            New owner must clear all outstanding GRN obligations prior to dispatch/delivery.
-          </div>
+          <div className={styles.noticeBox}>New owner must clear all outstanding GRN obligations prior to dispatch/delivery.</div>
         </div>
       </div>
-
-      <WizardStepActions
-        onBack={onBack}
-        backLabel="Back to Rent & Dues"
-        isSubmitStep
-        submitLabel="Transfer Ownership"
-        submitting={submitting}
-      />
+      <WizardStepActions onBack={onBack} backLabel="Back to Rent & Dues" isSubmitStep submitLabel={repackMode ? 'Transfer & Generate Repack Bill' : 'Transfer Ownership'} submitting={submitting} />
     </div>
   );
 }
