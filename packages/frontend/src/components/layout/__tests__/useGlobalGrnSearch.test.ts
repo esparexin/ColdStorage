@@ -185,7 +185,7 @@ describe('useGlobalGrnSearch debounced search & guard', () => {
 
     // Switch facility while req1 is still in flight
     currentFacilityId = 'fac-2';
-    view = renderSearch();
+    renderSearch();
     expect(mockRequestApiJson).toHaveBeenCalledTimes(2);
     expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-2/grns?search=1001&limit=8');
 
