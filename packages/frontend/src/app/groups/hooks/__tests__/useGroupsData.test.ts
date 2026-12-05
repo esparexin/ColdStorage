@@ -147,15 +147,15 @@ describe('useGroupsData debounced server search', () => {
 
     // Appending trailing space keeps same trimmed search term and avoids redundant request
     view.setSearchTerm('ram ');
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     vi.advanceTimersByTime(300);
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     await flushMicrotasks();
     expect(mockRequestApiJson).toHaveBeenCalledTimes(3);
 
     // Subsequent pagination keeps active search term
     view.setPage(2);
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     await flushMicrotasks();
     expect(mockRequestApiJson).toHaveBeenCalledTimes(4);
     expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/groups?page=2&limit=20&search=ram');
@@ -175,16 +175,16 @@ describe('useGroupsData debounced server search', () => {
 
     // Commit first search ('old')
     view.setSearchTerm('old');
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     vi.advanceTimersByTime(250);
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     expect(mockRequestApiJson).toHaveBeenCalledTimes(2);
 
     // Commit newer search ('new') before 'old' resolves
     view.setSearchTerm('new');
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     vi.advanceTimersByTime(250);
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     expect(mockRequestApiJson).toHaveBeenCalledTimes(3);
 
     // Newer request resolves first
@@ -209,25 +209,25 @@ describe('useGroupsData debounced server search', () => {
       .mockRejectedValueOnce(new Error('Groups search failed'))
       .mockResolvedValueOnce({ items: [{ id: 'g-ok', name: 'Recovered' }], total: 1 });
 
-    let view = renderGroups('fac-1');
+    renderGroups('fac-1');
     await flushMicrotasks();
-    view = renderGroups('fac-1');
+    let view = renderGroups('fac-1');
     expect(view.loading).toBe(false);
     expect(view.error).toBeNull();
 
     view.setSearchTerm('bad');
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     vi.advanceTimersByTime(250);
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     await flushMicrotasks();
     view = renderGroups('fac-1');
     expect(view.loading).toBe(false);
     expect(view.error).toBe('Groups search failed');
 
     view.setSearchTerm('');
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     vi.advanceTimersByTime(250);
-    view = renderGroups('fac-1');
+    renderGroups('fac-1');
     await flushMicrotasks();
     view = renderGroups('fac-1');
     expect(view.loading).toBe(false);
