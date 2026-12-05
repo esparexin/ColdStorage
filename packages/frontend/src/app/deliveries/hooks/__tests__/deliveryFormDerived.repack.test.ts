@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import type { Grn, RentDeliveryBill } from '@cold-storage/contracts';
+import { deriveCreateDeliveryFormState } from '../deliveryFormDerived.helper';
+
+function makeGrn(overrides: Partial<Grn> = {}): Grn {
+  return {
+    id: 'grn-0005',
+    facilityId: 'fac-1',
+    grnNumber: 'GRN-0005',
+    inwardReceiptNumber: 'RCPT-0005',
+    date: new Date('2026-04-01'),
+    customerId: 'cust-1',
+    customerName: 'Farmer A',
+    commodityId: 'cmd-1',
+    commodityName: 'Mirchi',
+    chamber: 'CH-01',
+    bags: 10,
+    bagType: 'S/B',
+    smallBags: 5,
+    bigBags: 5,
+    rentType: 'Seasonal',
+    rentAmount: 1000,
+    hamaliRate: 20,
+    hamaliAmount: 0,
+    activeMovementId: 'mov-repack-1',
+    activeHamaliRate: 25,
+    status: 'OPEN',
+    loanStatus: 'NOT_TAKEN',
+    totalBagsWeight: 500,
+    smallBagPrice: 100,
+    bigBagPrice: 150,
+    bondNumber: null,
+    isBondForLoan: false,
+    isCompositionVerified: true,
+    createdBy: 'usr-1',
+    createdAt: new Date('2026-04-01'),
+    updatedAt: new Date('2026-06-15'),
+    ...overrides,
+  };
+}
+
+function makeBill(overrides: Partial<RentDeliveryBill> = {}): RentDeliveryBill {
+  return {
+    deliveryId: 'del-rpk-1',
+    challanNumber: 'DC-001',
+    date: new Date('2026-06-15'),
+    totalBags: 10,
+    smallBags: 5,
+    bigBags: 5,
+    rentCharge: 250,
+    rentTotalPaid: 0,
+    rentRemainingBalance: 250,
+    rentPaymentStatus: 'Not Settled',
+    movementId: 'mov-repack-1',
+    billScope: 'REPACK_NEW_BAGS',
+    hamaliGenerationMode: 'GENERATE',
+    billedHamaliRate: 25,
+    billedHamaliBags: 10,
+    billedHamaliAmount: 250,
+    ...overrides,
+  };
+}
+
+describe('deriveCreateDeliveryFormState — Phase 2E.1 Repack Hamali parity', () => {
+  const base = {
+    grnSummary: null,
+    createDate: '2026-07-01',
+    bagCategory: 'Small & Big' as const,
+    manualBagPrice: '' as const,
+    seasonalBagPrice: '' as const,
+    monthlyBagPrice: '' as const,
+    withdrawal: { smallBags: 5, bigBags: 5, availableSmall: 5, availableBig: 5, quantity: 0 },
+    createVehicleNumber: 'AP09AB1234',
+    createGpNumber: 'GP-1',
+    createDriverName: 'Driver',
+    submitting: false,
+    hamaliRate: 25,
+    seasonalCommodityRates: { small: 100, big: 150 },
+    monthlyCommodityRates: { small: 20, big: 30 },
+    excludePeriodKeys: [],
+  };
+
+  it('uses net storage rates (₹1,000) when Immediate REPACK_NEW_BAGS Hamali was billed, and inclusive (₹1,250) when Deferred', () => {
+    const grn = makeGrn();
+    const immediate = deriveCreateDeliveryFormState({
+      ...base,
+      selectedGrn: grn,
+      deliveryBills: [makeBill()],
+    });
+    expect(immediate.outwardRent).toBe(1000);
+    expect(immediate.inwardHamaliAlreadySettled).toBe(true);
+    expect(immediate.activeHamaliRate).toBe(25);
+
+    const deferred = deriveCreateDeliveryFormState({
+      ...base,
+      selectedGrn: grn,
+      deliveryBills: [],
+    });
+    expect(deferred.outwardRent).toBe(1250);
+    expect(deferred.inwardHamaliAlreadySettled).toBe(false);
+    expect(deferred.activeHamaliRate).toBe(25);
+  });
+
+  it('deducts one-time Monthly Immediate Hamali credit on partial outward', () => {
+    const grn = makeGrn({
+      rentType: 'Monthly',
+      smallBagPrice: 40,
+      bigBagPrice: 50,
+      rentMonths: 1,
+    });
+    const partial = deriveCreateDeliveryFormState({
+      ...base,
+      selectedGrn: grn,
+      createDate: '2026-04-15',
+      withdrawal: { smallBags: 3, bigBags: 2, availableSmall: 5, availableBig: 5, quantity: 0 },
+      deliveryBills: [makeBill()],
+    });
+    // Gross 1 mo: 3*40 + 2*50 = 220; one-time credit for 5 bags @ ₹25 = 125 -> 95
+    expect(partial.outwardRent).toBe(95);
+    expect(partial.inwardHamaliAlreadySettled).toBe(true);
+  });
+});

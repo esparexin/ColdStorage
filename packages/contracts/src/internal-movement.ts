@@ -40,6 +40,7 @@ export const mergeGrnInputSchema = z.object({
   repackBagPrice: bagPriceSchema.nullish(),
   repackSeasonalBagPrice: bagPriceSchema.nullish(),
   repackMonthlyBagPrice: bagPriceSchema.nullish(),
+  hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullish(),
   // Target bag type / category confirmation when target composition is unverified:
   targetBagType: bagTypeSchema.nullish(),
   targetBagCategory: outwardBagCategorySchema.nullish(),
@@ -110,6 +111,7 @@ export const transferOwnershipInputSchema = z.object({
   repackBagPrice: bagPriceSchema.nullish(),
   repackSeasonalBagPrice: bagPriceSchema.nullish(),
   repackMonthlyBagPrice: bagPriceSchema.nullish(),
+  hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullish(),
   referenceWeight: z.number().positive('Total weight must be positive').max(1000000).nullish(),
   /** Idempotency key for safe retries. Same key returns the existing transfer result. */
   idempotencyKey: z.string().trim().min(1).max(100).nullish(),
@@ -144,6 +146,7 @@ export const internalMovementRecordSchema = z.object({
   hamaliBags: z.number().min(0).optional(),
   hamaliRate: z.number().min(0).nullish(),
   hamaliCharge: z.number().min(0).optional(),
+  hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullable().optional(),
   /** Net variance between repacked bag quantity and original consolidated source bag quantity. */
   repackVariance: z.number().int().optional(),
   /** Total consolidated source bags prior to repacking. */

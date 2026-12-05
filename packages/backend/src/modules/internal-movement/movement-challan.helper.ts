@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
-import type { PaymentMode, RentPayment } from '@cold-storage/contracts';
+import type { ChallanBillScope, PaymentMode, RentPayment, RepackBillingDecision } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { counterService } from '../common/counter.service.js';
 import { computeRentBalance, type RentBalance } from '../common/rent-balance.js';
@@ -25,6 +25,15 @@ export interface InsertMovementChallanParams {
   date: Date;
   userId: string;
   session: mongoose.ClientSession;
+  movementId?: string | null;
+  billScope?: ChallanBillScope | null;
+  hamaliGenerationMode?: RepackBillingDecision | null;
+  billedSmallRate?: number | null;
+  billedBigRate?: number | null;
+  billedHamaliRate?: number | null;
+  billedHamaliBags?: number | null;
+  billedNetRentAmount?: number | null;
+  billedHamaliAmount?: number | null;
 }
 
 /** Inserts an ISSUED internal-movement settlement or billing delivery challan inside the session. */
@@ -61,6 +70,15 @@ export async function insertInternalMovementChallanBill(
         status: 'ISSUED',
         issuedBy: params.userId,
         remarks: params.remarks,
+        movementId: params.movementId ?? null,
+        billScope: params.billScope ?? null,
+        hamaliGenerationMode: params.hamaliGenerationMode ?? null,
+        billedSmallRate: params.billedSmallRate ?? null,
+        billedBigRate: params.billedBigRate ?? null,
+        billedHamaliRate: params.billedHamaliRate ?? null,
+        billedHamaliBags: params.billedHamaliBags ?? null,
+        billedNetRentAmount: params.billedNetRentAmount ?? null,
+        billedHamaliAmount: params.billedHamaliAmount ?? null,
       },
     ],
     { session: params.session, ordered: true },

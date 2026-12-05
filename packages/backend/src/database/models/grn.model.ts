@@ -40,6 +40,10 @@ export interface GrnDoc extends Document {
   /** Inward hamali snapshot: written once at GRN creation, never updated after. Preferred read source in hamali-resolution. */
   hamaliRate?: number | null;
   hamaliAmount?: number | null;
+  /** Latest repacking movement ID anchoring active bag lifecycle; null at initial intake. */
+  activeMovementId?: string | null;
+  /** Applicable Hamali rate (₹/bag) for the active repacked bags lifecycle. */
+  activeHamaliRate?: number | null;
   gpNumber: string | null;
   storageMark: string | null;
   partyMark: string | null;
@@ -102,6 +106,8 @@ const grnSchema = new Schema<GrnDoc>(
     // source by hamali-resolution; live commodity config is the fallback.
     hamaliRate: { type: Number, min: 0 },
     hamaliAmount: { type: Number, min: 0 },
+    activeMovementId: { type: String, default: null },
+    activeHamaliRate: { type: Number, min: 0, default: null },
     smallBags: { type: Number, required: true, min: 0 },
     bigBags: { type: Number, required: true, min: 0 },
     isCompositionVerified: { type: Boolean, default: null },

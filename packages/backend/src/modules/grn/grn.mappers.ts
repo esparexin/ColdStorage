@@ -24,6 +24,8 @@ export function toGrnEntity(doc: {
   bigBagPrice?: number | null;
   hamaliRate?: number | null;
   hamaliAmount?: number | null;
+  activeMovementId?: string | null;
+  activeHamaliRate?: number | null;
   smallBags: number;
   bigBags: number;
   isCompositionVerified?: boolean | null;
@@ -96,6 +98,8 @@ export function toGrnEntity(doc: {
     bigBagPrice: doc.bigBagPrice ?? null,
     hamaliRate: doc.hamaliRate ?? null,
     hamaliAmount: doc.hamaliAmount ?? null,
+    activeMovementId: (doc as Record<string, unknown>).activeMovementId as string | null ?? null,
+    activeHamaliRate: (doc as Record<string, unknown>).activeHamaliRate != null ? Number((doc as Record<string, unknown>).activeHamaliRate) : null,
     smallBags: doc.smallBags,
     bigBags: doc.bigBags,
     isCompositionVerified:

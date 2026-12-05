@@ -117,11 +117,11 @@ describe('Merge into Existing GRN - Active Subscription Continuity E2E', () => {
     expect(mergeRes.status).toBe(200);
     expect(mergeRes.body.success).toBe(true);
 
-    // Verification 1 & 2: Season 2026 subscription continues on 30 repacked bags (20*125 + 10*205 = 4550), old 8 bags settled via del-rpk-old-
+    // Verification 1 & 2: Season 2026 continues at net rates on 30 repacked bags (20*100 + 10*180 = 3800) with Immediate Hamali (750); old 8 bags bill only unbilled Hamali (200) via del-rpk-old-
     const updatedTarget = await GrnModel.findOne({ id: targetGrnId, facilityId }).lean().exec();
     expect(updatedTarget).not.toBeNull();
     expect(updatedTarget?.status).toBe('OPEN');
-    expect(updatedTarget?.rentAmount).toBe(4550);
+    expect(updatedTarget?.rentAmount).toBe(3800);
     expect(updatedTarget?.date.toISOString()).toBe(new Date('2026-03-15T00:00:00Z').toISOString()); // Original inward date preserved
     expect(updatedTarget?.mergedAt).not.toBeNull(); // Audit timestamp recorded
     expect(updatedTarget?.bags).toBe(30); // 30 confirmed repacked bags (target old stock closed to 0 per zero-inward rule)
@@ -138,11 +138,11 @@ describe('Merge into Existing GRN - Active Subscription Continuity E2E', () => {
     expect(sources.every((s) => s.status === 'CLOSED')).toBe(true);
     expect(sources.every((s) => s.mergedIntoGrnId === targetGrnId)).toBe(true);
 
-    // Post-merge rent summary for Target GRN #0004 (includes Old-Bags Bill 1320 + Repacking Bill 750 + new 30-bag rent 4550)
+    // Post-merge rent summary for Target GRN #0004 (includes Old-Bags Hamali Bill 200 + Repacking Bill 750 + new 30-bag net rent 3800)
     const targetSummaryAfter = await rentService.getRentSummary(facilityId, targetGrnId);
-    expect(targetSummaryAfter.rentAmount).toBe(4550);
+    expect(targetSummaryAfter.rentAmount).toBe(3800);
     expect(targetSummaryAfter.remainingBags).toBe(30);
-    expect(targetSummaryAfter.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-old-') && b.rentCharge === 1320)).toBe(true);
+    expect(targetSummaryAfter.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-old-') && b.rentCharge === 200)).toBe(true);
     expect(targetSummaryAfter.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-') && !b.deliveryId.startsWith('del-rpk-old-') && b.rentCharge === 750)).toBe(true);
 
     // 5. Subsequent Outward Delivery: Deliver 10 repacked bags (6 small, 4 big) on 2026-11-01
@@ -167,6 +167,6 @@ describe('Merge into Existing GRN - Active Subscription Continuity E2E', () => {
     expect(postDeliverySummary.remainingBags).toBe(20);
     expect(postDeliverySummary.deliveredBags).toBe(10);
     // Base rent is preserved, delivery rent charge is integrated canonically
-    expect(postDeliverySummary.rentAmount).toBe(4550);
+    expect(postDeliverySummary.rentAmount).toBe(3800);
   });
 });

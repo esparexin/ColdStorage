@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  Commodity,
-  CommodityRate,
-  CreateCommodityInput,
-  UpdateCommodityInput,
+import {
+  validateSubscriptionRateAboveHamali,
+  type Commodity,
+  type CommodityRate,
+  type CreateCommodityInput,
+  type UpdateCommodityInput,
 } from '@cold-storage/contracts';
 import { CommodityRateModel, type CommodityRateDoc } from '../../database/models/commodity-rate.model.js';
 import { commodityRateService } from './commodity-rate.service.js';
+import { recordCommodityHamaliRevision } from './commodity-rate-version.helper.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 
 /**
@@ -17,11 +19,15 @@ export function assertHamaliBelowSeasonal(
   commodityName: string,
   hamaliRate: number,
   seasonalRate: Pick<CommodityRate, 'smallRate' | 'bigRate'> | null | undefined,
+  rentLabel = 'Seasonal',
 ): void {
   if (!(hamaliRate > 0) || !seasonalRate) return;
-  if (seasonalRate.smallRate <= hamaliRate || seasonalRate.bigRate <= hamaliRate) {
+  if (
+    validateSubscriptionRateAboveHamali(seasonalRate.smallRate, hamaliRate) ||
+    validateSubscriptionRateAboveHamali(seasonalRate.bigRate, hamaliRate)
+  ) {
     throw new Error(
-      `Hamali rate ₹${hamaliRate}/bag must be strictly less than active Seasonal rates (Small ₹${seasonalRate.smallRate}, Big ₹${seasonalRate.bigRate}) for commodity '${commodityName}'`,
+      `Hamali rate ₹${hamaliRate}/bag must be strictly less than active ${rentLabel} rates (Small ₹${seasonalRate.smallRate}, Big ₹${seasonalRate.bigRate}) for commodity '${commodityName}'`,
     );
   }
 }
@@ -103,6 +109,8 @@ export class CommodityService {
       existing.seasonDuration = input.seasonDuration;
     }
 
+    const prevEffectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
+
     if (input.isHamaliApplicable !== undefined) {
       existing.isHamaliApplicable = input.isHamaliApplicable;
       if (!input.isHamaliApplicable) {
@@ -114,17 +122,13 @@ export class CommodityService {
       existing.hamaliRate = input.hamaliRate;
     }
 
+    const nextEffectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
     if (input.isHamaliApplicable !== undefined || input.hamaliRate !== undefined) {
-      const effectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
-      if (effectiveHamali > 0) {
-        const seasonalRate = await CommodityRateModel.findOne({
-          commodityId: id,
-          rentType: 'Seasonal',
-          isActive: true,
-        })
-          .lean()
-          .exec();
-        assertHamaliBelowSeasonal(existing.name, effectiveHamali, seasonalRate);
+      if (nextEffectiveHamali > 0) {
+        const activeRates = await CommodityRateModel.find({ commodityId: id, isActive: true }).lean().exec();
+        for (const r of activeRates) {
+          assertHamaliBelowSeasonal(existing.name, nextEffectiveHamali, r, r.rentType);
+        }
       }
     }
 
@@ -133,6 +137,9 @@ export class CommodityService {
     }
 
     await existing.save();
+    if (nextEffectiveHamali !== prevEffectiveHamali) {
+      await recordCommodityHamaliRevision(id, prevEffectiveHamali, nextEffectiveHamali, input.effectiveFrom ?? new Date());
+    }
     return this.toEntity(existing);
   }
 

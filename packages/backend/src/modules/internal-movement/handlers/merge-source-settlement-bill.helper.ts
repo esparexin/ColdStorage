@@ -85,6 +85,7 @@ export async function createTargetRepackingBill(params: {
   facilityId: string;
   targetGrn: MergeSourceGrn & { commodityName?: string | null; chamber?: string | null; marks?: string | null };
   moveDate: Date;
+  movementId?: string | null;
   repackHamali: RepackHamaliResolution;
   resultingBagType: string;
   smallBags: number;
@@ -92,8 +93,8 @@ export async function createTargetRepackingBill(params: {
   userId: string;
   session: mongoose.ClientSession;
 }): Promise<{ deliveryId: string; challanNumber: string } | null> {
-  const { facilityId, targetGrn, moveDate, repackHamali, resultingBagType, smallBags, bigBags, userId, session } = params;
-  if (!repackHamali.isRepackingSelected || repackHamali.repackHamaliCharge <= 0) return null;
+  const { facilityId, targetGrn, moveDate, movementId, repackHamali, resultingBagType, smallBags, bigBags, userId, session } = params;
+  if (!repackHamali.isRepackingSelected || repackHamali.repackHamaliCharge <= 0 || repackHamali.hamaliGenerationMode === 'DEFER') return null;
 
   const isHybrid = resultingBagType === 'Hybrid' || isHybridBagCategory(resultingBagType);
   const effSmall = isHybrid ? repackHamali.repackHamaliBags : smallBags;
@@ -119,6 +120,13 @@ export async function createTargetRepackingBill(params: {
     date: moveDate,
     userId,
     session,
+    movementId: movementId ?? null,
+    billScope: 'REPACK_NEW_BAGS',
+    hamaliGenerationMode: 'GENERATE',
+    billedHamaliRate: repackHamali.repackHamaliRate,
+    billedHamaliBags: repackHamali.repackHamaliBags,
+    billedNetRentAmount: 0,
+    billedHamaliAmount: repackHamali.repackHamaliCharge,
   });
 }
 
@@ -132,6 +140,7 @@ export async function issueTargetRepackingBillWithOptionalPayment(params: {
   totalMovedSmall: number;
   totalMovedBig: number;
   moveDate: Date;
+  movementId?: string | null;
   repackHamali: RepackHamaliResolution;
   remainingPaymentPool: number;
   userId: string;
@@ -139,7 +148,7 @@ export async function issueTargetRepackingBillWithOptionalPayment(params: {
 }): Promise<{ paymentDoc?: RentPayment; remainingPaymentPool: number; isRepackedHybrid: boolean }> {
   const {
     facilityId, targetGrn, sourceGrns, input, destinationChamber, totalMovedSmall, totalMovedBig,
-    moveDate, repackHamali, remainingPaymentPool, userId, session,
+    moveDate, movementId, repackHamali, remainingPaymentPool, userId, session,
   } = params;
   const isRepackedHybrid = Boolean(
     input.isRepackSelected &&
@@ -151,7 +160,7 @@ export async function issueTargetRepackingBillWithOptionalPayment(params: {
     : resolveMergedBagType({ targetBagType: targetGrn.bagType, sourceBagTypes: sourceGrns.map((s) => s.bagType), newSmallBags: totalMovedSmall, newBigBags: totalMovedBig });
   const countMatchesSplit = totalMovedSmall + totalMovedBig === repackHamali.repackHamaliBags;
   const repackBill = await createTargetRepackingBill({
-    facilityId, targetGrn: { ...targetGrn, chamber: destinationChamber }, moveDate, repackHamali, resultingBagType: repackBillBagType,
+    facilityId, targetGrn: { ...targetGrn, chamber: destinationChamber }, moveDate, movementId, repackHamali, resultingBagType: repackBillBagType,
     smallBags: countMatchesSplit ? totalMovedSmall : repackHamali.repackHamaliBags, bigBags: countMatchesSplit ? totalMovedBig : 0, userId, session,
   });
   if (remainingPaymentPool > 0.01 && repackBill && repackHamali.repackHamaliCharge > 0) {

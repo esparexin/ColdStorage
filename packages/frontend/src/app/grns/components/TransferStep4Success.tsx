@@ -2,29 +2,37 @@
 
 import React, { useState } from 'react';
 import { CheckCircle2, Printer } from 'lucide-react';
-import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
+import type { Grn, InternalMovementRecord, RentPayment } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
 import { useGrnRepackBills } from './useGrnRepackBills';
-import { formatTransferStockSummary, resolveTransferDocumentUrl } from './transferStep4Success.helper';
+import {
+  buildTransferSettlementRows,
+  formatTransferStockSummary,
+  resolveAuthoritativeTransferChallan,
+  resolveTransferDocumentUrl,
+  resolveTransferSuccessFinancials,
+  TRANSFER_ROW_TONE_COLOR,
+} from './transferStep4Success.helper';
 import styles from './TransferStep4Success.module.css';
 
 export interface TransferStep4SuccessProps {
   facilityId: string;
   grn: Grn;
   movement: InternalMovementRecord;
+  payment?: RentPayment;
   onDone: () => void;
 }
 
-export function TransferStep4Success({
-  facilityId,
-  grn,
-  movement,
-  onDone,
-}: TransferStep4SuccessProps) {
+export function TransferStep4Success({ facilityId, grn, movement, payment, onDone }: TransferStep4SuccessProps) {
   const [printing, setPrinting] = useState(false);
   const { oldBagsBill, repackBill } = useGrnRepackBills(facilityId, grn.id);
   const invoiceNumber = movement.transferInvoiceNumber;
+  const financials = resolveTransferSuccessFinancials(movement, grn);
+  const settlementRows = buildTransferSettlementRows(
+    financials,
+    resolveAuthoritativeTransferChallan(financials, payment),
+  );
 
   const handlePrint = async () => {
     setPrinting(true);
@@ -99,10 +107,17 @@ export function TransferStep4Success({
         </div>
       )}
 
-      <div className={styles.detailRow}>
-        <span className={styles.detailLabel}>Updated Rent Obligation:</span>
-        <span className={styles.detailValue}>₹{(grn.rentAmount ?? 0).toLocaleString('en-IN')}</span>
-      </div>
+      {settlementRows.map((row) => (
+        <div key={row.label} className={styles.detailRow}>
+          <span className={styles.detailLabel}>{row.label}</span>
+          <span
+            className={styles.detailValue}
+            style={{ color: row.tone ? TRANSFER_ROW_TONE_COLOR[row.tone] : undefined, fontWeight: row.emphasize ? 'var(--font-bold)' : undefined }}
+          >
+            {row.value}
+          </span>
+        </div>
+      ))}
 
       <div className={styles.actions}>
         <Button

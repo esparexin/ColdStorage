@@ -1,6 +1,5 @@
 import type mongoose from 'mongoose';
 import {
-  deriveBillingCycle,
   resolveEffectiveGrnRentType,
   type RecordRentPaymentInput, type RecordRentPaymentResult,
   type RentReceiptDocumentDto, type RentSummaryDto, type StorageOccupancyFilter,
@@ -20,7 +19,10 @@ import { rentRepository } from './rent.repository.js';
 import { buildRentSummary } from './rent-summary.helper.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
-import { resolveReceiptDeliveryInfo, resolveReceiptOperationInfo } from './handlers/rent-receipt-delivery.helper.js';
+import { resolveReceiptDeliveryInfo } from './handlers/rent-receipt-delivery.helper.js';
+import {
+  formatReceiptComposition, resolveReceiptBillingCycle, resolveReceiptOperationInfo,
+} from './handlers/rent-receipt-format.helper.js';
 import { computeFirstSeasonHamali } from '../common/hamali-resolution.js';
 import { findDeliveryBillsForGrns } from './delivery-bills.helper.js';
 
@@ -67,7 +69,7 @@ export class RentService {
     const delivered = netDelivered?.total ?? 0;
     const remaining = balance?.total ?? Math.max(0, grn.bags - delivered);
     const commodity = await CommodityModel.findOne({ id: grn.commodityId }).lean().exec();
-    const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount);
+    const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
     const priorObl = (grn.rentAmount ?? 0) > 0 ? (grn.rentAmount ?? 0) + hamaliShare : 0;
     const delBillsMap = await findDeliveryBillsForGrns(facilityId, [grn.id], new Map([[grn.id, payments]]), new Map([[grn.id, priorObl]]));
     const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
@@ -119,7 +121,7 @@ export class RentService {
     const commodityMap = new Map(commodityDocs.map((c) => [c.id, c]));
     const rateMap = new Map(rateDocs.map((r) => [`${r.commodityId}:${r.rentType}`, r]));
     const priorMap = new Map(grns.map((g) => {
-      const h = computeFirstSeasonHamali(g.bags, commodityMap.get(g.commodityId) ?? null, extensionsByGrn.get(g.id) ?? [], g.hamaliRate, g.hamaliAmount);
+      const h = computeFirstSeasonHamali(g.bags, commodityMap.get(g.commodityId) ?? null, g.hamaliRate, g.hamaliAmount);
       return [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) + h : 0];
     }));
     const delBillsMap = await findDeliveryBillsForGrns(facilityId, grnIds, paymentsByGrn, priorMap);
@@ -130,7 +132,7 @@ export class RentService {
       const extensions = extensionsByGrn.get(grn.id) ?? [];
       const comm = commodityMap.get(grn.commodityId);
       const hamaliShare = computeFirstSeasonHamali(
-        grn.bags, comm ?? null, extensions, grn.hamaliRate, grn.hamaliAmount,
+        grn.bags, comm ?? null, grn.hamaliRate, grn.hamaliAmount,
       );
       const outwardInfo = outwardRentMap.get(grn.id);
       const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
@@ -178,23 +180,20 @@ export class RentService {
 
     const summary = await this.getRentSummary(facilityId, grn.id);
 
-    const [netDelivered, organization, facility] = await Promise.all([
+    const [netDelivered, organization, facility, delInfo] = await Promise.all([
       readLedgerNetDelivered(facilityId, grn.id),
       getVerifiedOrganization(),
       getFacilitySubHeader(facilityId),
+      resolveReceiptDeliveryInfo(
+        facilityId, payment.deliveryId, payment.challanNumber, payment.gpNumber,
+        { paymentId: payment.id, grnId: grn.id },
+      ),
     ]);
-
     const netDeliveredBags = netDelivered.total;
     const remainingBags = summary.remainingBags ?? Math.max(0, grn.bags - netDeliveredBags);
-    const billingCyclePeriod = deriveBillingCycle(grn.date, grn.rentType, payment.paymentDate);
     const previousPaidAmount = Math.max(0, summary.totalPaid - payment.amountPaid);
-
-    const delInfo = await resolveReceiptDeliveryInfo(
-      facilityId,
-      payment.deliveryId,
-      payment.challanNumber,
-      payment.gpNumber,
-      { paymentId: payment.id, grnId: grn.id },
+    const billingCyclePeriod = resolveReceiptBillingCycle(
+      grn.date, grn.rentType as RentType, payment.paymentDate, delInfo.deliveryDate,
     );
 
     const opInfo = resolveReceiptOperationInfo(payment.notes, grn.grnNumber);
@@ -210,8 +209,8 @@ export class RentService {
       deliveryDate: delInfo.deliveryDate, deliveryBags: delInfo.deliveryBags, date: payment.paymentDate,
       customerName: payment.customerName || grn.customerName, commodityName: grn.commodityName,
       chamber: grn.chamber, bagType: grn.bagType, inwardBags: grn.bags, deliveredBags: netDeliveredBags,
-      remainingBags, bagPrice: grn.bagPrice ?? null, smallBagPrice: grn.smallBagPrice ?? null,
-      bigBagPrice: grn.bigBagPrice ?? null, rentType: grn.rentType, rentMonths: grn.rentMonths ?? null,
+      remainingBags, bagPrice: grn.bagPrice ?? summary.bagPrice ?? null, smallBagPrice: grn.smallBagPrice ?? summary.smallBagPrice ?? null,
+      bigBagPrice: grn.bigBagPrice ?? summary.bigBagPrice ?? null, rentType: grn.rentType, rentMonths: grn.rentMonths ?? null,
       billingCyclePeriod: isRepackingReceipt ? 'Repacking' : isHamaliOnly ? 'Active Subscription Preserved (Rent: ₹0.00)' : billingCyclePeriod,
       totalRentObligation: isHamaliOnly ? (delInfo.deliveryObligation ?? payment.amountPaid) : (delInfo.deliveryObligation ?? summary.totalDue),
       previousPaidAmount: isRepackingReceipt ? repackingPreviousPaid : isHamaliOnly ? 0 : previousPaidAmount,
@@ -220,7 +219,9 @@ export class RentService {
       paymentStatus: isRepackingReceipt ? ((delInfo.deliveryRemaining ?? 0) === 0 ? 'Settled' : 'Not Settled') : isHamaliOnly ? 'Settled' : summary.paymentStatus, isPreview: false, notes: payment.notes,
       movementType: isRepackingReceipt ? 'REPACKING' : opInfo.movementType, operationDescription: isRepackingReceipt ? (opInfo.operationDescription || 'Repacking') : opInfo.operationDescription,
       previousStockBags: grn.bags,
-      confirmedComposition: grn.bagType ? `${grn.bagType} (${grn.smallBags ?? 0}S / ${grn.bigBags ?? 0}B)` : undefined,
+      confirmedComposition: formatReceiptComposition(
+        grn.bagType, grn.smallBags, grn.bigBags, delInfo.deliverySmallBags, delInfo.deliveryBigBags,
+      ),
       traceDetails: delInfo.traceDetails || opInfo.traceDetails || (delInfo.challanNumber ? `Audit Trace: Challan=${delInfo.challanNumber} | Lot=${grn.grnNumber}` : undefined),
       creditedChallans: delInfo.creditedChallans,
       generatedAt: new Date(), generatedBy: payment.createdBy,

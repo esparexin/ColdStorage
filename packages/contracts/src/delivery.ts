@@ -18,6 +18,9 @@ export { isHybridBagCategory };
 export const deliveryStatusSchema = z.enum(['ISSUED', 'REVERSED']);
 export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
 
+export const challanBillScopeSchema = z.enum(['PRIOR_STOCK', 'REPACK_NEW_BAGS', 'OUTWARD', 'MOVEMENT_SETTLEMENT']);
+export type ChallanBillScope = z.infer<typeof challanBillScopeSchema>;
+
 /**
  * @deprecated Use `bagTypeSchema` ('S', 'B', 'S+B', 'S/B', 'Hybrid') directly.
  * Preserved for backward compatibility with legacy API callers and historical records.
@@ -183,6 +186,15 @@ export const deliveryChallanSchema = z.object({
   idempotencyKey: z.string().min(1).nullable().optional(),
   unclassifiedDispatch: unclassifiedDispatchAllocationSchema.nullable().optional(),
   confirmedDispatch: confirmedDispatchAllocationSchema.nullable().optional(),
+  movementId: z.string().nullable().optional(),
+  billScope: challanBillScopeSchema.nullable().optional(),
+  hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullable().optional(),
+  billedSmallRate: z.number().min(0).nullable().optional(),
+  billedBigRate: z.number().min(0).nullable().optional(),
+  billedHamaliRate: z.number().min(0).nullable().optional(),
+  billedHamaliBags: z.number().int().min(0).nullable().optional(),
+  billedNetRentAmount: z.number().min(0).nullable().optional(),
+  billedHamaliAmount: z.number().min(0).nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

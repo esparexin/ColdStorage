@@ -11,6 +11,7 @@ import {
   resolveSelectedHistoryDelivery,
 } from '../hooks/rentHistoryModal.helper';
 import { useGrnDeliveries } from '../hooks/useGrnDeliveries';
+import { useResolvedAccountBillingRates } from '../hooks/useRentBillingCharges';
 import { RentCashMemosTab } from './RentCashMemosTab';
 import { RentHistoryModalFooter } from './RentHistoryModalFooter';
 import { RentHistoryStatsGrid } from './RentHistoryStatsGrid';
@@ -41,6 +42,7 @@ export function RentHistoryModal({
   const [error, setError] = useState<string | null>(null);
 
   const { deliveries } = useGrnDeliveries(selectedFacilityId, account.grnId);
+  const resolvedRates = useResolvedAccountBillingRates(account);
   const selectedDelivery = useMemo(
     () => resolveSelectedHistoryDelivery(deliveries, selectedDeliveryId, account),
     [deliveries, selectedDeliveryId, account],
@@ -75,6 +77,7 @@ export function RentHistoryModal({
       footer={
         <RentHistoryModalFooter
           account={account}
+          selectedDelivery={selectedDelivery}
           canCollect={canCollect}
           onClose={onClose}
           onOpenCollect={onOpenCollect}
@@ -122,6 +125,7 @@ export function RentHistoryModal({
               account.deliveryBills?.find((b) => b.deliveryId === selectedDeliveryId)?.challanNumber
             }
             originSeason={originSeason}
+            resolvedRates={resolvedRates}
             canPrint={canPrint}
             canCollect={canCollect}
             printingReceiptNum={printingReceiptNum}
@@ -133,7 +137,7 @@ export function RentHistoryModal({
             }}
           />
         ) : (
-          <RentOutwardHistoryTab facilityId={selectedFacilityId} account={account} />
+          <RentOutwardHistoryTab facilityId={selectedFacilityId} account={account} resolvedRates={resolvedRates} />
         )}
       </div>
     </Modal>

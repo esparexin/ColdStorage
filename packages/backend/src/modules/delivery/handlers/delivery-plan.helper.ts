@@ -22,6 +22,7 @@ export interface DeliveryPlanResult {
   available: LedgerBalance;
   hasUnclassifiedGenesis?: boolean;
   hamaliIncludedInExpectedRent: boolean;
+  hamaliAlreadySettled?: boolean;
 }
 
 export async function resolveDeliveryPlan(params: {
@@ -38,6 +39,7 @@ export async function resolveDeliveryPlan(params: {
     bigBagPrice?: number | null;
     bagPrice?: number | null;
     hamaliRate?: number | null;
+    hamaliAmount?: number | null;
     bags: number;
     customerName: string;
     remarks?: string | null;
@@ -170,7 +172,7 @@ export async function resolveDeliveryPlan(params: {
   const finalBig = withdrawal.bigBags;
   const withdrawnTotal = isHybrid && !hasSpecificBags ? reqQty : finalSmall + finalBig;
 
-  const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
+  const { expectedRentCharge, hamaliIncludedInExpectedRent, hamaliAlreadySettled } = await computeExpectedDeliveryRent({
     grn,
     withdrawal,
     deliveryDate,
@@ -193,5 +195,6 @@ export async function resolveDeliveryPlan(params: {
     available,
     hasUnclassifiedGenesis,
     hamaliIncludedInExpectedRent,
+    hamaliAlreadySettled,
   };
 }

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
+  calculateMonthlyElapsedCycles,
   extensionPeriodKey,
   resolveEffectiveGrnRentType,
-  resolveInclusiveBillingBreakdown,
   resolveSeasonalElapsedPeriods,
   resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
@@ -16,7 +16,7 @@ import { CommodityModel } from '../../database/models/commodity.model.js';
 import { RentExtensionModel } from '../../database/models/rent-extension.model.js';
 import { counterService } from '../common/counter.service.js';
 import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../common/hamali-resolution.js';
-import { computeExpectedDeliveryRent } from '../delivery/handlers/delivery-rent.helper.js';
+import { computeMovementHistoricalNetRent } from './movement-historical-rent.helper.js';
 import { rentRepository, toPaymentEntity } from '../rent/rent.repository.js';
 import { insertInternalMovementChallanBill } from './movement-challan.helper.js';
 import { finalizeCompletedExtensions } from './handlers/movement-extensions.helper.js';
@@ -50,7 +50,7 @@ export async function settleSortHistoricalDue(params: {
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
   const existingExtensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
   const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, existingExtensions, grn.hamaliRate, grn.hamaliAmount);
+  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
   if (grn.hamaliAmount == null) {
     grn.hamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
     grn.hamaliAmount = hamaliShare;
@@ -106,42 +106,37 @@ export async function settleSortHistoricalDue(params: {
   });
   const isSeasonal = effectiveRentType === 'Seasonal';
   const elapsed = isSeasonal ? resolveSeasonalElapsedPeriods(grn.date, now) : [];
-  const hasCompletedPeriods = elapsed.some((p) => !sortingExcludedKeys.includes(p.key));
+  const completedMonthlyCycles =
+    effectiveRentType === 'Monthly' ? Math.max(0, calculateMonthlyElapsedCycles(grn.date, now) - 1) : 1;
+  const hasCompletedPeriods = isSeasonal
+    ? elapsed.some((p) => !sortingExcludedKeys.includes(p.key))
+    : completedMonthlyCycles > 0;
 
-  const historicalRentAmount = !isSeasonal
-    ? (grn.rentAmount ?? 0)
-    : !hasCompletedPeriods
-      ? 0
+  const historicalRentAmount = !hasCompletedPeriods
+    ? 0
+    : !isSeasonal
+      ? (grn.rentAmount ?? 0)
       : (grn.rentAmount ?? 0) > 0
         ? Number(grn.rentAmount)
-        : await (async () => {
-            const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
-              grn: {
-                id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType,
-                commodityId: grn.commodityId, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
-                bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
-              },
-              withdrawal: { smallBags: confSmall, bigBags: confBig },
-              quantity: isHybrid ? balTotal : undefined,
-              deliveryDate: now,
-              session,
-              excludePeriodKeys: sortingExcludedKeys,
-            });
-            const billing = resolveInclusiveBillingBreakdown({
-              grossRentTotal: expectedRentCharge,
-              bags: 1,
-              hamaliRate: hamaliShare,
-              hasBilledStoragePeriod: expectedRentCharge > 0 && hamaliIncludedInExpectedRent,
-              isRatesInclusiveOfHamali: hamaliIncludedInExpectedRent,
-            });
-            return billing.additionalHamaliAmount === 0 ? billing.netStorageRent : expectedRentCharge;
-          })();
+        : await computeMovementHistoricalNetRent({
+            grn: {
+              id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType,
+              commodityId: grn.commodityId, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
+              bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
+            },
+            withdrawal: { smallBags: confSmall, bigBags: confBig },
+            quantity: isHybrid ? balTotal : undefined,
+            deliveryDate: now,
+            session,
+            excludePeriodKeys: sortingExcludedKeys,
+            hamaliShare,
+          });
 
   const historicalExtensions = allExtensions
     .filter((e) => !uncompletedKeys.includes(extensionPeriodKey(e.seasonYear, e.period)))
     .map((e) => e.finalAmount);
 
-  const historicalHamaliShare = hasCompletedPeriods || !isSeasonal ? hamaliShare : 0;
+  const historicalHamaliShare = hasCompletedPeriods ? hamaliShare : 0;
 
   const historicalTotalDue = resolveTotalRentObligation({
     rentType: effectiveRentType,
@@ -162,6 +157,8 @@ export async function settleSortHistoricalDue(params: {
   let resultChallanNumber: string | undefined;
 
   if (outstandingHistoricalDue > 0) {
+    const billedHamaliPortion = Math.min(outstandingHistoricalDue, historicalHamaliShare);
+    const billedNetPortion = Number(Math.max(0, outstandingHistoricalDue - billedHamaliPortion).toFixed(2));
     const bill = await insertInternalMovementChallanBill({
       idPrefix: 'del-srt',
       facilityId,
@@ -181,6 +178,12 @@ export async function settleSortHistoricalDue(params: {
       date: now,
       userId,
       session,
+      movementId: grn.activeMovementId ?? null,
+      billScope: 'MOVEMENT_SETTLEMENT',
+      billedHamaliRate: billedHamaliPortion > 0 ? (grn.activeMovementId && grn.activeHamaliRate != null ? grn.activeHamaliRate : resolveEffectiveHamaliRate(grn.hamaliRate, commodity)) : 0,
+      billedHamaliBags: billedHamaliPortion > 0 ? balTotal : 0,
+      billedNetRentAmount: billedNetPortion,
+      billedHamaliAmount: billedHamaliPortion,
     });
     resultDeliveryId = bill.deliveryId;
     resultChallanNumber = bill.challanNumber;

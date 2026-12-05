@@ -93,7 +93,7 @@ export async function snapshotRepackRentObligation(
 ): Promise<RentBalance> {
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
   const extensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
-  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount);
+  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
   const totalDue = resolveTotalRentObligation({
     rentType: grn.rentType, rentAmount: grn.rentAmount, outwardRentCharges: outwardInfo.total,
     transferCharges: outwardInfo.transferTotal, sortCharges: outwardInfo.sortTotal,

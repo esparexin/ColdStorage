@@ -79,12 +79,18 @@ describe('delivery extracted helpers characterization parity', () => {
   });
 
   describe('delivery-hybrid-rent.helper', () => {
-    it('queries active Monthly and Seasonal CommodityRates with session when rates default to 0', async () => {
-      mocks.rateFindOne.mockImplementation(({ rentType }: { rentType: string }) => ({
-        session: vi.fn().mockResolvedValue(
-          rentType === 'Monthly' ? { smallRate: 25 } : { smallRate: 120 },
-        ),
-      }));
+    it('rejects missing Hybrid rates instead of falling back to S/B CommodityRates, and computes Seasonal_3M with explicit Hybrid rates', async () => {
+      await expect(
+        computeHybridDeliveryRent({
+          grn: { id: 'grn-1', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Seasonal_3M', commodityId: 'com-1' } as never,
+          withdrawnTotal: 10,
+          deliveryDate: new Date('2026-10-15T00:00:00Z'),
+          isSeasonalEval: false,
+          effectiveHamaliRate: 20,
+          bagCategory: 'Small',
+          session: fakeSession,
+        }),
+      ).rejects.toThrow('Hybrid seasonal rate (seasonalBagPrice or bagPrice) is required');
 
       const res = await computeHybridDeliveryRent({
         grn: { id: 'grn-1', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Seasonal_3M', commodityId: 'com-1' } as never,
@@ -92,13 +98,15 @@ describe('delivery extracted helpers characterization parity', () => {
         deliveryDate: new Date('2026-10-15T00:00:00Z'),
         isSeasonalEval: false,
         effectiveHamaliRate: 20,
-        bagCategory: 'Small',
+        bagCategory: 'Hybrid',
+        seasonalBagPrice: 120,
+        monthlyBagPrice: 25,
         session: fakeSession,
       });
 
-      expect(mocks.rateFindOne).toHaveBeenCalledTimes(2);
+      expect(mocks.rateFindOne).not.toHaveBeenCalled();
       expect(res.effectiveRates).toEqual({ small: 120, big: 120 });
-      expect(res.expectedRentCharge).toBeGreaterThan(1200);
+      expect(res.expectedRentCharge).toBe(1300);
     });
 
     it('uses Seasonal evaluation breakdown or Monthly cycles without extra DB queries when rates provided', async () => {

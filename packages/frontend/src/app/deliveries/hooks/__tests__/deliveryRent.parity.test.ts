@@ -37,13 +37,13 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
       hamaliRate: 25,
     });
 
-    // 19 Small @ (125 + 45 = 170) = 3,230
-    // 41 Big @ (205 + 65 = 270) = 11,070
-    // Total Storage Rent = 3,230 + 11,070 = 14,300
-    expect(storageRent).toBe(14300);
+    // 19 Small @ (125 + (45-25) = 145) = 2,755
+    // 41 Big @ (205 + (65-25) = 245) = 10,045
+    // Total Storage Rent = 2,755 + 10,045 = 12,800
+    expect(storageRent).toBe(12800);
   });
 
-  it('calculates complete breakdown: ₹14,300 Storage Rent = ₹14,300 Total Payable', () => {
+  it('calculates complete breakdown: ₹12,800 Total Payable (with internal ₹1,500 Hamali + ₹11,300 Net Rent)', () => {
     const breakdown = calculateOutwardSeasonalBreakdown({
       inwardDate,
       deliveryDate,
@@ -54,12 +54,12 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
       hamaliRate: 25,
     });
 
-    expect(breakdown.storageRent).toBe(14300);
+    expect(breakdown.storageRent).toBe(12800);
     expect(breakdown.hamaliAmount).toBe(0);
-    expect(breakdown.totalAmount).toBe(14300);
+    expect(breakdown.totalAmount).toBe(12800);
   });
 
-  it('calculates Monthly Hybrid storage rent at full agreed rate inclusive of Hamali (10 × ₹75 × 2 = ₹1,500)', () => {
+  it('calculates Monthly Hybrid storage rent with 1x Hamali on Cycle 1 and net rate on Cycle 2 (10 × (75 + 50) = ₹1,250)', () => {
     const storageRent = computeOutwardRentCharge({
       rentType: 'Monthly',
       bagCategory: 'Hybrid',
@@ -69,8 +69,8 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
       hamaliRate: 25,
     });
 
-    // Option A: 10 bags * ₹75/mo * 2 months = 1,500 inclusive (Net 1,250 + Hamali 250)
-    expect(storageRent).toBe(1500);
+    // Cycle 1: 10 * 75 = 750; Cycle 2: 10 * (75 - 25) = 500 -> 1,250 total (1,000 Net + 250 Hamali)
+    expect(storageRent).toBe(1250);
   });
 
   it('preserves historical zero Hamali without applying retrospective Hamali charges or deductions', () => {
@@ -141,7 +141,7 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
     });
 
     expect(frontendStorageRent).toBe(backendBreakdown.totalRent);
-    expect(frontendStorageRent).toBe(14300);
-    expect(backendBreakdown.totalRent).toBe(14300);
+    expect(frontendStorageRent).toBe(12800);
+    expect(backendBreakdown.totalRent).toBe(12800);
   });
 });

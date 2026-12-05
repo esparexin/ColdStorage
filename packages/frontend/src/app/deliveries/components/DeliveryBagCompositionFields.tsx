@@ -20,7 +20,7 @@ import { DeliveryStandardSbFields } from './DeliveryStandardSbFields';
 
 interface DeliveryBagCompositionFieldsProps {
   summary: GrnInventorySummary;
-  bagType: BagType;
+  bagType: BagType; isCompositionVerified?: boolean | null;
   rentType: RentType;
   rentMonths?: number | null;
   smallBagPrice?: number | null;
@@ -49,7 +49,7 @@ interface DeliveryBagCompositionFieldsProps {
 }
 
 export function DeliveryBagCompositionFields({
-  summary, bagType, rentType, rentMonths, smallBagPrice, bigBagPrice, bagPrice,
+  summary, bagType, isCompositionVerified, rentType, rentMonths, smallBagPrice, bigBagPrice, bagPrice,
   manualBagPrice, onManualBagPriceChange, seasonalBagPrice, monthlyBagPrice,
   onSeasonalBagPriceChange, onMonthlyBagPriceChange, showSeasonalRate, showMonthlyRate,
   inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
@@ -58,7 +58,7 @@ export function DeliveryBagCompositionFields({
 }: DeliveryBagCompositionFieldsProps) {
   const { bags: bagsError, smallBags: smallError, bigBags: bigError } = fieldErrors;
   const state = deriveBagCompositionState({
-    summary, bagType, rentType, bagCategory, withdrawal, smallBagPrice, bigBagPrice, bagPrice,
+    summary, bagType, isCompositionVerified, rentType, bagCategory, withdrawal, smallBagPrice, bigBagPrice, bagPrice,
     inwardDate, deliveryDate, seasonalRates, monthlyRates,
   });
   const excludePeriodKeys = useMemo(
@@ -131,7 +131,7 @@ export function DeliveryBagCompositionFields({
         bigBags={state.isHybrid ? 0 : state.bigQty}
         bagType={state.isHybrid ? 'Hybrid' : bagType}
         bagCategory={bagCategory}
-        bagPrice={state.isHybrid ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
+        bagPrice={state.isHybrid && !showSeasonalRate && !showMonthlyRate ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
         seasonalBagPrice={state.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined}
         monthlyBagPrice={state.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined}
         seasonalRates={state.effectiveSeasonalRates}

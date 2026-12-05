@@ -40,9 +40,9 @@ describe('Merge Step 2 & 3 - Source Bag Editability and Pricing Detection', () =
     expect(sourceCard).toContain('idPrefix={`source-${source.id}`}');
   });
 
-  it('passes Hybrid commodity/GRN rate fallbacks into OutwardRentBreakdown in Step 3', () => {
+  it('never falls back to Small/Big commodity rates for Hybrid in MergeStep3Settlement', () => {
     const step3 = fs.readFileSync(step3Path, 'utf-8');
-    expect(step3).toContain('seasonalRates.small > 0 ? seasonalRates.small : undefined');
-    expect(step3).toContain('monthlyRates.small > 0 ? monthlyRates.small : undefined');
+    expect(step3).not.toContain('seasonalRates.small');
+    expect(step3).not.toContain('monthlyRates.small');
   });
 });

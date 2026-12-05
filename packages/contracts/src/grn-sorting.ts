@@ -82,6 +82,7 @@ export const repackGrnInputSchema = z.object({
   sortingLaborRatePerBag: z.number().min(0).nullish(),
   totalSortingLaborCharge: z.number().min(0).nullish(),
   totalServiceCharge: z.number().min(0).nullish(),
+  hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullish(),
   idempotencyKey: z.string().trim().min(1).max(100).nullish(),
 });
 export type RepackGrnInput = z.infer<typeof repackGrnInputSchema>;

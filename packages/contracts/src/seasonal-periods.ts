@@ -149,11 +149,12 @@ export interface OutwardSeasonalBreakdownInput {
   monthlyRates: { small: number; big: number };
   excludePeriodKeys?: string[];
   hamaliRate?: number | null;
-  /**
-   * Whether seasonalRates passed in are gross inclusive rates that contain the hamali component.
-   * Defaults to true if hamaliRate is positive, ensuring net storage rates are derived.
-   */
+  /** Whether seasonal/monthly rates contain the inclusive hamali component (defaults true if hamaliRate > 0). */
   isRatesInclusiveOfHamali?: boolean;
+  /** True when the lot's one-time inward hamali was already generated/settled in an earlier lifecycle bill. */
+  hamaliAlreadySettled?: boolean;
+  /** Optional boundary-effective rates keyed by periodKey (e.g. SEASON_2027, JANUARY_2027). */
+  periodRatesByKey?: Record<string, { small: number; big: number }>;
 }
 
 export interface OutwardSeasonalBreakdownResult {
@@ -175,44 +176,42 @@ export function calculateOutwardSeasonalBreakdown(
 
   const hasHamali = typeof params.hamaliRate === 'number' && Number.isFinite(params.hamaliRate) && params.hamaliRate > 0;
   const isInclusive = params.isRatesInclusiveOfHamali ?? hasHamali;
+  const deductSub = isInclusive && hasHamali;
+  const seasonalSmall = deductSub ? deriveNetStorageRate(params.seasonalRates.small, params.hamaliRate) : params.seasonalRates.small;
+  const seasonalBig = deductSub ? deriveNetStorageRate(params.seasonalRates.big, params.hamaliRate) : params.seasonalRates.big;
+  const monthlySmall = deductSub ? deriveNetStorageRate(params.monthlyRates.small, params.hamaliRate) : params.monthlyRates.small;
+  const monthlyBig = deductSub ? deriveNetStorageRate(params.monthlyRates.big, params.hamaliRate) : params.monthlyRates.big;
 
-  // Renewal seasons use net storage rates without inward Hamali (rate - hamaliRate).
-  // Initial intake season uses complete agreed rate without Hamali deduction.
-  const seasonalSmall = isInclusive && hasHamali
-    ? deriveNetStorageRate(params.seasonalRates.small, params.hamaliRate)
-    : params.seasonalRates.small;
-  const seasonalBig = isInclusive && hasHamali
-    ? deriveNetStorageRate(params.seasonalRates.big, params.hamaliRate)
-    : params.seasonalRates.big;
-
-  const firstSeasonKey = elapsed.find((p) => p.period === 'SEASON')?.key;
+  const originPeriodKey = elapsed[0]?.key;
+  const firstEligibleKey = params.hamaliAlreadySettled ? undefined : originPeriodKey;
 
   for (const p of elapsed) {
     if (params.excludePeriodKeys?.includes(p.key)) continue;
 
-    const isFirstSeason = p.period === 'SEASON' && p.key === firstSeasonKey;
-    const isRenewalSeason = p.period === 'SEASON' && p.key !== firstSeasonKey;
-    const sRate = isFirstSeason ? params.seasonalRates.small : isRenewalSeason ? seasonalSmall : params.monthlyRates.small;
-    const bRate = isFirstSeason ? params.seasonalRates.big : isRenewalSeason ? seasonalBig : params.monthlyRates.big;
+    const isFirstEligible = firstEligibleKey != null && p.key === firstEligibleKey;
+    const periodRate = params.periodRatesByKey?.[p.key];
+    const sRate = periodRate?.small ?? (p.period === 'SEASON'
+      ? (isFirstEligible ? params.seasonalRates.small : seasonalSmall)
+      : (isFirstEligible ? params.monthlyRates.small : monthlySmall));
+    const bRate = periodRate?.big ?? (p.period === 'SEASON'
+      ? (isFirstEligible ? params.seasonalRates.big : seasonalBig)
+      : (isFirstEligible ? params.monthlyRates.big : monthlyBig));
     const amount = Number((params.smallBags * sRate + params.bigBags * bRate).toFixed(2));
     totalRent += amount;
 
     periods.push({
-      periodKey: p.key,
-      label: p.label,
-      periodType: p.period,
-      smallBags: params.smallBags,
-      bigBags: params.bigBags,
-      smallRate: sRate,
-      bigRate: bRate,
-      amount,
+      periodKey: p.key, label: p.label, periodType: p.period,
+      smallBags: params.smallBags, bigBags: params.bigBags,
+      smallRate: sRate, bigRate: bRate, amount,
     });
   }
 
   const roundedStorageRent = Number(totalRent.toFixed(2));
   const totalBags = params.smallBags + params.bigBags;
-  const hasSeasonBilled = periods.some((p) => p.periodType === 'SEASON');
-  const inwardHamaliAlreadySettled = hasSeasonBilled && firstSeasonKey != null && !periods.some((p) => p.periodKey === firstSeasonKey);
+  const inwardHamaliAlreadySettled = Boolean(
+    params.hamaliAlreadySettled ||
+    (periods.length > 0 && originPeriodKey != null && !periods.some((p) => p.periodKey === originPeriodKey)),
+  );
   const billing = resolveInclusiveBillingBreakdown({
     grossRentTotal: roundedStorageRent, bags: totalBags,
     hamaliRate: hasHamali ? params.hamaliRate : 0,

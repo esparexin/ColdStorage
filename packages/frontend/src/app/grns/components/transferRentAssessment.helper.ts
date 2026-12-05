@@ -67,6 +67,7 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
     bagPrice: currentGrn.bagPrice,
     monthlySmallBagPrice: resolvedRates.monthlyRates.small,
     monthlyBigBagPrice: resolvedRates.monthlyRates.big,
+    hamaliRate: resolveCommodityHamaliRate(currentGrn, p.hamaliRate ?? 0),
     excludePeriodKeys,
   });
 
@@ -90,14 +91,12 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
   const seasonalBagPrice = isHybrid
     ? (typeof p.sourceSeasonalBagPrice === 'number' && p.sourceSeasonalBagPrice > 0
       ? p.sourceSeasonalBagPrice
-      : (positiveSourceBagPrice ?? currentGrn.bagPrice ?? currentGrn.smallBagPrice
-        ?? (resolvedRates.seasonalRates.small > 0 ? resolvedRates.seasonalRates.small : undefined)))
+      : (positiveSourceBagPrice ?? (currentGrn.rentType === 'Seasonal' ? currentGrn.bagPrice : undefined)))
     : undefined;
   const monthlyBagPrice = isHybrid
     ? (typeof p.sourceMonthlyBagPrice === 'number' && p.sourceMonthlyBagPrice > 0
       ? p.sourceMonthlyBagPrice
-      : (positiveSourceBagPrice ?? currentGrn.bagPrice
-        ?? (resolvedRates.monthlyRates.small > 0 ? resolvedRates.monthlyRates.small : undefined)))
+      : (positiveSourceBagPrice ?? (currentGrn.rentType === 'Monthly' ? currentGrn.bagPrice : undefined)))
     : undefined;
 
   return {

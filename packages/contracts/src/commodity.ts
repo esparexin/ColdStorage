@@ -40,6 +40,7 @@ export const updateCommoditySchema = z.object({
   isHamaliApplicable: z.boolean().optional(),
   hamaliRate: hamaliRateSchema.optional(),
   isActive: z.boolean().optional(),
+  effectiveFrom: z.coerce.date().optional(),
 });
 
 export type Commodity = z.infer<typeof commoditySchema>;

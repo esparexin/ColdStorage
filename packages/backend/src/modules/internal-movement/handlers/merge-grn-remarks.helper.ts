@@ -13,6 +13,7 @@ export interface BuildMergeTargetUpdatesParams {
   lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
   repackFallbackRates?: { smallRate: number; bigRate: number } | null;
   oldBagsBillAmount?: number;
+  movementId?: string;
   finalCarriedRent: number; totalSourcePendingRent: number; sourceSummaries: string[]; mergeInvoiceNumber: string;
   targetGrn: { remarks?: string | null; storageMark?: string | null; partyMark?: string | null; hamaliAmount?: number | null; hamaliRate?: number | null; bags?: number | null; rentType?: string | null };
   input: MergeGrnInput;
@@ -27,7 +28,7 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
     newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig,
     repackVariance, repackHamaliCharge, repackHamaliBags, repackHamaliRate,
-    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, oldBagsBillAmount = 0, finalCarriedRent,
+    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, oldBagsBillAmount = 0, movementId, finalCarriedRent,
     totalSourcePendingRent,
     sourceSummaries,
     mergeInvoiceNumber,
@@ -78,7 +79,16 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     updatedAt: new Date(),
   };
 
-  if (oldBagsBillAmount > 0) {
+  const hasExplicitRepackCounts = Boolean(
+    input.isRepackSelected &&
+    (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null || input.sourceQuantity != null),
+  );
+  if (hasExplicitRepackCounts) {
+    targetUpdateFields.hamaliAmount = 0;
+    if (movementId) targetUpdateFields.activeMovementId = movementId;
+    if (repackHamaliRate > 0) targetUpdateFields.activeHamaliRate = repackHamaliRate;
+    if (lockTargetHamaliRate != null && targetGrn.hamaliRate == null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
+  } else if (oldBagsBillAmount > 0) {
     targetUpdateFields.hamaliAmount = 0;
     if (lockTargetHamaliRate != null && targetGrn.hamaliRate == null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
   } else if (lockTargetHamaliAmount != null && targetGrn.hamaliAmount == null) {

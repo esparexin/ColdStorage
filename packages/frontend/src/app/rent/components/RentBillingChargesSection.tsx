@@ -3,7 +3,7 @@
 import React from 'react';
 import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
 import { Button, FeedbackStates } from '@/components/ui';
-import { useRentBillingCharges } from '../hooks/useRentBillingCharges';
+import { useRentBillingCharges, type ResolvedAccountBillingRates } from '../hooks/useRentBillingCharges';
 import { GatePassRentBillCard } from './GatePassRentBillCard';
 import { RentStorageBreakdownView } from './RentStorageBreakdownView';
 import styles from '../page.module.css';
@@ -12,6 +12,7 @@ export interface RentBillingChargesSectionProps {
   account: RentSummaryDto;
   selectedDeliveryId?: string;
   originSeason: number;
+  resolvedRates?: ResolvedAccountBillingRates;
   canCollect?: boolean;
   onCollectDelivery?: (delivery?: DeliveryChallan) => void;
   canPrint?: boolean;
@@ -23,6 +24,7 @@ export function RentBillingChargesSection({
   account,
   selectedDeliveryId,
   originSeason,
+  resolvedRates,
   canCollect,
   onCollectDelivery,
   canPrint,
@@ -36,11 +38,12 @@ export function RentBillingChargesSection({
     agreedRates,
     monthlyRates,
     hamaliRate,
+    commodityHamaliRate,
     isBilledAtOutward,
     storageRentTotal,
     unsettledCount,
     rows,
-  } = useRentBillingCharges(account, originSeason, selectedDeliveryId);
+  } = useRentBillingCharges(account, originSeason, selectedDeliveryId, resolvedRates);
 
   if (!isBilledAtOutward) {
     return (
@@ -84,6 +87,7 @@ export function RentBillingChargesSection({
               agreedRates={agreedRates}
               monthlyRates={monthlyRates}
               hamaliRate={hamaliRate}
+              currentCommodityHamaliRate={commodityHamaliRate}
               excludePeriodKeys={excludePeriodKeys}
               canCollect={canCollect}
               onCollectDelivery={onCollectDelivery}

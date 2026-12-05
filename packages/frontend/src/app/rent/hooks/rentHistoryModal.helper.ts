@@ -1,4 +1,4 @@
-import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
+import { isRepackLaborBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { formatRemainingDue, formatRentStructure } from './rentDisplay.helper';
 
 export interface RentHistoryDisplaySummary {
@@ -54,7 +54,7 @@ export function deriveRentHistoryDisplay(
   const isOutwardAssessed =
     (account.outwardRentCharges ?? 0) > 0 || (account.deliveredBags ?? 0) > 0;
   const isRepackingSelection = Boolean(
-    selectedDelivery?.id?.startsWith('del-rpk-') || selectedDelivery?.remarks?.startsWith('Repacking'),
+    isRepackLaborBillId(selectedDelivery?.id) || selectedDelivery?.remarks?.startsWith('Repacking'),
   );
   const isSettledDelivery =
     account.remainingBalance <= 0 ||

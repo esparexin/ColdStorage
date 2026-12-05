@@ -55,12 +55,7 @@ export async function generateStorageOccupancyReport(
   }
 
   const commodityIds = Array.from(new Set(grns.map((g) => g.commodityId)));
-  const [commodityDocs, extensionsByGrn] = await Promise.all([
-    CommodityModel.find({ id: { $in: commodityIds } }).lean().exec(),
-    grns.length > 0
-      ? rentExtensionRepository.findExtensionsByGrnIdsGrouped(facilityId, grns.map((g) => g.id))
-      : new Map(),
-  ]);
+  const commodityDocs = await CommodityModel.find({ id: { $in: commodityIds } }).lean().exec();
   const commodityMap = new Map(commodityDocs.map((c) => [c.id, c]));
 
   const reportItems: StorageOccupancyReportItem[] = [];
@@ -75,11 +70,9 @@ export async function generateStorageOccupancyReport(
     if (!history) continue;
 
     const totalPaid = totalPaidByGrn.get(grn.id) ?? 0;
-    const extensions = extensionsByGrn.get(grn.id) ?? [];
     const hamaliShare = computeFirstSeasonHamali(
       grn.bags,
       commodityMap.get(grn.commodityId) ?? null,
-      extensions,
       grn.hamaliRate,
       grn.hamaliAmount,
     );

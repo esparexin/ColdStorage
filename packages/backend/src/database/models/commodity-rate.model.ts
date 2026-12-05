@@ -1,6 +1,15 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
 import type { CommodityRentType } from '@cold-storage/contracts';
 
+export interface CommodityRateVersionEntry {
+  version: number;
+  smallRate: number;
+  bigRate: number;
+  hamaliRate?: number | null;
+  effectiveFrom: Date;
+  effectiveTo?: Date | null;
+}
+
 export interface CommodityRateDoc extends Document {
   id: string;
   commodityId: string;
@@ -13,10 +22,26 @@ export interface CommodityRateDoc extends Document {
    * rows; do not read for calculations and do not add new readers.
    */
   hamaliRate?: number;
+  /** Authoritative snapshot of Commodity hamaliRate effective for this rate version. */
+  hamaliSnapshot?: number | null;
   isActive: boolean;
+  effectiveFrom?: Date;
+  rateHistory?: CommodityRateVersionEntry[];
   createdAt: Date;
   updatedAt: Date;
 }
+
+const commodityRateVersionSchema = new Schema<CommodityRateVersionEntry>(
+  {
+    version: { type: Number, required: true, min: 1 },
+    smallRate: { type: Number, required: true, min: 0 },
+    bigRate: { type: Number, required: true, min: 0 },
+    hamaliRate: { type: Number, min: 0, default: null },
+    effectiveFrom: { type: Date, required: true },
+    effectiveTo: { type: Date, default: null },
+  },
+  { _id: false },
+);
 
 const commodityRateSchema = new Schema<CommodityRateDoc>(
   {
@@ -27,7 +52,10 @@ const commodityRateSchema = new Schema<CommodityRateDoc>(
     bigRate: { type: Number, required: true, min: 0 },
     // @deprecated Never consumed by hamali-resolution; retained for historical rows.
     hamaliRate: { type: Number, min: 0, default: 0 },
+    hamaliSnapshot: { type: Number, min: 0, default: null },
     isActive: { type: Boolean, required: true, default: true, index: true },
+    effectiveFrom: { type: Date, default: Date.now },
+    rateHistory: { type: [commodityRateVersionSchema], default: [] },
   },
   {
     timestamps: true,

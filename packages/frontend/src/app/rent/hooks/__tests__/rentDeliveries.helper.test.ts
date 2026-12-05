@@ -139,6 +139,22 @@ describe('rentDeliveries.helper', () => {
       expect(summary.issuedCount).toBe(2);
       expect(summary.reversedCount).toBe(1);
     });
+
+    it('excludes del-mrg-, del-trf-, del-srt-, del-rpk-, del-rpk-old-, and legacy settlement bills from outward totals', () => {
+      const mixed: DeliveryChallan[] = [
+        mockDeliveries[0],
+        { ...mockDeliveries[1], id: 'del-mrg-1', rentCharge: 960, totalBags: 6, smallBags: 6, bigBags: 0 },
+        { ...mockDeliveries[1], id: 'del-trf-1', rentCharge: 1475, totalBags: 5, smallBags: 5, bigBags: 0 },
+        { ...mockDeliveries[1], id: 'del-srt-1', rentCharge: 300, totalBags: 10, smallBags: 6, bigBags: 4 },
+        { ...mockDeliveries[1], id: 'del-rpk-old-1', rentCharge: 1200, totalBags: 10, smallBags: 6, bigBags: 4 },
+        { ...mockDeliveries[1], id: 'del-rpk-1', rentCharge: 500, totalBags: 20, smallBags: 12, bigBags: 8 },
+        { ...mockDeliveries[1], id: 'del-leg-1', remarks: 'Transfer Settlement on legacy ID', rentCharge: 400, totalBags: 4, smallBags: 4, bigBags: 0 },
+      ];
+      const summary = summarizeOutwardRent(mixed);
+      expect(summary.totalRent).toBe(4400);
+      expect(summary.totalBags).toBe(40);
+      expect(summary.issuedCount).toBe(1);
+    });
   });
 
   describe('parseMergedGrnNotes', () => {

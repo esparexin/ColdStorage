@@ -49,7 +49,7 @@ export async function resolveSourceRentObligation(
   const commodity = await CommodityModel.findOne({ id: sourceGrn.commodityId }, null, { session }).lean().exec();
   const resolvedHamaliRate = resolveEffectiveHamaliRate(sourceGrn.hamaliRate, commodity);
   const resolvedHamaliShare = computeFirstSeasonHamali(
-    sourceGrn.bags, commodity, undefined, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,
+    sourceGrn.bags, commodity, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,
   );
   const rentComputation = await computeMergeSourceEffectiveRent({
     facilityId, sourceGrn, targetGrnDate, movementDate, isHybrid,
@@ -60,10 +60,10 @@ export async function resolveSourceRentObligation(
     sourceHamaliRate: resolvedHamaliRate, sourceHamaliShare: resolvedHamaliShare, session,
   });
   let effectiveRentAmount = rentComputation.effectiveRentAmount;
-  const { effectiveSourceRentType, extensions } = rentComputation;
+  const { effectiveSourceRentType } = rentComputation;
 
   const sourceHamaliShare = computeFirstSeasonHamali(
-    sourceGrn.bags, commodity, extensions, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,
+    sourceGrn.bags, commodity, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,
   );
 
   const existingPayments = await rentRepository.findPaymentsByGrnId(facilityId, sourceGrn.id, session);

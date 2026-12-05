@@ -70,6 +70,7 @@ export function IssueDeliveryFormFields({
             <DeliveryBagCompositionFields
               summary={form.grnSummary}
               bagType={isHybridBagCategory(form.bagCategory) ? 'Hybrid' : (isHybridBagCategory(form.selectedGrn.bagType) ? 'S/B' : form.selectedGrn.bagType)}
+              isCompositionVerified={form.selectedGrn.isCompositionVerified}
               rentType={form.selectedGrn.rentType}
               rentMonths={form.billableRentMonths}
               smallBagPrice={form.selectedGrn.smallBagPrice ?? (form.selectedGrn.rentType === 'Monthly' ? form.monthlyCommodityRates?.small : form.seasonalCommodityRates?.small)}

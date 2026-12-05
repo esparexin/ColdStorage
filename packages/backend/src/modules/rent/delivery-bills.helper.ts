@@ -59,6 +59,12 @@ export async function findDeliveryBillsForGrns(
         rentTotalPaid: delPaid,
         rentRemainingBalance: remaining,
         rentPaymentStatus: status,
+        movementId: c.movementId ?? null,
+        billScope: c.billScope ?? null,
+        hamaliGenerationMode: c.hamaliGenerationMode ?? null,
+        billedHamaliRate: c.billedHamaliRate ?? null,
+        billedHamaliBags: c.billedHamaliBags ?? null,
+        billedHamaliAmount: c.billedHamaliAmount ?? null,
       };
     });
 

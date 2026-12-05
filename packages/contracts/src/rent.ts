@@ -46,6 +46,12 @@ export const rentDeliveryBillSchema = z.object({
   date: z.coerce.date(), totalBags: z.number().int().min(0), smallBags: z.number().int().min(0),
   bigBags: z.number().int().min(0), rentCharge: z.number().min(0), rentTotalPaid: z.number().min(0),
   rentRemainingBalance: z.number().min(0), rentPaymentStatus: paymentStatusSchema,
+  movementId: z.string().nullable().optional(),
+  billScope: z.enum(['PRIOR_STOCK', 'REPACK_NEW_BAGS', 'OUTWARD', 'MOVEMENT_SETTLEMENT']).nullable().optional(),
+  hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullable().optional(),
+  billedHamaliRate: z.number().min(0).nullable().optional(),
+  billedHamaliBags: z.number().int().min(0).nullable().optional(),
+  billedHamaliAmount: z.number().min(0).nullable().optional(),
 });
 export type RentDeliveryBill = z.infer<typeof rentDeliveryBillSchema>;
 

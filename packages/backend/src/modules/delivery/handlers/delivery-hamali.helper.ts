@@ -26,6 +26,7 @@ export async function resolveFirstSeasonOutwardShare(input: {
   withdrawnTotal: number;
   expectedRentCharge: number;
   hamaliIncludedInExpectedRent?: boolean;
+  hamaliAlreadySettled?: boolean;
   session: mongoose.ClientSession;
 }): Promise<{ share: number; hamaliRate: number }> {
   const [commodity, netBefore] = await Promise.all([
@@ -33,6 +34,7 @@ export async function resolveFirstSeasonOutwardShare(input: {
     readLedgerNetDelivered(input.facilityId, input.grn.id, input.session),
   ]);
   const hamaliRate = resolveEffectiveHamaliRate(input.grn.hamaliRate, commodity);
+  if (input.hamaliAlreadySettled) return { share: 0, hamaliRate };
   const full =
     input.grn.hamaliAmount != null && input.grn.hamaliAmount >= 0
       ? input.grn.hamaliAmount

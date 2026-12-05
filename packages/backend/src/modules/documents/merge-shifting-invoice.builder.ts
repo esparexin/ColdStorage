@@ -1,4 +1,5 @@
 import {
+  CHALLAN_ID_REGEX_PATTERNS,
   type MergeShiftingInvoiceDocumentDto,
   type MergeSourceLotSummary,
 } from '@cold-storage/contracts';
@@ -67,7 +68,7 @@ export async function buildMergeShiftingInvoiceDto(
 
   const repackChallan = (movement.hamaliCharge ?? 0) > 0
     ? await DeliveryChallanModel.findOne({
-      facilityId, grnId: targetGrn.id, date: movement.movementDate, id: /^del-rpk-(?!old-)/,
+      facilityId, grnId: targetGrn.id, date: movement.movementDate, id: new RegExp(CHALLAN_ID_REGEX_PATTERNS.repackLabor),
     }).sort({ createdAt: -1 }).lean().exec()
     : null;
   const hamaliPayment = repackChallan

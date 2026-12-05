@@ -3,22 +3,11 @@
 import { useEffect, useState } from 'react';
 import type { RentSummaryDto } from '@cold-storage/contracts';
 import { requestApiJson } from '@/lib/api-response';
+import { findRepackBillPair } from './transferStep4Success.helper';
 
-type DeliveryBillItem = NonNullable<RentSummaryDto['deliveryBills']>[number];
+export { findRepackBillPair };
 
-/** Shared bill-pair extractor separating Bill 1 (`del-rpk-old-`) from Bill 2 (`del-rpk-`). */
-export function findRepackBillPair(summary?: RentSummaryDto | null): {
-  oldBagsBill?: DeliveryBillItem;
-  repackBill?: DeliveryBillItem;
-} {
-  const bills = summary?.deliveryBills ?? [];
-  return {
-    oldBagsBill: bills.find((b) => b.deliveryId.startsWith('del-rpk-old-')),
-    repackBill: bills.find((b) => b.deliveryId.startsWith('del-rpk-') && !b.deliveryId.startsWith('del-rpk-old-')),
-  };
-}
-
-/** Fetches the GRN rent summary after Repack/Transfer success so Two-Bill challan details can render uniformly. */
+/** Fetches the GRN rent summary after Repack/Transfer success so Two-Bill details can render cleanly. */
 export function useGrnRepackBills(facilityId: string, grnId?: string | null) {
   const [summary, setSummary] = useState<RentSummaryDto | null>(null);
 

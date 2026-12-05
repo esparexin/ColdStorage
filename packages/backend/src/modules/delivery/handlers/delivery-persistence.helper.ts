@@ -7,6 +7,7 @@ import { InventoryTransactionModel } from '../../../database/models/inventory-tr
 import { auditService } from '../../audit/audit.service.js';
 import type { LedgerBalance } from '../../inventory/ledger-balance.js';
 import { formatOutwardDeliveryTxNote } from './delivery-note.helper.js';
+import { buildOutwardChallanSnapshot } from '../../common/hamali-resolution.js';
 import { recordDeliveryInlinePayment, resolveEffectiveDeliveryObligation } from './delivery-payment.helper.js';
 import { resolveSafeLedgerDrawdown } from './delivery-validation.helper.js';
 
@@ -57,6 +58,7 @@ export async function persistOutwardChallanAndLedger(
   } = params;
 
   const marks = input.marks?.trim() || grn.marks || null;
+  const outwardSnapshot = await buildOutwardChallanSnapshot({ grn, withdrawnTotal, deliveryRentCharge, session });
   const challanDocs = await DeliveryChallanModel.create(
     [
       {
@@ -72,6 +74,7 @@ export async function persistOutwardChallanAndLedger(
         idempotencyKey: idemKey ?? null,
         unclassifiedDispatch: input.unclassifiedDispatch ?? null,
         confirmedDispatch: input.confirmedDispatch ?? null,
+        ...outwardSnapshot,
       },
     ],
     { session, ordered: true },

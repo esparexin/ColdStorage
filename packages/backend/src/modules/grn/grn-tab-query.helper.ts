@@ -1,7 +1,7 @@
 import {
   type GrnProfileTab,
   type RentType,
-  resolveEffectiveGrnRentType,
+  CHALLAN_ID_REGEX_PATTERNS, resolveEffectiveGrnRentType,
   resolveTotalRentObligation,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../database/models/commodity.model.js';
@@ -36,7 +36,6 @@ export function computeGrnTabLiability(params: {
   const hamaliShare = computeFirstSeasonHamali(
     params.bags,
     params.commodity,
-    undefined,
     params.hamaliRate,
     params.hamaliAmount,
   );
@@ -80,10 +79,10 @@ export async function resolveGrnFacilityTabSummaries(
   facilityId: string,
   selectedTab?: GrnProfileTab,
 ): Promise<GrnFacilityTabResolution> {
-  const isRepackId = { $regexMatch: { input: '$id', regex: '^del-rpk-' } };
-  const isTransferId = { $regexMatch: { input: '$id', regex: '^del-trf-' } };
-  const isSortId = { $regexMatch: { input: '$id', regex: '^del-srt-' } };
-  const isMergeId = { $regexMatch: { input: '$id', regex: '^del-mrg-' } };
+  const isRepackId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } };
+  const isTransferId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.transfer } };
+  const isSortId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } };
+  const isMergeId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } };
   const isNonDeliveryId = { $or: [isRepackId, isTransferId, isSortId, isMergeId] };
   const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg, commodities] = await Promise.all([
     DeliveryChallanModel.aggregate<{

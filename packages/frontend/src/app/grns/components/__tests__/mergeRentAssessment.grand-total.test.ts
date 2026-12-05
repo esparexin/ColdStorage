@@ -83,8 +83,8 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    // Grand Total matches inclusive SSOT (full first season + renewal net + monthly = 5,170, without double-charging hamali)
-    expect(grandTotal).toBe(5170);
+    // Grand Total matches inclusive SSOT (first eligible season + net renewal months/seasons, without double-charging hamali)
+    expect(grandTotal).toBe(3890);
   });
 
   it('updates dynamically when a source confirmation rate or split changes', () => {
@@ -116,7 +116,7 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(initialTotal).toBe(4750); // Inclusive seasonal rent (2024: 1100, Jan-Feb 25: 1400, 2025 Net: 850, Jan-Feb 26: 1400)
+    expect(initialTotal).toBe(3750); // Inclusive seasonal rent (2024: 1100, Jan 25 Net: 450, Feb 25 Net: 450, 2025 Net: 850, Jan 26 Net: 450, Feb 26 Net: 450)
 
     // Increase seasonal rate from 110 to 120
     const updatedTotal = sumMergeSourcesTotal({
@@ -137,8 +137,8 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (4,750 + 200 = 4,950)
-    expect(updatedTotal).toBe(4950);
+    // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (3,750 + 200 = 3,950)
+    expect(updatedTotal).toBe(3950);
   });
 
   it('preserves authoritative stored seasonal obligations for GRN 0010 and GRN 0012 totaling ₹39,700 without manual rate overrides', () => {

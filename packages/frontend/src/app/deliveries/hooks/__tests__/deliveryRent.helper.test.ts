@@ -219,11 +219,11 @@ describe('deliveryRent.helper', () => {
       expect(rent).toBe(1500);
     });
 
-    it('calculates Monthly rent for Hybrid falling back to monthlySmallBagPrice when unconfigured', () => {
+    it('does not silently fall back to monthlySmallBagPrice for Hybrid when Hybrid rate is omitted', () => {
       const rent = computeOutwardRentCharge({
         rentType: 'Monthly', bagCategory: 'Hybrid', smallBags: 30, bigBags: 20, monthlySmallBagPrice: 12, rentMonths: 3,
       });
-      expect(rent).toBe(1800);
+      expect(rent).toBe(0);
     });
 
     it('formats Monthly formula for Hybrid correctly', () => {

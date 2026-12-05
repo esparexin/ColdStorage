@@ -35,6 +35,7 @@ export interface OutwardRentBreakdownProps {
   isRatesInclusiveOfHamali?: boolean;
   caption?: string;
   livePeriodLabel?: string;
+  reconcileToTotalRent?: boolean;
 }
 
 export function OutwardRentBreakdown({
@@ -42,23 +43,23 @@ export function OutwardRentBreakdown({
   bagType, bagCategory, bagPrice, seasonalBagPrice, monthlyBagPrice,
   seasonalRates, monthlyRates, rentMonths, totalRent, hamaliRate,
   currentCommodityHamaliRate, excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
-  livePeriodLabel,
+  livePeriodLabel, reconcileToTotalRent,
 }: OutwardRentBreakdownProps) {
   const totalWithdrawing = smallBags + bigBags;
 
-  const { netStorageRent, hamaliAmount, totalAmount, rows } = useMemo(
+  const { hamaliAmount, totalAmount, rows } = useMemo(
     () =>
       buildOutwardBreakdownState({
         rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
         bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
         rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
-        isRatesInclusiveOfHamali, livePeriodLabel,
+        isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
       }),
     [
       rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
       bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
       rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
-      isRatesInclusiveOfHamali, livePeriodLabel,
+      isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
     ],
   );
 
@@ -76,43 +77,14 @@ export function OutwardRentBreakdown({
         rowKey={(r) => r.id}
         caption={hideHeader ? undefined : (caption ?? 'Outward Rent Calculation Breakdown')}
         footer={
-          hamaliAmount > 0 ? (
-            <>
-              <tr className={styles.totalRow}>
-                <td colSpan={2} style={{ textAlign: 'left' }}>
-                  Total Storage Rent (Net)
-                </td>
-                <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                  ₹{netStorageRent.toLocaleString('en-IN')}
-                </td>
-              </tr>
-              <tr className={styles.totalRow}>
-                <td colSpan={2} style={{ textAlign: 'left' }}>
-                  Inward Hamali
-                </td>
-                <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                  ₹{hamaliAmount.toLocaleString('en-IN')}
-                </td>
-              </tr>
-              <tr className={styles.totalRow}>
-                <td colSpan={2} style={{ textAlign: 'left' }}>
-                  Total Amount to Pay
-                </td>
-                <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                  ₹{totalAmount.toLocaleString('en-IN')}
-                </td>
-              </tr>
-            </>
-          ) : (
-            <tr className={styles.totalRow}>
-              <td colSpan={2} style={{ textAlign: 'left' }}>
-                Total Rent Payable
-              </td>
-              <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
-                ₹{totalAmount.toLocaleString('en-IN')}
-              </td>
-            </tr>
-          )
+          <tr className={styles.totalRow}>
+            <td colSpan={2} style={{ textAlign: 'left' }}>
+              Total Amount to Pay
+            </td>
+            <td style={{ textAlign: 'right' }} className={styles.totalAmount}>
+              ₹{totalAmount.toLocaleString('en-IN')}
+            </td>
+          </tr>
         }
       />
       {rateNotice && <p className={styles.rateNotice} role="status">{rateNotice}</p>}

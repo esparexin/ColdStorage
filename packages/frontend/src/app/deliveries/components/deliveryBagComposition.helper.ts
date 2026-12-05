@@ -1,5 +1,7 @@
 import {
+  formatSideAvailabilityText,
   isHybridBagCategory,
+  isUnclassifiedCombinedPool,
   resolveOutwardRates,
   shouldEvaluateSeasonalBreakdown,
   type BagType,
@@ -13,6 +15,7 @@ import type { GrnWithdrawal } from '../types';
 export function deriveBagCompositionState(params: {
   summary: GrnInventorySummary;
   bagType: BagType;
+  isCompositionVerified?: boolean | null;
   rentType: RentType;
   bagCategory?: OutwardBagCategory;
   withdrawal: GrnWithdrawal;
@@ -25,16 +28,20 @@ export function deriveBagCompositionState(params: {
   monthlyRates?: { small: number; big: number } | null;
 }) {
   const {
-    summary, bagType, rentType, bagCategory, withdrawal, smallBagPrice, bigBagPrice, bagPrice,
+    summary, bagType, isCompositionVerified, rentType, bagCategory, withdrawal, smallBagPrice, bigBagPrice, bagPrice,
     inwardDate, deliveryDate, seasonalRates, monthlyRates,
   } = params;
 
   const availableTotal = summary.availableSmallBags + summary.availableBigBags;
-  const isSegregated = summary.availableSmallBags > 0 && summary.availableBigBags > 0;
   const isHybrid = bagCategory
     ? isHybridBagCategory(bagCategory)
     : (bagType === 'Hybrid' || isHybridBagCategory(bagType));
-  const isCombinedPool = bagType === 'S/B' && !isSegregated;
+  const isCombinedPool = isUnclassifiedCombinedPool({
+    bagType,
+    isCompositionVerified,
+    availableSmallBags: summary.availableSmallBags,
+    availableBigBags: summary.availableBigBags,
+  });
 
   const smallQty = typeof withdrawal.smallBags === 'number' ? withdrawal.smallBags : 0;
   const bigQty = typeof withdrawal.bigBags === 'number' ? withdrawal.bigBags : 0;
@@ -109,4 +116,18 @@ export function applyClampedTotalInput(
   if (!isNaN(parsed) && parsed >= 0) {
     onChange?.(Math.min(availableTotal, parsed));
   }
+}
+
+export function deriveStandardSbRateLabels(params: {
+  rentType: RentType;
+  rates: { small: number; big: number };
+  summary: Pick<GrnInventorySummary, 'availableSmallBags' | 'availableBigBags'>;
+  isCombinedPool: boolean;
+}): { smallRateLabel: string; bigRateLabel: string } {
+  const prefix = params.rentType === 'Monthly' ? 'Monthly Rate: ' : 'Rate: ';
+  const suffix = params.rentType === 'Monthly' ? '/mo' : '';
+  return {
+    smallRateLabel: `${prefix}₹${params.rates.small}/bag${suffix}${formatSideAvailabilityText(params.isCombinedPool, params.summary.availableSmallBags)}`,
+    bigRateLabel: `${prefix}₹${params.rates.big}/bag${suffix}${formatSideAvailabilityText(params.isCombinedPool, params.summary.availableBigBags)}`,
+  };
 }

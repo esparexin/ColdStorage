@@ -1,5 +1,5 @@
 import type mongoose from 'mongoose';
-import { allocateHybridSplit, type BagComposition } from '@cold-storage/contracts';
+import { allocateHybridSplit, isUnclassifiedCombinedPool, type BagComposition } from '@cold-storage/contracts';
 import { readLedgerBalance, type LedgerBalance } from '../../inventory/ledger-balance.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 
@@ -77,10 +77,14 @@ export async function validateStockAndBalances(
     );
   }
 
-  // When a lot has verified composition or distinct pools (both > 0), enforce per-type pool limits
-  const isSegregated = remainingSmall > 0 && remainingBig > 0;
-  const isVerifiedSplit = grn.bagType === 'S+B' || Boolean(grn.isCompositionVerified);
-  if (isSegregated || isVerifiedSplit) {
+  // When a lot has verified composition or segregated pools (both > 0), enforce per-type pool limits
+  const enforcesPerSideLimits = !isUnclassifiedCombinedPool({
+    bagType: grn.bagType,
+    isCompositionVerified: grn.isCompositionVerified,
+    availableSmallBags: remainingSmall,
+    availableBigBags: remainingBig,
+  });
+  if (enforcesPerSideLimits) {
     if (withdrawal.smallBags > remainingSmall || withdrawal.bigBags > remainingBig) {
       throw new Error(
         `Requested ${withdrawal.smallBags} small and ${withdrawal.bigBags} big bags exceeds the ` +

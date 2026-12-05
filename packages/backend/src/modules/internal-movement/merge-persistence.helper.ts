@@ -3,7 +3,7 @@ import type mongoose from 'mongoose';
 import {
   isHybridBagCategory,
   resolveEffectiveGrnRentType,
-  resolveInclusiveBillingBreakdown,
+  resolveInclusiveNetStorageRent,
   resolveMergeExcludedPeriodKeys,
   resolveStoredCompositionVerified,
   seasonYearForInwardDate,
@@ -19,7 +19,7 @@ import { InventoryTransactionModel } from '../../database/models/inventory-trans
 import { toEqId } from '../../utils/query-sanitizer.js';
 import { auditService } from '../audit/audit.service.js';
 import { calculateGrnMonthlyOccupancyRent } from '../common/occupancy-rent.js';
-import { computeExpectedDeliveryRent } from '../delivery/handlers/delivery-rent.helper.js';
+import { computeMovementHistoricalNetRent } from './movement-historical-rent.helper.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
 import type { MergeSourceGrn } from './handlers/merge-grn.helper.js';
 
@@ -85,14 +85,11 @@ export async function computeMergeSourceEffectiveRent(params: {
   if (effectiveSourceRentType === 'Monthly' && effectiveRentAmount === 0 && !isHybrid) {
     const occupancySummary = await calculateGrnMonthlyOccupancyRent(facilityId, sourceGrn.id, { asOfDate: movementDate });
     if (occupancySummary && occupancySummary.totalOccupancyCharge > 0) {
-      const billing = resolveInclusiveBillingBreakdown({
-        grossRentTotal: occupancySummary.totalOccupancyCharge,
-        bags: 1,
-        hamaliRate: params.sourceHamaliShare ?? 0,
-        hasBilledStoragePeriod: true,
-        isRatesInclusiveOfHamali: true,
-      });
-      effectiveRentAmount = billing.netStorageRent;
+      effectiveRentAmount = resolveInclusiveNetStorageRent(
+        occupancySummary.totalOccupancyCharge,
+        params.sourceHamaliShare ?? 0,
+        true,
+      );
       await GrnModel.updateOne({ id: sourceGrn.id }, { $set: { rentAmount: effectiveRentAmount, updatedAt: new Date() } }, { session });
     }
   } else if (effectiveSourceRentType === 'Seasonal' || effectiveSourceRentType === 'Seasonal_3M' || isHybrid) {
@@ -111,7 +108,7 @@ export async function computeMergeSourceEffectiveRent(params: {
       const effectiveBig = hasConfirmedCounts ? (params.confirmedBigBags as number)
         : (sourceGrn.bigBags > 0 ? sourceGrn.bigBags : (sourceGrn.bagType === 'B' || sourceGrn.bagType === 'S/B' || sourceGrn.bagType === 'S+B') ? sourceGrn.bags - effectiveSmall : 0);
 
-      const { expectedRentCharge, hamaliIncludedInExpectedRent } = await computeExpectedDeliveryRent({
+      const resolvedBaseRent = await computeMovementHistoricalNetRent({
         grn: {
           id: sourceGrn.id, grnNumber: sourceGrn.grnNumber, date: sourceGrn.date, rentType: sourceGrn.rentType, commodityId: sourceGrn.commodityId,
           smallBagPrice: sourceGrn.smallBagPrice, bigBagPrice: sourceGrn.bigBagPrice, bagPrice: sourceGrn.bagPrice,
@@ -122,16 +119,8 @@ export async function computeMergeSourceEffectiveRent(params: {
         deliveryDate: movementDate, session, excludePeriodKeys: excludedKeys,
         bagCategory: params.sourceBagCategory, bagPrice: params.sourceBagPrice,
         seasonalBagPrice: params.sourceSeasonalBagPrice, monthlyBagPrice: params.sourceMonthlyBagPrice,
+        hamaliShare: params.sourceHamaliShare ?? 0,
       });
-
-      const billing = resolveInclusiveBillingBreakdown({
-        grossRentTotal: expectedRentCharge,
-        bags: 1,
-        hamaliRate: params.sourceHamaliShare ?? 0,
-        hasBilledStoragePeriod: expectedRentCharge > 0 && hamaliIncludedInExpectedRent,
-        isRatesInclusiveOfHamali: hamaliIncludedInExpectedRent,
-      });
-      const resolvedBaseRent = billing.additionalHamaliAmount === 0 ? billing.netStorageRent : expectedRentCharge;
 
       if (resolvedBaseRent > effectiveRentAmount) {
         effectiveRentAmount = resolvedBaseRent;

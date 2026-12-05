@@ -45,9 +45,8 @@ export async function assertRentAllowedForOutward(
     { $group: { _id: null, total: { $sum: '$amountPaid' } } },
   ]).session(session ?? null);
 
-  const [outwardInfo, extensions, commodity] = await Promise.all([
+  const [outwardInfo, commodity] = await Promise.all([
     rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session),
-    rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
     CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
   ]);
 
@@ -55,7 +54,7 @@ export async function assertRentAllowedForOutward(
   // SSOT decides that, this only supplies the raw share.
   const hamaliShare =
     Number(grn.rentAmount ?? 0) > 0
-      ? computeFirstSeasonHamali(grn.bags, commodity, extensions, grn.hamaliRate, grn.hamaliAmount)
+      ? computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount)
       : 0;
 
   const totalDue = await rentExtensionRepository.resolveTotalDue(

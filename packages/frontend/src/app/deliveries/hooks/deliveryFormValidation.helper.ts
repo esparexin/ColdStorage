@@ -1,4 +1,4 @@
-import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE } from '@cold-storage/contracts';
+import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, validateSubscriptionRateAboveHamali } from '@cold-storage/contracts';
 
 export interface ValidateDeliveryFormInput {
   createGrnId: string;
@@ -16,6 +16,7 @@ export interface ValidateDeliveryFormInput {
   monthlyBagPrice?: number | '';
   showSeasonalRate?: boolean;
   showMonthlyRate?: boolean;
+  hamaliRate?: number | null;
   createVehicleNumber: string;
   createGpNumber?: string;
   createDriverName?: string;
@@ -72,14 +73,27 @@ export function validateDeliveryForm(input: ValidateDeliveryFormInput): Delivery
   if (isHybrid) {
     const requiresDualRates = Boolean(input.showSeasonalRate || input.showMonthlyRate);
     if (requiresDualRates) {
-      if (input.showSeasonalRate && (typeof input.seasonalBagPrice !== 'number' || input.seasonalBagPrice <= 0)) {
-        errors.seasonalBagPrice = 'Please enter a valid seasonal rate per bag';
+      if (input.showSeasonalRate) {
+        if (typeof input.seasonalBagPrice !== 'number' || input.seasonalBagPrice <= 0) {
+          errors.seasonalBagPrice = 'Please enter a valid seasonal rate per bag';
+        } else {
+          const err = validateSubscriptionRateAboveHamali(input.seasonalBagPrice, input.hamaliRate, 'Seasonal rate');
+          if (err) errors.seasonalBagPrice = err;
+        }
       }
-      if (input.showMonthlyRate && (typeof input.monthlyBagPrice !== 'number' || input.monthlyBagPrice <= 0)) {
-        errors.monthlyBagPrice = 'Please enter a valid monthly rate per bag';
+      if (input.showMonthlyRate) {
+        if (typeof input.monthlyBagPrice !== 'number' || input.monthlyBagPrice <= 0) {
+          errors.monthlyBagPrice = 'Please enter a valid monthly rate per bag';
+        } else {
+          const err = validateSubscriptionRateAboveHamali(input.monthlyBagPrice, input.hamaliRate, 'Monthly rate');
+          if (err) errors.monthlyBagPrice = err;
+        }
       }
     } else if (typeof input.bagPrice !== 'number' || input.bagPrice <= 0) {
       errors.bagPrice = 'Please enter a valid price per bag';
+    } else {
+      const err = validateSubscriptionRateAboveHamali(input.bagPrice, input.hamaliRate, 'Hybrid rate');
+      if (err) errors.bagPrice = err;
     }
   } else {
     if (input.smallBags < 0 || !Number.isInteger(input.smallBags)) {
