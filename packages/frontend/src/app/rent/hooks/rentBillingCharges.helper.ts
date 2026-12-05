@@ -142,8 +142,7 @@ export function buildRentCalculationRows(params: BuildRentCalculationRowsParams)
     return (order[a.period] ?? 99) - (order[b.period] ?? 99);
   });
 
-  for (let i = 0; i < sortedExtensions.length; i++) {
-    const ext = sortedExtensions[i];
+  for (const ext of sortedExtensions) {
     if (ext.period === 'SEASON') {
       list.push({
         id: ext.id,
@@ -151,29 +150,11 @@ export function buildRentCalculationRows(params: BuildRentCalculationRowsParams)
         details: `${ext.snapshotBags} ${extBagLabel} × ₹${ext.bagRate.toFixed(2)} (₹${ext.finalAmount.toLocaleString('en-IN')})`,
         amount: ext.finalAmount,
       });
-    } else if (ext.period === 'JANUARY') {
-      const nextExt = sortedExtensions[i + 1];
-      if (nextExt && nextExt.period === 'FEBRUARY' && nextExt.seasonYear === ext.seasonYear) {
-        const combinedAmt = Number((ext.finalAmount + nextExt.finalAmount).toFixed(2));
-        list.push({
-          id: `${ext.id}_${nextExt.id}`,
-          dates: `(${ext.seasonYear + 1}) Jan - Feb`,
-          details: `${ext.snapshotBags} ${extBagLabel} × ₹${(ext.bagRate * 2).toFixed(2)} (₹${combinedAmt.toLocaleString('en-IN')}) (2 months)`,
-          amount: combinedAmt,
-        });
-        i++; // skip February since paired
-      } else {
-        list.push({
-          id: ext.id,
-          dates: `(${ext.seasonYear + 1}) Jan`,
-          details: `${ext.snapshotBags} ${extBagLabel} × ₹${ext.bagRate.toFixed(2)} (₹${ext.finalAmount.toLocaleString('en-IN')})`,
-          amount: ext.finalAmount,
-        });
-      }
-    } else if (ext.period === 'FEBRUARY') {
+    } else {
+      const mLabel = ext.period === 'JANUARY' ? 'Jan' : 'Feb';
       list.push({
         id: ext.id,
-        dates: `(${ext.seasonYear + 1}) Feb`,
+        dates: `(${ext.seasonYear + 1}) ${mLabel}`,
         details: `${ext.snapshotBags} ${extBagLabel} × ₹${ext.bagRate.toFixed(2)} (₹${ext.finalAmount.toLocaleString('en-IN')})`,
         amount: ext.finalAmount,
       });

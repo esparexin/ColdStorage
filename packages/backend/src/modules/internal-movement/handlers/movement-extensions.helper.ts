@@ -6,6 +6,7 @@ import {
   resolveCompletedMergePeriods,
   resolveEffectiveGrnRentType,
   resolvePeriodEffectiveRate,
+  resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
   type BagType,
   type ExtensionPeriod,
@@ -69,15 +70,16 @@ export async function finalizeCompletedExtensions(
     movementDate,
     billedExtensionKeys: billedKeys,
   });
+  const firstEligibleKey = resolveSeasonalElapsedPeriods(grn.date, movementDate)[0]?.key;
   const originSeason = seasonYearForInwardDate(grn.date);
   const effBagType: BagType = isHybrid ? 'Hybrid' : (effectiveBagType ?? (grn.bagType as BagType));
-  const legacySingle = grn.bagPrice ?? deriveBagPrice({
+  const legacySingle = isHybrid ? null : (grn.bagPrice ?? deriveBagPrice({
     rentType: effectiveRentType,
     bags: grn.bags,
     bagPrice: grn.bagPrice,
     rentMonths: grn.rentMonths ?? null,
     rentAmount: grn.rentAmount ?? 0,
-  }) ?? null;
+  }) ?? null);
 
   const createdKeys: string[] = [];
   for (const p of completedPeriods) {
@@ -85,22 +87,23 @@ export async function finalizeCompletedExtensions(
     if (p.period === 'SEASON' && p.seasonYear === originSeason) continue;
 
     const snapshotDate = extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod);
+    const isFirstEligible = firstEligibleKey != null && p.key === firstEligibleKey;
     const override = p.period === 'SEASON'
       ? (hybridSeasonalOverride ?? hybridFlatOverride ?? null)
       : (hybridMonthlyOverride ?? hybridFlatOverride ?? null);
-    let pair = isHybrid && typeof override === 'number' && override > 0
-      ? { smallRate: override, bigRate: override }
+    const grnFallbackPair = !isHybrid && (grn.smallBagPrice != null || grn.bigBagPrice != null)
+      ? { smallRate: grn.smallBagPrice ?? grn.bigBagPrice ?? 0, bigRate: grn.bigBagPrice ?? grn.smallBagPrice ?? 0 }
+      : null;
+    const pair = isHybrid
+      ? (typeof override === 'number' && override > 0 ? { smallRate: override, bigRate: override } : null)
       : await resolveBoundaryExtensionPair({
         commodityId: grn.commodityId,
         period: p.period as ExtensionPeriod,
         snapshotDate,
         legacySingleRate: legacySingle,
+        fallbackPair: grnFallbackPair,
+        deductHamali: !isFirstEligible,
       });
-    if (!pair && (grn.smallBagPrice != null || grn.bigBagPrice != null)) {
-      const sR = grn.smallBagPrice ?? grn.bigBagPrice ?? 0;
-      const bR = grn.bigBagPrice ?? grn.smallBagPrice ?? 0;
-      if (sR > 0 || bR > 0) pair = { smallRate: sR, bigRate: bR };
-    }
     if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) continue;
 
     const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({

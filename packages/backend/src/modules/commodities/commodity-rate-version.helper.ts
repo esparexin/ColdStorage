@@ -149,30 +149,37 @@ export async function resolveBoundaryExtensionPair(input: {
   period: ExtensionPeriod;
   snapshotDate: Date;
   legacySingleRate: number | null;
+  fallbackPair?: { smallRate: number; bigRate: number } | null;
   isRatesInclusiveOfHamali?: boolean;
+  deductHamali?: boolean;
 }): Promise<{ smallRate: number; bigRate: number } | null> {
   const rentType: RentType = input.period === 'SEASON' ? 'Seasonal' : 'Monthly';
-  const [rateDoc, commodity] = await Promise.all([
+  const [rateDoc, seasonalDoc, commodity] = await Promise.all([
     CommodityRateModel.findOne({ commodityId: toEqId(input.commodityId), rentType, isActive: true })
       .lean<CommodityRateDoc>()
       .exec(),
+    rentType === 'Monthly'
+      ? CommodityRateModel.findOne({ commodityId: toEqId(input.commodityId), rentType: 'Seasonal', isActive: true })
+          .lean<CommodityRateDoc>()
+          .exec()
+      : Promise.resolve(null),
     CommodityModel.findOne({ id: toEqId(input.commodityId) }).lean().exec(),
   ]);
   const resolved = resolveCommodityRateAtDate(rateDoc, input.snapshotDate);
-  if (resolved) {
-    if (input.period === 'SEASON' && (input.isRatesInclusiveOfHamali ?? true) && commodity?.isHamaliApplicable) {
-      const boundaryHamali = resolved.hamaliRate ?? commodity.hamaliRate ?? 0;
-      if (boundaryHamali > 0) {
-        return {
-          smallRate: deriveNetStorageRate(resolved.smallRate, boundaryHamali),
-          bigRate: deriveNetStorageRate(resolved.bigRate, boundaryHamali),
-        };
-      }
-    }
-    return { smallRate: resolved.smallRate, bigRate: resolved.bigRate };
-  }
+  const seasonalResolved = seasonalDoc ? resolveCommodityRateAtDate(seasonalDoc, input.snapshotDate) : null;
+  const boundaryHamali = (input.deductHamali ?? true) && (input.isRatesInclusiveOfHamali ?? true) && commodity?.isHamaliApplicable
+    ? (resolved?.hamaliRate ?? seasonalResolved?.hamaliRate ?? commodity.hamaliRate ?? 0)
+    : 0;
+  const applyNet = (s: number, b: number) => boundaryHamali > 0
+    ? { smallRate: deriveNetStorageRate(s, boundaryHamali), bigRate: deriveNetStorageRate(b, boundaryHamali) }
+    : { smallRate: s, bigRate: b };
+
+  if (resolved) return applyNet(resolved.smallRate, resolved.bigRate);
   if (typeof input.legacySingleRate === 'number' && input.legacySingleRate > 0) {
-    return { smallRate: input.legacySingleRate, bigRate: input.legacySingleRate };
+    return applyNet(input.legacySingleRate, input.legacySingleRate);
+  }
+  if (input.fallbackPair && (input.fallbackPair.smallRate > 0 || input.fallbackPair.bigRate > 0)) {
+    return applyNet(input.fallbackPair.smallRate, input.fallbackPair.bigRate);
   }
   return null;
 }

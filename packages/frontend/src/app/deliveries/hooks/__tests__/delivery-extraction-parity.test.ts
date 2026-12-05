@@ -147,12 +147,18 @@ describe('deliveries extracted helpers characterization parity', () => {
       rentMonths: 2,
       totalRent: 400,
     });
+    expect(monthlyHybrid.rows).toHaveLength(2);
     expect(monthlyHybrid.rows[0]).toMatchObject({
-      title: 'Monthly Storage',
-      periodMeta: '2 cycles',
-      amount: 400,
+      title: 'Mar 2026',
+      periodMeta: '',
+      amount: 200,
     });
-    expect(monthlyHybrid.rows[0].details).toContain('20.00');
+    expect(monthlyHybrid.rows[0].details).toContain('20');
+    expect(monthlyHybrid.rows[1]).toMatchObject({
+      title: 'Apr 2026',
+      periodMeta: '',
+      amount: 200,
+    });
   });
 
   it('derives form validity, validates errors, and builds Hybrid submit payloads consistently', () => {

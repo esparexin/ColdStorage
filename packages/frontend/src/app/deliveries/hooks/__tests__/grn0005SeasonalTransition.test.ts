@@ -41,7 +41,7 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
     expect(rent).toBe(220);
   });
 
-  it('GRN 0005: transitions to Jan-Feb (2mo) + Mar-Dec Full Seasonal rent instead of 11 monthly cycles', () => {
+  it('GRN 0005: transitions to Jan + Feb + Mar-Dec net Seasonal rent with 1x Hamali (₹450)', () => {
     const rent = computeOutwardRentCharge({
       rentType: 'Monthly',
       bagCategory: 'Small & Big',
@@ -57,13 +57,14 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       hamaliRate: 25,
       hasSeasonalRates: true,
     });
-    // Jan-Feb = (1 * 45 + 1 * 65) * 2 = 220
-    // Season 2026 storage = 1 * 125 + 1 * 205 = 330
-    // Total Storage Rent = 550
-    expect(rent).toBe(550);
+    // Jan 2026 (1st eligible): 45 + 65 = 110
+    // Feb 2026 (net): 20 + 40 = 60
+    // Season 2026 (net): 100 + 180 = 280
+    // Total = 110 + 60 + 280 = 450
+    expect(rent).toBe(450);
   });
 
-  it('GRN 0005 breakdown rows: formats Jan-Feb combined + (2026) Mar - Dec seasonal rows', () => {
+  it('GRN 0005 breakdown rows: formats individual Jan 2026, Feb 2026, and (2026) Mar - Dec rows', () => {
     const breakdown = calculateOutwardSeasonalBreakdown({
       inwardDate,
       deliveryDate,
@@ -73,9 +74,9 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       monthlyRates,
       hamaliRate: 25,
     });
-    expect(breakdown.storageRent).toBe(550);
+    expect(breakdown.storageRent).toBe(450);
     expect(breakdown.hamaliAmount).toBe(0);
-    expect(breakdown.totalAmount).toBe(550);
+    expect(breakdown.totalAmount).toBe(450);
 
     const rows = formatSeasonalBreakdownRows({
       periods: breakdown.periods,
@@ -84,13 +85,15 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       hamaliRate: 25,
     });
 
-    expect(rows).toHaveLength(2);
-    expect(rows[0].title).toBe('(2026) Jan - Feb');
-    expect(rows[0].details).toContain('(2 months)');
-    expect(rows[0].amount).toBe(220);
+    expect(rows).toHaveLength(3);
+    expect(rows[0].title).toBe('Jan 2026');
+    expect(rows[0].amount).toBe(110);
 
-    expect(rows[1].title).toBe('(2026) Mar - Dec');
-    expect(rows[1].amount).toBe(330);
+    expect(rows[1].title).toBe('Feb 2026');
+    expect(rows[1].amount).toBe(60);
+
+    expect(rows[2].title).toBe('(2026) Mar - Dec');
+    expect(rows[2].amount).toBe(280);
   });
 
   it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb + Mar-Dec Seasonal', () => {
@@ -128,8 +131,9 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       hamaliRate: 25,
       hasSeasonalRates: true,
     });
-    // Jan-Feb (agreed monthly rates): (2*55 + 2*75) * 2 = 260 * 2 = 520
-    // Mar-Dec (seasonal rates): 2*125 + 2*205 = 660
-    expect(rent).toBe(1180);
+    // Jan (agreed inclusive): 2*55 + 2*75 = 260
+    // Feb (net): 2*(55-25) + 2*(75-25) = 160
+    // Mar-Dec (net): 2*(125-25) + 2*(205-25) = 560
+    expect(rent).toBe(980);
   });
 });

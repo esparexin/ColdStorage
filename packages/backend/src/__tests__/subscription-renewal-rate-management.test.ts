@@ -48,7 +48,7 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
     ]);
   });
 
-  it('prices Source GRN 0007 (6S, agreed Hamali ₹25, Monthly ₹30/S & ₹45/B) at exact ₹960 across approved periods', async () => {
+  it('prices Source GRN 0007 (6S, agreed Hamali ₹25, Monthly ₹30/S & ₹45/B) at exact ₹660 across approved periods', async () => {
     await commodityService.updateCommodity(commodityId, { hamaliRate: 25, effectiveFrom: new Date('2025-04-02') });
     const { grn } = await createGrn(facilityId, {
       grnNumber: '0007-SRR', date: new Date('2025-04-03'), customerId, commodityId,
@@ -65,10 +65,10 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
     const del = await createDeliveryWithRetry(facilityId, {
       grnId: grn.id, date: new Date('2026-02-15'), smallBags: 6, bigBags: 0,
     }, userId);
-    expect(del.delivery.rentCharge).toBe(960);
+    expect(del.delivery.rentCharge).toBe(660);
     expect(del.delivery.billedHamaliAmount).toBe(150);
-    expect(del.delivery.billedNetRentAmount).toBe(810);
-    expect((await rentService.getRentSummary(facilityId, grn.id)).totalDue).toBe(960);
+    expect(del.delivery.billedNetRentAmount).toBe(510);
+    expect((await rentService.getRentSummary(facilityId, grn.id)).totalDue).toBe(660);
   });
 
   it('uses Seasonal & Monthly boundary-effective rates for delayed billing across rate increases and decreases without duplicate Hamali', async () => {
@@ -90,29 +90,29 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
       { commodityId, rentType: 'Monthly', smallRate: 40, bigRate: 55, effectiveFrom: new Date('2026-02-01') },
     ]);
 
-    // 2026-05-01 (AFTER 2026-03-01 S2 boundary, BEFORE delayed billing): decrease Seasonal 90/140, Monthly 25/40, Hamali 15
+    // 2026-05-01 (AFTER 2026-03-01 S2 boundary, BEFORE delayed billing): decrease Hamali to 15 then Seasonal 90/140, Monthly 25/40
+    await commodityService.updateCommodity(commodityId, { hamaliRate: 15, effectiveFrom: new Date('2026-05-01') });
     await commodityRateService.upsertRateBatch(commodityId, [
       { commodityId, rentType: 'Seasonal', smallRate: 90, bigRate: 140, effectiveFrom: new Date('2026-05-01') },
       { commodityId, rentType: 'Monthly', smallRate: 25, bigRate: 40, effectiveFrom: new Date('2026-05-01') },
     ]);
-    await commodityService.updateCommodity(commodityId, { hamaliRate: 15, effectiveFrom: new Date('2026-05-01') });
 
-    // 1. Delayed RentExtension finalization honors exact boundary dates
+    // 1. Delayed RentExtension finalization honors exact boundary dates (subsequent renewals deduct boundary Hamali)
     const janExt = await rentExtensionService.finalizeExtension(facilityId, { grnId: extGrn.id, seasonYear: 2025, period: 'JANUARY' }, userId);
     const febExt = await rentExtensionService.finalizeExtension(facilityId, { grnId: extGrn.id, seasonYear: 2025, period: 'FEBRUARY' }, userId);
     const s2Ext = await rentExtensionService.finalizeExtension(facilityId, { grnId: extGrn.id, seasonYear: 2026, period: 'SEASON' }, userId);
-    expect(janExt.finalAmount).toBe(300); // 10 * 30 (2026-01-01 rate)
-    expect(febExt.finalAmount).toBe(400); // 10 * 40 (2026-02-01 rate)
-    expect(s2Ext.finalAmount).toBe(950); // 10 * (120 - 25) (2026-03-01 rate, NOT live ₹90 or ₹100 S1, zero extra Hamali)
+    expect(janExt.finalAmount).toBe(100); // 10 * (30 - 20)
+    expect(febExt.finalAmount).toBe(150); // 10 * (40 - 25)
+    expect(s2Ext.finalAmount).toBe(950); // 10 * (120 - 25)
     expect(await RentExtensionModel.countDocuments({ grnId: extGrn.id })).toBe(3);
 
-    // 2. Delayed full outward delivery on 2026-06-01 uses identical boundary rates: S1(1000) + Jan(300) + Feb(400) + S2(950) = 2650
+    // 2. Delayed full outward delivery on 2026-06-01 uses identical boundary rates: S1(1000) + Jan(100) + Feb(150) + S2(950) = 2200
     const delayedDel = await createDeliveryWithRetry(facilityId, {
       grnId: outGrn.id, date: new Date('2026-06-01'), smallBags: 10, bigBags: 0,
     }, userId);
-    expect(delayedDel.delivery.rentCharge).toBe(2650);
+    expect(delayedDel.delivery.rentCharge).toBe(2200);
     expect(delayedDel.delivery.billedHamaliAmount).toBe(200);
-    expect(delayedDel.delivery.billedNetRentAmount).toBe(2450);
+    expect(delayedDel.delivery.billedNetRentAmount).toBe(2000);
 
     // 3. New Direct Inward on 2026-06-01 captures latest persisted controller rate ₹90/₹140 and Hamali ₹15
     const { grn: freshInward } = await createGrn(facilityId, {
@@ -155,6 +155,7 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
       grnId: mGrn.id, date: new Date('2026-07-05'), smallBags: 10, bigBags: 5,
     }, userId);
     const challan = await DeliveryChallanModel.findOne({ id: del.delivery.id }).lean();
-    expect(challan?.rentCharge).toBe(2325);
+    // Apr (525 inclusive) + May (375 net) + Jun (375 net) + Jul (150 net) = 1425
+    expect(challan?.rentCharge).toBe(1425);
   });
 });

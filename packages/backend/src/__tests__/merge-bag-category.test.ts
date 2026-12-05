@@ -158,7 +158,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     const res = await postMerge({
       targetGrnId: target, sourceGrnIds: [source], movementDate: new Date(),
       remarks: 'Mixed confirmed merge', sourceBagCategory: 'Mixed',
-      sourceQuantity: 50, sourceMonthlyBagPrice: 10,
+      sourceQuantity: 50, sourceSeasonalBagPrice: 10, sourceMonthlyBagPrice: 10,
     });
     expect(res.status).toBe(200);
     expect(res.body.movement.smallBagsMoved + res.body.movement.bigBagsMoved).toBe(50);
@@ -222,6 +222,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
         sourceBagCategory: 'Hybrid',
         sourceQuantity: 40,
         sourceSeasonalBagPrice: 120,
+        sourceMonthlyBagPrice: 40,
         paymentDecision: 'AGREED_PENDING',
       });
     expect(res.status).toBe(200);

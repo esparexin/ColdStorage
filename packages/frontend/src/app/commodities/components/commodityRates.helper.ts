@@ -1,4 +1,4 @@
-import type { Commodity, CommodityRate, CommodityRentType } from '@cold-storage/contracts';
+import { validateSubscriptionRateAboveHamali, type Commodity, type CommodityRate, type CommodityRentType } from '@cold-storage/contracts';
 
 export interface CommodityRatesFormState {
   seasonalSmall: number | '';
@@ -61,8 +61,9 @@ function checkRate(value: number | '', label: string, errors: Record<string, str
     errors[key] = `${label} must be greater than zero`;
   } else if (value > 100000) {
     errors[key] = `${label} cannot exceed ₹100,000`;
-  } else if (typeof hamaliRate === 'number' && hamaliRate > 0 && value <= hamaliRate) {
-    errors[key] = `${label} must exceed the Hamali rate of ₹${hamaliRate}/bag`;
+  } else {
+    const err = validateSubscriptionRateAboveHamali(value, hamaliRate, label);
+    if (err) errors[key] = err;
   }
 }
 
@@ -70,8 +71,8 @@ export function validateRatesForm(state: CommodityRatesFormState, hamaliRate?: n
   const errors: Record<string, string> = {};
   checkRate(state.seasonalSmall, 'Seasonal small-bag rate', errors, 'seasonalSmall', hamaliRate);
   checkRate(state.seasonalBig, 'Seasonal big-bag rate', errors, 'seasonalBig', hamaliRate);
-  checkRate(state.monthlySmall, 'Monthly small-bag rate', errors, 'monthlySmall');
-  checkRate(state.monthlyBig, 'Monthly big-bag rate', errors, 'monthlyBig');
+  checkRate(state.monthlySmall, 'Monthly small-bag rate', errors, 'monthlySmall', hamaliRate);
+  checkRate(state.monthlyBig, 'Monthly big-bag rate', errors, 'monthlyBig', hamaliRate);
   return errors;
 }
 

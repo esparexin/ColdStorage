@@ -95,7 +95,7 @@ async function executeDeliveryTransaction(
       });
       const {
         isHybrid, finalSmall, finalBig, withdrawnTotal, expectedRentCharge,
-        available, hasUnclassifiedGenesis, hamaliIncludedInExpectedRent,
+        available, hasUnclassifiedGenesis, hamaliIncludedInExpectedRent, hamaliAlreadySettled,
       } = plan;
 
       if (input.rentCharge != null && input.rentCharge >= 0) {
@@ -107,7 +107,7 @@ async function executeDeliveryTransaction(
       }
       // Internal first-season Hamali share joins the delivery rent charge (R1/R2).
       const { share: hamaliShare } = await resolveFirstSeasonOutwardShare({
-        facilityId, grn, withdrawnTotal, expectedRentCharge, hamaliIncludedInExpectedRent, session,
+        facilityId, grn, withdrawnTotal, expectedRentCharge, hamaliIncludedInExpectedRent, hamaliAlreadySettled, session,
       });
       const deliveryRentCharge = Number((expectedRentCharge + hamaliShare).toFixed(2));
       // The full obligation input (W2): the gate cannot resolve a correct

@@ -50,10 +50,11 @@ export function calculateRentAmount(input: RentalCalculationInput): number {
   const months = isSeasonal ? 1 : Math.max(1, input.rentMonths ?? 1);
 
   if (input.bagType === 'Hybrid' || isHybridBagCategory(input.bagCategory)) {
-    const hybridRate = input.bagPrice ?? input.smallBagPrice ?? input.bigBagPrice ?? 0;
+    const hybridRate = input.bagPrice ?? 0;
     if (typeof hybridRate === 'number' && hybridRate > 0) {
       return Number((input.bags * hybridRate * months).toFixed(2));
     }
+    return Number((input.rentAmount ?? 0).toFixed(2));
   }
 
   const sRate = input.smallBagPrice ?? input.bagPrice ?? 0;

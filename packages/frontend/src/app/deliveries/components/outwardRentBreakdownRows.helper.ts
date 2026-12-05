@@ -1,5 +1,4 @@
 import {
-  calculate3MAdditionalMonths,
   calculateOutwardSeasonalBreakdown,
   isHybridBagCategory,
   resolveDiscriminatedOutwardRates,
@@ -12,6 +11,7 @@ import {
 } from '@cold-storage/contracts';
 import {
   appendHamaliRowIfNeeded,
+  buildNonSeasonalPeriodRows,
   formatSeasonalBreakdownRows,
   type RentBreakdownItem,
 } from './outwardRentBreakdown.helper';
@@ -105,7 +105,6 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   const isSeasonal3M = rentType === 'Seasonal_3M';
   const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagCategory);
   const totalWithdrawing = smallBags + bigBags;
-  const extra3MMonths = isSeasonal3M && inwardDate ? calculate3MAdditionalMonths(inwardDate, deliveryDate) : 0;
 
   const discriminatedPricing: DiscriminatedOutwardPricing = isHybrid
     ? {
@@ -168,70 +167,29 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
       totalWithdrawing,
       hamaliRate: seasonalBreakdown.hamaliAmount > 0 ? hamaliRate : 0,
       livePeriodLabel,
+      includeAdditionalHamaliRow: seasonalBreakdown.hamaliAmount > 0,
     });
     netStorageRent = seasonalBreakdown.netStorageRent ?? seasonalBreakdown.totalRent;
     additionalHamaliAmount = seasonalBreakdown.hamaliAmount;
     hamaliAmount = Number(((seasonalBreakdown.includedHamaliAmount ?? 0) + seasonalBreakdown.hamaliAmount).toFixed(2));
     totalAmount = seasonalBreakdown.totalAmount;
   } else {
-    const activeRates = isSeasonal || isSeasonal3M ? resolved.effectiveSeasonalRates : resolved.effectiveMonthlyRates;
-    let detailsFormula = '';
-    if (isHybrid) {
-      const seasonalPerBag =
-        typeof seasonalBagPrice === 'number' && seasonalBagPrice > 0
-          ? seasonalBagPrice
-          : typeof bagPrice === 'number' && bagPrice > 0
-            ? bagPrice
-            : activeRates.small;
-      const monthlyPerBag =
-        typeof monthlyBagPrice === 'number' && monthlyBagPrice > 0
-          ? monthlyBagPrice
-          : typeof bagPrice === 'number' && bagPrice > 0
-            ? bagPrice
-            : resolved.effectiveMonthlyRates.small;
-      if (isSeasonal3M && extra3MMonths > 0) {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(seasonalPerBag).toFixed(2)} (3-mo) + ${extra3MMonths} mo × ₹${Number(monthlyPerBag).toFixed(2)}`;
-      } else if (isSeasonal3M) {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(seasonalPerBag).toFixed(2)} (3-mo season total)`;
-      } else if (isSeasonal) {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(seasonalPerBag).toFixed(2)}`;
-      } else {
-        detailsFormula = `${totalWithdrawing} Bags × ₹${Number(monthlyPerBag).toFixed(2)}`;
-      }
-    } else {
-      detailsFormula =
-        smallBags > 0 && bigBags > 0
-          ? `${smallBags} Small × ₹${activeRates.small} (₹${(smallBags * activeRates.small).toLocaleString('en-IN')}) + ${bigBags} Big × ₹${activeRates.big} (₹${(bigBags * activeRates.big).toLocaleString('en-IN')})`
-          : smallBags > 0
-            ? `${smallBags} Small × ₹${activeRates.small} (₹${(smallBags * activeRates.small).toLocaleString('en-IN')})`
-            : `${bigBags} Big × ₹${activeRates.big} (₹${(bigBags * activeRates.big).toLocaleString('en-IN')})`;
-    }
-
+    const { rows: periodRows, derivedTotal } = buildNonSeasonalPeriodRows({
+      isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths,
+      totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, resolved,
+    });
     const billing = resolveInclusiveBillingBreakdown({
-      grossRentTotal: totalRent,
+      grossRentTotal: derivedTotal,
       bags: totalWithdrawing,
       hamaliRate,
-      hasBilledStoragePeriod: totalRent > 0,
+      hasBilledStoragePeriod: derivedTotal > 0,
       isRatesInclusiveOfHamali,
     });
     netStorageRent = billing.netStorageRent;
     additionalHamaliAmount = billing.additionalHamaliAmount;
     hamaliAmount = billing.inwardHamaliAmount;
     totalAmount = billing.totalAmount;
-
-    rows = appendHamaliRowIfNeeded(
-      [
-        {
-          id: 'single-period',
-          title: isSeasonal ? 'Seasonal Storage' : isSeasonal3M ? 'Seasonal (3 Months) Storage' : 'Monthly Storage',
-          periodMeta: isSeasonal || isSeasonal3M ? '' : `${rentMonths ?? 1} cycle${(rentMonths ?? 1) === 1 ? '' : 's'}`,
-          details: `${detailsFormula}${isSeasonal || isSeasonal3M ? '' : ` × ${rentMonths ?? 1} mo`}`,
-          amount: totalRent,
-        },
-      ],
-      totalWithdrawing,
-      additionalHamaliAmount > 0 ? hamaliRate : 0,
-    );
+    rows = appendHamaliRowIfNeeded(periodRows, totalWithdrawing, additionalHamaliAmount > 0 ? hamaliRate : 0);
   }
 
   const state: OutwardBreakdownState = { storageRent, netStorageRent, hamaliAmount, additionalHamaliAmount, totalAmount, rows };

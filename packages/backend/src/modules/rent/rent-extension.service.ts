@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
-  resolvePeriodEffectiveRate,
   deriveBagPrice,
+  extensionPeriodKey,
   extensionSnapshotDate,
   resolveExtensionFinalAmount,
+  resolvePeriodEffectiveRate,
+  resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
   type ExtensionPeriod,
   type FinalizeExtensionInput,
@@ -90,6 +92,9 @@ export class RentExtensionService {
 
         // Period pair: controller rate for the period kind, else the legacy
         // single rate on both sides. S+B snapshots keep their split via SSOT.
+        const firstEligibleKey = resolveSeasonalElapsedPeriods(grn.date, snapshotDate)[0]?.key;
+        const periodKey = extensionPeriodKey(input.seasonYear, input.period);
+        const isFirstEligible = (grn.hamaliAmount ?? 1) !== 0 && firstEligibleKey != null && periodKey === firstEligibleKey;
         const legacySingle =
           grn.bagPrice ??
           deriveBagPrice({
@@ -105,6 +110,7 @@ export class RentExtensionService {
           period: input.period,
           snapshotDate,
           legacySingleRate: legacySingle,
+          deductHamali: !isFirstEligible,
         });
         if (!pair) {
           throw new Error(

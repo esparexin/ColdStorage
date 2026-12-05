@@ -2,9 +2,10 @@ import { isHybridBagCategory, type BagType } from './bags.js';
 import type { RentType } from './grn-rent.js';
 import { calculateHamaliAmount, deriveNetStorageRate } from './hamali.js';
 import { resolveUncompletedPeriodKeys } from './merge-periods.js';
+import { calculateBoundaryMonthlySubscription } from './monthly-boundary-pricing.js';
 import { calculateMonthlyElapsedCycles, calculateRentAmount, deriveBagPrice } from './pricing.js';
 import { seasonYearForInwardDate } from './rent-extension.js';
-import { calculateOutwardSeasonalBreakdown } from './seasonal-periods.js';
+import { calculateOutwardSeasonalBreakdown, resolveSeasonalElapsedPeriods } from './seasonal-periods.js';
 
 export interface RepackPriorStockBillSummary {
   amount: number;
@@ -49,27 +50,41 @@ export function computeRepackPriorStockBill(params: ComputeRepackPriorStockBillI
     if (completedMonths === 0) {
       hamaliAmt = unbilledCap;
     } else {
-      const completedInclusive = calculateRentAmount({
-        rentType: 'Monthly', bags: oldTotalBags, bagType, smallBags: effSmall, bigBags: effBig,
-        bagPrice: isHybrid ? monthlyRates.small : (bagPrice ?? undefined),
-        smallBagPrice: smallBagPrice ?? monthlyRates.small, bigBagPrice: bigBagPrice ?? monthlyRates.big,
-        rentMonths: completedMonths,
+      const fullHamali = hamaliForOld > 0 ? calculateHamaliAmount(oldTotalBags, hamaliForOld) : 0;
+      const hamaliDone = hamaliAlreadyZero || (fullHamali > 0 && Math.max(0, Number(alreadyBilledHamali ?? 0)) >= fullHamali);
+      const { totalRent: completedInclusive } = calculateBoundaryMonthlySubscription({
+        inwardDate, deliveryDate: movementDate, cycleCountOverride: completedMonths,
+        bagType, bagCategory: isHybrid ? 'Hybrid' : undefined,
+        smallBags: effSmall, bigBags: effBig, totalBags: oldTotalBags,
+        cycle0Rates: {
+          small: smallBagPrice ?? monthlyRates.small,
+          big: bigBagPrice ?? monthlyRates.big,
+          single: isHybrid ? monthlyRates.small : (bagPrice ?? undefined),
+        },
+        hamaliRate: hamaliForOld,
+        hamaliAlreadySettled: hamaliDone,
       });
-      const fullIncludedHamali = hamaliForOld > 0 ? Math.min(completedInclusive, calculateHamaliAmount(oldTotalBags, hamaliForOld)) : 0;
-      hamaliAmt = Math.min(fullIncludedHamali, unbilledCap);
-      completedNetRent = Number(Math.max(0, completedInclusive - fullIncludedHamali).toFixed(2));
+      if (hamaliDone) {
+        hamaliAmt = 0;
+        completedNetRent = completedInclusive;
+      } else {
+        const fullIncludedHamali = hamaliForOld > 0 ? Math.min(completedInclusive, fullHamali) : 0;
+        hamaliAmt = Math.min(fullIncludedHamali, unbilledCap);
+        completedNetRent = Number(Math.max(0, completedInclusive - fullIncludedHamali).toFixed(2));
+      }
     }
   } else {
     const uncompletedKeys = resolveUncompletedPeriodKeys(inwardDate, movementDate);
+    const originPeriodKey = resolveSeasonalElapsedPeriods(inwardDate, movementDate)[0]?.key ?? `SEASON_${seasonYearForInwardDate(inwardDate)}`;
     const breakdown = calculateOutwardSeasonalBreakdown({
       inwardDate, deliveryDate: movementDate, smallBags: effSmall, bigBags: effBig,
-      seasonalRates, monthlyRates, excludePeriodKeys: Array.from(new Set([...excludePeriodKeys, ...uncompletedKeys])), hamaliRate: hamaliForOld,
+      seasonalRates, monthlyRates, excludePeriodKeys: Array.from(new Set([...excludePeriodKeys, ...uncompletedKeys])),
+      hamaliRate: hamaliForOld, hamaliAlreadySettled: hamaliAlreadyZero,
     });
-    const originSeasonKey = `SEASON_${seasonYearForInwardDate(inwardDate)}`;
     completedNetRent = breakdown.netStorageRent ?? 0;
-    if (breakdown.periods.some((p) => p.periodKey === originSeasonKey)) {
+    if (breakdown.periods.some((p) => p.periodKey === originPeriodKey)) {
       hamaliAmt = Math.min(unbilledCap, Math.max(0, (breakdown.includedHamaliAmount ?? 0) + breakdown.hamaliAmount));
-    } else if (!excludePeriodKeys.includes(originSeasonKey) && uncompletedKeys.includes(originSeasonKey)) {
+    } else if (!excludePeriodKeys.includes(originPeriodKey) && uncompletedKeys.includes(originPeriodKey)) {
       hamaliAmt = unbilledCap;
     } else {
       hamaliAmt = breakdown.periods.length > 0 ? Math.min(unbilledCap, breakdown.hamaliAmount) : 0;
@@ -146,7 +161,7 @@ export function computeRepackedProspectiveRent(
   const hybridRate = rentType === 'Monthly'
     ? (repackMonthlyBagPrice ?? repackBagPrice ?? repackSeasonalBagPrice ?? bagPrice)
     : (repackSeasonalBagPrice ?? repackBagPrice ?? repackMonthlyBagPrice ?? bagPrice);
-  const fallbackHybridRate = hybridRate ?? (fallbackRates ? (fallbackRates.smallRate > 0 ? fallbackRates.smallRate : fallbackRates.bigRate) : null);
+  const fallbackHybridRate = hybridRate ?? null;
 
   const resolvedSmall = smallBagPrice ?? fallbackRates?.smallRate ?? null;
   const resolvedBig = bigBagPrice ?? fallbackRates?.bigRate ?? null;

@@ -108,7 +108,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(res.body.movement.hamaliBags).toBe(135);
     expect(res.body.movement.hamaliCharge).toBe(1350);
 
-    // 2. Target GRN completed pre-merge periods finalized: Jan 2026 + Feb 2026 on 50 bags (20S+30B = 20*30 + 30*40 = 1800/mo)
+    // 2. Target GRN completed pre-merge periods finalized: Jan 2026 (first eligible inclusive = 1800) + Feb 2026 (net of ₹10 hamali = 1300)
     const targetExtensions = await RentExtensionModel.find({ facilityId, grnId: targetGrnId })
       .sort({ period: 1 })
       .lean()
@@ -118,16 +118,18 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
       'FEBRUARY_2025',
       'JANUARY_2025',
     ]);
-    for (const ext of targetExtensions) {
-      expect(ext.snapshotBags).toBe(50);
-      expect(ext.finalAmount).toBe(1800);
-    }
+    const janExt = targetExtensions.find((e) => e.period === 'JANUARY');
+    const febExt = targetExtensions.find((e) => e.period === 'FEBRUARY');
+    expect(janExt?.snapshotBags).toBe(50);
+    expect(janExt?.finalAmount).toBe(1800);
+    expect(febExt?.snapshotBags).toBe(50);
+    expect(febExt?.finalAmount).toBe(1300);
 
-    // 3. Source GRN del-mrg- bill uses inclusive SSOT (first season inclusive + renewal net + extensions):
-    // Kalyan Jan-Feb 2024 (7000) + Season 2024 (12500, inclusive of 1000 hamali) + Jan-Feb 2025 (7000) + Season 2025 Net (11500) + Jan-Feb 2026 (7000) = 45000 (44000 net + 1000 hamali)
+    // 3. Source GRN del-mrg- bill uses First Eligible Subscription SSOT (first period inclusive + subsequent renewals net):
+    // Jan 2024 (3500) + Feb 2024 Net (2500) + Season 2024 Net (11500) + Jan-Feb 2025 Net (5000) + Season 2025 Net (11500) + Jan-Feb 2026 Net (5000) = 39000 (38000 net + 1000 hamali)
     const mrgChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: sourceGrnId, id: /^del-mrg-/ }).lean().exec();
     expect(mrgChallan).not.toBeNull();
-    expect(mrgChallan?.rentCharge).toBe(45000);
+    expect(mrgChallan?.rentCharge).toBe(39000);
 
     // 4. Target repacking bill del-rpk- charges 135 * 10 = 1350
     const rpkChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: targetGrnId, id: /^del-rpk-/ }).lean().exec();
@@ -219,8 +221,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     const targetExts = await RentExtensionModel.find({ facilityId, grnId: targetGrnId }).lean().exec();
     const byKey = new Map(targetExts.map((e) => [`${e.period}_${e.seasonYear}`, e.finalAmount]));
     expect(byKey.get('SEASON_2025')).toBe(6500);
-    expect(byKey.get('JANUARY_2025')).toBe(1800);
-    expect(byKey.get('FEBRUARY_2025')).toBe(1800);
+    expect(byKey.get('JANUARY_2025')).toBe(1300);
+    expect(byKey.get('FEBRUARY_2025')).toBe(1300);
 
     // Monthly-to-Seasonal transitioned Target GRN (Jan 2026 Monthly merged in Dec 2026) finalizes Feb 2026
     const monthlyTargetId = await seedGrn({

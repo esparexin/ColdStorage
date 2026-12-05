@@ -8,6 +8,7 @@ import {
   resolveCompletedMergePeriods,
   resolveEffectiveGrnRentType,
   resolvePeriodEffectiveRate,
+  resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
   toExcludedPeriodKeys,
   type BagType,
@@ -18,6 +19,7 @@ import {
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
 import { commodityRateService } from '../../commodities/commodity-rate.service.js';
+import { resolveBoundaryExtensionPair } from '../../commodities/commodity-rate-version.helper.js';
 import { resolveEffectiveHamaliRate, resolvePriorLifecycleBillingState } from '../../common/hamali-resolution.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
 import { resolveTargetOldBagsBill, type TargetOldBagsBillSummary } from '../target-prior-stock-bill.helper.js';
@@ -73,14 +75,16 @@ export async function finalizeTargetCompletedMergePeriods(
     const { completedPeriods } = resolveCompletedMergePeriods({
       inwardDate: targetGrn.date, movementDate: moveDate, billedExtensionKeys: billedKeys,
     });
+    const firstEligibleKey = resolveSeasonalElapsedPeriods(targetGrn.date, moveDate)[0]?.key;
     const originSeason = seasonYearForInwardDate(targetGrn.date);
-    const legacySingle =
-      targetGrn.bagPrice ??
-      deriveBagPrice({
-        rentType: effectiveTargetRentType, bags: targetGrn.bags, bagPrice: targetGrn.bagPrice,
-        rentMonths: targetGrn.rentMonths ?? null, rentAmount: targetGrn.rentAmount,
-      }) ??
-      null;
+    const legacySingle = isTargetHybrid
+      ? null
+      : (targetGrn.bagPrice ??
+        deriveBagPrice({
+          rentType: effectiveTargetRentType, bags: targetGrn.bags, bagPrice: targetGrn.bagPrice,
+          rentMonths: targetGrn.rentMonths ?? null, rentAmount: targetGrn.rentAmount,
+        }) ??
+        null);
 
     for (const p of completedPeriods) {
       if (existing.some((e) => e.seasonYear === p.seasonYear && e.period === p.period)) continue;
@@ -101,19 +105,24 @@ export async function finalizeTargetCompletedMergePeriods(
         continue;
       }
 
+      const isFirstEligible = firstEligibleKey != null && p.key === firstEligibleKey;
       const overrideRate =
         p.period === 'SEASON'
           ? (input.targetSeasonalBagPrice ?? input.targetBagPrice ?? null)
           : (input.targetMonthlyBagPrice ?? input.targetBagPrice ?? null);
-      let pair: { smallRate: number; bigRate: number } | null =
-        isTargetHybrid && typeof overrideRate === 'number' && overrideRate > 0
-          ? { smallRate: overrideRate, bigRate: overrideRate }
-          : await commodityRateService.resolvePeriodPair(targetGrn.commodityId, p.period, legacySingle);
-      if (!pair && (targetGrn.smallBagPrice != null || targetGrn.bigBagPrice != null)) {
-        const sR = targetGrn.smallBagPrice ?? targetGrn.bigBagPrice ?? 0;
-        const bR = targetGrn.bigBagPrice ?? targetGrn.smallBagPrice ?? 0;
-        if (sR > 0 || bR > 0) pair = { smallRate: sR, bigRate: bR };
-      }
+      const grnFallbackPair = !isTargetHybrid && (targetGrn.smallBagPrice != null || targetGrn.bigBagPrice != null)
+        ? { smallRate: targetGrn.smallBagPrice ?? targetGrn.bigBagPrice ?? 0, bigRate: targetGrn.bigBagPrice ?? targetGrn.smallBagPrice ?? 0 }
+        : null;
+      const pair: { smallRate: number; bigRate: number } | null = isTargetHybrid
+        ? (typeof overrideRate === 'number' && overrideRate > 0 ? { smallRate: overrideRate, bigRate: overrideRate } : null)
+        : await resolveBoundaryExtensionPair({
+            commodityId: targetGrn.commodityId,
+            period: p.period as ExtensionPeriod,
+            snapshotDate: extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod),
+            legacySingleRate: legacySingle,
+            fallbackPair: grnFallbackPair,
+            deductHamali: !isFirstEligible,
+          });
       if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) continue;
 
       const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({

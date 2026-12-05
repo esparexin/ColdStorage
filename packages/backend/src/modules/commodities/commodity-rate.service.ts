@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   calculateRentAmount,
   resolveControllerRentType,
+  validateSubscriptionRateAboveHamali,
   type BagType,
   type CommodityRate,
   type RentType,
@@ -52,11 +53,12 @@ export class CommodityRateService {
       throw new Error(`Commodity '${input.commodityId}' not found`);
     }
 
-    // Rent-vs-Hamali policy: when Hamali handling is enabled with a positive
-    // rate, per-bag Seasonal rent rates must exceed it. Historical GRN obligations and
-    // payments are never repriced by this check.
+    // Rent-vs-Hamali policy: when Hamali handling is enabled with a positive rate,
+    // all subscription rates (Seasonal & Monthly) must strictly exceed it.
     const hamaliRate = commodity.isHamaliApplicable ? (commodity.hamaliRate ?? 0) : 0;
-    if (input.rentType === 'Seasonal' && hamaliRate > 0 && (input.smallRate <= hamaliRate || input.bigRate <= hamaliRate)) {
+    const smallErr = validateSubscriptionRateAboveHamali(input.smallRate, hamaliRate, `Submitted ${input.rentType} small rate`);
+    const bigErr = validateSubscriptionRateAboveHamali(input.bigRate, hamaliRate, `Submitted ${input.rentType} big rate`);
+    if (smallErr || bigErr) {
       throw new Error(
         `Submitted ${input.rentType} rates (Small ₹${input.smallRate}, Big ₹${input.bigRate}) must exceed the Hamali rate of ₹${hamaliRate}/bag for commodity '${commodity.name}'`,
       );
@@ -223,7 +225,10 @@ export class CommodityRateService {
     if (!commodity) throw new Error(`Commodity '${commodityId}' not found`);
     const hamaliRate = commodity.isHamaliApplicable ? (commodity.hamaliRate ?? 0) : 0;
     for (const r of rows) {
-      if (r.rentType === 'Seasonal' && hamaliRate > 0 && (r.smallRate <= hamaliRate || r.bigRate <= hamaliRate)) {
+      if (
+        validateSubscriptionRateAboveHamali(r.smallRate, hamaliRate) ||
+        validateSubscriptionRateAboveHamali(r.bigRate, hamaliRate)
+      ) {
         throw new Error(`Submitted ${r.rentType} rates must exceed Hamali ₹${hamaliRate}/bag`);
       }
     }

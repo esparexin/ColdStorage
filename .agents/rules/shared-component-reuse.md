@@ -31,6 +31,6 @@ Always reuse and extend the existing shared component when necessary, maintainin
    - When extending capabilities (e.g. adding `deliveryId` or `gpNumber` to payment flows), update the shared contracts in `packages/contracts/src/` first.
    - Frontend and backend must consume the same shared types and Zod schemas directly. Local interface re-declarations or parallel types are strictly forbidden.
 
-4. **Extension Pairing Rule**:
-   - Post-season extensions (January and February) must always be formatted/displayed paired as `Jan - Feb (2 months)` in all bills, cash memos, and breakdowns.
+4. **Individual Monthly Extensions Presentation**:
+   - Post-season monthly extensions (`JANUARY`, `FEBRUARY`) and monthly subscription cycles must display as individual monthly rows (`Jan <year>`, `Feb <year>`) via `outwardRentBreakdown.helper.ts`, `outwardRentBreakdownRows.helper.ts`, and `rentBillingCharges.helper.ts`.
 

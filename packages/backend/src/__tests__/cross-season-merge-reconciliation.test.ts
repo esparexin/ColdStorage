@@ -70,13 +70,13 @@ describe('Cross-Season Merge — Seasonal Rent Reconciliation (GRN 0032 to 0033)
       smallBagPrice: 200, bigBagPrice: 200, bagPrice: 200,
     });
 
-    // Merge on 16 October 2026 under inclusive SSOT:
+    // Merge on 16 October 2026 under inclusive First Eligible Subscription SSOT:
     // - Season 2024: ₹200 (inclusive of ₹20 hamali; net ₹180)
-    // - Jan-Feb 2025: ₹120 (2 * 60)
+    // - Jan-Feb 2025: ₹80 (2 * (60 - 20) net)
     // - Season 2025 (renewal): ₹180 (200 - 20 hamali)
-    // - Jan-Feb 2026: ₹120 (2 * 60)
+    // - Jan-Feb 2026: ₹80 (2 * (60 - 20) net)
     // - Season 2026: EXCLUDED (surviving target collects Season 2026)
-    // Total source obligation = ₹620 (Net storage ₹600 + Inward Hamali ₹20)
+    // Total source obligation = ₹540 (Net storage ₹520 + Inward Hamali ₹20)
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/merge`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -95,7 +95,7 @@ describe('Cross-Season Merge — Seasonal Rent Reconciliation (GRN 0032 to 0033)
 
     const closedSource = await GrnModel.findOne({ id: sourceGrnId }).lean().exec();
     expect(closedSource?.status).toBe('CLOSED');
-    expect(closedSource?.remarks).toContain('Rent Obligation ₹600, Paid ₹0, Pending ₹620');
+    expect(closedSource?.remarks).toContain('Rent Obligation ₹520, Paid ₹0, Pending ₹540');
 
     // Repeated merge attempts on closed source GRN are rejected
     const retryRes = await request(app)

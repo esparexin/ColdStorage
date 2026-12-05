@@ -56,11 +56,11 @@ export async function loadGrnDeliveryContext(params: {
   facilityId: string;
   targetId: string;
   matched?: Grn;
-  isHybridGrn: boolean;
-  grnPrice: number | '';
+  isHybridGrn?: boolean;
+  grnPrice?: number | '';
   refreshRentGate: (facilityId: string, grnId: string) => Promise<unknown>;
 }): Promise<LoadedGrnDeliveryContext> {
-  const { facilityId, targetId, matched, isHybridGrn, grnPrice, refreshRentGate } = params;
+  const { facilityId, targetId, matched, refreshRentGate } = params;
   const commodityId = matched?.commodityId;
   const [invRes, , rateRes] = await Promise.all([
     requestWithAuth(
@@ -116,15 +116,12 @@ export async function loadGrnDeliveryContext(params: {
     if (s) {
       seasonalRateDoc = s;
       seasonalCommodityRates = { small: s.smallRate, big: s.bigRate };
-      if (isHybridGrn && grnPrice === '') seasonalBagPriceOverride = s.smallRate;
     }
     if (m) {
       monthlyRateDoc = m;
       monthlyCommodityRates = { small: m.smallRate, big: m.bigRate };
-      if (isHybridGrn && grnPrice === '') monthlyBagPriceOverride = m.smallRate;
     } else if (rData.rate) {
       monthlyCommodityRates = { small: rData.rate.smallRate, big: rData.rate.bigRate };
-      if (isHybridGrn && grnPrice === '') monthlyBagPriceOverride = rData.rate.smallRate;
     }
   }
 

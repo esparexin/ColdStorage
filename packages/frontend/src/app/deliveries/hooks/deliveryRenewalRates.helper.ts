@@ -1,8 +1,5 @@
 import {
-  calculateMultiRateMonthlyRent,
-  calculateRentAmount,
-  resolveCommodityRateAtDate,
-  resolveMonthlyCycleBoundaryDates,
+  calculateBoundaryMonthlySubscription,
   resolveSeasonalElapsedPeriods,
   resolveSeasonalRenewalPeriodRates,
   type BagType,
@@ -19,13 +16,15 @@ export function resolveFrontendSeasonalPeriodRates(input: {
   commodityHamaliRate?: number | null;
   isHamaliApplicable?: boolean;
   isRatesInclusiveOfHamali?: boolean;
+  hamaliAlreadySettled?: boolean;
 }): Record<string, RateForBags> | undefined {
-  if (!input.seasonalRateDoc && !input.monthlyRateDoc) return undefined;
+  if (!input.seasonalRateDoc && !input.monthlyRateDoc && !input.hamaliAlreadySettled) return undefined;
   const elapsedPeriods = resolveSeasonalElapsedPeriods(input.inwardDate, input.deliveryDate);
-  const firstSeasonKey = elapsedPeriods.find((p) => p.period === 'SEASON')?.key;
+  const firstEligibleKey = elapsedPeriods[0]?.key;
   return resolveSeasonalRenewalPeriodRates({
     elapsedPeriods,
-    firstSeasonKey,
+    firstEligibleKey,
+    hamaliAlreadySettled: input.hamaliAlreadySettled,
     seasonalRateDoc: input.seasonalRateDoc,
     monthlyRateDoc: input.monthlyRateDoc,
     fallbackMonthlyRates: input.fallbackMonthlyRates,
@@ -49,45 +48,26 @@ export function computeFrontendBoundaryMonthlyRent(input: {
   cycle0Single?: number | null;
   monthlyRateDoc?: RateVersionSnapshot | null;
   startCycleIndex?: number;
+  hamaliRate?: number | null;
+  isHamaliApplicable?: boolean;
+  isRatesInclusiveOfHamali?: boolean;
+  hamaliAlreadySettled?: boolean;
 }): number {
-  if (!input.inwardDate || !input.deliveryDate || !input.monthlyRateDoc) {
-    return calculateRentAmount({
-      rentType: 'Monthly',
-      bags: input.totalBags,
-      bagType: input.bagType,
-      bagCategory: input.bagCategory,
-      smallBags: input.smallBags,
-      bigBags: input.bigBags,
-      smallBagPrice: input.bagType ? input.cycle0Small : undefined,
-      bigBagPrice: input.bagType ? input.cycle0Big : undefined,
-      bagPrice: input.bagType ? undefined : (input.cycle0Single ?? input.cycle0Small),
-      rentMonths: input.rentMonths,
-    });
-  }
-
-  const startIdx = input.startCycleIndex ?? 0;
-  const targetBoundaries = resolveMonthlyCycleBoundaryDates(input.inwardDate, input.deliveryDate).slice(startIdx);
-  if (targetBoundaries.length === 0) return 0;
-
-  const isSplit = input.bagType === 'S+B' || input.bagType === 'S/B';
-  const cycleRates = targetBoundaries.map((boundaryDate, idx) => {
-    const absIdx = startIdx + idx;
-    const resolved = absIdx > 0 ? resolveCommodityRateAtDate(input.monthlyRateDoc, boundaryDate) : null;
-    if (resolved) {
-      return isSplit
-        ? { smallRate: resolved.smallRate, bigRate: resolved.bigRate }
-        : { bagPrice: input.bagType === 'B' ? resolved.bigRate : resolved.smallRate };
-    }
-    if (isSplit) return { smallRate: input.cycle0Small, bigRate: input.cycle0Big };
-    return { bagPrice: input.cycle0Single ?? (input.bagType === 'B' ? input.cycle0Big : input.cycle0Small) };
-  });
-
-  return calculateMultiRateMonthlyRent({
+  return calculateBoundaryMonthlySubscription({
+    inwardDate: input.inwardDate,
+    deliveryDate: input.deliveryDate,
+    rentMonths: input.rentMonths,
     bagType: input.bagType,
     bagCategory: input.bagCategory,
     smallBags: input.smallBags,
     bigBags: input.bigBags,
     totalBags: input.totalBags,
-    cycleRates,
-  });
+    cycle0Rates: { small: input.cycle0Small, big: input.cycle0Big, single: input.cycle0Single },
+    monthlyRateDoc: input.monthlyRateDoc,
+    startCycleIndex: input.startCycleIndex,
+    hamaliRate: input.hamaliRate,
+    isHamaliApplicable: input.isHamaliApplicable,
+    isRatesInclusiveOfHamali: input.isRatesInclusiveOfHamali,
+    hamaliAlreadySettled: input.hamaliAlreadySettled,
+  }).totalRent;
 }

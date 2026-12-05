@@ -202,13 +202,14 @@ export function resolveCommodityRateAtDate(
 }
 
 /**
- * Derives boundary-effective period rates for renewal SEASON and JANUARY/FEBRUARY
- * periods across backend and frontend, deducting boundary Hamali on renewal SEASONs
- * so Hamali is never billed twice on seasonal renewals.
+ * Derives boundary-effective period rates for subsequent SEASON and JANUARY/FEBRUARY
+ * subscriptions, deducting boundary Hamali on every period after the first eligible one.
  */
 export function resolveSeasonalRenewalPeriodRates(input: {
   elapsedPeriods: Array<{ key: string; period: ExtensionPeriod; seasonYear: number }>;
+  firstEligibleKey?: string;
   firstSeasonKey?: string;
+  hamaliAlreadySettled?: boolean;
   seasonalRateDoc?: RateVersionSnapshot | null;
   monthlyRateDoc?: RateVersionSnapshot | null;
   fallbackMonthlyRates: RateForBags;
@@ -218,8 +219,11 @@ export function resolveSeasonalRenewalPeriodRates(input: {
 }): Record<string, RateForBags> {
   const result: Record<string, RateForBags> = {};
   const isInclusive = input.isRatesInclusiveOfHamali ?? true;
+  const firstKey = input.hamaliAlreadySettled
+    ? undefined
+    : (input.firstEligibleKey ?? input.elapsedPeriods[0]?.key ?? input.firstSeasonKey);
   for (const p of input.elapsedPeriods) {
-    if (p.period === 'SEASON' && p.key === input.firstSeasonKey) continue;
+    if (firstKey != null && p.key === firstKey) continue;
     const boundaryDate = extensionSnapshotDate(p.seasonYear, p.period);
     if (p.period === 'SEASON') {
       const resolved = resolveCommodityRateAtDate(input.seasonalRateDoc, boundaryDate);
@@ -232,9 +236,13 @@ export function resolveSeasonalRenewalPeriodRates(input: {
       };
     } else {
       const resolved = resolveCommodityRateAtDate(input.monthlyRateDoc, boundaryDate);
-      result[p.key] = resolved
-        ? { small: resolved.smallRate, big: resolved.bigRate }
-        : input.fallbackMonthlyRates;
+      const raw = resolved ? { small: resolved.smallRate, big: resolved.bigRate } : input.fallbackMonthlyRates;
+      const boundaryHamali = input.isHamaliApplicable ? (resolved?.hamaliRate ?? resolveCommodityRateAtDate(input.seasonalRateDoc, boundaryDate)?.hamaliRate ?? input.commodityHamaliRate ?? 0) : 0;
+      const useNet = isInclusive && boundaryHamali > 0;
+      result[p.key] = {
+        small: useNet ? deriveNetStorageRate(raw.small, boundaryHamali) : raw.small,
+        big: useNet ? deriveNetStorageRate(raw.big, boundaryHamali) : raw.big,
+      };
     }
   }
   return result;

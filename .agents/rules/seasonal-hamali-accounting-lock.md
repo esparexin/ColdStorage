@@ -5,19 +5,20 @@
 
 ---
 
-## 1. Frozen Seasonal Hamali Accounting Invariant
+## 1. Frozen Hamali & Subscription Accounting Invariants
 
-Inward Hamali is a strictly one-time gate intake fee (unloading labor) that occurs **only once** upon the consignment's initial entry into the cold storage facility.
+Inward Hamali is a strictly one-time gate intake charge (same per-bag rate across Small, Big, and Hybrid) that applies **only once per bag lifecycle** and is never multiplied by months, seasons, or renewals.
 
-1. **Initial Intake Season (`isFirstSeason`)**:
-   - Uses the complete agreed seasonal rate (`params.seasonalRates.small` / `params.seasonalRates.big`) covering inward intake labor.
-2. **Subsequent Renewal Seasons (`isRenewalSeason`)**:
-   - Renewal seasons (Year 2, Year 3...) do **NOT** incur new gate intake unloading.
-   - Renewal seasons use net storage rates (`seasonalSmall` / `seasonalBig` = `seasonalRates - hamaliRate`) without duplicating inward Hamali.
-3. **Monthly Extensions**:
-   - Must use standard monthly rates (`params.monthlyRates`).
-4. **Hamali Display & Billing**:
-   - Hamali is added as a separate, single one-time line item at the bottom of the breakdown.
+1. **All Configured Rates Are Hamali-Inclusive**:
+   - All configured `Seasonal`, `Seasonal_3M`, `Monthly`, and manual `Hybrid` subscription rates are Hamali-inclusive and must satisfy `subscriptionRate > applicableHamaliRate` via `validateSubscriptionRateAboveHamali`.
+2. **First Eligible Subscription (`isFirstEligible`)**:
+   - The first eligible subscription in a bag lifecycle (`Monthly`, `Seasonal`, or `Seasonal_3M`) uses the complete agreed inclusive rate (Rent + one-time Hamali).
+3. **Subsequent Subscriptions (Net Storage Rate Only)**:
+   - All subsequent subscriptions (subsequent `SEASON` renewals, `JANUARY`/`FEBRUARY` renewals, subsequent `Monthly` cycles, and `Seasonal_3M` extra months) use `deriveNetStorageRate` (`inclusiveRate - boundaryHamaliRate`), incurring `₹0` additional Hamali.
+   - Already-generated Hamali must never be generated again regardless of payment status; physical Repacking (`GENERATE` / `DEFER`) starts a new bag lifecycle while preserving non-repacked Sorting, Merge, and Ownership Transfer exclusions.
+4. **Hybrid & Breakdown Presentation**:
+   - Hybrid billing uses applicable agreed/manual Hybrid rates without falling back to Small/Big commodity rates.
+   - Outward breakdowns display individual monthly subscription rows (`Jan <year>`, `Feb <year>`) and never append redundant customer-facing footer summary rows alongside itemized inclusive rows.
 
 ---
 

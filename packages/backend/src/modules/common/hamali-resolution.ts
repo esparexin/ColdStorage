@@ -150,22 +150,39 @@ export async function resolveActiveLifecycleOutwardHamaliState(params: {
 }
 
 export async function resolveOutwardLifecycleContext(params: {
-  grnId: string; facilityId?: string | null; hamaliRate?: number | null; activeMovementId?: string | null; activeHamaliRate?: number | null;
+  grnId: string; facilityId?: string | null; hamaliRate?: number | null; hamaliAmount?: number | null;
+  activeMovementId?: string | null; activeHamaliRate?: number | null;
   session: mongoose.ClientSession;
 }): Promise<{ hamaliRateOverride: number | null; activeMovementId: string | null; outwardState: ActiveLifecycleOutwardHamaliState }> {
   const emptyState = emptyOutwardState();
   if (!params.grnId) return { hamaliRateOverride: null, activeMovementId: null, outwardState: emptyState };
   const canQueryGrn = typeof GrnModel?.findOne === 'function';
   const grnDoc = params.activeMovementId !== undefined || !canQueryGrn
-    ? { facilityId: params.facilityId ?? null, hamaliRate: params.hamaliRate ?? null, activeMovementId: params.activeMovementId ?? null, activeHamaliRate: params.activeHamaliRate ?? null }
-    : await GrnModel.findOne({ id: params.grnId }, { facilityId: 1, hamaliRate: 1, activeMovementId: 1, activeHamaliRate: 1 }, { session: params.session }).lean().exec();
+    ? { facilityId: params.facilityId ?? null, hamaliRate: params.hamaliRate ?? null, hamaliAmount: params.hamaliAmount ?? null, activeMovementId: params.activeMovementId ?? null, activeHamaliRate: params.activeHamaliRate ?? null }
+    : await GrnModel.findOne({ id: params.grnId }, { facilityId: 1, hamaliRate: 1, hamaliAmount: 1, activeMovementId: 1, activeHamaliRate: 1 }, { session: params.session }).lean().exec();
   const activeMovementId = grnDoc?.activeMovementId ?? null;
-  const outwardState = grnDoc?.facilityId && activeMovementId
+  let outwardState = grnDoc?.facilityId && activeMovementId
     ? await resolveActiveLifecycleOutwardHamaliState({ facilityId: grnDoc.facilityId, grnId: params.grnId, activeMovementId, session: params.session })
     : emptyState;
-  const hamaliRateOverride = activeMovementId && (grnDoc?.activeHamaliRate ?? outwardState.billedHamaliRate) > 0
-    ? Number(grnDoc?.activeHamaliRate ?? outwardState.billedHamaliRate)
-    : (typeof grnDoc?.hamaliRate === 'number' ? grnDoc.hamaliRate : null);
+  let hamaliRateOverride: number | null;
+  if (activeMovementId) {
+    hamaliRateOverride = (grnDoc?.activeHamaliRate ?? outwardState.billedHamaliRate) > 0
+      ? Number(grnDoc?.activeHamaliRate ?? outwardState.billedHamaliRate)
+      : (typeof grnDoc?.hamaliRate === 'number' ? grnDoc.hamaliRate : null);
+  } else {
+    hamaliRateOverride = grnDoc?.hamaliAmount === 0 ? 0 : (typeof grnDoc?.hamaliRate === 'number' ? grnDoc.hamaliRate : null);
+    if ((hamaliRateOverride ?? 0) > 0 && grnDoc?.facilityId && typeof DeliveryChallanModel?.find === 'function') {
+      const priorSettle = await DeliveryChallanModel.find(
+        { facilityId: grnDoc.facilityId, grnId: params.grnId, billScope: 'MOVEMENT_SETTLEMENT', status: 'ISSUED' },
+        { billedHamaliAmount: 1, billedHamaliRate: 1, billedHamaliBags: 1 },
+        { session: params.session },
+      ).lean().exec();
+      const settledAmt = priorSettle.reduce((s, c) => s + Number(c.billedHamaliAmount ?? 0), 0);
+      if (settledAmt > 0) {
+        outwardState = { ...emptyState, billedHamaliAlreadySettled: true, billedHamaliRate: Number(hamaliRateOverride ?? 0) };
+      }
+    }
+  }
   return { hamaliRateOverride, activeMovementId, outwardState };
 }
 
@@ -200,7 +217,7 @@ export function deductImmediateRepackMonthlyCredit(params: {
 }
 
 export async function buildOutwardChallanSnapshot(params: {
-  grn: { id: string; facilityId?: string | null; hamaliRate?: number | null; activeMovementId?: string | null; activeHamaliRate?: number | null };
+  grn: { id: string; facilityId?: string | null; hamaliRate?: number | null; hamaliAmount?: number | null; activeMovementId?: string | null; activeHamaliRate?: number | null };
   withdrawnTotal: number;
   deliveryRentCharge: number;
   session: mongoose.ClientSession;
@@ -212,6 +229,7 @@ export async function buildOutwardChallanSnapshot(params: {
     grnId: params.grn.id,
     facilityId: params.grn.facilityId,
     hamaliRate: params.grn.hamaliRate,
+    hamaliAmount: params.grn.hamaliAmount,
     activeMovementId: params.grn.activeMovementId,
     activeHamaliRate: params.grn.activeHamaliRate,
     session: params.session,

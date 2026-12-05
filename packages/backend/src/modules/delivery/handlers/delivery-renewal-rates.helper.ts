@@ -1,8 +1,6 @@
 import type mongoose from 'mongoose';
 import {
-  calculateMultiRateMonthlyRent,
-  resolveCommodityRateAtDate,
-  resolveMonthlyCycleBoundaryDates,
+  calculateBoundaryMonthlySubscription,
   resolveSeasonalElapsedPeriods,
   resolveSeasonalRenewalPeriodRates,
   type BagType,
@@ -23,13 +21,15 @@ export async function resolveDeliverySeasonalPeriodRates(input: {
   deliveryDate: Date | string;
   fallbackMonthlyRates: RateForBags;
   isRatesInclusiveOfHamali?: boolean;
+  hamaliAlreadySettled?: boolean;
+  effectiveHamaliRate?: number | null;
   session?: mongoose.ClientSession;
   preloadedSeasonalDoc?: RateVersionSnapshot | null;
   preloadedMonthlyDoc?: RateVersionSnapshot | null;
 }): Promise<Record<string, RateForBags>> {
   const elapsedPeriods = resolveSeasonalElapsedPeriods(input.inwardDate, input.deliveryDate);
-  const firstSeasonKey = elapsedPeriods.find((p) => p.period === 'SEASON')?.key;
-  const needsBoundary = elapsedPeriods.some((p) => !(p.period === 'SEASON' && p.key === firstSeasonKey));
+  const firstEligibleKey = elapsedPeriods[0]?.key;
+  const needsBoundary = input.hamaliAlreadySettled || elapsedPeriods.some((p) => p.key !== firstEligibleKey);
   if (!needsBoundary) return {};
 
   const sess = input.session ?? null;
@@ -43,22 +43,26 @@ export async function resolveDeliverySeasonalPeriodRates(input: {
     CommodityModel.findOne({ id: toEqId(input.commodityId) }).session(sess),
   ]);
 
+  const isZeroExempt = input.effectiveHamaliRate === 0;
+  const hamaliVal = isZeroExempt ? 0 : (commodity?.hamaliRate ?? input.effectiveHamaliRate ?? 0);
+  const isHamaliApp = !isZeroExempt && (Boolean(commodity?.isHamaliApplicable) || (input.effectiveHamaliRate ?? 0) > 0);
   return resolveSeasonalRenewalPeriodRates({
     elapsedPeriods,
-    firstSeasonKey,
+    firstEligibleKey,
+    hamaliAlreadySettled: input.hamaliAlreadySettled,
     seasonalRateDoc: seasonalDoc,
     monthlyRateDoc: monthlyDoc,
     fallbackMonthlyRates: input.fallbackMonthlyRates,
-    commodityHamaliRate: commodity?.hamaliRate ?? 0,
-    isHamaliApplicable: Boolean(commodity?.isHamaliApplicable),
-    isRatesInclusiveOfHamali: input.isRatesInclusiveOfHamali,
+    commodityHamaliRate: hamaliVal,
+    isHamaliApplicable: isHamaliApp,
+    isRatesInclusiveOfHamali: isZeroExempt ? false : input.isRatesInclusiveOfHamali,
   });
 }
 
 /**
  * Computes Monthly outward rent where cycle 0 uses the GRN agreed rates and each
  * subsequent monthly boundary cycle (c >= 1) resolves the controller Monthly rate
- * effective on that cycle's start date, falling back to `cycle0Rates` if unconfigured.
+ * effective on that cycle's start date, deducting applicable boundary Hamali.
  */
 export async function computeBoundaryMonthlyOutwardRent(input: {
   commodityId: string;
@@ -71,43 +75,40 @@ export async function computeBoundaryMonthlyOutwardRent(input: {
   totalBags: number;
   cycle0Rates: { small: number; big: number; single?: number | null };
   startCycleIndex?: number;
+  hamaliRate?: number | null;
+  isHamaliApplicable?: boolean;
+  isRatesInclusiveOfHamali?: boolean;
+  hamaliAlreadySettled?: boolean;
   session?: mongoose.ClientSession;
   preloadedMonthlyDoc?: RateVersionSnapshot | null;
 }): Promise<number> {
   const startIdx = input.startCycleIndex ?? 0;
-  const allBoundaries = resolveMonthlyCycleBoundaryDates(input.inwardDate, input.deliveryDate);
-  const targetBoundaries = allBoundaries.slice(startIdx);
-  if (targetBoundaries.length === 0) return 0;
+  const sess = input.session ?? null;
+  const [monthlyDoc, commodity] = await Promise.all([
+    input.preloadedMonthlyDoc !== undefined
+      ? Promise.resolve(input.preloadedMonthlyDoc)
+      : CommodityRateModel.findOne({ commodityId: toEqId(input.commodityId), rentType: 'Monthly', isActive: true }).session(sess),
+    input.hamaliRate !== undefined || input.isHamaliApplicable !== undefined
+      ? Promise.resolve(null)
+      : CommodityModel.findOne({ id: toEqId(input.commodityId) }).session(sess),
+  ]);
 
-  const needsLookup = targetBoundaries.some((_, i) => startIdx + i > 0);
-  const monthlyDoc = !needsLookup
-    ? null
-    : input.preloadedMonthlyDoc !== undefined
-    ? input.preloadedMonthlyDoc
-    : await CommodityRateModel.findOne({ commodityId: toEqId(input.commodityId), rentType: 'Monthly', isActive: true }).session(input.session ?? null);
-
-  const isSplit = input.bagType === 'S+B' || input.bagType === 'S/B';
-  const cycleRates = targetBoundaries.map((boundaryDate, idx) => {
-    const absIdx = startIdx + idx;
-    const resolved = absIdx > 0 ? resolveCommodityRateAtDate(monthlyDoc, boundaryDate) : null;
-    if (resolved) {
-      const s = resolved.smallRate;
-      const b = resolved.bigRate ?? resolved.smallRate;
-      return isSplit ? { smallRate: s, bigRate: b } : { bagPrice: input.bagType === 'B' ? b : s };
-    }
-    if (isSplit) {
-      return { smallRate: input.cycle0Rates.small, bigRate: input.cycle0Rates.big };
-    }
-    const singlePrice = input.cycle0Rates.single ?? (input.bagType === 'B' ? input.cycle0Rates.big : input.cycle0Rates.small);
-    return { bagPrice: singlePrice };
-  });
-
-  return calculateMultiRateMonthlyRent({
+  const effHamali = input.hamaliRate !== undefined ? input.hamaliRate : (commodity?.isHamaliApplicable ? (commodity.hamaliRate ?? 0) : 0);
+  const isHamaliApp = input.isHamaliApplicable !== undefined ? input.isHamaliApplicable : Boolean((effHamali ?? 0) > 0);
+  return calculateBoundaryMonthlySubscription({
+    inwardDate: input.inwardDate,
+    deliveryDate: input.deliveryDate,
     bagType: input.bagType,
     bagCategory: input.bagCategory,
     smallBags: input.smallBags,
     bigBags: input.bigBags,
     totalBags: input.totalBags,
-    cycleRates,
-  });
+    cycle0Rates: input.cycle0Rates,
+    monthlyRateDoc: monthlyDoc,
+    startCycleIndex: startIdx,
+    hamaliRate: effHamali,
+    isHamaliApplicable: isHamaliApp,
+    isRatesInclusiveOfHamali: input.isRatesInclusiveOfHamali,
+    hamaliAlreadySettled: input.hamaliAlreadySettled,
+  }).totalRent;
 }

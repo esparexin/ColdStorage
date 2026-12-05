@@ -66,7 +66,7 @@ describe('commodity rate versioning and renewal boundary resolution', () => {
     });
   });
 
-  it('applies boundary-effective rates on renewal SEASON (net of boundary Hamali) and JAN/FEB without disturbing initial season', () => {
+  it('applies boundary-effective rates on renewal SEASON and JAN/FEB (net of boundary Hamali) without disturbing initial season', () => {
     const monthlyRateDoc = {
       smallRate: 40,
       bigRate: 55,
@@ -88,7 +88,7 @@ describe('commodity rate versioning and renewal boundary resolution', () => {
         { key: 'FEBRUARY_2027', period: 'FEBRUARY', seasonYear: 2026 },
         { key: 'SEASON_2027', period: 'SEASON', seasonYear: 2027 },
       ],
-      firstSeasonKey: 'SEASON_2026',
+      firstEligibleKey: 'SEASON_2026',
       seasonalRateDoc: sampleRateDoc,
       monthlyRateDoc,
       fallbackMonthlyRates: { small: 30, big: 45 },
@@ -98,8 +98,8 @@ describe('commodity rate versioning and renewal boundary resolution', () => {
     });
 
     expect(periodRatesByKey).toEqual({
-      JANUARY_2027: { small: 30, big: 45 },
-      FEBRUARY_2027: { small: 40, big: 55 },
+      JANUARY_2027: { small: 10, big: 25 },
+      FEBRUARY_2027: { small: 15, big: 30 },
       SEASON_2027: { small: 95, big: 145 },
     });
 
@@ -115,9 +115,9 @@ describe('commodity rate versioning and renewal boundary resolution', () => {
       periodRatesByKey,
     });
 
-    // 100 (S1 inclusive) + 30 (Jan) + 40 (Feb) + 95 (S2 net = 120 - 25) = 265
-    expect(breakdown.totalAmount).toBe(265);
-    expect(breakdown.netStorageRent).toBe(245);
+    // 100 (S1 inclusive) + 10 (Jan net = 30 - 20) + 15 (Feb net = 40 - 25) + 95 (S2 net = 120 - 25) = 220
+    expect(breakdown.totalAmount).toBe(220);
+    expect(breakdown.netStorageRent).toBe(200);
     expect(breakdown.includedHamaliAmount).toBe(20);
   });
 

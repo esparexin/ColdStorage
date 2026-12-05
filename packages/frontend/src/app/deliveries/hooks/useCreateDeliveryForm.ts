@@ -69,7 +69,9 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     const isHybridGrn = matched?.bagType === 'Hybrid' || isHybridBagCategory(matched?.bagType);
     const grnPrice = matched?.bagPrice ?? '';
     setBagCategory(isHybridGrn ? 'Hybrid' : 'S/B');
-    setManualBagPrice(isHybridGrn ? grnPrice : ''); setSeasonalBagPrice(isHybridGrn ? grnPrice : ''); setMonthlyBagPrice(isHybridGrn ? grnPrice : '');
+    setManualBagPrice(isHybridGrn ? grnPrice : '');
+    setSeasonalBagPrice(isHybridGrn ? (matched?.smallBagPrice ?? (matched?.rentType !== 'Monthly' ? grnPrice : '')) : '');
+    setMonthlyBagPrice(isHybridGrn ? (matched?.bigBagPrice ?? (matched?.rentType === 'Monthly' ? grnPrice : '')) : '');
     if (typeof matched?.hamaliRate === 'number') setHamaliRate(matched.hamaliRate);
 
     try {

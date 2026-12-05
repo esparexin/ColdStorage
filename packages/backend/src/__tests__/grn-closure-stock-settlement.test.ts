@@ -226,23 +226,23 @@ describe('Phase 3: GRN Closure, Physical Stock & Financial Settlement Integrity'
     // Inward rent = 3000, hamali = 400. Pay 3400.
     await rentService.recordPayment(facilityId, { grnId: grn.id, amountPaid: 3400, paymentMode: 'Cash', paymentDate: new Date('2025-01-10') }, userId);
 
-    // Delivery after 5 months (3000 3M inclusive + 2000 extra months = 5000 total without double-charging hamali)
+    // Delivery after 5 months (3000 3M inclusive + 2 extra months net of ₹4 hamali = 1200 -> 4200 total)
     const dDate = new Date('2025-05-10');
     const { delivery, summary } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: dDate, smallBags: 100, bigBags: 0 }, userId,
     );
-    expect(delivery.rentCharge).toBeCloseTo(5000, 2);
+    expect(delivery.rentCharge).toBeCloseTo(4200, 2);
     expect(summary.remainingDeliveryBalance).toBe(0);
-    // Dues outstanding: 5000 - 3400 = 1600 extra balance. GRN MUST stay OPEN!
+    // Dues outstanding: 4200 - 3400 = 800 extra balance. GRN MUST stay OPEN!
     expect(summary.grnStatus).toBe('OPEN');
     const doc = await GrnModel.findOne({ id: grn.id }).lean();
     expect(doc?.status).toBe('OPEN');
 
     const rentSum = await rentService.getRentSummary(facilityId, grn.id);
-    expect(rentSum.remainingBalance).toBe(1600);
+    expect(rentSum.remainingBalance).toBe(800);
 
-    // Settle the remaining 1600
-    await rentService.recordPayment(facilityId, { grnId: grn.id, amountPaid: 1600, paymentMode: 'Cash', paymentDate: new Date('2025-05-11') }, userId);
+    // Settle the remaining 800
+    await rentService.recordPayment(facilityId, { grnId: grn.id, amountPaid: 800, paymentMode: 'Cash', paymentDate: new Date('2025-05-11') }, userId);
     const finalDoc = await GrnModel.findOne({ id: grn.id }).lean();
     expect(finalDoc?.status).toBe('CLOSED');
   });

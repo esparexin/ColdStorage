@@ -3,7 +3,7 @@ import { resolveInclusiveBillingBreakdown } from '@cold-storage/contracts';
 import { buildOutwardBreakdownState } from '../outwardRentBreakdownRows.helper';
 
 describe('OutwardRentBreakdown canonical rows and internal accounting', () => {
-  it('computes GRN 0001 S/B period rows totaling ₹1,580 while preserving internal ₹50 inclusive hamali accounting', () => {
+  it('computes GRN 0001 S/B individual period rows totaling ₹1,280 with ₹1,230 rent + ₹50 hamali', () => {
     const state = buildOutwardBreakdownState({
       rentType: 'Seasonal',
       inwardDate: '2024-01-02',
@@ -13,23 +13,26 @@ describe('OutwardRentBreakdown canonical rows and internal accounting', () => {
       bagType: 'S/B',
       seasonalRates: { small: 135, big: 225 },
       monthlyRates: { small: 40, big: 60 },
-      totalRent: 1580,
+      totalRent: 1280,
       hamaliRate: 25,
       grnNumber: '0001',
     });
 
     expect(state.rows.map((r) => ({ title: r.title, amount: r.amount }))).toEqual([
-      { title: '(2024) Jan - Feb', amount: 200 },
-      { title: '(2024) Mar - Dec', amount: 360 },
-      { title: '(2025) Jan - Feb', amount: 200 },
+      { title: 'Jan 2024', amount: 100 },
+      { title: 'Feb 2024', amount: 50 },
+      { title: '(2024) Mar - Dec', amount: 310 },
+      { title: 'Jan 2025', amount: 50 },
+      { title: 'Feb 2025', amount: 50 },
       { title: '(2025) Mar - Dec', amount: 310 },
-      { title: '(2026) Jan - Feb', amount: 200 },
+      { title: 'Jan 2026', amount: 50 },
+      { title: 'Feb 2026', amount: 50 },
       { title: '(2026) Mar - Dec', amount: 310 },
     ]);
     expect(state.rows.some((r) => r.id === 'hamali-charges')).toBe(false);
-    expect(state.rows.reduce((sum, r) => sum + r.amount, 0)).toBe(1580);
-    expect(state.totalAmount).toBe(1580);
-    expect(state.netStorageRent).toBe(1530);
+    expect(state.rows.reduce((sum, r) => sum + r.amount, 0)).toBe(1280);
+    expect(state.totalAmount).toBe(1280);
+    expect(state.netStorageRent).toBe(1230);
     expect(state.hamaliAmount).toBe(50);
     expect(state.additionalHamaliAmount).toBe(0);
 
@@ -41,14 +44,14 @@ describe('OutwardRentBreakdown canonical rows and internal accounting', () => {
         hasBilledStoragePeriod: true,
       }),
     ).toMatchObject({
-      netStorageRent: 1530,
+      netStorageRent: 1230,
       inwardHamaliAmount: 50,
       additionalHamaliAmount: 0,
-      totalAmount: 1580,
+      totalAmount: 1280,
     });
   });
 
-  it('computes GRN 0001 Hybrid partial (1 bag) and full (2 bags) rows totaling ₹895 and ₹1,790', () => {
+  it('computes GRN 0001 Hybrid (seasonal ₹225, monthly ₹100) totaling ₹1,075 for 1 bag and ₹2,150 for 2 bags', () => {
     const partial = buildOutwardBreakdownState({
       rentType: 'Seasonal',
       inwardDate: '2024-01-02',
@@ -58,25 +61,28 @@ describe('OutwardRentBreakdown canonical rows and internal accounting', () => {
       bagType: 'Hybrid',
       bagCategory: 'Hybrid',
       seasonalBagPrice: 225,
-      monthlyBagPrice: 45,
+      monthlyBagPrice: 100,
       seasonalRates: { small: 135, big: 225 },
       monthlyRates: { small: 40, big: 60 },
-      totalRent: 895,
+      totalRent: 1075,
       hamaliRate: 25,
       grnNumber: '0001',
     });
 
     expect(partial.rows.map((r) => ({ title: r.title, amount: r.amount }))).toEqual([
-      { title: '(2024) Jan - Feb', amount: 90 },
-      { title: '(2024) Mar - Dec', amount: 225 },
-      { title: '(2025) Jan - Feb', amount: 90 },
+      { title: 'Jan 2024', amount: 100 },
+      { title: 'Feb 2024', amount: 75 },
+      { title: '(2024) Mar - Dec', amount: 200 },
+      { title: 'Jan 2025', amount: 75 },
+      { title: 'Feb 2025', amount: 75 },
       { title: '(2025) Mar - Dec', amount: 200 },
-      { title: '(2026) Jan - Feb', amount: 90 },
+      { title: 'Jan 2026', amount: 75 },
+      { title: 'Feb 2026', amount: 75 },
       { title: '(2026) Mar - Dec', amount: 200 },
     ]);
-    expect(partial.rows.reduce((sum, r) => sum + r.amount, 0)).toBe(895);
-    expect(partial.totalAmount).toBe(895);
-    expect(partial.netStorageRent).toBe(870);
+    expect(partial.rows.reduce((sum, r) => sum + r.amount, 0)).toBe(1075);
+    expect(partial.totalAmount).toBe(1075);
+    expect(partial.netStorageRent).toBe(1050);
     expect(partial.hamaliAmount).toBe(25);
     expect(partial.additionalHamaliAmount).toBe(0);
 
@@ -89,17 +95,17 @@ describe('OutwardRentBreakdown canonical rows and internal accounting', () => {
       bagType: 'Hybrid',
       bagCategory: 'Hybrid',
       seasonalBagPrice: 225,
-      monthlyBagPrice: 45,
+      monthlyBagPrice: 100,
       seasonalRates: { small: 135, big: 225 },
       monthlyRates: { small: 40, big: 60 },
-      totalRent: 1790,
+      totalRent: 2150,
       hamaliRate: 25,
       grnNumber: '0001',
     });
 
-    expect(full.rows.reduce((sum, r) => sum + r.amount, 0)).toBe(1790);
-    expect(full.totalAmount).toBe(1790);
-    expect(full.netStorageRent).toBe(1740);
+    expect(full.rows.reduce((sum, r) => sum + r.amount, 0)).toBe(2150);
+    expect(full.totalAmount).toBe(2150);
+    expect(full.netStorageRent).toBe(2100);
     expect(full.hamaliAmount).toBe(50);
     expect(full.additionalHamaliAmount).toBe(0);
   });

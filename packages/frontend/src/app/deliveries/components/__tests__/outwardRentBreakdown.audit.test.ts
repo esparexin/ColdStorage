@@ -25,7 +25,7 @@ describe('Outward Rent Breakdown - Audit Reproduction Cases', () => {
       hamaliRate: 25,
     });
 
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(7);
     expect(rows[0]).toEqual({
       id: 'SEASON_2024',
       title: '(2024) Mar - Dec',
@@ -34,27 +34,41 @@ describe('Outward Rent Breakdown - Audit Reproduction Cases', () => {
       amount: 2580,
     });
     expect(rows[1]).toEqual({
-      id: 'JANUARY_2025_FEBRUARY_2025',
-      title: '(2025) Jan - Feb',
+      id: 'JANUARY_2025',
+      title: 'Jan 2025',
       periodMeta: '',
-      details: '10 Small × ₹60.00 (₹600) + 8 Big × ₹80.00 (₹640) (2 months)',
-      amount: 1240,
+      details: '10 Small × ₹30 (₹300) + 8 Big × ₹40 (₹320)',
+      amount: 620,
     });
     expect(rows[2]).toEqual({
+      id: 'FEBRUARY_2025',
+      title: 'Feb 2025',
+      periodMeta: '',
+      details: '10 Small × ₹30 (₹300) + 8 Big × ₹40 (₹320)',
+      amount: 620,
+    });
+    expect(rows[3]).toEqual({
       id: 'SEASON_2025',
       title: '(2025) Mar - Dec',
       periodMeta: '',
       details: '10 Small × ₹110 (₹1,100) + 8 Big × ₹185 (₹1,480)',
       amount: 2580,
     });
-    expect(rows[3]).toEqual({
-      id: 'JANUARY_2026_FEBRUARY_2026',
-      title: '(2026) Jan - Feb',
-      periodMeta: '',
-      details: '10 Small × ₹60.00 (₹600) + 8 Big × ₹80.00 (₹640) (2 months)',
-      amount: 1240,
-    });
     expect(rows[4]).toEqual({
+      id: 'JANUARY_2026',
+      title: 'Jan 2026',
+      periodMeta: '',
+      details: '10 Small × ₹30 (₹300) + 8 Big × ₹40 (₹320)',
+      amount: 620,
+    });
+    expect(rows[5]).toEqual({
+      id: 'FEBRUARY_2026',
+      title: 'Feb 2026',
+      periodMeta: '',
+      details: '10 Small × ₹30 (₹300) + 8 Big × ₹40 (₹320)',
+      amount: 620,
+    });
+    expect(rows[6]).toEqual({
       id: 'SEASON_2026',
       title: '(2026) Mar - Dec',
       periodMeta: '',

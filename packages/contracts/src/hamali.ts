@@ -7,6 +7,20 @@ export const hamaliRateSchema = z
 
 export type HamaliRate = z.infer<typeof hamaliRateSchema>;
 
+/** Single canonical validator enforcing `subscriptionRate > applicableHamaliRate` across all subscription and Hybrid rates. */
+export function validateSubscriptionRateAboveHamali(
+  subscriptionRate: number,
+  hamaliRate?: number | null,
+  label = 'Subscription rate',
+): string | null {
+  if (typeof hamaliRate === 'number' && Number.isFinite(hamaliRate) && hamaliRate > 0) {
+    if (!(subscriptionRate > hamaliRate)) {
+      return `${label} (₹${subscriptionRate}/bag) must exceed the Hamali rate of ₹${hamaliRate}/bag`;
+    }
+  }
+  return null;
+}
+
 /**
  * Authoritative Hamali labor charge calculation & Lifecycle Invariant:
  * Total Bags × Hamali Rate per bag.

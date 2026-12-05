@@ -1,14 +1,14 @@
 import type mongoose from 'mongoose';
 import {
   calculate3MAdditionalMonths, calculateOutwardSeasonalBreakdown,
-  calculateRentAmount, isHybridBagCategory, resolveCommodityRateAtDate,
+  calculateRentAmount, deriveNetStorageRate, isHybridBagCategory, resolveCommodityRateAtDate,
   resolveOutwardRates, resolveSeasonalElapsedPeriods,
   shouldEvaluateSeasonalBreakdown,
   type BagComposition, type RentType,
 } from '@cold-storage/contracts';
 import { CommodityRateModel } from '../../../database/models/commodity-rate.model.js';
 import {
-  applyLifecycleOutwardAdjustment, deductImmediateRepackMonthlyCredit, resolveOutwardLifecycleContext,
+  deductImmediateRepackMonthlyCredit, resolveOutwardLifecycleContext,
 } from '../../common/hamali-resolution.js';
 import { computeHybridDeliveryRent } from './delivery-hybrid-rent.helper.js';
 import { computeBoundaryMonthlyOutwardRent, resolveDeliverySeasonalPeriodRates } from './delivery-renewal-rates.helper.js';
@@ -20,10 +20,12 @@ export interface ComputeDeliveryRentParams {
     date: Date;
     rentType: RentType;
     commodityId: string;
+    bagType?: string | null;
     smallBagPrice?: number | null;
     bigBagPrice?: number | null;
     bagPrice?: number | null;
     hamaliRate?: number | null;
+    hamaliAmount?: number | null;
   };
   withdrawal: BagComposition;
   quantity?: number | null;
@@ -52,7 +54,7 @@ export interface ComputeDeliveryRentParams {
  */
 export async function computeExpectedDeliveryRent(
   params: ComputeDeliveryRentParams,
-): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number }; hamaliIncludedInExpectedRent: boolean }> {
+): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number }; hamaliIncludedInExpectedRent: boolean; hamaliAlreadySettled?: boolean }> {
   const { grn, withdrawal, deliveryDate, session } = params;
   const isInclusive = params.isRatesInclusiveOfHamali ?? true;
   const isHybrid = params.bagType === 'Hybrid' || isHybridBagCategory(params.bagCategory);
@@ -67,15 +69,19 @@ export async function computeExpectedDeliveryRent(
     deliveryDate,
   });
 
-  const lifecycleCtx = await resolveOutwardLifecycleContext({ grnId: grn.id, session });
-  const effectiveHamaliRate: number | null = lifecycleCtx.hamaliRateOverride ?? (typeof grn.hamaliRate === 'number' ? grn.hamaliRate : null);
+  const lifecycleCtx = await resolveOutwardLifecycleContext({
+    grnId: grn.id, hamaliRate: grn.hamaliRate, hamaliAmount: grn.hamaliAmount, session,
+  });
+  const effectiveHamaliRate: number | null = lifecycleCtx.hamaliRateOverride ?? (grn.hamaliAmount === 0 ? 0 : (typeof grn.hamaliRate === 'number' ? grn.hamaliRate : null));
+  const hamaliAlreadySettled = lifecycleCtx.outwardState.billedHamaliAlreadySettled;
 
   if (isHybrid) {
-    return computeHybridDeliveryRent({
+    const hybrid = await computeHybridDeliveryRent({
       grn, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, outwardState: lifecycleCtx.outwardState,
       bagCategory: params.bagCategory, bagPrice: params.bagPrice, seasonalBagPrice: params.seasonalBagPrice,
       monthlyBagPrice: params.monthlyBagPrice, excludePeriodKeys: params.excludePeriodKeys, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session,
     });
+    return { ...hybrid, hamaliAlreadySettled };
   }
 
   const effectiveRates = resolveOutwardRates(grn.rentType, {
@@ -108,39 +114,43 @@ export async function computeExpectedDeliveryRent(
       : monthlyRateDoc
       ? { small: monthlyRateDoc.smallRate, big: monthlyRateDoc.bigRate }
       : seasonalRates;
+    const hRate = lifecycleCtx.outwardState.billedHamaliRate > 0 ? lifecycleCtx.outwardState.billedHamaliRate : (effectiveHamaliRate ?? 0);
 
     if (grn.rentType === 'Seasonal_3M') {
-      const adj = applyLifecycleOutwardAdjustment({ outwardState: lifecycleCtx.outwardState, seasonalRates, effectiveHamaliRate });
+      const baseRates = hamaliAlreadySettled && isInclusive && hRate > 0
+        ? { small: deriveNetStorageRate(seasonalRates.small, hRate), big: deriveNetStorageRate(seasonalRates.big, hRate) }
+        : seasonalRates;
       const extraMonths = calculate3MAdditionalMonths(grn.date, deliveryDate);
       const baseRent = calculateRentAmount({
         rentType: 'Seasonal_3M', bags: withdrawnTotal, bagType: 'S+B', smallBags: withdrawal.smallBags, bigBags: withdrawal.bigBags,
-        smallBagPrice: adj.seasonalRates.small, bigBagPrice: adj.seasonalRates.big, rentMonths: 1,
+        smallBagPrice: baseRates.small, bigBagPrice: baseRates.big, rentMonths: 1,
       });
       const extraRent = extraMonths > 0
         ? await computeBoundaryMonthlyOutwardRent({
           commodityId: grn.commodityId, inwardDate: grn.date, deliveryDate, bagType: 'S+B',
           smallBags: withdrawal.smallBags, bigBags: withdrawal.bigBags, totalBags: withdrawnTotal,
-          cycle0Rates: monthlyRates, startCycleIndex: 3, session, preloadedMonthlyDoc: monthlyRateDoc,
+          cycle0Rates: monthlyRates, startCycleIndex: 3, hamaliRate: hRate, isHamaliApplicable: hRate > 0,
+          isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session, preloadedMonthlyDoc: monthlyRateDoc,
         })
         : 0;
-      const total = baseRent + extraRent;
-      return { expectedRentCharge: total, effectiveRates: adj.seasonalRates, hamaliIncludedInExpectedRent: isInclusive && total > 0 };
+      const total = Number((baseRent + extraRent).toFixed(2));
+      return { expectedRentCharge: total, effectiveRates: baseRates, hamaliIncludedInExpectedRent: isInclusive && total > 0, hamaliAlreadySettled };
     }
 
-    const adj = applyLifecycleOutwardAdjustment({ outwardState: lifecycleCtx.outwardState, seasonalRates, effectiveHamaliRate });
     const periodRatesByKey = await resolveDeliverySeasonalPeriodRates({
       commodityId: grn.commodityId, inwardDate: grn.date, deliveryDate,
       fallbackMonthlyRates: monthlyRates, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+      hamaliAlreadySettled, effectiveHamaliRate: hRate > 0 ? hRate : effectiveHamaliRate,
       session, preloadedMonthlyDoc: monthlyRateDoc,
     });
     const breakdown = calculateOutwardSeasonalBreakdown({
       inwardDate: grn.date, deliveryDate, smallBags: withdrawal.smallBags, bigBags: withdrawal.bigBags,
-      seasonalRates: adj.seasonalRates, monthlyRates, excludePeriodKeys: params.excludePeriodKeys ?? undefined,
-      hamaliRate: adj.hamaliRateForBreakdown, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
-      periodRatesByKey,
+      seasonalRates, monthlyRates, excludePeriodKeys: params.excludePeriodKeys ?? undefined,
+      hamaliRate: hRate > 0 ? hRate : effectiveHamaliRate, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+      hamaliAlreadySettled, periodRatesByKey,
     });
 
-    return { expectedRentCharge: breakdown.totalRent, effectiveRates: adj.seasonalRates, hamaliIncludedInExpectedRent: breakdown.hamaliAmount === 0 };
+    return { expectedRentCharge: breakdown.totalRent, effectiveRates: seasonalRates, hamaliIncludedInExpectedRent: breakdown.hamaliAmount === 0, hamaliAlreadySettled };
   }
 
   const hasAgreedRates = grn.smallBagPrice != null || grn.bigBagPrice != null || grn.bagPrice != null;
@@ -157,15 +167,19 @@ export async function computeExpectedDeliveryRent(
   const monthlyEffectiveRates = resolvedInitialMonthly
     ? { small: resolvedInitialMonthly.smallRate, big: resolvedInitialMonthly.bigRate }
     : effectiveRates;
+  const hRate = lifecycleCtx.outwardState.billedHamaliRate > 0 ? lifecycleCtx.outwardState.billedHamaliRate : effectiveHamaliRate;
 
   const grossMonthlyCharge = await computeBoundaryMonthlyOutwardRent({
     commodityId: grn.commodityId, inwardDate: grn.date, deliveryDate, bagType: 'S+B',
     smallBags: withdrawal.smallBags, bigBags: withdrawal.bigBags, totalBags: withdrawnTotal,
-    cycle0Rates: monthlyEffectiveRates, session, ...(monthlyRateDoc ? { preloadedMonthlyDoc: monthlyRateDoc } : {}),
+    cycle0Rates: monthlyEffectiveRates, hamaliRate: hRate, isHamaliApplicable: hRate != null ? hRate > 0 : undefined,
+    isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+    hamaliAlreadySettled: hamaliAlreadySettled && lifecycleCtx.outwardState.generationMode !== 'GENERATE',
+    session, ...(monthlyRateDoc ? { preloadedMonthlyDoc: monthlyRateDoc } : {}),
   });
   const expectedRentCharge = deductImmediateRepackMonthlyCredit({
-    grossRent: grossMonthlyCharge, withdrawnTotal, outwardState: lifecycleCtx.outwardState, effectiveHamaliRate,
+    grossRent: grossMonthlyCharge, withdrawnTotal, outwardState: lifecycleCtx.outwardState, effectiveHamaliRate: hRate,
   });
 
-  return { expectedRentCharge, effectiveRates: monthlyEffectiveRates, hamaliIncludedInExpectedRent: isInclusive && expectedRentCharge > 0 };
+  return { expectedRentCharge, effectiveRates: monthlyEffectiveRates, hamaliIncludedInExpectedRent: isInclusive && expectedRentCharge > 0, hamaliAlreadySettled };
 }

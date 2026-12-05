@@ -130,13 +130,13 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       });
 
       // 7 billing periods:
-      // 1. (2024) Mar-Dec: 1 Small @ 110 + 1 Big @ 185 = 295 (Initial Intake Full Rate, Hamali Inclusive)
-      // 2. Jan 2025:       1 Small @ 30 + 1 Big @ 40  = 70
-      // 3. Feb 2025:       1 Small @ 30 + 1 Big @ 40  = 70
-      // 4. (2025) Mar-Dec: 1 Small @ 85 + 1 Big @ 160 = 245 (Renewal Season Net Storage Rate, No Hamali)
-      // 5. Jan 2026:       1 Small @ 30 + 1 Big @ 40  = 70
-      // 6. Feb 2026:       1 Small @ 30 + 1 Big @ 40  = 70
-      // 7. (2026) Mar-Dec: 1 Small @ 85 + 1 Big @ 160 = 245 (Renewal Season Net Storage Rate, No Hamali)
+      // 1. (2024) Mar-Dec: 1 Small @ 110 + 1 Big @ 185 = 295 (First Eligible Subscription, Hamali Inclusive)
+      // 2. Jan 2025:       1 Small @ 5 + 1 Big @ 15    = 20  (Subsequent Monthly Net Rate)
+      // 3. Feb 2025:       1 Small @ 5 + 1 Big @ 15    = 20  (Subsequent Monthly Net Rate)
+      // 4. (2025) Mar-Dec: 1 Small @ 85 + 1 Big @ 160  = 245 (Subsequent Seasonal Net Rate)
+      // 5. Jan 2026:       1 Small @ 5 + 1 Big @ 15    = 20  (Subsequent Monthly Net Rate)
+      // 6. Feb 2026:       1 Small @ 5 + 1 Big @ 15    = 20  (Subsequent Monthly Net Rate)
+      // 7. (2026) Mar-Dec: 1 Small @ 85 + 1 Big @ 160  = 245 (Subsequent Seasonal Net Rate)
       expect(breakdown.periods).toHaveLength(7);
 
       expect(breakdown.periods[0].periodKey).toBe('SEASON_2024');
@@ -145,10 +145,10 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       expect(breakdown.periods[0].amount).toBe(295);
 
       expect(breakdown.periods[1].periodKey).toBe('JANUARY_2025');
-      expect(breakdown.periods[1].amount).toBe(70);
+      expect(breakdown.periods[1].amount).toBe(20);
 
       expect(breakdown.periods[2].periodKey).toBe('FEBRUARY_2025');
-      expect(breakdown.periods[2].amount).toBe(70);
+      expect(breakdown.periods[2].amount).toBe(20);
 
       expect(breakdown.periods[3].periodKey).toBe('SEASON_2025');
       expect(breakdown.periods[3].smallRate).toBe(85);
@@ -156,25 +156,25 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       expect(breakdown.periods[3].amount).toBe(245);
 
       expect(breakdown.periods[4].periodKey).toBe('JANUARY_2026');
-      expect(breakdown.periods[4].amount).toBe(70);
+      expect(breakdown.periods[4].amount).toBe(20);
 
       expect(breakdown.periods[5].periodKey).toBe('FEBRUARY_2026');
-      expect(breakdown.periods[5].amount).toBe(70);
+      expect(breakdown.periods[5].amount).toBe(20);
 
       expect(breakdown.periods[6].periodKey).toBe('SEASON_2026');
       expect(breakdown.periods[6].smallRate).toBe(85);
       expect(breakdown.periods[6].bigRate).toBe(160);
       expect(breakdown.periods[6].amount).toBe(245);
 
-      // Storage Rent = 295 + 70 + 70 + 245 + 70 + 70 + 245 = 1,065.00
-      expect(breakdown.storageRent).toBe(1065);
-      expect(breakdown.totalRent).toBe(1065);
+      // Storage Rent = 295 + 20 + 20 + 245 + 20 + 20 + 245 = 865.00
+      expect(breakdown.storageRent).toBe(865);
+      expect(breakdown.totalRent).toBe(865);
 
-      // One-time Inward Hamali is already integral to the initial season full rate
+      // One-time Inward Hamali is already integral to the first eligible subscription
       expect(breakdown.hamaliAmount).toBe(0);
 
-      // Total Payable = 1,065.00
-      expect(breakdown.totalAmount).toBe(1065);
+      // Total Payable = 865.00
+      expect(breakdown.totalAmount).toBe(865);
     });
 
     it('preserves backward compatibility when hamaliRate is omitted', () => {
@@ -211,7 +211,7 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
   });
 
   describe('resolveInclusiveBillingBreakdown', () => {
-    it('extracts embedded hamali for GRN #0006 without double-charging (840 net + 40 hamali = 880)', () => {
+    it('extracts embedded hamali for GRN #0006 without double-charging (760 net + 40 hamali = 800)', () => {
       const bd = calculateOutwardSeasonalBreakdown({
         inwardDate: '2025-04-17',
         deliveryDate: '2026-12-03',
@@ -221,11 +221,11 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
         monthlyRates: { small: 40, big: 60 },
         hamaliRate: 20,
       });
-      expect(bd.totalRent).toBe(880);
-      expect(bd.netStorageRent).toBe(840);
+      expect(bd.totalRent).toBe(800);
+      expect(bd.netStorageRent).toBe(760);
       expect(bd.includedHamaliAmount).toBe(40);
       expect(bd.hamaliAmount).toBe(0);
-      expect(bd.totalAmount).toBe(880);
+      expect(bd.totalAmount).toBe(800);
     });
 
     it('adds no extra hamali on inclusive Monthly periods (2 months * ₹45 = ₹90 total)', () => {

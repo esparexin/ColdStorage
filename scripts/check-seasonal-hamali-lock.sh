@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Seasonal Hamali Logic Lock Governance (Permanent).
 #
-# Prevents unauthorized or blind alteration of the core single-season Hamali accounting logic:
-# 1. Initial intake season (isFirstSeason) uses net storage rate (rate - hamaliRate).
-# 2. Subsequent renewal seasons (isRenewalSeason) use complete agreed seasonal rate without deducting Hamali.
-# 3. Monthly extensions use monthly rates.
+# Prevents unauthorized or blind alteration of the centralized First Eligible Subscription Hamali logic:
+# 1. First eligible subscription (Monthly, Seasonal, or Seasonal_3M) uses complete inclusive rate (Rent + 1x Hamali).
+# 2. All subsequent subscriptions (subsequent SEASONs, JANUARY/FEBRUARY renewals, Monthly renewals) deduct Hamali.
+# 3. Already-generated Hamali (hamaliAlreadySettled) deducts Hamali from every period without re-charging.
 #
 # To authorize an intentional modification, the environment variable UNLOCK_SEASONAL_HAMALI_KEY
 # must match the documented confirmation code "CONFIRM_UNLOCK_HAMALI_2026".
@@ -26,24 +26,28 @@ if [ "${UNLOCK_SEASONAL_HAMALI_KEY:-}" = "CONFIRM_UNLOCK_HAMALI_2026" ]; then
 fi
 
 # Required invariant statements in seasonal-periods.ts:
-if ! grep -q "firstSeasonKey = elapsed\.find((p) => p\.period === 'SEASON')?\.key;" "$TARGET"; then
-  fail "firstSeasonKey resolution is missing in seasonal-periods.ts. Inward Hamali must identify the first intake season."
+if ! grep -qF "const originPeriodKey = elapsed[0]?.key;" "$TARGET"; then
+  fail "originPeriodKey resolution is missing in seasonal-periods.ts. Inward Hamali must identify the first elapsed period."
 fi
 
-if ! grep -q "isFirstSeason = p\.period === 'SEASON' && p\.key === firstSeasonKey;" "$TARGET"; then
-  fail "isFirstSeason check is missing in seasonal-periods.ts. Inward Hamali may only be deducted on the initial intake season."
+if ! grep -qF "const firstEligibleKey = params.hamaliAlreadySettled ? undefined : originPeriodKey;" "$TARGET"; then
+  fail "firstEligibleKey resolution is missing in seasonal-periods.ts. First Eligible Subscription & already-settled gating must be enforced."
 fi
 
-if ! grep -q "isRenewalSeason = p\.period === 'SEASON' && p\.key !== firstSeasonKey;" "$TARGET"; then
-  fail "isRenewalSeason check is missing in seasonal-periods.ts. Renewal seasons must be explicitly differentiated."
+if ! grep -qF "const isFirstEligible = firstEligibleKey != null && p.key === firstEligibleKey;" "$TARGET"; then
+  fail "isFirstEligible check is missing in seasonal-periods.ts. First eligible period must be explicitly differentiated from subsequent renewals."
 fi
 
-if ! grep -q "sRate = isFirstSeason ? params\.seasonalRates\.small : isRenewalSeason ? seasonalSmall : params\.monthlyRates\.small;" "$TARGET"; then
-  fail "sRate derivation was altered! Initial season must receive params.seasonalRates.small and renewal seasons receive seasonalSmall."
+if ! grep -qF "const monthlySmall = deductSub ? deriveNetStorageRate(params.monthlyRates.small, params.hamaliRate) : params.monthlyRates.small;" "$TARGET"; then
+  fail "monthlySmall net derivation was altered in seasonal-periods.ts. Subsequent monthly periods must deduct Hamali."
 fi
 
-if ! grep -q "bRate = isFirstSeason ? params\.seasonalRates\.big : isRenewalSeason ? seasonalBig : params\.monthlyRates\.big;" "$TARGET"; then
-  fail "bRate derivation was altered! Initial season must receive params.seasonalRates.big and renewal seasons receive seasonalBig."
+if ! grep -qF "(isFirstEligible ? params.seasonalRates.small : seasonalSmall)" "$TARGET"; then
+  fail "sRate seasonal derivation was altered in seasonal-periods.ts!"
+fi
+
+if ! grep -qF "(isFirstEligible ? params.monthlyRates.small : monthlySmall)" "$TARGET"; then
+  fail "sRate monthly derivation was altered in seasonal-periods.ts!"
 fi
 
 # Required invariant checks on Outward Delivery backend logic:

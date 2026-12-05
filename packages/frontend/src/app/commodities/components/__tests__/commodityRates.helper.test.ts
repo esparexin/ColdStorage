@@ -57,7 +57,7 @@ describe('commodityRates.helper', () => {
     });
   });
 
-  it('allows monthly rates below hamaliRate while enforcing hamaliRate on seasonal rates', () => {
+  it('enforces hamaliRate on both seasonal and monthly rates', () => {
     const errors = validateRatesForm(
       {
         seasonalSmall: 10,
@@ -69,8 +69,8 @@ describe('commodityRates.helper', () => {
     );
     expect(errors.seasonalSmall).toContain('must exceed the Hamali rate');
     expect(errors.seasonalBig).toContain('must exceed the Hamali rate');
-    expect(errors.monthlySmall).toBeUndefined();
-    expect(errors.monthlyBig).toBeUndefined();
+    expect(errors.monthlySmall).toContain('must exceed the Hamali rate');
+    expect(errors.monthlyBig).toContain('must exceed the Hamali rate');
   });
 
   it('builds synchronized seasonal and monthly upsert payloads', () => {

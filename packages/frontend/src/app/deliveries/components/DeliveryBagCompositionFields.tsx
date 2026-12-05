@@ -131,7 +131,7 @@ export function DeliveryBagCompositionFields({
         bigBags={state.isHybrid ? 0 : state.bigQty}
         bagType={state.isHybrid ? 'Hybrid' : bagType}
         bagCategory={bagCategory}
-        bagPrice={state.isHybrid ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
+        bagPrice={state.isHybrid && !showSeasonalRate && !showMonthlyRate ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
         seasonalBagPrice={state.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined}
         monthlyBagPrice={state.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined}
         seasonalRates={state.effectiveSeasonalRates}

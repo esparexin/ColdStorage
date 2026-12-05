@@ -84,9 +84,9 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     expect(sortRes.status).toBe(200);
     expect(sortRes.body.success).toBe(true);
     expect(sortRes.body.isSortingComplete).toBe(true);
-    // Season 2025 upfront net rent (4500) + Inward Hamali (400) + Jan 2026 (4500) + Feb 2026 (4500) = 13900
+    // Season 2025 upfront net rent (4500) + Inward Hamali (400) + Jan 2026 net (4100) + Feb 2026 net (4100) = 13100
     // Active running subscription (Season 2026) is strictly excluded!
-    expect(sortRes.body.billedAmount).toBe(13900);
+    expect(sortRes.body.billedAmount).toBe(13100);
     expect(sortRes.body.deliveryId).toMatch(/^del-srt-/);
     expect(sortRes.body.challanNumber).toBeDefined();
     expect(sortRes.body.receiptNumber).toBeDefined();
@@ -95,13 +95,13 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     const exts = await RentExtensionModel.find({ facilityId, grnId }).lean().exec();
     expect(exts.length).toBeGreaterThanOrEqual(2);
     const srtChallan = await DeliveryChallanModel.findOne({ id: sortRes.body.deliveryId }).lean().exec();
-    expect(srtChallan?.rentCharge).toBe(13900);
+    expect(srtChallan?.rentCharge).toBe(13100);
 
-    // Verify completed subscription rent obligation matches billedAmount 1:1 (13900 === 13900)
+    // Verify completed subscription rent obligation matches billedAmount 1:1 (13100 === 13100)
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);
     expect(rentSummary.rentAmount).toBe(4500);
-    expect(rentSummary.totalDue).toBe(13900);
-    expect(rentSummary.totalPaid).toBe(13900);
+    expect(rentSummary.totalDue).toBe(13100);
+    expect(rentSummary.totalPaid).toBe(13100);
     expect(rentSummary.remainingBalance).toBe(0);
     expect(rentSummary.paymentStatus).toBe('Settled');
 
@@ -125,10 +125,10 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     // New Hamali charges calculated for current repacking activity: 100 repacked bags * 4 = 400
     expect(repackRes.body.hamaliCharge).toBe(400);
 
-    // Verify movement financialSnapshot captures Step 1 settled (13900) + Step 2 unpaid del-rpk- (400) with zero duplicate Season 2026 or Hamali bill in del-rpk-old-
+    // Verify movement financialSnapshot captures Step 1 settled (13100) + Step 2 unpaid del-rpk- (400) with zero duplicate Season 2026 or Hamali bill in del-rpk-old-
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
     expect(movement?.financialSnapshot.remainingBalance).toBe(400);
-    expect(movement?.financialSnapshot.totalPaid).toBe(13900);
+    expect(movement?.financialSnapshot.totalPaid).toBe(13100);
     expect(movement?.financialSnapshot.paymentStatus).toBe('Not Settled');
     expect(movement?.financialSnapshot.hamaliAmount).toBe(400);
   });
@@ -156,15 +156,15 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
       });
 
     expect(sortRes.status).toBe(200);
-    // At-Outward inclusive SSOT: Season 2025 (4500 inclusive of 400 hamali) + Jan 2026 (4500) + Feb 2026 (4500) = 13500
-    expect(sortRes.body.billedAmount).toBe(13500);
+    // At-Outward inclusive SSOT: Season 2025 (4500 inclusive of 400 hamali) + Jan 2026 net (4100) + Feb 2026 net (4100) = 12700
+    expect(sortRes.body.billedAmount).toBe(12700);
     expect(sortRes.body.deliveryId).toMatch(/^del-srt-/);
     expect(sortRes.body.receiptNumber).toBeUndefined();
 
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);
-    expect(rentSummary.totalDue).toBe(13500);
+    expect(rentSummary.totalDue).toBe(12700);
     expect(rentSummary.totalPaid).toBe(0);
-    expect(rentSummary.remainingBalance).toBe(13500);
+    expect(rentSummary.remainingBalance).toBe(12700);
     expect(rentSummary.paymentStatus).toBe('Not Settled');
   });
 });
