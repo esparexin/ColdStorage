@@ -215,23 +215,30 @@ export function allocateHybridSplit(remainingSmall: number, remainingBig: number
   return { smallBags: allocSmall, bigBags: Math.max(0, requestedTotal) - allocSmall };
 }
 
-/**
- * Clamps bag allocation to ensure the combined quantity cannot exceed available stock.
- * When remaining stock is 0, prevents any further increase.
- * Canonical allocation clamping SSOT shared across Outward Delivery and Sorting.
- */
+/** Clamps bag allocation so combined quantity cannot exceed available total stock or category cap. */
 export function clampBagAllocation(
-  value: number,
-  otherBagValue: number,
-  availableTotal: number,
-  maxCategoryStock?: number,
+  value: number, otherBagValue: number, availableTotal: number, maxCategoryStock?: number,
 ): number {
   if (isNaN(value) || value <= 0) return 0;
-  const other = Math.max(0, otherBagValue || 0);
-  const remainingAllowed = Math.max(0, availableTotal - other);
-  const categoryCap =
-    typeof maxCategoryStock === 'number'
-      ? Math.min(maxCategoryStock, remainingAllowed)
-      : remainingAllowed;
+  const remainingAllowed = Math.max(0, availableTotal - Math.max(0, otherBagValue || 0));
+  const categoryCap = typeof maxCategoryStock === 'number' ? Math.min(maxCategoryStock, remainingAllowed) : remainingAllowed;
   return Math.min(value, categoryCap);
+}
+
+/**
+ * Canonical SSOT predicate for whether an open lot's inventory represents an
+ * unclassified combined pool rather than confirmed per-side Small/Big bags.
+ */
+export function isUnclassifiedCombinedPool(input: {
+  bagType?: BagType | string | null;
+  isCompositionVerified?: boolean | null;
+  availableSmallBags?: number;
+  availableBigBags?: number;
+}): boolean {
+  if ((input.availableSmallBags ?? 0) > 0 && (input.availableBigBags ?? 0) > 0) return false;
+  if (input.bagType === 'S+B' || input.bagType === 'S' || input.bagType === 'B' || isHybridBagCategory(input.bagType)) {
+    return false;
+  }
+  if (input.isCompositionVerified === true) return false;
+  return input.bagType === 'S/B' || input.bagType == null || input.isCompositionVerified === false;
 }

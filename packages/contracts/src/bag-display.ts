@@ -81,3 +81,11 @@ export function formatConfirmedBagComposition(input: FormatConfirmedCompositionI
   }
   return `Small – ${s ?? 0}, Big – ${b ?? 0} (S/B)`;
 }
+
+/**
+ * Formats per-side availability suffix ONLY when stock represents confirmed Small/Big pools.
+ * Never surfaces raw ledger placeholder counts (e.g. Small: 2, Big: 0) for unclassified lots.
+ */
+export function formatSideAvailabilityText(isCombinedPool: boolean, sideCount: number): string {
+  return isCombinedPool ? '' : ` (Avail: ${sideCount})`;
+}

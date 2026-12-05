@@ -1,6 +1,7 @@
 import React from 'react';
 import type { GrnInventorySummary, RentType } from '@cold-storage/contracts';
 import type { GrnWithdrawal } from '../types';
+import { deriveStandardSbRateLabels } from './deliveryBagComposition.helper';
 import pageStyles from '../page.module.css';
 import styles from './DeliveryBagCompositionFields.module.css';
 
@@ -37,6 +38,13 @@ export function DeliveryStandardSbFields({
   onBigChange,
   remainingStock,
 }: DeliveryStandardSbFieldsProps) {
+  const { smallRateLabel, bigRateLabel } = deriveStandardSbRateLabels({
+    rentType,
+    rates,
+    summary,
+    isCombinedPool,
+  });
+
   return (
     <div className={styles.compositionGrid}>
       <div className={pageStyles.fieldGroup}>
@@ -45,8 +53,7 @@ export function DeliveryStandardSbFields({
             Small Bags
           </label>
           <span className={styles.rateText}>
-            {rentType === 'Monthly' ? 'Monthly Rate: ' : 'Rate: '}₹{rates.small}/bag
-            {rentType === 'Monthly' ? '/mo' : ''} (Avail: {summary.availableSmallBags})
+            {smallRateLabel}
           </span>
         </div>
         <input
@@ -76,8 +83,7 @@ export function DeliveryStandardSbFields({
             Big Bags
           </label>
           <span className={styles.rateText}>
-            {rentType === 'Monthly' ? 'Monthly Rate: ' : 'Rate: '}₹{rates.big}/bag
-            {rentType === 'Monthly' ? '/mo' : ''} (Avail: {summary.availableBigBags})
+            {bigRateLabel}
           </span>
         </div>
         <input

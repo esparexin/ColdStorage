@@ -3,6 +3,7 @@ import {
   deriveHybridRateVisibility,
   deriveNetStorageRate,
   isHybridBagCategory,
+  isUnclassifiedCombinedPool,
   resolveEffectiveHamaliRate,
   resolveSeasonalElapsedPeriods,
   shouldEvaluateSeasonalBreakdown,
@@ -131,8 +132,12 @@ export function deriveCreateDeliveryFormState(params: {
   const availableStock = grnSummary
     ? grnSummary.availableSmallBags + grnSummary.availableBigBags
     : (selectedGrn?.closingBags ?? selectedGrn?.bags ?? 0);
-  const isSegregatedLot = (grnSummary?.availableSmallBags ?? 0) > 0 && (grnSummary?.availableBigBags ?? 0) > 0;
-  const isUnsegregatedLot = selectedGrn?.bagType === 'S/B' && !selectedGrn?.isCompositionVerified && !isSegregatedLot;
+  const isUnsegregatedLot = isUnclassifiedCombinedPool({
+    bagType: selectedGrn?.bagType,
+    isCompositionVerified: selectedGrn?.isCompositionVerified,
+    availableSmallBags: grnSummary?.availableSmallBags,
+    availableBigBags: grnSummary?.availableBigBags,
+  });
   const perSideValid =
     isHybrid ||
     isUnsegregatedLot ||
@@ -168,83 +173,53 @@ export function deriveCreateDeliveryFormState(params: {
 }
 
 export function runDeliveryFormValidation(params: {
-  selectedGrn: Grn | null;
-  grnSummary: GrnInventorySummary | null;
-  withdrawal: GrnWithdrawal;
-  createGrnId: string;
-  createDate: string;
-  derived: ReturnType<typeof deriveCreateDeliveryFormState>;
-  manualBagPrice: number | '';
-  seasonalBagPrice: number | '';
-  monthlyBagPrice: number | '';
-  createVehicleNumber: string;
-  createGpNumber: string;
-  createDriverName: string;
+  selectedGrn: Grn | null; grnSummary: GrnInventorySummary | null; withdrawal: GrnWithdrawal;
+  createGrnId: string; createDate: string; derived: ReturnType<typeof deriveCreateDeliveryFormState>;
+  manualBagPrice: number | ''; seasonalBagPrice: number | ''; monthlyBagPrice: number | '';
+  createVehicleNumber: string; createGpNumber: string; createDriverName: string;
 }) {
   const { selectedGrn, grnSummary, withdrawal, derived } = params;
-  const isSeg = (grnSummary?.availableSmallBags ?? 0) > 0 && (grnSummary?.availableBigBags ?? 0) > 0;
   const totalAvail = (grnSummary?.availableSmallBags ?? 0) + (grnSummary?.availableBigBags ?? 0);
-  const isCombinedPool = Boolean(selectedGrn?.bagType === 'S/B' && !selectedGrn?.isCompositionVerified && !isSeg);
+  const isCombinedPool = isUnclassifiedCombinedPool({
+    bagType: selectedGrn?.bagType, isCompositionVerified: selectedGrn?.isCompositionVerified,
+    availableSmallBags: grnSummary?.availableSmallBags, availableBigBags: grnSummary?.availableBigBags,
+  });
   const validationStock = resolveValidationStock(grnSummary, withdrawal);
 
   return validateDeliveryForm({
-    createGrnId: params.createGrnId,
-    createDate: params.createDate,
+    createGrnId: params.createGrnId, createDate: params.createDate,
     totalWithdrawingBags: derived.totalWithdrawingBags,
-    smallBags: derived.isHybrid ? 0 : derived.smallBags,
-    bigBags: derived.isHybrid ? 0 : derived.bigBags,
+    smallBags: derived.isHybrid ? 0 : derived.smallBags, bigBags: derived.isHybrid ? 0 : derived.bigBags,
     availableSmall: isCombinedPool ? totalAvail : (grnSummary?.availableSmallBags ?? validationStock.availableSmall),
     availableBig: isCombinedPool ? totalAvail : (grnSummary?.availableBigBags ?? validationStock.availableBig),
-    availableTotal: totalAvail,
-    isCombinedPool,
-    isHybrid: derived.isHybrid,
-    bagPrice: params.manualBagPrice,
+    availableTotal: totalAvail, isCombinedPool, isHybrid: derived.isHybrid, bagPrice: params.manualBagPrice,
     seasonalBagPrice: typeof params.seasonalBagPrice === 'number' ? params.seasonalBagPrice : undefined,
     monthlyBagPrice: typeof params.monthlyBagPrice === 'number' ? params.monthlyBagPrice : undefined,
     showSeasonalRate: derived.isHybrid && derived.rateVisibility.showSeasonalRate,
     showMonthlyRate: derived.isHybrid && derived.rateVisibility.showMonthlyRate,
-    createVehicleNumber: params.createVehicleNumber,
-    createGpNumber: params.createGpNumber,
-    createDriverName: params.createDriverName,
-    isLoanHoldActive: derived.isLoanHoldActive,
-    selectedGrnNumber: selectedGrn?.grnNumber,
-    selectedGrnDate: selectedGrn?.date,
+    createVehicleNumber: params.createVehicleNumber, createGpNumber: params.createGpNumber, createDriverName: params.createDriverName,
+    isLoanHoldActive: derived.isLoanHoldActive, selectedGrnNumber: selectedGrn?.grnNumber, selectedGrnDate: selectedGrn?.date,
   });
 }
 
 export function buildDeliverySubmitInputs(params: {
-  createGrnId: string;
-  createDate: string;
-  bagCategory: OutwardBagCategory;
+  createGrnId: string; createDate: string; bagCategory: OutwardBagCategory;
   derived: ReturnType<typeof deriveCreateDeliveryFormState>;
-  manualBagPrice: number | '';
-  seasonalBagPrice: number | '';
-  monthlyBagPrice: number | '';
-  createVehicleNumber: string;
-  createDriverName: string;
-  createWeight: number | '';
-  createGpNumber: string;
-  createRemarks: string;
-  idempotencyKey: string;
+  manualBagPrice: number | ''; seasonalBagPrice: number | ''; monthlyBagPrice: number | '';
+  createVehicleNumber: string; createDriverName: string; createWeight: number | '';
+  createGpNumber: string; createRemarks: string; idempotencyKey: string;
 }) {
   const { derived, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice } = params;
   return {
-    grnId: params.createGrnId,
-    createDate: params.createDate,
-    smallBags: derived.isHybrid ? 0 : derived.smallBags,
-    bigBags: derived.isHybrid ? 0 : derived.bigBags,
+    grnId: params.createGrnId, createDate: params.createDate,
+    smallBags: derived.isHybrid ? 0 : derived.smallBags, bigBags: derived.isHybrid ? 0 : derived.bigBags,
     quantity: derived.isHybrid ? derived.hybridQty : undefined,
-    bagCategory,
-    bagType: derived.isHybrid ? ('Hybrid' as const) : ('S/B' as const),
+    bagCategory, bagType: derived.isHybrid ? ('Hybrid' as const) : ('S/B' as const),
     bagPrice: derived.isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
     seasonalBagPrice: derived.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined,
     monthlyBagPrice: derived.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined,
-    rentCharge: derived.outwardRent,
-    createVehicleNumber: params.createVehicleNumber,
-    createDriverName: params.createDriverName,
-    createWeight: params.createWeight,
-    createGpNumber: params.createGpNumber,
-    createRemarks: params.createRemarks,
-    idempotencyKey: params.idempotencyKey,
+    rentCharge: derived.outwardRent, createVehicleNumber: params.createVehicleNumber,
+    createDriverName: params.createDriverName, createWeight: params.createWeight,
+    createGpNumber: params.createGpNumber, createRemarks: params.createRemarks, idempotencyKey: params.idempotencyKey,
   };
 }

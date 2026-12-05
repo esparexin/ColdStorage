@@ -34,10 +34,14 @@ if grep -rnE "newBagsSupplied|newBagRate|totalBardanaCharge" \
   fail "Prohibited merchandise/bardana charge fields detected in active repack UI components (Invariant 1 violated)."
 fi
 
-# Invariant 2: Zero Small/Big bag classification during Inward intake
+# Invariant 2: Zero Small/Big bag classification during Inward intake & never leak ledger placeholders in Outward
 if grep -rnE "create-small-bags|create-big-bags" \
   "$ROOT/packages/frontend/src/app/grns/components/CreateGrnModal.tsx" 2>/dev/null; then
   fail "Prohibited Small/Big bag classification fields detected in Inward intake form (Invariant 2 violated)."
+fi
+if grep -rnE "\(Avail:\s*\{summary\.available(Small|Big)Bags\}\)" \
+  "$ROOT/packages/frontend/src/app/deliveries/components/DeliveryStandardSbFields.tsx" 2>/dev/null; then
+  fail "Unguarded ledger placeholder availability detected in DeliveryStandardSbFields.tsx (Invariant 2 violated)."
 fi
 
 # Invariant 3: Zero bureaucratic repack variance gates or warning labels

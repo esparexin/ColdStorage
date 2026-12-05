@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatConfirmedBagComposition, formatDisplayBagType } from '../bag-display.js';
+import { formatConfirmedBagComposition, formatDisplayBagType, formatSideAvailabilityText } from '../bag-display.js';
+import { isUnclassifiedCombinedPool } from '../bags.js';
 
 describe('formatDisplayBagType contracts SSOT', () => {
   it('formats single type S and B correctly', () => {
@@ -59,6 +60,26 @@ describe('formatDisplayBagType contracts SSOT', () => {
       expect(formatConfirmedBagComposition({ remainingBags: 2, isHybrid: true })).toBe('Hybrid – 2');
       expect(formatConfirmedBagComposition({ remainingBags: 4, bagType: 'Hybrid' })).toBe('Hybrid – 4');
       expect(formatConfirmedBagComposition({ remainingBags: 50, category: 'Hybrid' })).toBe('Hybrid – 50');
+    });
+  });
+
+  describe('isUnclassifiedCombinedPool & formatSideAvailabilityText SSOT', () => {
+    it('identifies unverified S/B with ledger placeholder (2S / 0B) as combined pool and hides per-side Avail text', () => {
+      const combined = isUnclassifiedCombinedPool({
+        bagType: 'S/B', isCompositionVerified: false, availableSmallBags: 2, availableBigBags: 0,
+      });
+      expect(combined).toBe(true);
+      expect(formatSideAvailabilityText(combined, 2)).toBe('');
+      expect(formatSideAvailabilityText(combined, 0)).toBe('');
+    });
+
+    it('enforces per-side availability once composition is verified, segregated, S+B, S/B single-side, or Hybrid', () => {
+      expect(isUnclassifiedCombinedPool({ bagType: 'S/B', isCompositionVerified: true, availableSmallBags: 2, availableBigBags: 0 })).toBe(false);
+      expect(isUnclassifiedCombinedPool({ bagType: 'S/B', isCompositionVerified: false, availableSmallBags: 2, availableBigBags: 2 })).toBe(false);
+      expect(isUnclassifiedCombinedPool({ bagType: 'S+B', availableSmallBags: 2, availableBigBags: 0 })).toBe(false);
+      expect(isUnclassifiedCombinedPool({ bagType: 'Hybrid', isCompositionVerified: false, availableSmallBags: 2, availableBigBags: 0 })).toBe(false);
+      expect(formatSideAvailabilityText(false, 2)).toBe(' (Avail: 2)');
+      expect(formatSideAvailabilityText(false, 0)).toBe(' (Avail: 0)');
     });
   });
 });
