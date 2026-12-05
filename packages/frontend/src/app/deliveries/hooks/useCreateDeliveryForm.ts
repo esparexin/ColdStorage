@@ -91,7 +91,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   const derived = deriveCreateDeliveryFormState({
     selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
     withdrawal, createVehicleNumber, createGpNumber, createDriverName, submitting, hamaliRate,
-    seasonalCommodityRates, monthlyCommodityRates, excludePeriodKeys,
+    seasonalCommodityRates, monthlyCommodityRates, excludePeriodKeys, deliveryBills: rentGate.rentSummary?.deliveryBills,
   });
 
   const handleBagCategoryChange = (cat: OutwardBagCategory) => {
@@ -138,7 +138,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     createVehicleNumber, setCreateVehicleNumber: (v: string) => { setCreateVehicleNumber(v); clearFieldError('vehicleNumber'); },
     createDriverName, setCreateDriverName: (v: string) => { setCreateDriverName(v); clearFieldError('driverName'); },
     createWeight, setCreateWeight, createGpNumber, setCreateGpNumber: (v: string) => { setCreateGpNumber(v); clearFieldError('gpNumber'); },
-    createRemarks, setCreateRemarks, modalError, fieldErrors, clearFieldError, submitting, hamaliRate, currentCommodityHamaliRate, totalWithdrawingBags: derived.totalWithdrawingBags,
+    createRemarks, setCreateRemarks, modalError, fieldErrors, clearFieldError, submitting, hamaliRate: derived.activeHamaliRate, currentCommodityHamaliRate, totalWithdrawingBags: derived.totalWithdrawingBags,
     fetchAvailableGrns, handleSelectGrn, handleSubmit, validateForm, selectedGrn, isLoanHoldActive: derived.isLoanHoldActive, billableRentMonths: derived.billableRentMonths,
     seasonalCommodityRates, monthlyCommodityRates, isFormValid: derived.isFormValid, rentSummary: rentGate.rentSummary, rentLoading: rentGate.rentLoading,
     refreshRentGate: rentGate.refreshRentGate,

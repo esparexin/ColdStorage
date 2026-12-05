@@ -1,7 +1,9 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
 import type {
+  ChallanBillScope,
   DeliveryStatus,
   ConfirmedDispatchAllocation,
+  RepackBillingDecision,
   UnclassifiedDispatchAllocation,
 } from '@cold-storage/contracts';
 
@@ -46,6 +48,15 @@ export interface DeliveryChallanDoc extends Document {
   idempotencyKey?: string | null;
   unclassifiedDispatch?: UnclassifiedDispatchAllocation | null;
   confirmedDispatch?: ConfirmedDispatchAllocation | null;
+  movementId?: string | null;
+  billScope?: ChallanBillScope | null;
+  hamaliGenerationMode?: RepackBillingDecision | null;
+  billedSmallRate?: number | null;
+  billedBigRate?: number | null;
+  billedHamaliRate?: number | null;
+  billedHamaliBags?: number | null;
+  billedNetRentAmount?: number | null;
+  billedHamaliAmount?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -86,6 +97,15 @@ const deliveryChallanSchema = new Schema<DeliveryChallanDoc>(
     idempotencyKey: { type: String, trim: true, default: null },
     unclassifiedDispatch: { type: Schema.Types.Mixed, default: null },
     confirmedDispatch: { type: Schema.Types.Mixed, default: null },
+    movementId: { type: String, default: null, index: true },
+    billScope: { type: String, enum: ['PRIOR_STOCK', 'REPACK_NEW_BAGS', 'OUTWARD', 'MOVEMENT_SETTLEMENT'], default: null },
+    hamaliGenerationMode: { type: String, enum: ['GENERATE', 'DEFER'], default: null },
+    billedSmallRate: { type: Number, min: 0, default: null },
+    billedBigRate: { type: Number, min: 0, default: null },
+    billedHamaliRate: { type: Number, min: 0, default: null },
+    billedHamaliBags: { type: Number, min: 0, default: null },
+    billedNetRentAmount: { type: Number, min: 0, default: null },
+    billedHamaliAmount: { type: Number, min: 0, default: null },
   },
   {
     timestamps: true,

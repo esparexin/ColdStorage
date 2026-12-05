@@ -167,6 +167,10 @@ export const grnSchema = z.object({
   hamaliRate: z.number().min(0).nullable().optional(),
   /** Inward Hamali amount snapshot (bags × rate) captured at intake; null/omitted for legacy unsnapshotted GRNs. */
   hamaliAmount: z.number().min(0).nullable().optional(),
+  /** Latest physical repacking InternalMovement ID anchoring active bag lifecycle billing; null for initial intake. */
+  activeMovementId: z.string().nullable().optional(),
+  /** Applicable Hamali rate (₹/bag) for the active repacked bags lifecycle while preserving agreed `hamaliRate`. */
+  activeHamaliRate: z.number().min(0).nullable().optional(),
   /** Always present: a single-type receipt stores zero on the unused side rather than null. */
   smallBags: z.number().int().min(0),
   bigBags: z.number().int().min(0),

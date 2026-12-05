@@ -178,7 +178,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);
     expect(rentSummary.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-') && b.rentCharge === 400 && b.rentPaymentStatus === 'Not Settled')).toBe(true);
 
-    // Verify GRN document state: prospective rent recalculated for continuing subscription (100 * 30 = 3000)
+    // Verify GRN document state: prospective net rent recalculated after Immediate del-rpk- (100 * (30 - 4) = 2600)
     const grn = await GrnModel.findOne({ id: grnId }).lean().exec();
     expect(grn?.chamber).toBe('CH-09');
     expect(grn?.bagType).toBe('S/B');
@@ -186,7 +186,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(grn?.smallBags).toBe(60);
     expect(grn?.bigBags).toBe(40);
     expect(grn?.totalBagsWeight).toBe(5000);
-    expect(grn?.rentAmount).toBe(3000);
+    expect(grn?.rentAmount).toBe(2600);
 
     // Verify Internal Movement history record
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();

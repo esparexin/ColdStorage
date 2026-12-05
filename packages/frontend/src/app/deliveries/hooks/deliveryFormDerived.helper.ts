@@ -1,5 +1,7 @@
 import {
+  calculateHamaliAmount,
   deriveHybridRateVisibility,
+  deriveNetStorageRate,
   isHybridBagCategory,
   resolveEffectiveHamaliRate,
   resolveSeasonalElapsedPeriods,
@@ -7,6 +9,7 @@ import {
   type Grn,
   type GrnInventorySummary,
   type OutwardBagCategory,
+  type RentDeliveryBill,
 } from '@cold-storage/contracts';
 import type { GrnWithdrawal } from '../types';
 import { computeOutwardRentCharge, resolveOutwardBillableMonths } from './deliveryRent.helper';
@@ -30,11 +33,12 @@ export function deriveCreateDeliveryFormState(params: {
   seasonalCommodityRates: { small: number; big: number } | null;
   monthlyCommodityRates: { small: number; big: number } | null;
   excludePeriodKeys: string[];
+  deliveryBills?: RentDeliveryBill[];
 }) {
   const {
     selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
     withdrawal, createVehicleNumber, createGpNumber, createDriverName, submitting, hamaliRate,
-    seasonalCommodityRates, monthlyCommodityRates, excludePeriodKeys,
+    seasonalCommodityRates, monthlyCommodityRates, excludePeriodKeys, deliveryBills,
   } = params;
 
   const isLoanHoldActive = Boolean(selectedGrn?.loanStatus === 'TAKEN');
@@ -67,25 +71,37 @@ export function deriveCreateDeliveryFormState(params: {
   });
 
   const isMonthlyTransitioned = selectedGrn?.rentType === 'Monthly' && isSeasonalTransitioned;
-  const outwardRent = computeOutwardRentCharge({
+  const isSeasonalScope = selectedGrn?.rentType === 'Seasonal' || selectedGrn?.rentType === 'Seasonal_3M' || isSeasonalTransitioned;
+  const activeMovId = selectedGrn?.activeMovementId ?? null;
+  const activeBills = activeMovId ? (deliveryBills ?? []).filter((b) => b.movementId === activeMovId) : [];
+  const hasImmediateRepackHamali = activeBills.some((b) => b.billScope === 'REPACK_NEW_BAGS');
+  const activeHamali = activeMovId && (selectedGrn?.activeHamaliRate ?? 0) > 0
+    ? Number(selectedGrn!.activeHamaliRate)
+    : resolveEffectiveHamaliRate(selectedGrn?.hamaliRate, hamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate } : null);
+  const netSeasonal = <T extends number | null | undefined>(r: T): T =>
+    (isSeasonalScope && hasImmediateRepackHamali && activeHamali > 0 && typeof r === 'number'
+      ? deriveNetStorageRate(r, activeHamali)
+      : r) as T;
+
+  const rawOutwardRent = computeOutwardRentCharge({
     rentType: selectedGrn?.rentType ?? 'Seasonal',
     bagCategory,
     smallBags: isHybrid ? 0 : smallBags,
     bigBags: isHybrid ? 0 : bigBags,
     quantity: isHybrid ? hybridQty : undefined,
-    manualBagPrice: isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
-    seasonalBagPrice: isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined,
+    manualBagPrice: netSeasonal(isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined),
+    seasonalBagPrice: netSeasonal(isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined),
     monthlyBagPrice: isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined,
     rentMonths: billableRentMonths,
     inwardDate: selectedGrn?.date,
     deliveryDate: deliveryDateVal,
-    smallBagPrice: isMonthlyTransitioned
+    smallBagPrice: netSeasonal(isMonthlyTransitioned
       ? (seasonalCommodityRates?.small ?? selectedGrn?.smallBagPrice)
-      : (selectedGrn?.smallBagPrice ?? (selectedGrn?.rentType === 'Monthly' ? monthlyCommodityRates?.small : seasonalCommodityRates?.small)),
-    bigBagPrice: isMonthlyTransitioned
+      : (selectedGrn?.smallBagPrice ?? (selectedGrn?.rentType === 'Monthly' ? monthlyCommodityRates?.small : seasonalCommodityRates?.small))),
+    bigBagPrice: netSeasonal(isMonthlyTransitioned
       ? (seasonalCommodityRates?.big ?? selectedGrn?.bigBagPrice)
-      : (selectedGrn?.bigBagPrice ?? (selectedGrn?.rentType === 'Monthly' ? monthlyCommodityRates?.big : seasonalCommodityRates?.big)),
-    bagPrice: selectedGrn?.bagPrice,
+      : (selectedGrn?.bigBagPrice ?? (selectedGrn?.rentType === 'Monthly' ? monthlyCommodityRates?.big : seasonalCommodityRates?.big))),
+    bagPrice: netSeasonal(selectedGrn?.bagPrice),
     monthlySmallBagPrice: isMonthlyTransitioned
       ? (selectedGrn?.smallBagPrice ?? selectedGrn?.bagPrice ?? monthlyCommodityRates?.small)
       : (monthlyCommodityRates?.small ?? selectedGrn?.smallBagPrice),
@@ -93,9 +109,17 @@ export function deriveCreateDeliveryFormState(params: {
       ? (selectedGrn?.bigBagPrice ?? selectedGrn?.bagPrice ?? monthlyCommodityRates?.big)
       : (monthlyCommodityRates?.big ?? selectedGrn?.bigBagPrice),
     excludePeriodKeys,
-    hamaliRate: resolveEffectiveHamaliRate(selectedGrn?.hamaliRate, hamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate } : null),
+    hamaliRate: hasImmediateRepackHamali ? 0 : activeHamali,
     hasSeasonalRates,
   });
+  const billedRepackBags = activeBills.filter((b) => b.billScope === 'REPACK_NEW_BAGS').reduce((s, b) => s + (b.billedHamaliBags ?? b.totalBags), 0);
+  const creditedOutBags = activeBills.filter((b) => b.billScope === 'OUTWARD' && b.hamaliGenerationMode === 'GENERATE' && (b.billedHamaliAmount ?? 0) === 0).reduce((s, b) => s + b.totalBags, 0);
+  const monthlyCreditBags = hasImmediateRepackHamali && !isSeasonalScope
+    ? Math.min(totalWithdrawingBags, Math.max(0, billedRepackBags - creditedOutBags))
+    : 0;
+  const outwardRent = monthlyCreditBags > 0 && activeHamali > 0
+    ? Math.max(0, rawOutwardRent - calculateHamaliAmount(monthlyCreditBags, activeHamali))
+    : rawOutwardRent;
 
   const availableStock = grnSummary
     ? grnSummary.availableSmallBags + grnSummary.availableBigBags
@@ -118,9 +142,8 @@ export function deriveCreateDeliveryFormState(params: {
       perSideValid && hasValidPrice,
   );
 
-  const isSeasonalScope = selectedGrn?.rentType === 'Seasonal' || isSeasonalTransitioned;
   const elapsedForSettledCheck =
-    isSeasonalScope && selectedGrn?.date && excludePeriodKeys.length > 0
+    (selectedGrn?.rentType === 'Seasonal' || isSeasonalTransitioned) && selectedGrn?.date && excludePeriodKeys.length > 0
       ? resolveSeasonalElapsedPeriods(selectedGrn.date, deliveryDateVal)
       : [];
   const firstElapsedSeasonKey = elapsedForSettledCheck.find((p) => p.period === 'SEASON')?.key;
@@ -128,12 +151,12 @@ export function deriveCreateDeliveryFormState(params: {
     (p) => p.period === 'SEASON' && !excludePeriodKeys.includes(p.key),
   );
   const inwardHamaliAlreadySettled = Boolean(
-    firstElapsedSeasonKey && excludePeriodKeys.includes(firstElapsedSeasonKey) && hasUnsettledSeason,
+    hasImmediateRepackHamali || (firstElapsedSeasonKey && excludePeriodKeys.includes(firstElapsedSeasonKey) && hasUnsettledSeason),
   );
 
   return {
     isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty,
-    totalWithdrawingBags, rateVisibility, outwardRent, inwardHamaliAlreadySettled, isFormValid,
+    totalWithdrawingBags, rateVisibility, outwardRent, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
   };
 }
 

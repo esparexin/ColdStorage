@@ -5,7 +5,7 @@ import {
 } from '../repack-two-bill.js';
 
 describe('repack-two-bill contracts SSOT', () => {
-  it('computes live-season Old-Bags Bill including inward hamali', () => {
+  it('charges ₹0 completed rent and only unbilled inward hamali on live-season prior stock', () => {
     const bill = computeRepackPriorStockBill({
       inwardDate: '2026-04-01',
       movementDate: '2026-06-15',
@@ -22,15 +22,35 @@ describe('repack-two-bill contracts SSOT', () => {
     });
 
     expect(bill).toEqual({
-      amount: 4860,
+      amount: 720,
+      netRentAmount: 0,
+      hamaliAmount: 720,
+      hamaliBags: 36,
+      hamaliRate: 20,
       smallBags: 36,
       bigBags: 0,
       bagType: 'S/B',
     });
   });
 
-  it('excludes finalized extensions and subtracts alreadyBilledAmount', () => {
-    const bill = computeRepackPriorStockBill({
+  it('settles completed prior season less alreadyBilledAmount and returns null when all completed periods are excluded', () => {
+    const completedSeasonBill = computeRepackPriorStockBill({
+      inwardDate: '2025-04-01',
+      movementDate: '2026-05-01',
+      effectiveRentType: 'Seasonal',
+      bagType: 'S/B',
+      oldTotalBags: 10,
+      oldSmallBags: 10,
+      oldBigBags: 0,
+      seasonalRates: { small: 135, big: 225 },
+      monthlyRates: { small: 20, big: 30 },
+      hamaliRate: 20,
+      excludePeriodKeys: ['JANUARY_2026', 'FEBRUARY_2026'],
+      alreadyBilledAmount: 350,
+    });
+    expect(completedSeasonBill?.amount).toBe(1000);
+
+    const allCompletedExcluded = computeRepackPriorStockBill({
       inwardDate: '2025-04-01',
       movementDate: '2026-05-01',
       effectiveRentType: 'Seasonal',
@@ -44,11 +64,89 @@ describe('repack-two-bill contracts SSOT', () => {
       excludePeriodKeys: ['SEASON_2025', 'JANUARY_2026', 'FEBRUARY_2026'],
       alreadyBilledAmount: 350,
     });
+    expect(allCompletedExcluded).toBeNull();
+  });
 
-    // Season 2026 renewal uses net seasonal rate (135 - 20 = 115) * 10 = 1150 + hamali already settled? wait:
-    // Season 2025 excluded -> firstSeasonKey is SEASON_2025, not in periods, so additionalHamali = 0, gross = 1150
-    // Subtract alreadyBilledAmount 350 -> 800
-    expect(bill?.amount).toBe(800);
+  it('verifies GRN 0005 and GRN 0002 total obligation parity across Immediate (GENERATE) and Deferred (DEFER)', () => {
+    const grn0005Old = computeRepackPriorStockBill({
+      inwardDate: '2026-04-01',
+      movementDate: '2026-06-15',
+      effectiveRentType: 'Seasonal',
+      bagType: 'S/B',
+      oldTotalBags: 10,
+      oldSmallBags: 10,
+      oldBigBags: 0,
+      seasonalRates: { small: 100, big: 150 },
+      monthlyRates: { small: 20, big: 30 },
+      hamaliRate: 20,
+    });
+    const grn0005ImmediateNet = computeRepackedProspectiveRent({
+      rentType: 'Seasonal',
+      resultingBagType: 'S/B',
+      newTotalBags: 10,
+      newSmallBags: 5,
+      newBigBags: 5,
+      smallBagPrice: 100,
+      bigBagPrice: 150,
+      hamaliRate: 25,
+      hamaliGenerationMode: 'GENERATE',
+    });
+    const grn0005DeferredInclusive = computeRepackedProspectiveRent({
+      rentType: 'Seasonal',
+      resultingBagType: 'S/B',
+      newTotalBags: 10,
+      newSmallBags: 5,
+      newBigBags: 5,
+      smallBagPrice: 100,
+      bigBagPrice: 150,
+      hamaliRate: 25,
+      hamaliGenerationMode: 'DEFER',
+    });
+    expect(grn0005Old?.amount).toBe(200);
+    expect(grn0005ImmediateNet).toBe(1000);
+    expect(grn0005Old!.amount + grn0005ImmediateNet + 10 * 25).toBe(1450);
+    expect(grn0005DeferredInclusive).toBe(1250);
+    expect(grn0005Old!.amount + grn0005DeferredInclusive).toBe(1450);
+
+    const grn0002Old = computeRepackPriorStockBill({
+      inwardDate: '2026-04-01',
+      movementDate: '2026-06-15',
+      effectiveRentType: 'Seasonal',
+      bagType: 'S/B',
+      oldTotalBags: 10,
+      oldSmallBags: 10,
+      oldBigBags: 0,
+      seasonalRates: { small: 100, big: 150 },
+      monthlyRates: { small: 20, big: 30 },
+      hamaliRate: 20,
+    });
+    const grn0002ImmediateNet = computeRepackedProspectiveRent({
+      rentType: 'Seasonal',
+      resultingBagType: 'S/B',
+      newTotalBags: 20,
+      newSmallBags: 12,
+      newBigBags: 8,
+      smallBagPrice: 100,
+      bigBagPrice: 150,
+      hamaliRate: 25,
+      hamaliGenerationMode: 'GENERATE',
+    });
+    const grn0002DeferredInclusive = computeRepackedProspectiveRent({
+      rentType: 'Seasonal',
+      resultingBagType: 'S/B',
+      newTotalBags: 20,
+      newSmallBags: 12,
+      newBigBags: 8,
+      smallBagPrice: 100,
+      bigBagPrice: 150,
+      hamaliRate: 25,
+      hamaliGenerationMode: 'DEFER',
+    });
+    expect(grn0002Old?.amount).toBe(200);
+    expect(grn0002ImmediateNet).toBe(1900);
+    expect(grn0002Old!.amount + grn0002ImmediateNet + 20 * 25).toBe(2600);
+    expect(grn0002DeferredInclusive).toBe(2400);
+    expect(grn0002Old!.amount + grn0002DeferredInclusive).toBe(2600);
   });
 
   it('computes updated prospective rent even when prior stored rentAmount is 0 using fallback commodity rates', () => {

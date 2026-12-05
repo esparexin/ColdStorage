@@ -22,12 +22,14 @@ export async function applyTransferRepackTwoBillUpdates(params: {
     id: string; grnNumber: string; customerId: string; customerName: string; commodityId: string;
     commodityName?: string | null; chamber?: string | null; date: Date; rentType: RentType;
     bags: number; rentAmount?: number | null; hamaliAmount?: number | null; hamaliRate?: number | null;
+    activeMovementId?: string | null; activeHamaliRate?: number | null;
     bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
   };
   newCustomer: { id: string; name: string };
   balTotal: number; confSmall: number; confBig: number; isHybrid: boolean;
   isRepackedHybrid: boolean; resultingBagType: string; finalSmall: number; finalBig: number;
-  transferHamaliRate: number; settlementBilledAmount: number;
+  transferHamaliRate: number; newRepackHamaliRate?: number; settlementBilledAmount: number;
+  movementId?: string | null; hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
   input: TransferOwnershipInput; movementDate: Date; userId: string; session: mongoose.ClientSession;
 }): Promise<{
   updatedRentAmount: number;
@@ -36,7 +38,8 @@ export async function applyTransferRepackTwoBillUpdates(params: {
 }> {
   const {
     facilityId, grn, newCustomer, balTotal, confSmall, confBig, isHybrid, isRepackedHybrid,
-    resultingBagType, finalSmall, finalBig, transferHamaliRate, settlementBilledAmount,
+    resultingBagType, finalSmall, finalBig, transferHamaliRate, newRepackHamaliRate = transferHamaliRate,
+    settlementBilledAmount, movementId = null, hamaliGenerationMode = 'GENERATE',
     input, movementDate, userId, session,
   } = params;
 
@@ -72,7 +75,7 @@ export async function applyTransferRepackTwoBillUpdates(params: {
     ? { id: grn.customerId, name: grn.customerName }
     : { id: newCustomer.id, name: newCustomer.name };
   const oldBagsCreated = oldBagsBill
-    ? await createTargetOldBagsBill({ facilityId, targetGrn: grn, billedCustomer, moveDate: movementDate, oldBagsBill, userId, session })
+    ? await createTargetOldBagsBill({ facilityId, targetGrn: grn, billedCustomer, moveDate: movementDate, movementId, oldBagsBill, userId, session })
     : null;
 
   const fallbackRates = await resolveRepackFallbackRates({
@@ -95,9 +98,11 @@ export async function applyTransferRepackTwoBillUpdates(params: {
     repackBagPrice: input.repackBagPrice,
     repackSeasonalBagPrice: input.repackSeasonalBagPrice,
     repackMonthlyBagPrice: input.repackMonthlyBagPrice,
+    hamaliRate: newRepackHamaliRate,
+    hamaliGenerationMode: hamaliGenerationMode ?? 'GENERATE',
   });
 
-  return { updatedRentAmount, zeroHamali: Boolean(oldBagsCreated), fallbackRates };
+  return { updatedRentAmount, zeroHamali: Boolean(oldBagsCreated) || (grn.hamaliAmount === 0), fallbackRates };
 }
 
 /** Recomputes snapshot RentBalance after Transfer+Repack challan issuance & rentAmount update. */

@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { BagType, InternalMovementType, OutwardBagCategory } from '@cold-storage/contracts';
+import type { BagType, InternalMovementType, OutwardBagCategory, RepackBillingDecision } from '@cold-storage/contracts';
 
 export interface InternalMovementDoc extends Document {
   id: string;
@@ -30,6 +30,7 @@ export interface InternalMovementDoc extends Document {
   hamaliBags: number;
   hamaliRate?: number | null;
   hamaliCharge: number;
+  hamaliGenerationMode?: RepackBillingDecision | null;
   /** Net variance between repacked bag quantity and original consolidated source bag quantity. */
   repackVariance?: number;
   /** Total consolidated source bags prior to repacking. */
@@ -90,6 +91,7 @@ const internalMovementSchema = new Schema<InternalMovementDoc>(
     hamaliBags: { type: Number, min: 0 },
     hamaliRate: { type: Number, min: 0, default: 0 },
     hamaliCharge: { type: Number, min: 0 },
+    hamaliGenerationMode: { type: String, enum: ['GENERATE', 'DEFER'], default: null },
     repackVariance: { type: Number, default: 0 },
     repackSourceBags: { type: Number, min: 0 },
     // @deprecated Legacy column: retained for historical rows; never written.

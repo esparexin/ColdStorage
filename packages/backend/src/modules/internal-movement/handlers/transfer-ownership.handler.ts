@@ -90,8 +90,10 @@ export async function transferOwnership(
         facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack, movementDate, input, userId, session,
       });
 
+      const repackGenerationMode = input.hamaliGenerationMode ?? 'GENERATE';
       const repackHamali = await resolveMergeRepackHamali({
         commodityId: grn.commodityId, targetHamaliRate: grn.hamaliRate, isRepackSelected: isExplicitRepack,
+        hamaliGenerationMode: repackGenerationMode,
         repackedSmallBags: finalSmall, repackedBigBags: finalBig,
         repackedBagCount: isRepackedHybrid ? finalSmall : undefined, totalMovedBags: finalSmall + finalBig, session,
       });
@@ -117,7 +119,7 @@ export async function transferOwnership(
               rentType: grn.rentType, rentAmount: effectiveObligation,
               bags: grn.bags, smallBags: finalSmall, bigBags: finalBig,
             },
-            moveDate: movementDate, repackHamali, resultingBagType,
+            moveDate: movementDate, movementId, repackHamali, resultingBagType,
             smallBags: finalSmall, bigBags: finalBig, userId, session,
           })
         : null;
@@ -126,7 +128,8 @@ export async function transferOwnership(
         ? await applyTransferRepackTwoBillUpdates({
             facilityId, grn, newCustomer, balTotal: bal.total, confSmall, confBig, isHybrid,
             isRepackedHybrid, resultingBagType, finalSmall, finalBig, transferHamaliRate,
-            settlementBilledAmount: rentBal.remainingBalance, input, movementDate, userId, session,
+            newRepackHamaliRate: repackHamali.repackHamaliRate, settlementBilledAmount: rentBal.remainingBalance,
+            movementId, hamaliGenerationMode: repackGenerationMode, input, movementDate, userId, session,
           })
         : null;
       const finalObligation = twoBill ? twoBill.updatedRentAmount : effectiveObligation;
@@ -157,8 +160,8 @@ export async function transferOwnership(
       const updateFields = buildTransferGrnUpdateFields({
         newCustomer, finalChamber, resultingBagType, finalBags: finalSmall + finalBig, finalSmall, finalBig,
         updatedRemarks, referenceWeight: input.referenceWeight, effectiveObligation: finalObligation, isHybrid, input,
-        existingGrnBags: grn.bags, isExplicitRepack, lockInwardHamaliRate,
-        lockInwardHamaliAmount: twoBill?.zeroHamali ? 0 : lockInwardHamaliAmount,
+        existingGrnBags: grn.bags, isExplicitRepack, movementId, repackedCommodityHamaliRate: repackHamali.repackHamaliRate, lockInwardHamaliRate,
+        lockInwardHamaliAmount: isExplicitRepack || twoBill?.zeroHamali ? 0 : lockInwardHamaliAmount,
         fallbackRates: twoBill?.fallbackRates, existingSmallBagPrice: grn.smallBagPrice, existingBigBagPrice: grn.bigBagPrice,
       });
 

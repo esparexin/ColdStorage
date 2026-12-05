@@ -99,11 +99,11 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
 
-    // 1. Repack outcome on Target (Balaji): 135 Hybrid @ ₹120/bag, variance 0
+    // 1. Repack outcome on Target (Balaji): 135 Hybrid @ ₹110 net (120 - 10 immediate hamali), variance 0
     expect(res.body.targetGrn.bagType).toBe('Hybrid');
     expect(res.body.targetGrn.bags).toBe(135);
     expect(res.body.targetGrn.bagPrice).toBe(120);
-    expect(res.body.targetGrn.rentAmount).toBe(135 * 120);
+    expect(res.body.targetGrn.rentAmount).toBe(135 * 110);
     expect(res.body.movement.repackVariance).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(135);
     expect(res.body.movement.hamaliCharge).toBe(1350);
@@ -155,8 +155,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(delivRes.status).toBe(201);
     const afterDelivBal = await readLedgerBalance(facilityId, targetGrnId);
     expect(afterDelivBal.total).toBe(0);
-    // Outward delivery bills Season 2026 (135*120=16200 inclusive, without double-charging target hamali); Jan-Feb 2026 excluded.
-    expect(delivRes.body.delivery?.rentCharge).toBe(16200);
+    // Outward delivery bills Season 2026 net of Immediate del-rpk- Hamali (135 * 110 = 14850); Jan-Feb 2026 excluded.
+    expect(delivRes.body.delivery?.rentCharge).toBe(14850);
   });
 
   it('skips completed-period extensions when June 2026 lot merges in Dec 2026 (live Season 2026 only)', async () => {
@@ -191,7 +191,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     const targetExtensions = await RentExtensionModel.find({ facilityId, grnId: targetGrnId }).lean().exec();
     expect(targetExtensions).toHaveLength(0);
     expect(res.body.targetGrn.bags).toBe(135);
-    expect(res.body.targetGrn.rentAmount).toBe(135 * 120);
+    expect(res.body.targetGrn.rentAmount).toBe(135 * 110);
     expect(res.body.movement.hamaliCharge).toBe(1350);
   });
 
@@ -213,7 +213,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
       repackedSmallBags: 30, repackedBigBags: 30, destinationChamber: 'CH-01',
     });
     expect(res.status).toBe(200);
-    expect(res.body.targetGrn.rentAmount).toBe(30 * 100 + 30 * 150);
+    expect(res.body.targetGrn.rentAmount).toBe(30 * 90 + 30 * 140);
     expect(res.body.targetGrn.smallBagPrice).toBe(100);
     expect(res.body.targetGrn.bigBagPrice).toBe(150);
     const targetExts = await RentExtensionModel.find({ facilityId, grnId: targetGrnId }).lean().exec();

@@ -18,7 +18,7 @@ import {
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
 import { commodityRateService } from '../../commodities/commodity-rate.service.js';
-import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
+import { resolveEffectiveHamaliRate, resolvePriorLifecycleBillingState } from '../../common/hamali-resolution.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
 import { resolveTargetOldBagsBill, type TargetOldBagsBillSummary } from '../target-prior-stock-bill.helper.js';
 import type { MergeSourceGrn } from './merge-grn.helper.js';
@@ -46,6 +46,7 @@ export async function finalizeTargetCompletedMergePeriods(
   effectiveTargetRentType: RentType;
   repackFallbackRates: { smallRate: number; bigRate: number } | null;
   oldBagsBill?: TargetOldBagsBillSummary | null;
+  priorActiveDeliveredRent: number;
 }> {
   const {
     facilityId, targetGrn, input, confirmedSmallBags, confirmedBigBags, confirmedTotalBags,
@@ -166,9 +167,16 @@ export async function finalizeTargetCompletedMergePeriods(
       effectiveTargetHamaliRate, moveDate, session,
     })
     : null;
+  const priorState = hasExplicitRepackCounts
+    ? await resolvePriorLifecycleBillingState({
+      facilityId, grnId: targetGrn.id, activeMovementId: (targetGrn as { activeMovementId?: string | null }).activeMovementId ?? null,
+      movementDate: moveDate, isMonthly: effectiveTargetRentType === 'Monthly', session,
+    })
+    : { priorActiveDeliveredRent: 0 };
 
   return {
     createdCount, totalExtensionAmount, lockHamaliRate, lockHamaliAmount,
     effectiveTargetRentType, repackFallbackRates, oldBagsBill,
+    priorActiveDeliveredRent: priorState.priorActiveDeliveredRent,
   };
 }

@@ -65,6 +65,8 @@ export function buildTransferGrnUpdateFields(params: {
   input: TransferOwnershipInput;
   existingGrnBags?: number | null;
   isExplicitRepack?: boolean;
+  movementId?: string;
+  repackedCommodityHamaliRate?: number;
   lockInwardHamaliRate?: number;
   lockInwardHamaliAmount?: number;
   fallbackRates?: { smallRate: number; bigRate: number } | null;
@@ -74,7 +76,7 @@ export function buildTransferGrnUpdateFields(params: {
   const {
     newCustomer, finalChamber, resultingBagType, finalBags, finalSmall, finalBig,
     updatedRemarks, referenceWeight, effectiveObligation, isHybrid, input,
-    existingGrnBags, isExplicitRepack = false, lockInwardHamaliRate, lockInwardHamaliAmount,
+    existingGrnBags, isExplicitRepack = false, movementId, repackedCommodityHamaliRate, lockInwardHamaliRate, lockInwardHamaliAmount,
     fallbackRates, existingSmallBagPrice, existingBigBagPrice,
   } = params;
   // Preserve original intake `grn.bags` after partial deliveries when no physical repacking occurred.
@@ -93,6 +95,12 @@ export function buildTransferGrnUpdateFields(params: {
   if (lockInwardHamaliAmount != null) {
     updateFields.hamaliAmount = lockInwardHamaliAmount;
     if (lockInwardHamaliRate != null) updateFields.hamaliRate = lockInwardHamaliRate;
+  }
+  if (isExplicitRepack && movementId) {
+    updateFields.activeMovementId = movementId;
+    if (repackedCommodityHamaliRate != null && repackedCommodityHamaliRate >= 0) {
+      updateFields.activeHamaliRate = repackedCommodityHamaliRate;
+    }
   }
   if (!isResHybrid && fallbackRates) {
     if (existingSmallBagPrice == null && fallbackRates.smallRate > 0) updateFields.smallBagPrice = fallbackRates.smallRate;

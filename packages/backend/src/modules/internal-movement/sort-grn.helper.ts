@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
+  calculateMonthlyElapsedCycles,
   extensionPeriodKey,
   resolveEffectiveGrnRentType,
   resolveSeasonalElapsedPeriods,
@@ -105,12 +106,16 @@ export async function settleSortHistoricalDue(params: {
   });
   const isSeasonal = effectiveRentType === 'Seasonal';
   const elapsed = isSeasonal ? resolveSeasonalElapsedPeriods(grn.date, now) : [];
-  const hasCompletedPeriods = elapsed.some((p) => !sortingExcludedKeys.includes(p.key));
+  const completedMonthlyCycles =
+    effectiveRentType === 'Monthly' ? Math.max(0, calculateMonthlyElapsedCycles(grn.date, now) - 1) : 1;
+  const hasCompletedPeriods = isSeasonal
+    ? elapsed.some((p) => !sortingExcludedKeys.includes(p.key))
+    : completedMonthlyCycles > 0;
 
-  const historicalRentAmount = !isSeasonal
-    ? (grn.rentAmount ?? 0)
-    : !hasCompletedPeriods
-      ? 0
+  const historicalRentAmount = !hasCompletedPeriods
+    ? 0
+    : !isSeasonal
+      ? (grn.rentAmount ?? 0)
       : (grn.rentAmount ?? 0) > 0
         ? Number(grn.rentAmount)
         : await computeMovementHistoricalNetRent({
@@ -131,7 +136,7 @@ export async function settleSortHistoricalDue(params: {
     .filter((e) => !uncompletedKeys.includes(extensionPeriodKey(e.seasonYear, e.period)))
     .map((e) => e.finalAmount);
 
-  const historicalHamaliShare = hasCompletedPeriods || !isSeasonal ? hamaliShare : 0;
+  const historicalHamaliShare = hasCompletedPeriods ? hamaliShare : 0;
 
   const historicalTotalDue = resolveTotalRentObligation({
     rentType: effectiveRentType,
@@ -152,6 +157,8 @@ export async function settleSortHistoricalDue(params: {
   let resultChallanNumber: string | undefined;
 
   if (outstandingHistoricalDue > 0) {
+    const billedHamaliPortion = Math.min(outstandingHistoricalDue, historicalHamaliShare);
+    const billedNetPortion = Number(Math.max(0, outstandingHistoricalDue - billedHamaliPortion).toFixed(2));
     const bill = await insertInternalMovementChallanBill({
       idPrefix: 'del-srt',
       facilityId,
@@ -171,6 +178,12 @@ export async function settleSortHistoricalDue(params: {
       date: now,
       userId,
       session,
+      movementId: grn.activeMovementId ?? null,
+      billScope: 'MOVEMENT_SETTLEMENT',
+      billedHamaliRate: billedHamaliPortion > 0 ? (grn.activeMovementId && grn.activeHamaliRate != null ? grn.activeHamaliRate : resolveEffectiveHamaliRate(grn.hamaliRate, commodity)) : 0,
+      billedHamaliBags: billedHamaliPortion > 0 ? balTotal : 0,
+      billedNetRentAmount: billedNetPortion,
+      billedHamaliAmount: billedHamaliPortion,
     });
     resultDeliveryId = bill.deliveryId;
     resultChallanNumber = bill.challanNumber;

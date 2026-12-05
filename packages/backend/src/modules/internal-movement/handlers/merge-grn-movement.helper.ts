@@ -8,7 +8,7 @@ import type { RentBalance } from '../../common/rent-balance.js';
 
 export { createMergePutawayTransaction, type CreateMergePutawayTransactionParams } from '../merge-persistence.helper.js';
 
-export function resolveMergeTargetRentAmount(params: {
+export interface ResolveMergeTargetRentAmountParams {
   isRepackSelected?: boolean;
   actualMovedBags: number;
   resultingBagType: BagType;
@@ -27,10 +27,16 @@ export function resolveMergeTargetRentAmount(params: {
   repackBagPrice?: number | null;
   repackSeasonalBagPrice?: number | null;
   repackMonthlyBagPrice?: number | null;
-}): number {
+  hamaliRate?: number | null;
+  hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
+  priorActiveDeliveredRent?: number | null;
+}
+
+export function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): number {
   const {
     isRepackSelected, actualMovedBags, resultingBagType, newSmall, newBig, targetGrn,
     effectiveTargetRentType, fallbackRates, finalCarriedRent, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+    hamaliRate, hamaliGenerationMode, priorActiveDeliveredRent,
   } = params;
   if (!isRepackSelected) {
     return Number((targetGrn.rentAmount + finalCarriedRent).toFixed(2));
@@ -49,6 +55,9 @@ export function resolveMergeTargetRentAmount(params: {
     repackBagPrice,
     repackSeasonalBagPrice,
     repackMonthlyBagPrice,
+    hamaliRate,
+    hamaliGenerationMode,
+    priorActiveDeliveredRent,
   });
   return Number((repackedRent + finalCarriedRent).toFixed(2));
 }
@@ -68,6 +77,7 @@ export interface CreateMergeMovementRecordParams {
   hamaliBags?: number;
   hamaliRate?: number;
   hamaliCharge?: number;
+  hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
   repackVariance?: number;
   repackSourceBags?: number;
   mergeInvoiceNumber?: string | null;
@@ -96,6 +106,7 @@ export async function createMergeMovementRecord(
     hamaliBags = 0,
     hamaliRate = 0,
     hamaliCharge = 0,
+    hamaliGenerationMode = null,
     repackVariance = 0,
     repackSourceBags,
     mergeInvoiceNumber = null,
@@ -130,11 +141,12 @@ export async function createMergeMovementRecord(
         sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null,
         repackVariance,
         repackSourceBags,
-        ...(hamaliCharge > 0
+        ...(hamaliCharge > 0 || hamaliGenerationMode != null
           ? {
               hamaliBags,
               hamaliRate,
               hamaliCharge,
+              ...(hamaliGenerationMode != null ? { hamaliGenerationMode } : {}),
             }
           : {}),
         referenceWeight: input.referenceWeight ?? null,

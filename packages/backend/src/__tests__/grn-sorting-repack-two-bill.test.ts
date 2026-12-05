@@ -68,12 +68,12 @@ describe('Sorting & Repacking Live-Season Two-Bill Settlement', () => {
 
     expect(repackRes.status).toBe(200);
     const oldChallan = await DeliveryChallanModel.findOne({ id: /^del-rpk-old-/, grnId }).lean().exec();
-    expect(oldChallan?.rentCharge).toBe(4860);
+    expect(oldChallan?.rentCharge).toBe(144);
     const rpkChallan = await DeliveryChallanModel.findOne({ id: /^del-rpk-(?!old-)/, grnId }).lean().exec();
     expect(rpkChallan?.rentCharge).toBe(8);
 
     const updated = await GrnModel.findOne({ id: grnId }).lean().exec();
-    expect(updated?.rentAmount).toBe(360);
+    expect(updated?.rentAmount).toBe(352);
     expect(updated?.hamaliAmount).toBe(0);
     expect(updated?.smallBagPrice).toBe(135);
     expect(updated?.bigBagPrice).toBe(225);

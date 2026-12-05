@@ -91,8 +91,8 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     // Repacking hamali = 50 moved bags * 4/bag = 200.
-    // Old 100-bag stock billed via del-rpk-old-, while Target updates to repacked 30S + 20B (30*10 + 20*15 = 600).
-    expect(res.body.targetGrn.rentAmount).toBe(600);
+    // Old 100-bag unbilled Hamali billed via del-rpk-old-, while Target updates to repacked 30S + 20B net rent (30*6 + 20*11 = 400).
+    expect(res.body.targetGrn.rentAmount).toBe(400);
     expect(res.body.movement.hamaliCharge).toBe(200);
     expect(res.body.movement.hamaliBags).toBe(50);
     expect(res.body.movement.hamaliRate).toBe(4);
@@ -162,8 +162,8 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    // 20 bags * 4 = 80 hamali. Target storage rent updates to repacked S/B composition (30*10 + 20*15 = 600).
-    expect(res.body.targetGrn.rentAmount).toBe(600);
+    // 20 bags * 4 = 80 hamali. Target storage rent updates to repacked net composition (30*6 + 20*11 = 400).
+    expect(res.body.targetGrn.rentAmount).toBe(400);
     expect(res.body.movement.hamaliCharge).toBe(80);
     expect(res.body.movement.hamaliBags).toBe(20);
   });
