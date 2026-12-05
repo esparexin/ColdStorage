@@ -6,6 +6,7 @@ import {
   resolveEffectiveHamaliRate,
   resolveSeasonalElapsedPeriods,
   shouldEvaluateSeasonalBreakdown,
+  type CommodityRate,
   type Grn,
   type GrnInventorySummary,
   type OutwardBagCategory,
@@ -32,13 +33,15 @@ export function deriveCreateDeliveryFormState(params: {
   hamaliRate: number;
   seasonalCommodityRates: { small: number; big: number } | null;
   monthlyCommodityRates: { small: number; big: number } | null;
+  commodityRateDocs?: { seasonal: CommodityRate | null; monthly: CommodityRate | null };
+  currentCommodityHamaliRate?: number;
   excludePeriodKeys: string[];
   deliveryBills?: RentDeliveryBill[];
 }) {
   const {
     selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
     withdrawal, createVehicleNumber, createGpNumber, createDriverName, submitting, hamaliRate,
-    seasonalCommodityRates, monthlyCommodityRates, excludePeriodKeys, deliveryBills,
+    seasonalCommodityRates, monthlyCommodityRates, commodityRateDocs, currentCommodityHamaliRate, excludePeriodKeys, deliveryBills,
   } = params;
 
   const isLoanHoldActive = Boolean(selectedGrn?.loanStatus === 'TAKEN');
@@ -110,6 +113,10 @@ export function deriveCreateDeliveryFormState(params: {
       : (monthlyCommodityRates?.big ?? selectedGrn?.bigBagPrice),
     excludePeriodKeys,
     hamaliRate: hasImmediateRepackHamali ? 0 : activeHamali,
+    commodityHamaliRate: currentCommodityHamaliRate ?? activeHamali,
+    isHamaliApplicable: (currentCommodityHamaliRate ?? activeHamali) > 0,
+    seasonalRateDoc: commodityRateDocs?.seasonal,
+    monthlyRateDoc: commodityRateDocs?.monthly,
     hasSeasonalRates,
   });
   const billedRepackBags = activeBills.filter((b) => b.billScope === 'REPACK_NEW_BAGS').reduce((s, b) => s + (b.billedHamaliBags ?? b.totalBags), 0);

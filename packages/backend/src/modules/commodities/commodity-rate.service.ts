@@ -10,6 +10,7 @@ import {
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import { CommodityRateModel, type CommodityRateDoc } from '../../database/models/commodity-rate.model.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
+import { buildRateHistoryTransition, resolveRateSnapshotAtDate, rollbackRateBatchSnapshots } from './commodity-rate-version.helper.js';
 
 export interface SubmittedRateAgreement {
   bagType?: BagType | null;
@@ -61,9 +62,28 @@ export class CommodityRateService {
       );
     }
 
+    const existing = await CommodityRateModel.findOne({
+      commodityId: toEqId(input.commodityId),
+      rentType: toEqId(input.rentType),
+    })
+      .lean<CommodityRateDoc>()
+      .exec();
+
+    const nextEffectiveFrom = input.effectiveFrom ?? new Date();
+    const { effectiveFrom, rateHistory } = buildRateHistoryTransition({
+      existing,
+      nextSmallRate: input.smallRate,
+      nextBigRate: input.bigRate,
+      nextHamaliSnapshot: hamaliRate,
+      nextEffectiveFrom,
+    });
+
     const update: Partial<CommodityRateDoc> = {
       smallRate: input.smallRate,
       bigRate: input.bigRate,
+      hamaliSnapshot: hamaliRate,
+      effectiveFrom,
+      rateHistory,
       isActive: input.isActive ?? true,
     };
     if (input.hamaliRate !== undefined && input.hamaliRate !== null) {
@@ -110,26 +130,23 @@ export class CommodityRateService {
     commodityId: string,
     period: 'SEASON' | 'JANUARY' | 'FEBRUARY',
     legacySingleRate: number | null,
-  ): Promise<{ smallRate: number; bigRate: number } | null> {
-    const rate = await this.getRate(commodityId, period === 'SEASON' ? 'Seasonal' : 'Monthly');
-    if (rate) return { smallRate: rate.smallRate, bigRate: rate.bigRate };
+    asOfDate?: Date,
+  ): Promise<{ smallRate: number; bigRate: number; hamaliRate: number | null } | null> {
+    const rentType: RentType = period === 'SEASON' ? 'Seasonal' : 'Monthly';
+    const rate = asOfDate
+      ? await resolveRateSnapshotAtDate(commodityId, rentType, asOfDate)
+      : await this.getRate(commodityId, rentType);
+    if (rate) {
+      const hamali = 'hamaliSnapshot' in rate ? (rate.hamaliSnapshot ?? null) : ('hamaliRate' in rate ? (rate.hamaliRate ?? null) : null);
+      return { smallRate: rate.smallRate, bigRate: rate.bigRate, hamaliRate: hamali };
+    }
     if (typeof legacySingleRate === 'number' && legacySingleRate > 0) {
-      return { smallRate: legacySingleRate, bigRate: legacySingleRate };
+      return { smallRate: legacySingleRate, bigRate: legacySingleRate, hamaliRate: null };
     }
     return null;
   }
 
-  /**
-   * Enforces controller authority on newly submitted agreed rates.
-   * When an active row exists for (commodity, rent type):
-   * - each submitted side must equal it exactly (2dp); single `bagPrice` is
-   *   mapped by bag type (S/S-B→small, B→big); S+B requires the split pair;
-   * - a positive `rentAmount` must equal the SSOT-derived obligation, so lump
-   *   sums cannot contradict the agreed rates (dynamic `0` always passes);
-   * - with `requireRates`, omitted rates are rejected instead of vacuously passing
-   *   when an active controller row exists for `(commodityId, rentType)`.
-   * When no active row exists, the legacy unconfigured-commodity path passes through.
-   */
+  /** Enforces controller authority on submitted GRN agreed rates when active row exists. */
   public async validateSubmittedRates(
     commodityId: string,
     rentType: RentType,
@@ -193,21 +210,14 @@ export class CommodityRateService {
 
   public toEntity(doc: CommodityRateDoc | CommodityRate): CommodityRate {
     return {
-      id: doc.id,
-      commodityId: doc.commodityId,
-      rentType: doc.rentType,
-      smallRate: doc.smallRate,
-      bigRate: doc.bigRate,
-      hamaliRate: doc.hamaliRate ?? 0,
-      isActive: doc.isActive,
+      id: doc.id, commodityId: doc.commodityId, rentType: doc.rentType,
+      smallRate: doc.smallRate, bigRate: doc.bigRate, hamaliRate: doc.hamaliRate ?? 0,
+      hamaliSnapshot: doc.hamaliSnapshot ?? null, isActive: doc.isActive,
+      effectiveFrom: doc.effectiveFrom, rateHistory: doc.rateHistory,
     };
   }
 
-  /**
-   * Atomic batch upsert (F2): validate all rows (incl. hamali guard) before
-   * any write; on partial failure restore snapshots (rollback). No txn
-   * dependency: safe on standalone MongoDB; uses same per-row upsert path.
-   */
+  /** Atomic batch upsert (F2): validates all rows before writing; rolls back on partial failure. */
   public async upsertRateBatch(commodityId: string, rows: UpsertCommodityRateInput[]): Promise<CommodityRate[]> {
     const commodity = await CommodityModel.findOne({ id: commodityId }).lean().exec();
     if (!commodity) throw new Error(`Commodity '${commodityId}' not found`);
@@ -223,24 +233,7 @@ export class CommodityRateService {
       for (const r of rows) results.push(await this.upsertRate({ ...r, commodityId }));
       return results;
     } catch (err) {
-      for (const snap of snapshots) {
-        await CommodityRateModel.findOneAndUpdate(
-          { commodityId, rentType: snap.rentType },
-          {
-            $set: {
-              smallRate: snap.smallRate,
-              bigRate: snap.bigRate,
-              hamaliRate: snap.hamaliRate ?? 0,
-              isActive: snap.isActive,
-            },
-          },
-        ).exec();
-      }
-      for (const r of rows) {
-        if (!snapshots.some((s) => s.rentType === (r.rentType as string))) {
-          await CommodityRateModel.deleteOne({ commodityId, rentType: r.rentType }).exec();
-        }
-      }
+      await rollbackRateBatchSnapshots(commodityId, snapshots, rows.map((r) => String(r.rentType)));
       throw err;
     }
   }

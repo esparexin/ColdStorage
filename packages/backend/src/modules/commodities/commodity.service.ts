@@ -7,6 +7,7 @@ import type {
 } from '@cold-storage/contracts';
 import { CommodityRateModel, type CommodityRateDoc } from '../../database/models/commodity-rate.model.js';
 import { commodityRateService } from './commodity-rate.service.js';
+import { recordCommodityHamaliRevision } from './commodity-rate-version.helper.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 
 /**
@@ -103,6 +104,8 @@ export class CommodityService {
       existing.seasonDuration = input.seasonDuration;
     }
 
+    const prevEffectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
+
     if (input.isHamaliApplicable !== undefined) {
       existing.isHamaliApplicable = input.isHamaliApplicable;
       if (!input.isHamaliApplicable) {
@@ -114,9 +117,9 @@ export class CommodityService {
       existing.hamaliRate = input.hamaliRate;
     }
 
+    const nextEffectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
     if (input.isHamaliApplicable !== undefined || input.hamaliRate !== undefined) {
-      const effectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
-      if (effectiveHamali > 0) {
+      if (nextEffectiveHamali > 0) {
         const seasonalRate = await CommodityRateModel.findOne({
           commodityId: id,
           rentType: 'Seasonal',
@@ -124,7 +127,7 @@ export class CommodityService {
         })
           .lean()
           .exec();
-        assertHamaliBelowSeasonal(existing.name, effectiveHamali, seasonalRate);
+        assertHamaliBelowSeasonal(existing.name, nextEffectiveHamali, seasonalRate);
       }
     }
 
@@ -133,6 +136,9 @@ export class CommodityService {
     }
 
     await existing.save();
+    if (nextEffectiveHamali !== prevEffectiveHamali) {
+      await recordCommodityHamaliRevision(id, prevEffectiveHamali, nextEffectiveHamali, input.effectiveFrom ?? new Date());
+    }
     return this.toEntity(existing);
   }
 

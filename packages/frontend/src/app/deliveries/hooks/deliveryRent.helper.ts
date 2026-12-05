@@ -8,8 +8,10 @@ import {
   shouldEvaluateSeasonalBreakdown,
   type BagType,
   type OutwardBagCategory,
+  type RateVersionSnapshot,
   type RentType,
 } from '@cold-storage/contracts';
+import { computeFrontendBoundaryMonthlyRent, resolveFrontendSeasonalPeriodRates } from './deliveryRenewalRates.helper';
 
 export interface ComputeOutwardRentParams {
   rentType: RentType;
@@ -31,6 +33,10 @@ export interface ComputeOutwardRentParams {
   monthlyBigBagPrice?: number | null;
   excludePeriodKeys?: string[];
   hamaliRate?: number | null;
+  commodityHamaliRate?: number | null;
+  isHamaliApplicable?: boolean;
+  seasonalRateDoc?: RateVersionSnapshot | null;
+  monthlyRateDoc?: RateVersionSnapshot | null;
   hasSeasonalRates?: boolean;
   isRatesInclusiveOfHamali?: boolean;
 }
@@ -81,45 +87,44 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
         rentMonths: 1,
       });
       const extraRent = extraMonths > 0
-        ? calculateRentAmount({
-          rentType: 'Monthly',
-          bags: qty,
-          bagCategory,
-          bagPrice: mRate,
-          rentMonths: extraMonths,
-        })
+        ? computeFrontendBoundaryMonthlyRent({
+            inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: extraMonths,
+            bagCategory, smallBags: 0, bigBags: 0, totalBags: qty,
+            cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate,
+            monthlyRateDoc: params.manualBagPrice ? null : params.monthlyRateDoc, startCycleIndex: 3,
+          })
         : 0;
       return baseRent + extraRent;
     }
 
     if (isSeasonalEval && params.inwardDate && params.deliveryDate) {
+      const periodRatesByKey = params.manualBagPrice
+        ? undefined
+        : resolveFrontendSeasonalPeriodRates({
+            inwardDate: params.inwardDate, deliveryDate: params.deliveryDate,
+            seasonalRateDoc: params.seasonalRateDoc, monthlyRateDoc: params.monthlyRateDoc,
+            fallbackMonthlyRates: { small: mRate, big: mRate },
+            commodityHamaliRate: params.commodityHamaliRate ?? params.hamaliRate,
+            isHamaliApplicable: params.isHamaliApplicable, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+          });
       const breakdown = calculateOutwardSeasonalBreakdown({
-        inwardDate: params.inwardDate,
-        deliveryDate: params.deliveryDate,
-        smallBags: qty,
-        bigBags: 0,
-        seasonalRates: { small: sRate, big: sRate },
-        monthlyRates: { small: mRate, big: mRate },
-        excludePeriodKeys: params.excludePeriodKeys,
-        hamaliRate: params.hamaliRate,
-        isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+        inwardDate: params.inwardDate, deliveryDate: params.deliveryDate,
+        smallBags: qty, bigBags: 0, seasonalRates: { small: sRate, big: sRate }, monthlyRates: { small: mRate, big: mRate },
+        excludePeriodKeys: params.excludePeriodKeys, hamaliRate: params.hamaliRate,
+        isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, periodRatesByKey,
       });
       return breakdown.totalRent;
     }
 
-    const months = resolveOutwardBillableMonths({
-      rentType,
-      inwardDate: params.inwardDate,
-      deliveryDate: params.deliveryDate,
-      rentMonths: params.rentMonths,
-    });
-    return calculateRentAmount({
-      rentType,
-      bags: qty,
-      bagCategory,
-      bagPrice: rentType === 'Monthly' ? mRate : sRate,
-      rentMonths: months,
-    });
+    const months = resolveOutwardBillableMonths({ rentType, inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: params.rentMonths });
+    if (rentType === 'Monthly' && !params.manualBagPrice && params.monthlyRateDoc) {
+      return computeFrontendBoundaryMonthlyRent({
+        inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: months,
+        bagCategory, smallBags: 0, bigBags: 0, totalBags: qty,
+        cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate, monthlyRateDoc: params.monthlyRateDoc,
+      });
+    }
+    return calculateRentAmount({ rentType, bags: qty, bagCategory, bagPrice: rentType === 'Monthly' ? mRate : sRate, rentMonths: months });
   }
 
   const { small: smallRate, big: bigRate } = resolveOutwardRates(rentType, {
@@ -150,16 +155,11 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
       rentMonths: 1,
     });
     const extraRent = extraMonths > 0
-      ? calculateRentAmount({
-        rentType: 'Monthly',
-        bags: totalBags,
-        bagType: 'S+B',
-        smallBags: effectiveSmall,
-        bigBags: effectiveBig,
-        smallBagPrice: monthlySmall,
-        bigBagPrice: monthlyBig,
-        rentMonths: extraMonths,
-      })
+      ? computeFrontendBoundaryMonthlyRent({
+          inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: extraMonths,
+          bagType: 'S+B', smallBags: effectiveSmall, bigBags: effectiveBig, totalBags,
+          cycle0Small: monthlySmall, cycle0Big: monthlyBig, monthlyRateDoc: params.monthlyRateDoc, startCycleIndex: 3,
+        })
       : 0;
     return baseRent + extraRent;
   }
@@ -169,37 +169,31 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
     const seasonalBig = (rentType === 'Monthly' ? params.bigBagPrice : bigRate) ?? bigRate;
     const monthlySmall = params.monthlySmallBagPrice ?? seasonalSmall;
     const monthlyBig = params.monthlyBigBagPrice ?? seasonalBig;
+    const periodRatesByKey = resolveFrontendSeasonalPeriodRates({
+      inwardDate: params.inwardDate, deliveryDate: params.deliveryDate,
+      seasonalRateDoc: params.seasonalRateDoc, monthlyRateDoc: params.monthlyRateDoc,
+      fallbackMonthlyRates: { small: monthlySmall, big: monthlyBig },
+      commodityHamaliRate: params.commodityHamaliRate ?? params.hamaliRate,
+      isHamaliApplicable: params.isHamaliApplicable, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+    });
     const breakdown = calculateOutwardSeasonalBreakdown({
-      inwardDate: params.inwardDate,
-      deliveryDate: params.deliveryDate,
-      smallBags: effectiveSmall,
-      bigBags: effectiveBig,
-      seasonalRates: { small: seasonalSmall, big: seasonalBig },
-      monthlyRates: { small: monthlySmall, big: monthlyBig },
-      excludePeriodKeys: params.excludePeriodKeys,
-      hamaliRate: params.hamaliRate,
-      isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+      inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, smallBags: effectiveSmall, bigBags: effectiveBig,
+      seasonalRates: { small: seasonalSmall, big: seasonalBig }, monthlyRates: { small: monthlySmall, big: monthlyBig },
+      excludePeriodKeys: params.excludePeriodKeys, hamaliRate: params.hamaliRate,
+      isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, periodRatesByKey,
     });
     return breakdown.totalRent;
   }
 
-  const billableMonths = resolveOutwardBillableMonths({
-    rentType,
-    inwardDate: params.inwardDate,
-    deliveryDate: params.deliveryDate,
-    rentMonths: params.rentMonths,
-  });
-
-  return calculateRentAmount({
-    rentType,
-    bags: totalBags,
-    bagType: 'S+B',
-    smallBags: effectiveSmall,
-    bigBags: effectiveBig,
-    smallBagPrice: smallRate,
-    bigBagPrice: bigRate,
-    rentMonths: billableMonths,
-  });
+  const billableMonths = resolveOutwardBillableMonths({ rentType, inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: params.rentMonths });
+  if (rentType === 'Monthly' && params.monthlyRateDoc) {
+    return computeFrontendBoundaryMonthlyRent({
+      inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: billableMonths,
+      bagType: 'S+B', smallBags: effectiveSmall, bigBags: effectiveBig, totalBags,
+      cycle0Small: smallRate, cycle0Big: bigRate, monthlyRateDoc: params.monthlyRateDoc,
+    });
+  }
+  return calculateRentAmount({ rentType, bags: totalBags, bagType: 'S+B', smallBags: effectiveSmall, bigBags: effectiveBig, smallBagPrice: smallRate, bigBagPrice: bigRate, rentMonths: billableMonths });
 }
 
 export function formatOutwardRentFormula(

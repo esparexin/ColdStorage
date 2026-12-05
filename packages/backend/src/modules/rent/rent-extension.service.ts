@@ -14,7 +14,7 @@ import { GrnModel } from '../../database/models/grn.model.js';
 import { RentExtensionModel, type RentExtensionDoc } from '../../database/models/rent-extension.model.js';
 import { auditService } from '../audit/audit.service.js';
 import { readLedgerBalanceAsOf } from '../inventory/ledger-balance-asof.js';
-import { commodityRateService } from '../commodities/commodity-rate.service.js';
+import { resolveBoundaryExtensionPair } from '../commodities/commodity-rate-version.helper.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
 import { runInTransaction } from '../common/mongo-retry.helper.js';
 import { toExtensionEntity, rentExtensionRepository } from './rent-extension.repository.js';
@@ -100,11 +100,12 @@ export class RentExtensionService {
             rentAmount: grn.rentAmount,
           }) ??
           null;
-        const pair = await commodityRateService.resolvePeriodPair(
-          grn.commodityId,
-          input.period,
-          legacySingle,
-        );
+        const pair = await resolveBoundaryExtensionPair({
+          commodityId: grn.commodityId,
+          period: input.period,
+          snapshotDate,
+          legacySingleRate: legacySingle,
+        });
         if (!pair) {
           throw new Error(
             `Cannot price the ${input.period} extension for GRN '${grn.grnNumber}': no bag rate`,

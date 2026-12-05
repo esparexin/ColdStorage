@@ -1,4 +1,4 @@
-import type { Grn, GrnInventorySummary } from '@cold-storage/contracts';
+import type { CommodityRate, Grn, GrnInventorySummary } from '@cold-storage/contracts';
 import { requestWithAuth } from '@/lib/api-client';
 import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import type { GrnWithdrawal } from '../types';
@@ -46,6 +46,8 @@ export interface LoadedGrnDeliveryContext {
   currentCommodityHamaliRate?: number;
   seasonalCommodityRates: { small: number; big: number } | null;
   monthlyCommodityRates: { small: number; big: number } | null;
+  seasonalRateDoc?: CommodityRate | null;
+  monthlyRateDoc?: CommodityRate | null;
   seasonalBagPriceOverride?: number | '';
   monthlyBagPriceOverride?: number | '';
 }
@@ -90,12 +92,14 @@ export async function loadGrnDeliveryContext(params: {
   let currentCommodityHamaliRate: number | undefined;
   let seasonalCommodityRates: { small: number; big: number } | null = null;
   let monthlyCommodityRates: { small: number; big: number } | null = null;
+  let seasonalRateDoc: CommodityRate | null = null;
+  let monthlyRateDoc: CommodityRate | null = null;
   let seasonalBagPriceOverride: number | '' | undefined;
   let monthlyBagPriceOverride: number | '' | undefined;
 
   if (rateRes?.ok) {
     const rData = (await rateRes.json()) as {
-      items?: Array<{ rentType: string; smallRate: number; bigRate: number; isActive?: boolean }>;
+      items?: CommodityRate[];
       rate?: { smallRate: number; bigRate: number };
       hamaliRate?: number;
     };
@@ -110,10 +114,12 @@ export async function loadGrnDeliveryContext(params: {
       ? rData.items.find((r) => r.rentType === 'Monthly' && r.isActive !== false)
       : null;
     if (s) {
+      seasonalRateDoc = s;
       seasonalCommodityRates = { small: s.smallRate, big: s.bigRate };
       if (isHybridGrn && grnPrice === '') seasonalBagPriceOverride = s.smallRate;
     }
     if (m) {
+      monthlyRateDoc = m;
       monthlyCommodityRates = { small: m.smallRate, big: m.bigRate };
       if (isHybridGrn && grnPrice === '') monthlyBagPriceOverride = m.smallRate;
     } else if (rData.rate) {
@@ -129,6 +135,8 @@ export async function loadGrnDeliveryContext(params: {
     currentCommodityHamaliRate,
     seasonalCommodityRates,
     monthlyCommodityRates,
+    seasonalRateDoc,
+    monthlyRateDoc,
     seasonalBagPriceOverride,
     monthlyBagPriceOverride,
   };
@@ -156,6 +164,7 @@ export function applyLoadedGrnContext(
     setCurrentCommodityHamaliRate?: (v: number | undefined) => void;
     setSeasonalCommodityRates: (v: { small: number; big: number } | null) => void;
     setMonthlyCommodityRates: (v: { small: number; big: number } | null) => void;
+    setCommodityRateDocs?: (v: { seasonal: CommodityRate | null; monthly: CommodityRate | null }) => void;
     setSeasonalBagPrice: (v: number | '') => void;
     setMonthlyBagPrice: (v: number | '') => void;
   },
@@ -166,6 +175,7 @@ export function applyLoadedGrnContext(
   setters.setCurrentCommodityHamaliRate?.(ctx.currentCommodityHamaliRate);
   if (ctx.seasonalCommodityRates) setters.setSeasonalCommodityRates(ctx.seasonalCommodityRates);
   if (ctx.monthlyCommodityRates) setters.setMonthlyCommodityRates(ctx.monthlyCommodityRates);
+  setters.setCommodityRateDocs?.({ seasonal: ctx.seasonalRateDoc ?? null, monthly: ctx.monthlyRateDoc ?? null });
   if (ctx.seasonalBagPriceOverride !== undefined) setters.setSeasonalBagPrice(ctx.seasonalBagPriceOverride);
   if (ctx.monthlyBagPriceOverride !== undefined) setters.setMonthlyBagPrice(ctx.monthlyBagPriceOverride);
 }

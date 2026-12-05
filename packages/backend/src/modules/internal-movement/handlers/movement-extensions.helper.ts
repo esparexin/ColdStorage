@@ -11,7 +11,7 @@ import {
   type ExtensionPeriod,
 } from '@cold-storage/contracts';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
-import { commodityRateService } from '../../commodities/commodity-rate.service.js';
+import { resolveBoundaryExtensionPair } from '../../commodities/commodity-rate-version.helper.js';
 
 export interface FinalizeCompletedExtensionsParams {
   facilityId: string;
@@ -84,12 +84,18 @@ export async function finalizeCompletedExtensions(
     if (existing.some((e) => e.seasonYear === p.seasonYear && e.period === p.period)) continue;
     if (p.period === 'SEASON' && p.seasonYear === originSeason) continue;
 
+    const snapshotDate = extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod);
     const override = p.period === 'SEASON'
       ? (hybridSeasonalOverride ?? hybridFlatOverride ?? null)
       : (hybridMonthlyOverride ?? hybridFlatOverride ?? null);
     let pair = isHybrid && typeof override === 'number' && override > 0
       ? { smallRate: override, bigRate: override }
-      : await commodityRateService.resolvePeriodPair(grn.commodityId, p.period, legacySingle);
+      : await resolveBoundaryExtensionPair({
+        commodityId: grn.commodityId,
+        period: p.period as ExtensionPeriod,
+        snapshotDate,
+        legacySingleRate: legacySingle,
+      });
     if (!pair && (grn.smallBagPrice != null || grn.bigBagPrice != null)) {
       const sR = grn.smallBagPrice ?? grn.bigBagPrice ?? 0;
       const bR = grn.bigBagPrice ?? grn.smallBagPrice ?? 0;
@@ -114,7 +120,7 @@ export async function finalizeCompletedExtensions(
       grnNumber: grn.grnNumber,
       seasonYear: p.seasonYear,
       period: p.period as ExtensionPeriod,
-      snapshotDate: extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod),
+      snapshotDate,
       snapshotBags: totalBags,
       bagRate,
       calculatedAmount,

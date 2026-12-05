@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import type { BagType } from './bags.js';
+import { toKolkataDateParts } from './date-kolkata.js';
+import { deriveNetStorageRate } from './hamali.js';
 import { bagPriceSchema, calculateRentAmount } from './pricing.js';
-import type { ExtensionPeriod } from './rent-extension.js';
+import { extensionSnapshotDate, type ExtensionPeriod } from './rent-extension.js';
 
 /**
  * Price Controller rate SSOT (same-GRN lifecycle).
@@ -27,6 +29,17 @@ export function resolveControllerRentType(rentType: string): CommodityRentType {
   return rentType === 'Seasonal_3M' ? 'Seasonal' : (rentType as CommodityRentType);
 }
 
+export const commodityRateVersionSchema = z.object({
+  version: z.number().int().min(1),
+  smallRate: bagPriceSchema,
+  bigRate: bagPriceSchema,
+  hamaliRate: z.number().min(0).nullish(),
+  effectiveFrom: z.coerce.date(),
+  effectiveTo: z.coerce.date().nullish(),
+});
+
+export type CommodityRateVersion = z.infer<typeof commodityRateVersionSchema>;
+
 export const commodityRateSchema = z.object({
   id: z.string().min(1),
   commodityId: z.string().min(1),
@@ -36,6 +49,9 @@ export const commodityRateSchema = z.object({
   /** @deprecated Dormant: hamali rate is configured at the Commodity master level. Retained for historical schema compatibility. */
   hamaliRate: z.number().min(0).nullish(),
   isActive: z.boolean().default(true),
+  hamaliSnapshot: z.number().min(0).nullish(),
+  effectiveFrom: z.coerce.date().optional(),
+  rateHistory: z.array(commodityRateVersionSchema).optional(),
   createdAt: z.date().optional(),
   updatedAt: z.date().optional(),
 });
@@ -50,6 +66,7 @@ export const upsertCommodityRateSchema = z.object({
   /** @deprecated Dormant: hamali rate is configured at the Commodity master level. */
   hamaliRate: z.number().min(0).nullish(),
   isActive: z.boolean().optional(),
+  effectiveFrom: z.coerce.date().optional(),
 });
 
 export type UpsertCommodityRateInput = z.infer<typeof upsertCommodityRateSchema>;
@@ -65,6 +82,7 @@ export const upsertCommodityRateBatchSchema = z.object({
     smallRate: bagPriceSchema,
     bigRate: bagPriceSchema,
     isActive: z.boolean().optional(),
+    effectiveFrom: z.coerce.date().optional(),
   })).min(1).max(2).refine(
     (rows) => new Set(rows.map((r) => r.rentType)).size === rows.length,
     'Duplicate rent types in batch',
@@ -137,4 +155,87 @@ export function resolvePeriodEffectiveRate(input: {
   const calculatedAmount = calculatePeriodRent(input);
   const total = input.snapshotSmallBags + input.snapshotBigBags;
   return { calculatedAmount, bagRate: total > 0 ? Number((calculatedAmount / total).toFixed(2)) : 0 };
+}
+
+export interface RateVersionSnapshot {
+  smallRate: number;
+  bigRate: number;
+  hamaliSnapshot?: number | null;
+  effectiveFrom?: Date | string | null;
+  rateHistory?: Array<{
+    version?: number;
+    smallRate: number;
+    bigRate: number;
+    hamaliRate?: number | null;
+    effectiveFrom: Date | string;
+    effectiveTo?: Date | string | null;
+  }>;
+}
+
+/**
+ * Resolves the commodity rate version active on a given calendar boundary (Asia/Kolkata).
+ * Preserves earliest historical version for boundaries prior to any later revisions.
+ */
+export function resolveCommodityRateAtDate(
+  rate: RateVersionSnapshot | null | undefined,
+  asOfDate: Date | string,
+): { smallRate: number; bigRate: number; hamaliRate: number | null } | null {
+  if (!rate) return null;
+  const targetYmd = toKolkataDateParts(asOfDate)?.ymd;
+  const history = [...(rate.rateHistory ?? [])].sort((a, b) => (a.version ?? 0) - (b.version ?? 0));
+  const entries = [
+    ...history.map((h) => ({ smallRate: h.smallRate, bigRate: h.bigRate, hamaliRate: h.hamaliRate ?? null, effectiveFrom: h.effectiveFrom })),
+    { smallRate: rate.smallRate, bigRate: rate.bigRate, hamaliRate: rate.hamaliSnapshot ?? null, effectiveFrom: rate.effectiveFrom },
+  ];
+  if (!targetYmd || entries.length === 1) {
+    const active = entries[entries.length - 1];
+    return { smallRate: active.smallRate, bigRate: active.bigRate, hamaliRate: active.hamaliRate };
+  }
+  for (let i = entries.length - 1; i >= 1; i -= 1) {
+    const entryYmd = toKolkataDateParts(entries[i].effectiveFrom)?.ymd;
+    if (entryYmd && entryYmd <= targetYmd) {
+      return { smallRate: entries[i].smallRate, bigRate: entries[i].bigRate, hamaliRate: entries[i].hamaliRate };
+    }
+  }
+  const first = entries[0];
+  return { smallRate: first.smallRate, bigRate: first.bigRate, hamaliRate: first.hamaliRate };
+}
+
+/**
+ * Derives boundary-effective period rates for renewal SEASON and JANUARY/FEBRUARY
+ * periods across backend and frontend, deducting boundary Hamali on renewal SEASONs
+ * so Hamali is never billed twice on seasonal renewals.
+ */
+export function resolveSeasonalRenewalPeriodRates(input: {
+  elapsedPeriods: Array<{ key: string; period: ExtensionPeriod; seasonYear: number }>;
+  firstSeasonKey?: string;
+  seasonalRateDoc?: RateVersionSnapshot | null;
+  monthlyRateDoc?: RateVersionSnapshot | null;
+  fallbackMonthlyRates: RateForBags;
+  commodityHamaliRate?: number | null;
+  isHamaliApplicable?: boolean;
+  isRatesInclusiveOfHamali?: boolean;
+}): Record<string, RateForBags> {
+  const result: Record<string, RateForBags> = {};
+  const isInclusive = input.isRatesInclusiveOfHamali ?? true;
+  for (const p of input.elapsedPeriods) {
+    if (p.period === 'SEASON' && p.key === input.firstSeasonKey) continue;
+    const boundaryDate = extensionSnapshotDate(p.seasonYear, p.period);
+    if (p.period === 'SEASON') {
+      const resolved = resolveCommodityRateAtDate(input.seasonalRateDoc, boundaryDate);
+      if (!resolved) continue;
+      const boundaryHamali = input.isHamaliApplicable ? (resolved.hamaliRate ?? input.commodityHamaliRate ?? 0) : 0;
+      const useNet = isInclusive && boundaryHamali > 0;
+      result[p.key] = {
+        small: useNet ? deriveNetStorageRate(resolved.smallRate, boundaryHamali) : resolved.smallRate,
+        big: useNet ? deriveNetStorageRate(resolved.bigRate, boundaryHamali) : resolved.bigRate,
+      };
+    } else {
+      const resolved = resolveCommodityRateAtDate(input.monthlyRateDoc, boundaryDate);
+      result[p.key] = resolved
+        ? { small: resolved.smallRate, big: resolved.bigRate }
+        : input.fallbackMonthlyRates;
+    }
+  }
+  return result;
 }

@@ -10,6 +10,7 @@ import { CommodityRateModel } from '../../../database/models/commodity-rate.mode
 import {
   applyLifecycleOutwardAdjustment, deductImmediateRepackMonthlyCredit, type ActiveLifecycleOutwardHamaliState,
 } from '../../common/hamali-resolution.js';
+import { computeBoundaryMonthlyOutwardRent, resolveDeliverySeasonalPeriodRates } from './delivery-renewal-rates.helper.js';
 
 export interface ComputeHybridDeliveryRentParams {
   grn: {
@@ -39,6 +40,8 @@ export async function computeHybridDeliveryRent(
   const isInclusive = params.isRatesInclusiveOfHamali ?? true;
   let sRate = params.seasonalBagPrice ?? params.bagPrice ?? grn.bagPrice ?? 0;
   let mRate = params.monthlyBagPrice ?? params.bagPrice ?? grn.bagPrice ?? 0;
+  let preloadedMonthlyDoc: import('@cold-storage/contracts').RateVersionSnapshot | null | undefined;
+  let preloadedSeasonalDoc: import('@cold-storage/contracts').RateVersionSnapshot | null | undefined;
 
   if (mRate === 0 && (grn.rentType === 'Monthly' || grn.rentType === 'Seasonal_3M' || isSeasonalEval)) {
     const monthlyRateDoc = await CommodityRateModel.findOne({
@@ -46,6 +49,7 @@ export async function computeHybridDeliveryRent(
       rentType: 'Monthly',
       isActive: true,
     }).session(session);
+    preloadedMonthlyDoc = monthlyRateDoc ?? null;
     if (monthlyRateDoc) {
       mRate = monthlyRateDoc.smallRate;
     }
@@ -56,10 +60,18 @@ export async function computeHybridDeliveryRent(
       rentType: 'Seasonal',
       isActive: true,
     }).session(session);
+    preloadedSeasonalDoc = seasonalRateDoc ?? null;
     if (seasonalRateDoc) {
       sRate = seasonalRateDoc.smallRate;
     }
   }
+
+  const hasExplicitSeasonalOverride =
+    (typeof params.bagPrice === 'number' && params.bagPrice > 0) ||
+    (typeof params.seasonalBagPrice === 'number' && params.seasonalBagPrice > 0);
+  const hasExplicitMonthlyOverride =
+    (typeof params.bagPrice === 'number' && params.bagPrice > 0) ||
+    (typeof params.monthlyBagPrice === 'number' && params.monthlyBagPrice > 0);
 
   if (grn.rentType === 'Seasonal_3M') {
     const adj = outwardState
@@ -67,7 +79,15 @@ export async function computeHybridDeliveryRent(
       : { seasonalRates: { small: sRate, big: sRate }, hamaliRateForBreakdown: effectiveHamaliRate ?? undefined };
     const extraMonths = calculate3MAdditionalMonths(grn.date, deliveryDate);
     const baseRent = calculateRentAmount({ rentType: 'Seasonal_3M', bags: withdrawnTotal, bagCategory: params.bagCategory, bagPrice: adj.seasonalRates.small, rentMonths: 1 });
-    const extraRent = extraMonths > 0 ? calculateRentAmount({ rentType: 'Monthly', bags: withdrawnTotal, bagCategory: params.bagCategory, bagPrice: mRate, rentMonths: extraMonths }) : 0;
+    const extraRent = extraMonths > 0 && !hasExplicitMonthlyOverride && preloadedMonthlyDoc?.rateHistory?.length
+      ? await computeBoundaryMonthlyOutwardRent({
+        commodityId: grn.commodityId, inwardDate: grn.date, deliveryDate, bagCategory: params.bagCategory,
+        smallBags: 0, bigBags: 0, totalBags: withdrawnTotal, cycle0Rates: { small: mRate, big: mRate, single: mRate },
+        startCycleIndex: 3, session, preloadedMonthlyDoc,
+      })
+      : extraMonths > 0
+      ? calculateRentAmount({ rentType: 'Monthly', bags: withdrawnTotal, bagCategory: params.bagCategory, bagPrice: mRate, rentMonths: extraMonths })
+      : 0;
     const total = baseRent + extraRent;
     return { expectedRentCharge: total, effectiveRates: adj.seasonalRates, hamaliIncludedInExpectedRent: isInclusive && total > 0 };
   }
@@ -76,16 +96,33 @@ export async function computeHybridDeliveryRent(
     const adj = outwardState
       ? applyLifecycleOutwardAdjustment({ outwardState, seasonalRates: { small: sRate, big: sRate }, effectiveHamaliRate })
       : { seasonalRates: { small: sRate, big: sRate }, hamaliRateForBreakdown: effectiveHamaliRate ?? undefined };
+    const skipRenewalLookup = hasExplicitSeasonalOverride || hasExplicitMonthlyOverride;
+    const periodRatesByKey = skipRenewalLookup
+      ? undefined
+      : await resolveDeliverySeasonalPeriodRates({
+        commodityId: grn.commodityId, inwardDate: grn.date, deliveryDate,
+        fallbackMonthlyRates: { small: mRate, big: mRate }, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+        session, preloadedSeasonalDoc, preloadedMonthlyDoc,
+      });
     const breakdown = calculateOutwardSeasonalBreakdown({
       inwardDate: grn.date, deliveryDate, smallBags: withdrawnTotal, bigBags: 0,
       seasonalRates: adj.seasonalRates, monthlyRates: { small: mRate, big: mRate },
-      excludePeriodKeys: params.excludePeriodKeys ?? undefined, hamaliRate: adj.hamaliRateForBreakdown, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+      excludePeriodKeys: params.excludePeriodKeys ?? undefined, hamaliRate: adj.hamaliRateForBreakdown,
+      isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, periodRatesByKey,
     });
     return { expectedRentCharge: breakdown.totalRent, effectiveRates: adj.seasonalRates, hamaliIncludedInExpectedRent: breakdown.hamaliAmount === 0 };
   }
 
-  const billableMonths = calculateMonthlyElapsedCycles(grn.date, deliveryDate);
-  const grossRent = calculateRentAmount({ rentType: 'Monthly', bags: withdrawnTotal, bagCategory: params.bagCategory, bagPrice: mRate, rentMonths: billableMonths });
+  const grossRent = hasExplicitMonthlyOverride
+    ? calculateRentAmount({
+        rentType: 'Monthly', bags: withdrawnTotal, bagCategory: params.bagCategory,
+        bagPrice: mRate, rentMonths: calculateMonthlyElapsedCycles(grn.date, deliveryDate),
+      })
+    : await computeBoundaryMonthlyOutwardRent({
+        commodityId: grn.commodityId, inwardDate: grn.date, deliveryDate, bagCategory: params.bagCategory,
+        smallBags: 0, bigBags: 0, totalBags: withdrawnTotal, cycle0Rates: { small: mRate, big: mRate, single: mRate },
+        session, preloadedMonthlyDoc,
+      });
   const expectedRentCharge = outwardState
     ? deductImmediateRepackMonthlyCredit({ grossRent, withdrawnTotal, outwardState, effectiveHamaliRate })
     : grossRent;

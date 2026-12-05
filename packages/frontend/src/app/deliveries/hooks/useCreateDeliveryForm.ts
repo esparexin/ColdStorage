@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isHybridBagCategory, toExcludedPeriodKeys,
-  type DeliveryChallan, type DeliverySummary, type Grn, type GrnInventorySummary, type OutwardBagCategory,
+  type CommodityRate, type DeliveryChallan, type DeliverySummary, type Grn, type GrnInventorySummary, type OutwardBagCategory,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { clearWithdrawalCounts } from './eligibleGrn.helper';
@@ -26,6 +26,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   const [modalError, setModalError] = useState<string | null>(null); const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false); const [hamaliRate, setHamaliRate] = useState<number>(0); const [currentCommodityHamaliRate, setCurrentCommodityHamaliRate] = useState<number | undefined>(undefined);
   const [seasonalCommodityRates, setSeasonalCommodityRates] = useState<{ small: number; big: number } | null>(null); const [monthlyCommodityRates, setMonthlyCommodityRates] = useState<{ small: number; big: number } | null>(null);
+  const [commodityRateDocs, setCommodityRateDocs] = useState<{ seasonal: CommodityRate | null; monthly: CommodityRate | null }>({ seasonal: null, monthly: null });
   const rentGate = useRentGate();
   const grnRequestSeqRef = useRef(0); const activeFacilityRef = useRef(facilityId);
   useEffect(() => {
@@ -56,7 +57,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
 
   const handleSelectGrn = useCallback(async (grnId: string) => {
     setCreateGrnId(grnId); setGrnSummary(null); setWithdrawal(EMPTY_WITHDRAWAL);
-    setFieldErrors({}); setSeasonalCommodityRates(null); setMonthlyCommodityRates(null); setHamaliRate(0); setCurrentCommodityHamaliRate(undefined); rentGate.resetRentGate();
+    setFieldErrors({}); setSeasonalCommodityRates(null); setMonthlyCommodityRates(null); setCommodityRateDocs({ seasonal: null, monthly: null }); setHamaliRate(0); setCurrentCommodityHamaliRate(undefined); rentGate.resetRentGate();
     if (!facilityId || !grnId) return;
 
     setModalError(null);
@@ -73,7 +74,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
 
     try {
       const ctx = await loadGrnDeliveryContext({ facilityId, targetId, matched, isHybridGrn, grnPrice, refreshRentGate: rentGate.refreshRentGate });
-      applyLoadedGrnContext(ctx, { setGrnSummary, setWithdrawal, setHamaliRate, setCurrentCommodityHamaliRate, setSeasonalCommodityRates, setMonthlyCommodityRates, setSeasonalBagPrice, setMonthlyBagPrice });
+      applyLoadedGrnContext(ctx, { setGrnSummary, setWithdrawal, setHamaliRate, setCurrentCommodityHamaliRate, setSeasonalCommodityRates, setMonthlyCommodityRates, setCommodityRateDocs, setSeasonalBagPrice, setMonthlyBagPrice });
     } catch { setModalError('Failed to load GRN stock summary'); }
     finally { setLoadingGrnSummary(false); }
   }, [facilityId, rentGate, availableGrns]);
@@ -91,7 +92,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   const derived = deriveCreateDeliveryFormState({
     selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
     withdrawal, createVehicleNumber, createGpNumber, createDriverName, submitting, hamaliRate,
-    seasonalCommodityRates, monthlyCommodityRates, excludePeriodKeys, deliveryBills: rentGate.rentSummary?.deliveryBills,
+    seasonalCommodityRates, monthlyCommodityRates, commodityRateDocs, currentCommodityHamaliRate, excludePeriodKeys, deliveryBills: rentGate.rentSummary?.deliveryBills,
   });
 
   const handleBagCategoryChange = (cat: OutwardBagCategory) => {

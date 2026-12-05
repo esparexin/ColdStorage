@@ -41,16 +41,17 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     await seedControllerRates(commodityId, { small: 100, big: 150 }, { small: 20, big: 30 });
   });
 
-  it('matches GRN 0005 exact ₹1,450 total obligation across Immediate (GENERATE) and Deferred (DEFER) with partial & full outward', async () => {
+  it('matches GRN 0005 (6S/4B -> 5S/5B) exact ₹1,450 total obligation across Immediate (GENERATE) and Deferred (DEFER) with partial & full outward', async () => {
     const run0005 = async (mode: 'GENERATE' | 'DEFER', grnNo: string) => {
       await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 20 } });
       const { grn } = await createGrn(facilityId, {
         grnNumber: grnNo, date: new Date('2026-04-01'), customerId, commodityId,
-        chamber: 'CH-01', bags: 10, bagType: 'S/B', smallBags: 10, bigBags: 0, rentType: 'Seasonal', rentAmount: 1000,
+        chamber: 'CH-01', bags: 10, bagType: 'S/B', smallBags: 6, bigBags: 4, rentType: 'Seasonal',
+        rentAmount: 1200, smallBagPrice: 100, bigBagPrice: 150,
       }, userId);
       await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 25 } });
       await internalMovementService.sortGrn(facilityId, {
-        grnId: grn.id, confirmedBagType: 'S/B', confirmedBags: 10, confirmedSmallBags: 10, confirmedBigBags: 0,
+        grnId: grn.id, confirmedBagType: 'S/B', confirmedBags: 10, confirmedSmallBags: 6, confirmedBigBags: 4,
         paymentMode: 'Cash', paymentDecision: 'SETTLE_NOW',
       }, userId);
       const rpk = await internalMovementService.repackGrn(facilityId, {

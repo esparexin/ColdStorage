@@ -207,6 +207,35 @@ export function calculate3MAdditionalMonths(inwardDate: Date | string, deliveryD
   return Math.max(0, calculateMonthlyElapsedCycles(inwardDate, deliveryDate) - 3);
 }
 
+/** Start boundaries for each elapsed Monthly cycle (index 0 = intake, index c >= 1 = cycle renewal). */
+export function resolveMonthlyCycleBoundaryDates(inwardDate: Date | string, outwardDate: Date | string = new Date()): Date[] {
+  const inD = new Date(inwardDate);
+  const count = calculateMonthlyElapsedCycles(inwardDate, outwardDate);
+  const boundaries: Date[] = [inD];
+  const anchorDay = inD.getDate();
+  for (let c = 1; c < count; c += 1) {
+    const mIdx = inD.getMonth() + c;
+    const yr = inD.getFullYear() + Math.floor(mIdx / 12);
+    const mo = ((mIdx % 12) + 12) % 12;
+    boundaries.push(new Date(yr, mo, Math.min(anchorDay, new Date(yr, mo + 1, 0).getDate())));
+  }
+  return boundaries;
+}
+
+/** Sums 1-month charges across cycle-specific effective rates (Monthly renewals). */
+export function calculateMultiRateMonthlyRent(input: {
+  bagType?: BagType; bagCategory?: string | null; smallBags: number; bigBags: number; totalBags: number;
+  cycleRates: Array<{ smallRate?: number | null; bigRate?: number | null; bagPrice?: number | null }>;
+}): number {
+  const total = input.cycleRates.reduce((sum, rate) => sum + calculateRentAmount({
+    rentType: 'Monthly', bags: input.totalBags, bagType: input.bagType, bagCategory: input.bagCategory,
+    smallBags: input.smallBags, bigBags: input.bigBags,
+    smallBagPrice: rate.smallRate ?? undefined, bigBagPrice: rate.bigRate ?? undefined,
+    bagPrice: rate.bagPrice ?? undefined, rentMonths: 1,
+  }), 0);
+  return Number(total.toFixed(2));
+}
+
 export {
   calculateMonthlyOccupancy,
   type MovementSnapshot,

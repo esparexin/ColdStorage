@@ -154,6 +154,8 @@ export interface OutwardSeasonalBreakdownInput {
    * Defaults to true if hamaliRate is positive, ensuring net storage rates are derived.
    */
   isRatesInclusiveOfHamali?: boolean;
+  /** Optional boundary-effective rates keyed by periodKey (e.g. SEASON_2027, JANUARY_2027). */
+  periodRatesByKey?: Record<string, { small: number; big: number }>;
 }
 
 export interface OutwardSeasonalBreakdownResult {
@@ -192,8 +194,9 @@ export function calculateOutwardSeasonalBreakdown(
 
     const isFirstSeason = p.period === 'SEASON' && p.key === firstSeasonKey;
     const isRenewalSeason = p.period === 'SEASON' && p.key !== firstSeasonKey;
-    const sRate = isFirstSeason ? params.seasonalRates.small : isRenewalSeason ? seasonalSmall : params.monthlyRates.small;
-    const bRate = isFirstSeason ? params.seasonalRates.big : isRenewalSeason ? seasonalBig : params.monthlyRates.big;
+    const periodRate = params.periodRatesByKey?.[p.key];
+    const sRate = periodRate?.small ?? (isFirstSeason ? params.seasonalRates.small : isRenewalSeason ? seasonalSmall : params.monthlyRates.small);
+    const bRate = periodRate?.big ?? (isFirstSeason ? params.seasonalRates.big : isRenewalSeason ? seasonalBig : params.monthlyRates.big);
     const amount = Number((params.smallBags * sRate + params.bigBags * bRate).toFixed(2));
     totalRent += amount;
 
