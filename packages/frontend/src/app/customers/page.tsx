@@ -1,15 +1,17 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Plus } from 'lucide-react';
 import { type Customer } from '@cold-storage/contracts';
 import { Button, PageHeader } from '@/components/ui';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useFacility } from '@/context/FacilityContext';
-import { CustomerFormModal } from './components/CustomerFormModal';
 import { CustomerListSection } from './components/CustomerListSection';
 import { useCustomersData } from './hooks/useCustomersData';
 import styles from './page.module.css';
+
+const CustomerFormModal = dynamic(() => import('./components/CustomerFormModal').then((m) => m.CustomerFormModal), { ssr: false });
 
 export default function CustomersPage() {
   const { hasPermission } = usePermissions();

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Grn, GrnStatus } from '@cold-storage/contracts';
+import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 
 interface UseGrnStockParams {
@@ -11,37 +12,49 @@ export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStock
   const [grns, setGrns] = useState<Grn[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const beginRequest = useRequestGuard();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | GrnStatus>('');
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
-  const fetchGrns = async () => {
+  const fetchGrns = useCallback(async () => {
     if (!canViewGrnStock || !selectedFacilityId) {
+      beginRequest();
       setGrns([]);
+      setError(null);
+      setLoading(false);
       return;
     }
 
+    const isCurrent = beginRequest();
     setLoading(true);
     setError(null);
     try {
       const result = await fetchAllFacilityGrns(selectedFacilityId);
+      if (!isCurrent()) return;
       if (!result.ok) {
         throw new Error(result.error);
       }
       setGrns(result.items);
     } catch (err: unknown) {
+      if (!isCurrent()) return;
       setError(err instanceof Error ? err.message : 'Error loading GRNs');
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        setLoading(false);
+      }
     }
-  };
+  }, [selectedFacilityId, canViewGrnStock, beginRequest]);
 
   useEffect(() => {
     void fetchGrns();
     setPage(1);
-  }, [selectedFacilityId, canViewGrnStock]);
+    return () => {
+      beginRequest();
+    };
+  }, [fetchGrns, beginRequest]);
 
   const filteredGrns = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();

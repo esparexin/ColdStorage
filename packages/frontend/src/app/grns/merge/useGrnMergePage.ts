@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import type { Commodity, Grn, InternalMovementRecord, RentPayment, RentSummaryDto } from '@cold-storage/contracts';
 import { useFacility } from '@/context/FacilityContext';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
 import { parseApiResponse, requestApiJson } from '@/lib/api-response';
 import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
@@ -19,6 +20,7 @@ export function useGrnMergePage() {
   const { selectedFacilityId, availableFacilities } = useFacility();
   const { hasPermission } = usePermissions();
   const canMerge = hasPermission('grn:correct');
+  const beginRequest = useRequestGuard();
 
   const [grns, setGrns] = useState<Grn[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
@@ -32,7 +34,13 @@ export function useGrnMergePage() {
   const [mergedTargetSummary, setMergedTargetSummary] = useState<RentSummaryDto | null>(null);
 
   const fetchMergeData = useCallback(async () => {
-    if (!selectedFacilityId || !canMerge) return;
+    if (!selectedFacilityId || !canMerge) {
+      beginRequest();
+      setGrns([]);
+      setLoading(false);
+      return;
+    }
+    const isCurrent = beginRequest();
     setLoading(true);
     setError(null);
     try {
@@ -41,17 +49,19 @@ export function useGrnMergePage() {
         cachedRequestWithAuth('/api/commodities'),
       ]);
       const commData = await parseApiResponse<{ items?: Commodity[]; commodities?: Commodity[] }>(commRes);
+      if (!isCurrent()) return;
       if (!grnResult.ok) throw new Error(grnResult.error);
       setGrns(grnResult.items);
       if (commData.ok) {
         setCommodities(commData.data.items ?? commData.data.commodities ?? []);
       }
     } catch (err: unknown) {
+      if (!isCurrent()) return;
       setError(err instanceof Error ? err.message : 'Failed to load GRNs for merge');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedFacilityId, canMerge]);
+  }, [selectedFacilityId, canMerge, beginRequest]);
 
   useEffect(() => { void fetchMergeData(); }, [fetchMergeData]);
 

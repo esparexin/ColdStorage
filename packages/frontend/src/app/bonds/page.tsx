@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { FilterToolbar, PageHeader } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { DataTable } from '@/components/ui/DataTable';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { useFacility } from '@/context/FacilityContext';
-import { BondDetailsModal } from './components/BondDetailsModal';
 import { createBondsColumns } from './components/BondsColumns';
 import { BOND_STATUS_OPTIONS, type BondStatusFilter } from './hooks/bondsFilter.helper';
 import { useBonds } from './hooks/useBonds';
 import styles from './page.module.css';
+
+const BondDetailsModal = dynamic(() => import('./components/BondDetailsModal').then((m) => m.BondDetailsModal), { ssr: false });
 
 export default function BondsPage() {
   const { selectedFacilityId, availableFacilities } = useFacility();

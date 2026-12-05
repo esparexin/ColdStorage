@@ -1,11 +1,13 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import type { Commodity } from '@cold-storage/contracts';
 import { ConfirmDialog } from '@/components/ui';
 import type { CommodityModalsState } from '../hooks/useCommodityModals';
-import { CommodityFormModal } from './CommodityFormModal';
-import { CommodityRatesModal } from './CommodityRatesModal';
+
+const CommodityFormModal = dynamic(() => import('./CommodityFormModal').then((m) => m.CommodityFormModal), { ssr: false });
+const CommodityRatesModal = dynamic(() => import('./CommodityRatesModal').then((m) => m.CommodityRatesModal), { ssr: false });
 
 interface CommodityModalsProps {
   modals: CommodityModalsState;

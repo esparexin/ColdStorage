@@ -1,9 +1,11 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
-import { CollectPaymentModal } from './CollectPaymentModal';
-import { RentHistoryModal } from './RentHistoryModal';
+
+const CollectPaymentModal = dynamic(() => import('./CollectPaymentModal').then((m) => m.CollectPaymentModal), { ssr: false });
+const RentHistoryModal = dynamic(() => import('./RentHistoryModal').then((m) => m.RentHistoryModal), { ssr: false });
 
 interface RentPageModalsProps {
   selectedFacilityId: string | null;

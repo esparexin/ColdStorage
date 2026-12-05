@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Plus } from 'lucide-react';
 import type { Facility } from '@cold-storage/contracts';
 import { Banner, Button, ConfirmDialog, DataTable } from '@/components/ui';
@@ -8,8 +9,9 @@ import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { EMPTY_MESSAGES, ERROR_TITLES, LOADING_LABELS } from '@/components/ui/stateCopy';
 import { useFacilitiesData } from '../hooks/useFacilitiesData';
 import { buildFacilityColumns } from './FacilityColumns';
-import { FacilityFormModal } from './FacilityFormModal';
 import styles from './FacilitySection.module.css';
+
+const FacilityFormModal = dynamic(() => import('./FacilityFormModal').then((m) => m.FacilityFormModal), { ssr: false });
 
 /**
  * Facility is the tenancy and access-scope root. It carries no storage hierarchy: chambers are

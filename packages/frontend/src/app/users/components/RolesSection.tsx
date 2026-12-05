@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import type { CreateRole, RoleDefinition, UpdateRole, UserSummary } from '@cold-storage/contracts';
 import { Banner, ConfirmDialog } from '@/components/ui';
 import { usePermissions } from '@/hooks/usePermissions';
 import { countUsersByRole } from '../hooks/roleCounts.helper';
-import { RoleFormModal } from './RoleFormModal';
 import { RolesTable } from './RolesTable';
 import styles from '../page.module.css';
+
+const RoleFormModal = dynamic(() => import('./RoleFormModal').then((m) => m.RoleFormModal), { ssr: false });
 
 interface RolesSectionProps {
   users: UserSummary[];

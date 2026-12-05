@@ -1,11 +1,13 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import type { Facility, RoleDefinition, UserSummary } from '@cold-storage/contracts';
 import type { UserEditDraft } from '../hooks/useUserLifecycle';
-import { EditUserModal } from './EditUserModal';
-import { ProvisionUserModal } from './ProvisionUserModal';
-import { ResetPasswordModal } from './ResetPasswordModal';
+
+const EditUserModal = dynamic(() => import('./EditUserModal').then((m) => m.EditUserModal), { ssr: false });
+const ProvisionUserModal = dynamic(() => import('./ProvisionUserModal').then((m) => m.ProvisionUserModal), { ssr: false });
+const ResetPasswordModal = dynamic(() => import('./ResetPasswordModal').then((m) => m.ResetPasswordModal), { ssr: false });
 
 interface UserLifecycleModalsProps {
   provisioningOpen: boolean;

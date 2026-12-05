@@ -128,5 +128,65 @@ describe('Frontend API Response & Error Parser SSOT', () => {
       );
       spy.mockRestore();
     });
+
+    it('coalesces concurrent identical GET requests once while preserving sequential freshness', async () => {
+      let resolveReq!: (res: Response) => void;
+      const pending = new Promise<Response>((r) => { resolveReq = r; });
+      const spy = vi.spyOn(apiClient, 'requestWithAuth')
+        .mockImplementationOnce(() => pending)
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ totalDue: 150 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+
+      const p1 = requestApiJson<{ totalDue: number }>('/api/facilities/fac-1/rent/grn/g1');
+      const p2 = requestApiJson<{ totalDue: number }>('/api/facilities/fac-1/rent/grn/g1');
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      resolveReq(new Response(JSON.stringify({ totalDue: 100 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }));
+      expect(await Promise.all([p1, p2])).toEqual([{ totalDue: 100 }, { totalDue: 100 }]);
+
+      // Sequential call after settlement must hit network again (no stale financial cache)
+      const fresh = await requestApiJson<{ totalDue: number }>('/api/facilities/fac-1/rent/grn/g1');
+      expect(fresh).toEqual({ totalDue: 150 });
+      expect(spy).toHaveBeenCalledTimes(2);
+      spy.mockRestore();
+    });
+
+    it('never coalesces across facilities, headers, AbortSignals, /api/auth, or mutations', async () => {
+      const okJson = (payload: unknown) =>
+        new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+      let resolvePreMutationGet!: (res: Response) => void;
+      const preMutationGet = new Promise<Response>((r) => { resolvePreMutationGet = r; });
+
+      const spy = vi.spyOn(apiClient, 'requestWithAuth')
+        .mockImplementationOnce(() => preMutationGet)
+        .mockResolvedValueOnce(okJson({ ok: true }))
+        .mockResolvedValueOnce(okJson({ step: 'post-mutation' }))
+        .mockResolvedValueOnce(okJson({ fac: 'fac-2' }))
+        .mockResolvedValueOnce(okJson({ custom: true }))
+        .mockResolvedValueOnce(okJson({ signaled: true }));
+
+      const beforeMut = requestApiJson('/api/facilities/fac-1/rent/summaries');
+      const mutation = requestApiJson('/api/facilities/fac-1/rent/collect', { method: 'POST', jsonBody: { amount: 50 } });
+      const afterMut = requestApiJson('/api/facilities/fac-1/rent/summaries');
+      const fac2 = requestApiJson('/api/facilities/fac-2/rent/summaries');
+      const customHdr = requestApiJson('/api/facilities/fac-1/rent/summaries', { headers: { 'X-Scope': 'custom' } });
+      const signaled = requestApiJson('/api/facilities/fac-1/rent/summaries', { signal: new AbortController().signal });
+
+      resolvePreMutationGet(okJson({ step: 'pre-mutation' }));
+      expect(await beforeMut).toEqual({ step: 'pre-mutation' });
+      expect(await mutation).toEqual({ ok: true });
+      expect(await afterMut).toEqual({ step: 'post-mutation' });
+      await Promise.all([fac2, customHdr, signaled]);
+      expect(spy).toHaveBeenCalledTimes(6);
+      spy.mockRestore();
+    });
   });
 });

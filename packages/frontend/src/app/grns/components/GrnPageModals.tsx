@@ -1,13 +1,15 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import type { Commodity, Customer, Grn } from '@cold-storage/contracts';
 import { useGrnCorrectionGuard } from '../hooks/useGrnCorrectionGuard';
-import { CreateGrnModal } from './CreateGrnModal';
-import { GrnDetailModal } from './GrnDetailModal';
-import { GrnSortingModal } from './GrnSortingModal';
-import { InternalMovementModal } from './InternalMovementModal';
-import { UpdateLoanStatusModal } from './UpdateLoanStatusModal';
+
+const CreateGrnModal = dynamic(() => import('./CreateGrnModal').then((m) => m.CreateGrnModal), { ssr: false });
+const GrnDetailModal = dynamic(() => import('./GrnDetailModal').then((m) => m.GrnDetailModal), { ssr: false });
+const GrnSortingModal = dynamic(() => import('./GrnSortingModal').then((m) => m.GrnSortingModal), { ssr: false });
+const InternalMovementModal = dynamic(() => import('./InternalMovementModal').then((m) => m.InternalMovementModal), { ssr: false });
+const UpdateLoanStatusModal = dynamic(() => import('./UpdateLoanStatusModal').then((m) => m.UpdateLoanStatusModal), { ssr: false });
 
 export interface GrnPageModalsProps {
   selectedFacilityId: string | null;

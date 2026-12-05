@@ -1,14 +1,16 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import type { Customer, Group } from '@cold-storage/contracts';
 import type { GroupModalsState } from '../hooks/useGroupModals';
-import { AssignGrnsModal } from './AssignGrnsModal';
-import { CreateGroupModal } from './CreateGroupModal';
-import { DeleteGroupConfirmModal } from './DeleteGroupConfirmModal';
-import { GroupDetailModal } from './GroupDetailModal';
-import { MoveGrnsModal } from './MoveGrnsModal';
-import { RenameGroupModal } from './RenameGroupModal';
+
+const AssignGrnsModal = dynamic(() => import('./AssignGrnsModal').then((m) => m.AssignGrnsModal), { ssr: false });
+const CreateGroupModal = dynamic(() => import('./CreateGroupModal').then((m) => m.CreateGroupModal), { ssr: false });
+const DeleteGroupConfirmModal = dynamic(() => import('./DeleteGroupConfirmModal').then((m) => m.DeleteGroupConfirmModal), { ssr: false });
+const GroupDetailModal = dynamic(() => import('./GroupDetailModal').then((m) => m.GroupDetailModal), { ssr: false });
+const MoveGrnsModal = dynamic(() => import('./MoveGrnsModal').then((m) => m.MoveGrnsModal), { ssr: false });
+const RenameGroupModal = dynamic(() => import('./RenameGroupModal').then((m) => m.RenameGroupModal), { ssr: false });
 
 interface GroupModalsProps {
   selectedFacilityId: string | null;
