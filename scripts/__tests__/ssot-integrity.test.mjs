@@ -139,3 +139,28 @@ test('SSOT integrity: rejects unauthorized governance weakening', () => {
     fs.rmSync(fixture, { recursive: true, force: true });
   }
 });
+
+test('SSOT integrity: rejects AGENTS.md bloat, weakened PR governance checks, and weakened CODEOWNERS', () => {
+  const fixture = copyGovernanceFixture();
+  try {
+    const agentsPath = path.join(fixture, 'AGENTS.md');
+    fs.writeFileSync(agentsPath, fs.readFileSync(agentsPath, 'utf8') + '\n'.repeat(110));
+    const prChecksPath = path.join(fixture, 'scripts/governance-pr-checks.cjs');
+    fs.writeFileSync(
+      prChecksPath,
+      fs.readFileSync(prChecksPath, 'utf8').replace("AUTHORIZED_OWNER_LOGINS = ['esparexin']", "AUTHORIZED_OWNER_LOGINS = ['anyone']")
+    );
+    const codeownersPath = path.join(fixture, '.github/CODEOWNERS');
+    fs.writeFileSync(
+      codeownersPath,
+      fs.readFileSync(codeownersPath, 'utf8').replace('.agents/rules/ @esparexin', '.agents/rules/ @other')
+    );
+    const res = runSsotCheck(fixture);
+    assert.notEqual(res.status, 0);
+    assert.match(res.output, /AGENTS\.md exceeds concise entry-point limit/);
+    assert.match(res.output, /PR governance guard missing or weakened/);
+    assert.match(res.output, /Required owner guard missing in \.github\/CODEOWNERS/);
+  } finally {
+    fs.rmSync(fixture, { recursive: true, force: true });
+  }
+});
