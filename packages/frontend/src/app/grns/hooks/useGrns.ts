@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Commodity, Customer, Grn } from '@cold-storage/contracts';
+import { DEFAULT_SEARCH_DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
 import { requestApiJson } from '@/lib/api-response';
@@ -39,8 +40,15 @@ export function useGrns(
   const [customerFilter, setCustomerFilterRaw] = useState('');
   const [commodityFilter, setCommodityFilterRaw] = useState('');
 
-  // Server-side filters narrow the result set, so reset page to 1 when any filter changes.
-  const setSearchTerm = useCallback((v: string) => { setSearchTermRaw(v); setPage(1); }, []);
+  const resetPageOnSearchCommit = useCallback(() => { setPage(1); }, []);
+  const debouncedSearchTerm = useDebouncedValue(
+    searchTerm.trim(),
+    DEFAULT_SEARCH_DEBOUNCE_MS,
+    resetPageOnSearchCommit,
+  );
+
+  // Input updates immediately; page resets atomically when the debounced query commits.
+  const setSearchTerm = useCallback((v: string) => { setSearchTermRaw(v); }, []);
   const setStatusFilter = useCallback((v: GrnProfileTab) => {
     setStatusFilterRaw(v);
     setPage(1);
@@ -81,7 +89,7 @@ export function useGrns(
     const isCurrent = beginRequest();
     try {
       const params = buildGrnListQueryParams({
-        page, limit: GRN_PAGE_SIZE, statusFilter, customerFilter, commodityFilter, searchTerm,
+        page, limit: GRN_PAGE_SIZE, statusFilter, customerFilter, commodityFilter, searchTerm: debouncedSearchTerm,
       });
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?${params.toString()}`;
       const data = await requestApiJson<{ items?: Grn[]; total?: number; counts?: GrnTabCounts }>(url);
@@ -96,7 +104,7 @@ export function useGrns(
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [selectedFacilityId, page, statusFilter, customerFilter, commodityFilter, searchTerm]);
+  }, [selectedFacilityId, page, statusFilter, customerFilter, commodityFilter, debouncedSearchTerm]);
 
   useEffect(() => { void fetchLookups(); }, [fetchLookups]);
   useEffect(() => { void fetchGrns(); }, [fetchGrns]);

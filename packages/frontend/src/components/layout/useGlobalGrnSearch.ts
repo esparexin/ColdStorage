@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import type { Grn } from '@cold-storage/contracts';
 import { useFacility } from '@/context/FacilityContext';
 import { useOutsideDismiss } from '../../hooks/useOutsideDismiss';
+import { DEFAULT_SEARCH_DEBOUNCE_MS, useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useRequestGuard } from '../../hooks/useRequestGuard';
 import { requestApiJson } from '@/lib/api-response';
 
 export function useGlobalGrnSearch(onSelect?: (grn: Grn) => void) {
@@ -16,44 +18,60 @@ export function useGlobalGrnSearch(onSelect?: (grn: Grn) => void) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
+  const beginRequest = useRequestGuard();
 
   useOutsideDismiss(containerRef, isOpen, () => setIsOpen(false));
 
+  const trimmedQuery = query.trim();
+  const debouncedQuery = useDebouncedValue(trimmedQuery, DEFAULT_SEARCH_DEBOUNCE_MS);
+
   const searchGrns = useCallback(
     async (searchTerm: string) => {
-      if (!selectedFacilityId || !searchTerm.trim()) {
-        setResults([]);
-        setLoading(false);
+      const term = searchTerm.trim();
+      const isCurrent = beginRequest();
+      if (!selectedFacilityId || !term) {
+        if (isCurrent()) {
+          setResults([]);
+          setLoading(false);
+        }
         return;
       }
       setLoading(true);
       try {
-        const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?search=${encodeURIComponent(searchTerm.trim())}&limit=8`;
+        const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?search=${encodeURIComponent(term)}&limit=8`;
         const data = await requestApiJson<{ items?: Grn[] }>(url);
+        if (!isCurrent()) return;
         setResults(data.items ?? []);
       } catch {
+        if (!isCurrent()) return;
         setResults([]);
       } finally {
-        setLoading(false);
+        if (isCurrent()) {
+          setLoading(false);
+        }
       }
     },
-    [selectedFacilityId],
+    [selectedFacilityId, beginRequest],
   );
 
   useEffect(() => {
-    const term = query.trim();
-    if (!term) {
+    if (!trimmedQuery) {
+      beginRequest();
       setResults([]);
       setIsOpen(false);
+      setLoading(false);
       return;
     }
     setIsOpen(true);
     setSelectedIndex(-1);
-    const timer = setTimeout(() => {
-      void searchGrns(term);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [query, searchGrns]);
+  }, [trimmedQuery, beginRequest]);
+
+  useEffect(() => {
+    if (!debouncedQuery || debouncedQuery !== trimmedQuery) {
+      return;
+    }
+    void searchGrns(debouncedQuery);
+  }, [debouncedQuery, trimmedQuery, searchGrns]);
 
   const handleSelect = (grn: Grn) => {
     setIsOpen(false);
