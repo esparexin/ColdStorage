@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Customer, Group } from '@cold-storage/contracts';
+import { DEFAULT_SEARCH_DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
 import { parseApiResponse, requestApiJson } from '@/lib/api-response';
@@ -18,9 +19,19 @@ export function useGroupsData(selectedFacilityId: string | null) {
 
   const beginRequest = useRequestGuard();
 
+  const resetPageOnSearchCommit = useCallback(() => {
+    setPage(1);
+  }, []);
+
+  const debouncedSearchTerm = useDebouncedValue(
+    searchTerm.trim(),
+    DEFAULT_SEARCH_DEBOUNCE_MS,
+    resetPageOnSearchCommit,
+  );
+
+  // Input updates immediately; page resets atomically when the debounced query commits.
   const setSearchTerm = useCallback((v: string) => {
     setSearchTermRaw(v);
-    setPage(1);
   }, []);
 
   const fetchLookups = useCallback(async () => {
@@ -53,8 +64,8 @@ export function useGroupsData(selectedFacilityId: string | null) {
       const params = new URLSearchParams();
       params.set('page', String(page));
       params.set('limit', String(GROUP_PAGE_SIZE));
-      if (searchTerm.trim()) {
-        params.set('search', searchTerm.trim());
+      if (debouncedSearchTerm) {
+        params.set('search', debouncedSearchTerm);
       }
 
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/groups?${params.toString()}`;
@@ -70,7 +81,7 @@ export function useGroupsData(selectedFacilityId: string | null) {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [selectedFacilityId, page, searchTerm, beginRequest]);
+  }, [selectedFacilityId, page, debouncedSearchTerm, beginRequest]);
 
   useEffect(() => {
     setPage(1);
