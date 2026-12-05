@@ -42,12 +42,24 @@ if ! grep -qF "const monthlySmall = deductSub ? deriveNetStorageRate(params.mont
   fail "monthlySmall net derivation was altered in seasonal-periods.ts. Subsequent monthly periods must deduct Hamali."
 fi
 
+if ! grep -qF "const monthlyBig = deductSub ? deriveNetStorageRate(params.monthlyRates.big, params.hamaliRate) : params.monthlyRates.big;" "$TARGET"; then
+  fail "monthlyBig net derivation was altered in seasonal-periods.ts. Subsequent monthly periods must deduct Hamali."
+fi
+
 if ! grep -qF "(isFirstEligible ? params.seasonalRates.small : seasonalSmall)" "$TARGET"; then
   fail "sRate seasonal derivation was altered in seasonal-periods.ts!"
 fi
 
 if ! grep -qF "(isFirstEligible ? params.monthlyRates.small : monthlySmall)" "$TARGET"; then
   fail "sRate monthly derivation was altered in seasonal-periods.ts!"
+fi
+
+if ! grep -qF "(isFirstEligible ? params.seasonalRates.big : seasonalBig)" "$TARGET"; then
+  fail "bRate seasonal derivation was altered in seasonal-periods.ts!"
+fi
+
+if ! grep -qF "(isFirstEligible ? params.monthlyRates.big : monthlyBig)" "$TARGET"; then
+  fail "bRate monthly derivation was altered in seasonal-periods.ts!"
 fi
 
 # Required invariant checks on Outward Delivery backend logic:
