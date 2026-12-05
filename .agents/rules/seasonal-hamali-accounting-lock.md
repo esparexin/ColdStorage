@@ -22,28 +22,25 @@ Inward Hamali is a strictly one-time gate intake charge (same per-bag rate acros
 
 ---
 
-## 2. Hard Confirmation & Password Lock
+## 2. Verified Baseline & Hard Confirmation Lock
 
-**NO AGENT OR PROCESS MAY MODIFY, REFACTOR, SIMPLIFY, OR REVERT THIS LOGIC.**
+- **Verified Behavioral Reference Baseline**: Branch `fix/repack-duplicate-rent-hamali` at commit `265caf76` (owner-confirmed manual functional testing passed; 2,376 automated tests, 0 line-budget exceptions, and mandatory verification gates passed). This commit is a verified behavioral reference, not a permanent source-code version lock; future explicitly approved corrections may establish a newer verified baseline.
 
-- **Blind Changes Prohibited**: It is strictly forbidden to alter `calculateOutwardSeasonalBreakdown`, `seasonal-periods.ts`, or any derived outward seasonal rate calculation without the explicit confirmation code from the user.
-- **Authorization Code**: Any proposed modification to this logic MUST require the user to explicitly provide the authorization confirmation code:
-  ```
-  CONFIRM_UNLOCK_HAMALI_2026
-  ```
-- **Automated Enforcement**: `scripts/check-seasonal-hamali-lock.sh` runs as a mandatory gate in `npm run hygiene`. If `seasonal-periods.ts` is tampered with without passing `UNLOCK_SEASONAL_HAMALI_KEY="CONFIRM_UNLOCK_HAMALI_2026"`, `npm run hygiene` will immediately abort with exit code 1.
+> The owner-verified billing behavior established at commit `265caf76` is the protected functional reference baseline. Preserve its approved business rules, centralized contracts, calculations, rate resolution, lifecycle accounting, historical financial integrity and regression coverage. Any change affecting this protected behavior requires explicit owner approval through the existing protected-scope authorization mechanism. General refactoring, architecture, centralization or optimization requests do not constitute such approval.
+
+- **Protected-Scope Authorization & Enforcement**: Changes affecting `seasonal-periods.ts`, outward billing, or this protected baseline require explicit owner approval under `.agents/rules/architecture-and-business-logic-protection.md` together with confirmation code `CONFIRM_UNLOCK_HAMALI_2026` (`UNLOCK_SEASONAL_HAMALI_KEY="CONFIRM_UNLOCK_HAMALI_2026"` for `scripts/check-seasonal-hamali-lock.sh` in `npm run hygiene`).
 
 ---
 
-## 3. Outward Features, Functions & Backend Logics Freeze
+## 3. Protected Outward Billing Scope
 
 **Scope**:
+
 - Backend Outward Handlers: `packages/backend/src/modules/delivery/`
-- Delivery Helpers & SSOT: `packages/backend/src/services/delivery-rent.helper.ts`, `create-delivery.handler.ts`
+- Delivery Helpers & SSOT: `packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts`, `create-delivery.handler.ts`
 - Frontend Outward UI & Breakdown: `packages/frontend/src/app/deliveries/`
 
 **Rules**:
-1. **Zero Modifications to Outward Backend Logics**: Handlers for outward deliveries, rent plan derivations, challan numbering, gate pass assignments, and settlement reconciliation are completely locked.
-2. **Zero Modifications to Outward Calculation Flow**: Do not touch `resolveDeliveryPlan`, `resolveFirstSeasonOutwardShare`, or the outward seasonal breakdown integration.
-3. **Zero UI Redesigns or Field Removals**: The canonical outward delivery wizard, bag selection, rent breakdown modal, and receipt generation are preserved verbatim.
-4. **Permanent Enforcement**: No agent may change, refactor, or adjust outward backend logic or features without explicit user instruction accompanied by `CONFIRM_UNLOCK_HAMALI_2026`.
+
+1. **Outward Billing Logics**: Outward delivery handlers, rent plan derivations, challan numbering, gate pass assignments, settlement reconciliation, `resolveDeliveryPlan`, `resolveFirstSeasonOutwardShare`, and outward seasonal breakdown integration remain locked under Section 2.
+2. **UI & Breakdown Presentation**: The canonical outward delivery wizard, bag selection, rent breakdown modal, and receipt generation are preserved verbatim under Section 2.
