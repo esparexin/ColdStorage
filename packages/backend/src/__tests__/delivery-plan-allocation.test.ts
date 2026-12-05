@@ -130,76 +130,86 @@ describe('Delivery Plan Bag Allocation & Edge Validations', () => {
   });
 
   it('preserves unclassified combined-pool semantics across Inward, partial Outward, and Hybrid without exposing ledger placeholders as verified split', async () => {
-    const { GrnModel } = await import('../database/models/grn.model.js');
-    const { grn } = await grnService.createGrn(
-      facilityId,
-      {
-        grnNumber: 'GRN-UNVERIFIED-01',
-        date: new Date('2025-04-01'),
-        customerId,
-        commodityId: 'cmd-wheat-plan',
-        chamber: 'CH-02',
-        bags: 2,
-        bagType: 'S/B',
-        rentType: 'Seasonal',
-        smallBagPrice: 135,
-        bigBagPrice: 225,
-      },
-      TEST_USER,
-    );
-
-    expect(grn.bagType).toBe('S/B');
-    expect(grn.isCompositionVerified).toBe(false);
-    expect(grn.smallBags).toBe(0);
-    expect(grn.bigBags).toBe(0);
-
-    // Partial outward of 1 Big bag must succeed from 2-bag combined pool (even though ledger placeholder is 2S/0B)
-    const partialOut = await deliveryService.createDelivery(
-      facilityId,
-      { grnId: grn.id, smallBags: 0, bigBags: 1, date: new Date('2025-06-01') },
-      TEST_USER,
-    );
-    expect(partialOut.delivery.rentCharge).toBe(225);
-
-    // Remaining stock stays unclassified (partial outward never classifies remaining bags)
-    const grnAfter = await GrnModel.findOne({ id: grn.id }).lean();
-    expect(grnAfter?.bagType).toBe('S/B');
-    expect(grnAfter?.isCompositionVerified).toBe(false);
-    expect(grnAfter?.smallBags).toBe(0);
-    expect(grnAfter?.bigBags).toBe(0);
-    expect((await readLedgerBalance(facilityId, grn.id)).total).toBe(1);
-
-    // Over-withdrawal exceeding remaining combined stock is rejected
-    await expect(
-      deliveryService.createDelivery(facilityId, { grnId: grn.id, smallBags: 1, bigBags: 1, date: new Date('2025-06-02') }, TEST_USER),
-    ).rejects.toThrow('exceeds the available balance');
-
-    // Verified single-side lot strictly rejects opposite bag type
-    const { grn: verifiedSmallOnly } = await grnService.createGrn(
-      facilityId,
-      {
-        grnNumber: 'GRN-VERIFIED-S-ONLY',
-        date: new Date('2025-04-01'),
-        customerId,
-        commodityId: 'cmd-wheat-plan',
-        chamber: 'CH-02',
-        bags: 2,
-        bagType: 'S/B',
-        smallBags: 2,
-        bigBags: 0,
-        rentType: 'Seasonal',
-        smallBagPrice: 135,
-        bigBagPrice: 225,
-      },
-      TEST_USER,
-    );
-    expect(verifiedSmallOnly.isCompositionVerified).toBe(true);
-    await expect(
-      deliveryService.createDelivery(
+    const originalEnv = process.env.ALLOW_HISTORICAL_TESTING_DATES;
+    process.env.ALLOW_HISTORICAL_TESTING_DATES = 'true';
+    try {
+      const { GrnModel } = await import('../database/models/grn.model.js');
+      const { grn } = await grnService.createGrn(
         facilityId,
-        { grnId: verifiedSmallOnly.id, smallBags: 1, bigBags: 1, date: new Date('2025-06-01') },
+        {
+          grnNumber: 'GRN-UNVERIFIED-01',
+          date: new Date('2025-04-01'),
+          customerId,
+          commodityId: 'cmd-wheat-plan',
+          chamber: 'CH-02',
+          bags: 2,
+          bagType: 'S/B',
+          rentType: 'Seasonal',
+          smallBagPrice: 135,
+          bigBagPrice: 225,
+        },
         TEST_USER,
-      ),
-    ).rejects.toThrow('exceeds the available balance');
+      );
+
+      expect(grn.bagType).toBe('S/B');
+      expect(grn.isCompositionVerified).toBe(false);
+      expect(grn.smallBags).toBe(0);
+      expect(grn.bigBags).toBe(0);
+
+      // Partial outward of 1 Big bag must succeed from 2-bag combined pool (even though ledger placeholder is 2S/0B)
+      const partialOut = await deliveryService.createDelivery(
+        facilityId,
+        { grnId: grn.id, smallBags: 0, bigBags: 1, date: new Date('2025-06-01') },
+        TEST_USER,
+      );
+      expect(partialOut.delivery.rentCharge).toBe(225);
+
+      // Remaining stock stays unclassified (partial outward never classifies remaining bags)
+      const grnAfter = await GrnModel.findOne({ id: grn.id }).lean();
+      expect(grnAfter?.bagType).toBe('S/B');
+      expect(grnAfter?.isCompositionVerified).toBe(false);
+      expect(grnAfter?.smallBags).toBe(0);
+      expect(grnAfter?.bigBags).toBe(0);
+      expect((await readLedgerBalance(facilityId, grn.id)).total).toBe(1);
+
+      // Over-withdrawal exceeding remaining combined stock is rejected
+      await expect(
+        deliveryService.createDelivery(facilityId, { grnId: grn.id, smallBags: 1, bigBags: 1, date: new Date('2025-06-02') }, TEST_USER),
+      ).rejects.toThrow('exceeds the available balance');
+
+      // Verified single-side lot strictly rejects opposite bag type
+      const { grn: verifiedSmallOnly } = await grnService.createGrn(
+        facilityId,
+        {
+          grnNumber: 'GRN-VERIFIED-S-ONLY',
+          date: new Date('2025-04-01'),
+          customerId,
+          commodityId: 'cmd-wheat-plan',
+          chamber: 'CH-02',
+          bags: 2,
+          bagType: 'S/B',
+          smallBags: 2,
+          bigBags: 0,
+          rentType: 'Seasonal',
+          smallBagPrice: 135,
+          bigBagPrice: 225,
+        },
+        TEST_USER,
+      );
+      expect(verifiedSmallOnly.isCompositionVerified).toBe(true);
+      await expect(
+        deliveryService.createDelivery(
+          facilityId,
+          { grnId: verifiedSmallOnly.id, smallBags: 1, bigBags: 1, date: new Date('2025-06-01') },
+          TEST_USER,
+        ),
+      ).rejects.toThrow('exceeds the available balance');
+    } finally {
+      if (originalEnv !== undefined) {
+        process.env.ALLOW_HISTORICAL_TESTING_DATES = originalEnv;
+      } else {
+        delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
+      }
+    }
   });
 });
