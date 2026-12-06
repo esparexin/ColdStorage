@@ -89,18 +89,21 @@ export async function readDeliveredBagsByGrnIds(facilityId: string, grnIds: stri
   return new Map(rows.map((r) => [r._id, r.totalDelivered]));
 }
 
-export async function readFacilityStatusCounts(facilityId: string): Promise<GrnStatusCounts> {
-  const grouped = await GrnModel.aggregate<{ _id: string; count: number }>([
-    { $match: { facilityId } },
-    { $group: { _id: '$status', count: { $sum: 1 } } },
-  ]);
-  let open = 0;
-  let closed = 0;
-  for (const row of grouped) {
-    if (row._id === 'CLOSED') closed += row.count;
-    else open += row.count;
+export async function readFacilityStockStatusSummary(
+  facilityId: string,
+  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, { total: number }>>,
+): Promise<{ counts: GrnStatusCounts; openIds: string[]; closedIds: string[] }> {
+  const rows = await GrnModel.find({ facilityId }).select('id bags status mergedIntoGrnId mergedIntoGrnNumber').lean().exec();
+  const balances = await loadBalancesMany(facilityId, rows.map((r) => r.id));
+  const openIds: string[] = [];
+  const closedIds: string[] = [];
+  for (const r of rows) {
+    const isMerged = Boolean(r.mergedIntoGrnId || r.mergedIntoGrnNumber);
+    const closing = computeGrnClosingBags(isMerged, balances.get(r.id)?.total, r.bags, 0);
+    if (r.status === 'CLOSED' || isMerged || closing <= 0) closedIds.push(r.id);
+    else openIds.push(r.id);
   }
-  return { all: open + closed, open, closed };
+  return { counts: { all: rows.length, open: openIds.length, closed: closedIds.length }, openIds, closedIds };
 }
 
 export async function readMergeInMapForDocs(

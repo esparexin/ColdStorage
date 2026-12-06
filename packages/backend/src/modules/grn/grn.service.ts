@@ -22,7 +22,7 @@ import {
   computeGrnClosingBags,
   fetchPagedGrnDocs,
   readDeliveredBagsByGrnIds,
-  readFacilityStatusCounts,
+  readFacilityStockStatusSummary,
   readMergeInMapForDocs,
 } from './grn-list-query.helper.js';
 
@@ -92,17 +92,22 @@ export class GrnService {
 
     // Direct DB-level path for Stock & Bonds when GRN profile tabs/rent statuses are not requested.
     if (!query.tab && (query.isBondForLoan !== undefined || query.includeStockMeta)) {
-      const filter = buildGrnListFilter(facilityId, query);
+      const stockSummary = query.includeStockMeta
+        ? await readFacilityStockStatusSummary(facilityId, readLedgerBalanceMany)
+        : undefined;
+      const stockTargetIds = stockSummary && query.status
+        ? (query.status === 'OPEN' ? stockSummary.openIds : stockSummary.closedIds)
+        : undefined;
+      const filter = buildGrnListFilter(facilityId, query, stockTargetIds);
       const { docs, total } = await fetchPagedGrnDocs({
         facilityId, filter, skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
         loadBalancesMany: readLedgerBalanceMany,
       });
 
       const grnIds = docs.map((d) => d.id);
-      const [balances, deliveredMap, statusCounts, mergeInMap] = await Promise.all([
+      const [balances, deliveredMap, mergeInMap] = await Promise.all([
         readLedgerBalanceMany(facilityId, grnIds),
         readDeliveredBagsByGrnIds(facilityId, grnIds),
-        query.includeStockMeta ? readFacilityStatusCounts(facilityId) : Promise.resolve(undefined),
         query.includeStockMeta ? readMergeInMapForDocs(facilityId, docs) : Promise.resolve(undefined),
       ]);
 
@@ -112,13 +117,14 @@ export class GrnService {
           const bal = balances.get(d.id);
           const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
           const closing = computeGrnClosingBags(isMergedSource, bal?.total, d.bags, netDelivered);
-          return toGrnEntity(d, { netDeliveredBags: netDelivered, closingBags: closing });
+          const entity = toGrnEntity(d, { netDeliveredBags: netDelivered, closingBags: closing });
+          return query.includeStockMeta && closing <= 0 ? { ...entity, status: 'CLOSED' as const } : entity;
         }),
         total,
         page,
         limit,
         counts: EMPTY_TAB_COUNTS,
-        ...(statusCounts ? { statusCounts } : {}),
+        ...(stockSummary ? { statusCounts: stockSummary.counts } : {}),
         ...(mergeInMap ? { mergeInMap } : {}),
       };
     }

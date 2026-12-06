@@ -3,8 +3,10 @@ import { Eye } from 'lucide-react';
 import type { Grn } from '@cold-storage/contracts';
 import { Badge, Button } from '@/components/ui';
 import {
+  canShowGrnStockMerge,
   formatReceivedSubtext,
   type MergeInInfo,
+  resolveGrnStockStatus,
   resolveMovementType,
 } from '../utils/grnStockMovementColumn.helper';
 
@@ -41,15 +43,23 @@ export function MovementTypeBadge({
   return <span style={{ color: 'var(--color-text-muted)' }}>—</span>;
 }
 
+export function GrnStockStatusBadge({ row }: { row: Grn }) {
+  const stockStatus = resolveGrnStockStatus(row);
+  return <Badge variant={stockStatus === 'CLOSED' ? 'neutral' : 'warning'}>{stockStatus}</Badge>;
+}
+
 export function GrnStockRowActions({
   row,
   onOpenMovement,
   onMerge,
+  canMerge = false,
 }: {
   row: Grn;
   onOpenMovement: (grn: Grn) => void;
   onMerge?: (grn: Grn) => void;
+  canMerge?: boolean;
 }) {
+  const canShowMerge = Boolean(onMerge) && canShowGrnStockMerge(row, canMerge);
   return (
     <div style={{ display: 'flex', gap: 'var(--space-1)', justifyContent: 'flex-end' }}>
       <Button
@@ -62,7 +72,7 @@ export function GrnStockRowActions({
       >
         View
       </Button>
-      {row.status === 'OPEN' && onMerge && (
+      {canShowMerge && onMerge && (
         <Button
           variant="outline"
           size="sm"

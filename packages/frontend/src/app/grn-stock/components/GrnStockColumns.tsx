@@ -1,14 +1,13 @@
 import React from 'react';
 import type { Grn } from '@cold-storage/contracts';
 import type { DataTableColumn } from '@/components/ui/DataTable';
-import { Badge } from '@/components/ui';
 import { formatDisplayDate } from '@/lib/date-format';
 import {
   type MergeInInfo,
   resolveMovementDate,
   resolveMovementType,
 } from '../utils/grnStockMovementColumn.helper';
-import { GrnStockRowActions, MovementTypeBadge, ReceivedBagsCell } from './GrnStockRowCells';
+import { GrnStockRowActions, GrnStockStatusBadge, MovementTypeBadge, ReceivedBagsCell } from './GrnStockRowCells';
 
 export type { MergeInInfo };
 
@@ -16,13 +15,10 @@ interface CreateGrnStockColumnsParams {
   onOpenMovement: (grn: Grn) => void;
   onMerge?: (grn: Grn) => void;
   mergeInMap?: Map<string, MergeInInfo>;
+  canMerge?: boolean;
 }
 
-export function createGrnStockColumns({
-  onOpenMovement,
-  onMerge,
-  mergeInMap,
-}: CreateGrnStockColumnsParams): DataTableColumn<Grn>[] {
+export function createGrnStockColumns({ onOpenMovement, onMerge, mergeInMap, canMerge }: CreateGrnStockColumnsParams): DataTableColumn<Grn>[] {
   return [
     {
       key: 'date',
@@ -109,7 +105,7 @@ export function createGrnStockColumns({
       sortable: true,
       sortType: 'text',
       sortAccessor: (row) => row.status,
-      render: (row) => <Badge variant={row.status === 'CLOSED' ? 'neutral' : 'warning'}>{row.status}</Badge>,
+      render: (row) => <GrnStockStatusBadge row={row} />,
     },
     {
       key: 'type',
@@ -143,7 +139,7 @@ export function createGrnStockColumns({
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (row) => <GrnStockRowActions row={row} onOpenMovement={onOpenMovement} onMerge={onMerge} />,
+      render: (row) => <GrnStockRowActions row={row} onOpenMovement={onOpenMovement} onMerge={onMerge} canMerge={canMerge} />,
     },
   ];
 }
