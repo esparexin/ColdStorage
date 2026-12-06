@@ -80,7 +80,7 @@ export interface GrnDoc extends Document {
 const grnSchema = new Schema<GrnDoc>(
   {
     id: { type: String, required: true, unique: true },
-    facilityId: { type: String, required: true, index: true },
+    facilityId: { type: String, required: true },
     grnNumber: { type: String, required: true, index: true },
     inwardReceiptNumber: { type: String, required: true, index: true },
     date: { type: Date, required: true, index: true },
@@ -119,9 +119,9 @@ const grnSchema = new Schema<GrnDoc>(
     marks: { type: String, trim: true, default: null },
     vehicleNumber: { type: String, trim: true, uppercase: true, default: null },
     remarks: { type: String, trim: true, default: null },
-    status: { type: String, required: true, enum: ['OPEN', 'CLOSED'], default: 'OPEN', index: true },
+    status: { type: String, required: true, enum: ['OPEN', 'CLOSED'], default: 'OPEN' },
     bondNumber: { type: String, trim: true, default: null },
-    isBondForLoan: { type: Boolean, default: false, index: true },
+    isBondForLoan: { type: Boolean, default: false },
     loanStatus: {
       type: String,
       required: true,
@@ -146,7 +146,7 @@ const grnSchema = new Schema<GrnDoc>(
     loanSettlementIfsc: { type: String, trim: true, default: null },
     loanSettlementReceiverName: { type: String, trim: true, default: null },
     loanSettlementReceiverAadhaar: { type: String, trim: true, default: null },
-    mergedIntoGrnId: { type: String, default: null, index: true },
+    mergedIntoGrnId: { type: String, default: null },
     mergedIntoGrnNumber: { type: String, trim: true, default: null },
     mergedAt: { type: Date, default: null },
     groupId: { type: String, default: null },
@@ -172,9 +172,11 @@ grnSchema.index(
   { facilityId: 1, bondNumber: 1 },
   { unique: true, partialFilterExpression: { bondNumber: { $type: 'string' } } },
 );
-grnSchema.index({ facilityId: 1, date: -1 });
-grnSchema.index({ facilityId: 1, date: -1, createdAt: -1 });
-grnSchema.index({ facilityId: 1, status: 1 });
+grnSchema.index({ facilityId: 1, date: -1, createdAt: -1, id: -1 });
+grnSchema.index({ facilityId: 1, status: 1, date: -1, createdAt: -1, id: -1 });
+grnSchema.index({ facilityId: 1, isBondForLoan: 1, date: -1, createdAt: -1, id: -1 });
+grnSchema.index({ facilityId: 1, mergedIntoGrnId: 1 });
+grnSchema.index({ facilityId: 1, mergedIntoGrnNumber: 1 });
 grnSchema.index({ customerId: 1, facilityId: 1 });
 grnSchema.index({ facilityId: 1, loanStatus: 1 });
 grnSchema.index({ facilityId: 1, groupId: 1 });

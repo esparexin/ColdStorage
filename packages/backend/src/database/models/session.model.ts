@@ -30,8 +30,8 @@ const sessionSchema = new Schema<ISessionDocument>(
 // TTL: expired sessions auto-purge (F02). expireAfterSeconds 0 honours expiresAt.
 // Compounds cover hot auth lookups without collection scans.
 sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-sessionSchema.index({ userId: 1, revokedAt: 1 });
 sessionSchema.index({ refreshTokenHash: 1, revokedAt: 1 });
+sessionSchema.index({ userId: 1, revokedAt: 1, createdAt: -1, _id: -1 });
 
 export const SessionModel: Model<ISessionDocument> =
   (mongoose.models.Session as Model<ISessionDocument>) ||

@@ -24,7 +24,7 @@ export interface InventoryTransactionDoc extends Document {
 const inventoryTransactionSchema = new Schema<InventoryTransactionDoc>(
   {
     id: { type: String, required: true, unique: true, index: true },
-    facilityId: { type: String, required: true, index: true },
+    facilityId: { type: String, required: true },
     grnId: { type: String, required: true, index: true },
     grnNumber: { type: String, required: true, index: true },
     chamber: { type: String, required: true, trim: true, maxlength: 20, index: true },
@@ -64,7 +64,7 @@ inventoryTransactionSchema.pre('validate', function assertMovementIsNotEmpty(nex
   next();
 });
 
-inventoryTransactionSchema.index({ facilityId: 1, grnId: 1 });
+inventoryTransactionSchema.index({ facilityId: 1, grnId: 1, createdAt: 1 });
 inventoryTransactionSchema.index({ facilityId: 1, chamber: 1 });
 inventoryTransactionSchema.index({ facilityId: 1, commodityId: 1 });
 inventoryTransactionSchema.index({ facilityId: 1, createdAt: -1 });

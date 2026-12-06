@@ -26,7 +26,7 @@ export interface RentExtensionDoc extends Document {
 const rentExtensionSchema = new Schema<RentExtensionDoc>(
   {
     id: { type: String, required: true, unique: true, index: true },
-    facilityId: { type: String, required: true, index: true },
+    facilityId: { type: String, required: true },
     grnId: { type: String, required: true, index: true },
     grnNumber: { type: String, required: true, index: true },
     seasonYear: { type: Number, required: true, min: 2000, max: 2100 },
@@ -51,7 +51,6 @@ const rentExtensionSchema = new Schema<RentExtensionDoc>(
 // One finalized record per GRN per month: finalization is idempotent and a
 // month can never be billed twice, no matter how many dispatches occur in it.
 rentExtensionSchema.index({ facilityId: 1, grnId: 1, seasonYear: 1, period: 1 }, { unique: true });
-rentExtensionSchema.index({ facilityId: 1, grnId: 1 });
 
 export const RentExtensionModel: Model<RentExtensionDoc> =
   (mongoose.models.RentExtension as Model<RentExtensionDoc>) ||

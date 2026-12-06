@@ -27,6 +27,12 @@ export const MONGO_MAX_IDLE_TIME_MS = 45000;
 export const MONGO_WAIT_QUEUE_TIMEOUT_MS = 5000;
 export const MONGO_MAX_CONNECTING = 5;
 
+/** Disables Mongoose runtime autoIndex/autoCreate in production. */
+export function resolveAutoIndexOptions(nodeEnv = process.env.NODE_ENV): { autoIndex: boolean; autoCreate: boolean } {
+  const autoManage = nodeEnv !== 'production';
+  return { autoIndex: autoManage, autoCreate: autoManage };
+}
+
 /** Database names that hold live customer and financial data. */
 export const LIVE_DATABASE_NAME = 'cold_storage';
 
@@ -162,6 +168,7 @@ export async function connectToDatabase(uri?: string): Promise<boolean> {
     waitQueueTimeoutMS: MONGO_WAIT_QUEUE_TIMEOUT_MS,
     maxConnecting: MONGO_MAX_CONNECTING,
     bufferCommands: false,
+    ...resolveAutoIndexOptions(),
   };
 
   if (mongoUri.startsWith('mongodb+srv://')) {

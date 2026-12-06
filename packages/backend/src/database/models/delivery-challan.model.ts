@@ -64,7 +64,7 @@ export interface DeliveryChallanDoc extends Document {
 const deliveryChallanSchema = new Schema<DeliveryChallanDoc>(
   {
     id: { type: String, required: true, unique: true, index: true },
-    facilityId: { type: String, required: true, index: true },
+    facilityId: { type: String, required: true },
     challanNumber: { type: String, required: true, index: true },
     date: { type: Date, required: true, index: true },
     grnId: { type: String, required: true, index: true },
@@ -92,7 +92,7 @@ const deliveryChallanSchema = new Schema<DeliveryChallanDoc>(
     // defaults so new challans carry no hamali values; old values stay readable.
     hamaliRate: { type: Number, min: 0 },
     hamaliCharge: { type: Number, min: 0 },
-    status: { type: String, required: true, enum: ['ISSUED', 'REVERSED'], default: 'ISSUED', index: true },
+    status: { type: String, required: true, enum: ['ISSUED', 'REVERSED'], default: 'ISSUED' },
     issuedBy: { type: String, required: true },
     idempotencyKey: { type: String, trim: true, default: null },
     unclassifiedDispatch: { type: Schema.Types.Mixed, default: null },
@@ -132,8 +132,8 @@ deliveryChallanSchema.index(
   { facilityId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
 );
-deliveryChallanSchema.index({ facilityId: 1, grnId: 1 });
-deliveryChallanSchema.index({ facilityId: 1, status: 1 });
+deliveryChallanSchema.index({ facilityId: 1, grnId: 1, status: 1, date: 1, createdAt: 1 });
+deliveryChallanSchema.index({ facilityId: 1, status: 1, date: 1, createdAt: 1 });
 deliveryChallanSchema.index({ facilityId: 1, date: -1 });
 deliveryChallanSchema.index({ customerId: 1, facilityId: 1 });
 
