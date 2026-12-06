@@ -1,7 +1,7 @@
 import {
   type GrnProfileTab,
   type RentType,
-  CHALLAN_ID_REGEX_PATTERNS, resolveEffectiveGrnRentType,
+  resolveEffectiveGrnRentType,
   resolveTotalRentObligation,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../database/models/commodity.model.js';
@@ -12,6 +12,7 @@ import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
 import { computeFirstSeasonHamali, type HamaliCommodityConfig } from '../common/hamali-resolution.js';
 import { ledgerSignedComposition } from '../inventory/ledger-polarity.js';
+import { CHALLAN_KIND_REGEX_EXPRS, NON_DELIVERY_CHALLAN_ID_EXPR } from './grn-list-query.helper.js';
 
 /** Computes total GRN rent liability for tab classification using extensions and Hamali share. */
 export function computeGrnTabLiability(params: {
@@ -69,6 +70,7 @@ export interface GrnFacilityTabResolution {
   };
   deliveredMap: Map<string, number>;
   rentBalanceMap: Map<string, GrnTabRentSummary>;
+  ledgerMap: Map<string, number>;
 }
 
 /**
@@ -79,11 +81,8 @@ export async function resolveGrnFacilityTabSummaries(
   facilityId: string,
   selectedTab?: GrnProfileTab,
 ): Promise<GrnFacilityTabResolution> {
-  const isRepackId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } };
-  const isTransferId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.transfer } };
-  const isSortId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } };
-  const isMergeId = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } };
-  const isNonDeliveryId = { $or: [isRepackId, isTransferId, isSortId, isMergeId] };
+  const { isRepackId, isTransferId, isSortId, isMergeId } = CHALLAN_KIND_REGEX_EXPRS;
+  const isNonDeliveryId = NON_DELIVERY_CHALLAN_ID_EXPR;
   const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg, commodities] = await Promise.all([
     DeliveryChallanModel.aggregate<{
       _id: string; totalDelivered: number; totalRentCharge: number; totalTransferCharge: number; totalSortCharge: number; totalMergeCharge: number; totalRepackCharge: number;
@@ -244,5 +243,6 @@ export async function resolveGrnFacilityTabSummaries(
     counts,
     deliveredMap,
     rentBalanceMap,
+    ledgerMap,
   };
 }

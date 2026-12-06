@@ -19,9 +19,7 @@ function depsChanged(prev: unknown[] | undefined, next: unknown[] | undefined): 
 vi.mock('react', () => ({
   useState: <T,>(initial: T | (() => T)) => {
     const idx = hookCursor++;
-    if (!(idx in stateSlots)) {
-      stateSlots[idx] = typeof initial === 'function' ? (initial as () => T)() : initial;
-    }
+    if (!(idx in stateSlots)) stateSlots[idx] = typeof initial === 'function' ? (initial as () => T)() : initial;
     const setState = (next: T | ((prev: T) => T)) => {
       stateSlots[idx] = typeof next === 'function' ? (next as (prev: T) => T)(stateSlots[idx] as T) : next;
     };
@@ -51,10 +49,12 @@ vi.mock('react', () => ({
   },
 }));
 
-const mockFetchAllFacilityGrns = vi.fn();
+const mockRequestApiJson = vi.fn();
+vi.mock('@/app/grns/hooks/grnTabPersistence.helper', async () => import('../../../grns/hooks/grnTabPersistence.helper'));
+vi.mock('@/hooks/useDebouncedValue', async () => import('../../../../hooks/useDebouncedValue'));
 vi.mock('@/hooks/useRequestGuard', async () => import('../../../../hooks/useRequestGuard'));
-vi.mock('@/lib/fetch-facility-grns', () => ({
-  fetchAllFacilityGrns: (...args: unknown[]) => mockFetchAllFacilityGrns(...args),
+vi.mock('@/lib/api-response', () => ({
+  requestApiJson: (...args: unknown[]) => mockRequestApiJson(...args),
 }));
 
 import { useGrnStock } from '../useGrnStock';
@@ -65,7 +65,7 @@ async function flushMicrotasks() {
   await Promise.resolve();
 }
 
-describe('useGrnStock facility isolation & request guard', () => {
+describe('useGrnStock server-side pagination, stock meta & request guard', () => {
   function renderStock(selectedFacilityId: string | null, canViewGrnStock = true) {
     hookCursor = 0;
     pendingEffects = [];
@@ -79,6 +79,7 @@ describe('useGrnStock facility isolation & request guard', () => {
   }
 
   beforeEach(() => {
+    vi.useFakeTimers();
     hookCursor = 0;
     stateSlots = [];
     refSlots = [];
@@ -86,11 +87,55 @@ describe('useGrnStock facility isolation & request guard', () => {
     memoSlots = [];
     effectSlots = [];
     pendingEffects = [];
-    mockFetchAllFacilityGrns.mockReset();
+    mockRequestApiJson.mockReset();
+    mockRequestApiJson.mockResolvedValue({
+      items: [], total: 0, statusCounts: { all: 0, open: 0, closed: 0 }, mergeInMap: {},
+    });
   });
 
   afterEach(() => {
     for (const slot of effectSlots) slot?.cleanup?.();
+    vi.useRealTimers();
+  });
+
+  it('requests a single paginated stock page with complete-dataset statusCounts, mergeInMap, debounce, and sort', async () => {
+    mockRequestApiJson.mockResolvedValue({
+      items: [{ id: 'g-target', grnNumber: '0010', status: 'OPEN' } as Grn],
+      total: 45,
+      statusCounts: { all: 60, open: 45, closed: 15 },
+      mergeInMap: { 'g-target': { sourceNumbers: ['0002'], date: '2026-04-01' } },
+    });
+
+    renderStock('fac-1');
+    await flushMicrotasks();
+    const view = renderStock('fac-1');
+    expect(mockRequestApiJson).toHaveBeenCalledTimes(1);
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/grns?page=1&limit=20&includeStockMeta=true');
+    expect(view.tabCounts).toEqual({ all: 60, open: 45, closed: 15 });
+    expect(view.filteredCount).toBe(45);
+    expect(view.totalPages).toBe(3);
+    expect(view.mergeInMap.get('g-target')?.sourceNumbers).toEqual(['0002']);
+
+    view.setPage(2);
+    renderStock('fac-1');
+    await flushMicrotasks();
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/grns?page=2&limit=20&includeStockMeta=true');
+
+    view.setSearchTerm('0010');
+    renderStock('fac-1');
+    vi.advanceTimersByTime(250);
+    renderStock('fac-1');
+    await flushMicrotasks();
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith(
+      '/api/facilities/fac-1/grns?page=1&limit=20&search=0010&includeStockMeta=true',
+    );
+
+    view.onSortChange('closingBags', 'asc');
+    renderStock('fac-1');
+    await flushMicrotasks();
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith(
+      '/api/facilities/fac-1/grns?page=1&limit=20&search=0010&sortBy=closingBags&sortDir=asc&includeStockMeta=true',
+    );
   });
 
   it('discards stale facility GRN stock responses when facility changes rapidly', async () => {
@@ -99,19 +144,23 @@ describe('useGrnStock facility isolation & request guard', () => {
       const promise = new Promise<T>((r) => { resolve = r; });
       return { promise, resolve };
     };
-    const oldReq = defer<{ ok: true; items: Grn[] }>();
-    const newReq = defer<{ ok: true; items: Grn[] }>();
-    mockFetchAllFacilityGrns
+    const oldReq = defer<{ items: Grn[]; total: number }>();
+    const newReq = defer<{ items: Grn[]; total: number; statusCounts: { all: number; open: number; closed: number } }>();
+    mockRequestApiJson
       .mockImplementationOnce(() => oldReq.promise)
       .mockImplementationOnce(() => newReq.promise);
 
     renderStock('fac-1');
     renderStock('fac-2');
-    expect(mockFetchAllFacilityGrns).toHaveBeenCalledTimes(2);
+    expect(mockRequestApiJson).toHaveBeenCalledTimes(2);
 
-    newReq.resolve({ ok: true, items: [{ id: 'g-fac2', grnNumber: '2001', status: 'OPEN' } as Grn] });
+    newReq.resolve({
+      items: [{ id: 'g-fac2', grnNumber: '2001', status: 'OPEN' } as Grn],
+      total: 1,
+      statusCounts: { all: 1, open: 1, closed: 0 },
+    });
     await flushMicrotasks();
-    oldReq.resolve({ ok: true, items: [{ id: 'g-fac1', grnNumber: '1001', status: 'OPEN' } as Grn] });
+    oldReq.resolve({ items: [{ id: 'g-fac1', grnNumber: '1001', status: 'OPEN' } as Grn], total: 99 });
     await flushMicrotasks();
 
     const settled = renderStock('fac-2');

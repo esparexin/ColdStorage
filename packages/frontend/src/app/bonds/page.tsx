@@ -76,9 +76,12 @@ export default function BondsPage() {
               page: bonds.page,
               pageSize: bonds.pageSize,
               totalPages: bonds.totalPages,
-              totalRecords: bonds.filteredGrns.length,
+              totalRecords: bonds.totalBonds,
               onPageChange: bonds.setPage,
             }}
+            sortBy={bonds.sortBy}
+            sortDirection={bonds.sortDir}
+            onSortChange={bonds.onSortChange}
             onRowClick={bonds.setSelectedGrn}
           />
         </>

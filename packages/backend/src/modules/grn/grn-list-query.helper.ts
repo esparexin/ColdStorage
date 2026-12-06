@@ -1,0 +1,246 @@
+import {
+  CHALLAN_ID_REGEX_PATTERNS, type GrnMergeInInfo, type GrnQuery,
+  type GrnSortDirection, type GrnSortField, type GrnStatusCounts,
+} from '@cold-storage/contracts';
+import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
+import { GrnModel } from '../../database/models/grn.model.js';
+
+export const CHALLAN_KIND_REGEX_EXPRS = {
+  isRepackId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } },
+  isTransferId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.transfer } },
+  isSortId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } },
+  isMergeId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } },
+};
+
+export const NON_DELIVERY_CHALLAN_ID_EXPR = {
+  $or: [
+    CHALLAN_KIND_REGEX_EXPRS.isRepackId,
+    CHALLAN_KIND_REGEX_EXPRS.isTransferId,
+    CHALLAN_KIND_REGEX_EXPRS.isSortId,
+    CHALLAN_KIND_REGEX_EXPRS.isMergeId,
+  ],
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function buildGrnListFilter(
+  facilityId: string,
+  query: GrnQuery,
+  targetIds?: string[],
+): Record<string, unknown> {
+  const filter: Record<string, unknown> = { facilityId };
+
+  if (targetIds !== undefined) {
+    filter.id = { $in: targetIds };
+  } else if (query.status) {
+    filter.status = query.status;
+  }
+  if (query.customerId) filter.customerId = query.customerId;
+  if (query.commodityId) filter.commodityId = query.commodityId;
+  if (query.chamber) filter.chamber = query.chamber;
+  if (query.groupId) filter.groupId = query.groupId;
+  if (query.isBondForLoan === true) filter.isBondForLoan = true;
+  else if (query.isBondForLoan === false) filter.isBondForLoan = { $ne: true };
+  if (query.loanStatus) filter.loanStatus = query.loanStatus;
+
+  const trimmedSearch = query.search?.trim();
+  if (trimmedSearch) {
+    const regex = { $regex: escapeRegExp(trimmedSearch), $options: 'i' };
+    filter.$or =
+      query.isBondForLoan === true
+        ? [{ grnNumber: regex }, { customerName: regex }, { loanBankName: regex }, { loanReferenceNumber: regex }]
+        : [{ grnNumber: regex }, { customerName: regex }, { commodityName: regex }, { gpNumber: regex }, { vehicleNumber: regex }, { chamber: regex }];
+  }
+
+  return filter;
+}
+
+const DB_SORT_FIELDS: Partial<Record<GrnSortField, string>> = {
+  date: 'date',
+  grnNumber: 'grnNumber',
+  customerName: 'customerName',
+  commodityName: 'commodityName',
+  bags: 'bags',
+  status: 'status',
+  loanStatus: 'loanStatus',
+};
+
+export function resolveMongoGrnSort(
+  sortBy?: GrnSortField,
+  sortDir?: GrnSortDirection,
+): Record<string, 1 | -1> | null {
+  const dir: 1 | -1 = sortDir === 'asc' ? 1 : -1;
+  if (!sortBy || sortBy === 'date') {
+    return { date: dir, createdAt: dir, id: dir };
+  }
+  const dbField = DB_SORT_FIELDS[sortBy];
+  if (!dbField) return null;
+  return { [dbField]: dir, date: -1, createdAt: -1, id: dir };
+}
+
+export async function readDeliveredBagsByGrnIds(facilityId: string, grnIds: string[]): Promise<Map<string, number>> {
+  if (grnIds.length === 0) return new Map();
+  const rows = await DeliveryChallanModel.aggregate<{ _id: string; totalDelivered: number }>([
+    { $match: { facilityId, status: 'ISSUED', grnId: { $in: grnIds } } },
+    { $group: { _id: '$grnId', totalDelivered: { $sum: { $cond: [NON_DELIVERY_CHALLAN_ID_EXPR, 0, { $add: ['$smallBags', '$bigBags'] }] } } } },
+  ]);
+  return new Map(rows.map((r) => [r._id, r.totalDelivered]));
+}
+
+export async function readFacilityStatusCounts(facilityId: string): Promise<GrnStatusCounts> {
+  const grouped = await GrnModel.aggregate<{ _id: string; count: number }>([
+    { $match: { facilityId } },
+    { $group: { _id: '$status', count: { $sum: 1 } } },
+  ]);
+  let open = 0;
+  let closed = 0;
+  for (const row of grouped) {
+    if (row._id === 'CLOSED') closed += row.count;
+    else open += row.count;
+  }
+  return { all: open + closed, open, closed };
+}
+
+export async function readMergeInMapForDocs(
+  facilityId: string,
+  docs: Array<{ id: string; grnNumber: string }>,
+): Promise<Record<string, GrnMergeInInfo>> {
+  if (docs.length === 0) return {};
+  const pageIds = docs.map((d) => d.id);
+  const pageNumbers = docs.map((d) => d.grnNumber);
+  const sources = await GrnModel.find({
+    facilityId,
+    $or: [{ mergedIntoGrnId: { $in: pageIds } }, { mergedIntoGrnNumber: { $in: pageNumbers } }],
+  })
+    .select('grnNumber mergedIntoGrnId mergedIntoGrnNumber remarks updatedAt')
+    .lean()
+    .exec();
+
+  const map: Record<string, GrnMergeInInfo> = {};
+  for (const src of sources) {
+    const match = src.remarks?.match(/on\s+(\d{4}-\d{2}-\d{2})/);
+    const dateVal = match?.[1] ?? (src.updatedAt ? new Date(src.updatedAt).toISOString() : null);
+    const keys = [src.mergedIntoGrnNumber, src.mergedIntoGrnId].filter(Boolean) as string[];
+    for (const key of keys) {
+      const entry = map[key] ?? { sourceNumbers: [], date: dateVal };
+      if (!entry.sourceNumbers.includes(src.grnNumber)) entry.sourceNumbers.push(src.grnNumber);
+      if (!entry.date && dateVal) entry.date = dateVal;
+      map[key] = entry;
+    }
+  }
+  return map;
+}
+
+type SortableRow = {
+  id: string;
+  grnNumber: string;
+  bags: number;
+  status: string;
+  date?: Date | string;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+  remarks?: string | null;
+  mergedIntoGrnId?: string | null;
+  mergedIntoGrnNumber?: string | null;
+};
+
+function resolveComputedSortValue(
+  row: SortableRow,
+  sortBy: GrnSortField,
+  deliveredMap: Map<string, number>,
+  closingMap: Map<string, number>,
+  mergeInMap?: Record<string, GrnMergeInInfo>,
+): number | string {
+  const delivered = deliveredMap.get(row.id) ?? 0;
+  const isMergedSrc = Boolean(row.mergedIntoGrnId || row.mergedIntoGrnNumber);
+  if (sortBy === 'netDeliveredBags') return delivered;
+  if (sortBy === 'balance' || sortBy === 'closingBags') {
+    return isMergedSrc ? 0 : (closingMap.get(row.id) ?? Math.max(0, row.bags - delivered));
+  }
+  if (sortBy === 'mergedDate') {
+    const match = row.remarks?.match(/\[MERGED(?:\s+into\s+(?:GRN\s+)?[^\s]+)?\s+on\s+([^:\]]+)/i);
+    const ms = match?.[1] ? new Date(match[1].trim()).getTime() : 0;
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  const mergeIn = mergeInMap?.[row.grnNumber] ?? mergeInMap?.[row.id];
+  if (sortBy === 'type') {
+    if (row.status === 'CLOSED') return isMergedSrc ? 'Merge' : 'Outward';
+    if (mergeIn && mergeIn.sourceNumbers.length > 0) return `MERGE IN: ${mergeIn.sourceNumbers.join(', ')}`;
+    return delivered > 0 ? 'Outward' : '';
+  }
+  if (row.status === 'CLOSED') {
+    const match = isMergedSrc && row.remarks ? row.remarks.match(/on\s+(\d{4}-\d{2}-\d{2})/) : null;
+    const d = match?.[1] ?? row.updatedAt;
+    return d ? new Date(d).getTime() : 0;
+  }
+  if (mergeIn?.date) return new Date(mergeIn.date).getTime();
+  return delivered > 0 && row.updatedAt ? new Date(row.updatedAt).getTime() : 0;
+}
+
+export function computeGrnClosingBags(
+  isMergedSource: boolean, ledgerTotal: number | undefined, bags: number, netDelivered: number,
+): number {
+  if (isMergedSource) return 0;
+  return ledgerTotal !== undefined && ledgerTotal >= 0 ? ledgerTotal : Math.max(0, bags - netDelivered);
+}
+
+export async function fetchPagedGrnDocs(params: {
+  facilityId: string; filter: Record<string, unknown>; skip: number; limit: number;
+  sortBy?: GrnSortField; sortDir?: GrnSortDirection;
+  deliveredMap?: Map<string, number>; closingMap?: Map<string, number>;
+  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, { total: number }>>;
+}) {
+  const { facilityId, filter, skip, limit, sortBy, sortDir, loadBalancesMany } = params;
+  const mongoSort = resolveMongoGrnSort(sortBy, sortDir);
+  if (mongoSort) {
+    const [docs, total] = await Promise.all([
+      GrnModel.find(filter).sort(mongoSort).skip(skip).limit(limit).lean().exec(),
+      GrnModel.countDocuments(filter).exec(),
+    ]);
+    return { docs, total };
+  }
+
+  const lightRows = await GrnModel.find(filter)
+    .select('id grnNumber bags status date createdAt updatedAt remarks mergedIntoGrnId mergedIntoGrnNumber')
+    .lean().exec();
+  const total = lightRows.length;
+  const allIds = lightRows.map((r) => r.id);
+  const [deliveredAll, closingAll, mergeInAll] = await Promise.all([
+    params.deliveredMap ? Promise.resolve(params.deliveredMap) : readDeliveredBagsByGrnIds(facilityId, allIds),
+    params.closingMap
+      ? Promise.resolve(params.closingMap)
+      : loadBalancesMany(facilityId, allIds).then((bal) => new Map(Array.from(bal.entries()).map(([k, v]) => [k, v.total]))),
+    sortBy === 'type' || sortBy === 'closureDate' ? readMergeInMapForDocs(facilityId, lightRows) : Promise.resolve(undefined),
+  ]);
+
+  const pageIds = sortComputedPageIds(lightRows, sortBy!, sortDir, deliveredAll, closingAll, mergeInAll).slice(skip, skip + limit);
+  const rawDocs = pageIds.length > 0 ? await GrnModel.find({ facilityId, id: { $in: pageIds } }).lean().exec() : [];
+  const docById = new Map(rawDocs.map((d) => [d.id, d]));
+  return { docs: pageIds.map((id) => docById.get(id)!).filter(Boolean), total };
+}
+
+export function sortComputedPageIds(
+  rows: SortableRow[],
+  sortBy: GrnSortField,
+  sortDir: GrnSortDirection | undefined,
+  deliveredMap: Map<string, number>,
+  closingMap: Map<string, number>,
+  mergeInMap?: Record<string, GrnMergeInInfo>,
+): string[] {
+  const mult = sortDir === 'asc' ? 1 : -1;
+  return [...rows]
+    .sort((a, b) => {
+      const av = resolveComputedSortValue(a, sortBy, deliveredMap, closingMap, mergeInMap);
+      const bv = resolveComputedSortValue(b, sortBy, deliveredMap, closingMap, mergeInMap);
+      let cmp = 0;
+      if (typeof av === 'number' && typeof bv === 'number') cmp = av - bv;
+      else cmp = String(av).localeCompare(String(bv), undefined, { sensitivity: 'base' });
+      if (cmp !== 0) return cmp * mult;
+      const dCmp = (b.date ? new Date(b.date).getTime() : 0) - (a.date ? new Date(a.date).getTime() : 0);
+      if (dCmp !== 0) return dCmp;
+      return mult * a.id.localeCompare(b.id);
+    })
+    .map((r) => r.id);
+}
