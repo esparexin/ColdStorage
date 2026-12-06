@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { connectToDatabase, resolveAutoIndexOptions } from '../database/connection.js';
 import { findMissingGrnUniqueIndexes, findRedundantDeclaredIndexes, inspectDatabaseIndexesReadOnly, verifyIndexDeclarations } from '../database/indexes.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
@@ -179,5 +180,32 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
     expect(plans.find((p) => p.label === 'Deliveries page')?.docsExamined).toBe(20);
     expect(plans.find((p) => p.label === 'Stock mergeIn $or')?.docsExamined).toBeLessThanOrEqual(5);
     expect(plans.find((p) => p.label === 'Rent challans scoped')?.docsExamined).toBe(16);
+  });
+
+  it('disables autoIndex/autoCreate in production while preserving test, development, and unset defaults', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    try {
+      expect(resolveAutoIndexOptions('production')).toEqual({ autoIndex: false, autoCreate: false });
+      expect(resolveAutoIndexOptions('test')).toEqual({ autoIndex: true, autoCreate: true });
+      expect(resolveAutoIndexOptions('development')).toEqual({ autoIndex: true, autoCreate: true });
+      expect(resolveAutoIndexOptions(undefined)).toEqual({ autoIndex: true, autoCreate: true });
+
+      delete process.env.NODE_ENV;
+      expect(resolveAutoIndexOptions()).toEqual({ autoIndex: true, autoCreate: true });
+
+      process.env.NODE_ENV = 'production';
+      expect(resolveAutoIndexOptions()).toEqual({ autoIndex: false, autoCreate: false });
+      vi.spyOn(mongoose.connection, 'readyState', 'get').mockReturnValue(0);
+      const connectSpy = vi.spyOn(mongoose, 'connect').mockResolvedValue(mongoose as never);
+      await connectToDatabase('mongodb://127.0.0.1:27017/cold_storage?tls=true');
+      expect(connectSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ autoIndex: false, autoCreate: false, bufferCommands: false }),
+      );
+    } finally {
+      vi.restoreAllMocks();
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+    }
   });
 });
