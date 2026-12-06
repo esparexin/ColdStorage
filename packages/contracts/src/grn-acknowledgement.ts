@@ -99,9 +99,121 @@ export interface GrnStatusCounts {
   closed: number;
 }
 
+export type GrnStockActivityType = 'OUTWARD' | 'REPACK' | 'TRANSFER_OWNERSHIP' | 'MERGE_OUT' | 'MERGE_IN';
+
+export type GrnStockMovementKind = 'merge-out' | 'merge-in' | 'outward' | 'repack' | 'transfer' | 'none';
+
 export interface GrnMergeInInfo {
   sourceNumbers: string[];
   date: string | null;
+  lastActivityType?: GrnStockActivityType | null;
+  lastActivityDate?: string | null;
+}
+
+export interface GrnStockMovementResolution {
+  kind: GrnStockMovementKind;
+  label: string;
+  date: string | Date | null;
+}
+
+export function resolveGrnStockMovement(
+  row: {
+    status: string;
+    netDeliveredBags?: number | null;
+    mergedIntoGrnId?: string | null;
+    mergedIntoGrnNumber?: string | null;
+    remarks?: string | null;
+    updatedAt?: string | Date | null;
+  },
+  stockMeta?: GrnMergeInInfo,
+): GrnStockMovementResolution {
+  const isMergedSource = Boolean(row.mergedIntoGrnId || row.mergedIntoGrnNumber);
+  if (isMergedSource) {
+    const match = row.remarks ? row.remarks.match(/on\s+(\d{4}-\d{2}-\d{2})/) : null;
+    return {
+      kind: 'merge-out',
+      label: 'MergeOut',
+      date: stockMeta?.lastActivityDate ?? stockMeta?.date ?? match?.[1] ?? row.updatedAt ?? null,
+    };
+  }
+  if (stockMeta?.lastActivityType === 'REPACK') {
+    return { kind: 'repack', label: 'Repack', date: stockMeta.lastActivityDate ?? null };
+  }
+  if (stockMeta?.lastActivityType === 'TRANSFER_OWNERSHIP') {
+    return { kind: 'transfer', label: 'Transfer', date: stockMeta.lastActivityDate ?? null };
+  }
+  if (stockMeta?.lastActivityType === 'OUTWARD') {
+    return { kind: 'outward', label: 'Outward', date: stockMeta.lastActivityDate ?? row.updatedAt ?? null };
+  }
+  if (stockMeta && stockMeta.sourceNumbers.length > 0) {
+    return {
+      kind: 'merge-in',
+      label: `MERGE IN: ${stockMeta.sourceNumbers.join(', ')}`,
+      date: stockMeta.date ?? stockMeta.lastActivityDate ?? null,
+    };
+  }
+  if (row.status === 'CLOSED' || (row.netDeliveredBags ?? 0) > 0) {
+    return { kind: 'outward', label: 'Outward', date: stockMeta?.lastActivityDate ?? row.updatedAt ?? null };
+  }
+  return { kind: 'none', label: '', date: null };
+}
+
+export function buildGrnStockMetaMap(params: {
+  pageIds: string[];
+  sources: Array<{ grnNumber: string; mergedIntoGrnId?: string | null; mergedIntoGrnNumber?: string | null; remarks?: string | null; updatedAt?: Date | string | null }>;
+  outwardRows: Array<{ _id: string; lastDate?: Date | string | null; lastCreated?: Date | string | null }>;
+  movRows: Array<{
+    movementType: string; movementDate: Date | string; createdAt?: Date | string | null;
+    grnId?: string | null; targetGrnId?: string | null; sourceGrnIds?: string[]; sourceGrnNumbers?: string[];
+  }>;
+}): Record<string, GrnMergeInInfo> {
+  const map: Record<string, GrnMergeInInfo> = {};
+  const rank = new Map<string, { day: string; ts: number }>();
+  const setAct = (key: string, type: GrnStockActivityType, d?: Date | string | null, c?: Date | string | null) => {
+    if (!d) return;
+    const dt = new Date(d);
+    const day = dt.toISOString().slice(0, 10);
+    const ts = c ? new Date(c).getTime() : dt.getTime();
+    const prev = rank.get(key);
+    if (!prev || day > prev.day || (day === prev.day && ts >= prev.ts)) {
+      rank.set(key, { day, ts });
+      const entry = map[key] ?? { sourceNumbers: [], date: null };
+      entry.lastActivityType = type;
+      entry.lastActivityDate = dt.toISOString();
+      map[key] = entry;
+    }
+  };
+  for (const src of params.sources) {
+    const match = src.remarks?.match(/on\s+(\d{4}-\d{2}-\d{2})/);
+    const dateVal = match?.[1] ?? (src.updatedAt ? new Date(src.updatedAt).toISOString() : null);
+    for (const key of [src.mergedIntoGrnNumber, src.mergedIntoGrnId].filter(Boolean) as string[]) {
+      const entry = map[key] ?? { sourceNumbers: [], date: dateVal };
+      if (!entry.sourceNumbers.includes(src.grnNumber)) entry.sourceNumbers.push(src.grnNumber);
+      if (!entry.date && dateVal) entry.date = dateVal;
+      map[key] = entry;
+    }
+  }
+  const pageIdSet = new Set(params.pageIds);
+  for (const out of params.outwardRows) setAct(out._id, 'OUTWARD', out.lastDate, out.lastCreated);
+  for (const m of params.movRows) {
+    if (m.movementType === 'MERGE') {
+      if (m.targetGrnId && pageIdSet.has(m.targetGrnId)) {
+        const entry = map[m.targetGrnId] ?? { sourceNumbers: [], date: new Date(m.movementDate).toISOString() };
+        for (const sn of m.sourceGrnNumbers ?? []) if (!entry.sourceNumbers.includes(sn)) entry.sourceNumbers.push(sn);
+        entry.date = new Date(m.movementDate).toISOString();
+        map[m.targetGrnId] = entry;
+        setAct(m.targetGrnId, 'MERGE_IN', m.movementDate, m.createdAt);
+      }
+      for (const sid of m.sourceGrnIds ?? []) if (pageIdSet.has(sid)) setAct(sid, 'MERGE_OUT', m.movementDate, m.createdAt);
+    } else if (m.movementType === 'REPACK') {
+      for (const rid of [m.targetGrnId, m.grnId, ...(m.sourceGrnIds ?? [])].filter((x): x is string => Boolean(x && pageIdSet.has(x)))) {
+        setAct(rid, 'REPACK', m.movementDate, m.createdAt);
+      }
+    } else if (m.movementType === 'TRANSFER_OWNERSHIP' && m.grnId && pageIdSet.has(m.grnId)) {
+      setAct(m.grnId, 'TRANSFER_OWNERSHIP', m.movementDate, m.createdAt);
+    }
+  }
+  return map;
 }
 
 const optionalBooleanQuery = z.preprocess((val) => {

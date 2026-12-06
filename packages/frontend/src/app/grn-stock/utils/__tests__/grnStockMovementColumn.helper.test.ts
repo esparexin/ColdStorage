@@ -52,21 +52,35 @@ describe('formatReceivedSubtext', () => {
 });
 
 describe('resolveMovementType & resolveMovementDate', () => {
-  it('resolves closed merged GRN and extracts merge date from remarks', () => {
+  it('resolves closed merged GRN as MergeOut and extracts merge date from remarks', () => {
     const grn = makeGrn({
       status: 'CLOSED',
       mergedIntoGrnNumber: '3002',
       remarks: 'Merged into 3002 on 2026-02-14',
     });
-    expect(resolveMovementType(grn)).toEqual({ kind: 'merge', label: 'Merge' });
+    expect(resolveMovementType(grn)).toEqual({ kind: 'merge-out', label: 'MergeOut' });
     expect(resolveMovementDate(grn)).toBe('2026-02-14');
   });
 
-  it('resolves merge-in source numbers for open target GRNs', () => {
-    const map = new Map([['3001', { sourceNumbers: ['3000'], date: '2026-02-15' }]]);
-    const grn = makeGrn({ status: 'OPEN', grnNumber: '3001' });
-    expect(resolveMovementType(grn, map)).toEqual({ kind: 'merge-in', label: 'MERGE IN: 3000' });
-    expect(resolveMovementDate(grn, map)).toBe('2026-02-15');
+  it('resolves merge-in, outward, repack, and transfer from stock meta over updatedAt', () => {
+    const map = new Map([
+      ['3001', { sourceNumbers: ['3000'], date: '2026-02-15' }],
+      ['g-out', { sourceNumbers: [], date: null, lastActivityType: 'OUTWARD' as const, lastActivityDate: '2026-02-10' }],
+      ['g-rpk', { sourceNumbers: [], date: null, lastActivityType: 'REPACK' as const, lastActivityDate: '2026-02-11' }],
+      ['g-trf', { sourceNumbers: [], date: null, lastActivityType: 'TRANSFER_OWNERSHIP' as const, lastActivityDate: '2026-02-12' }],
+    ]);
+    expect(resolveMovementType(makeGrn({ status: 'OPEN', grnNumber: '3001' }), map)).toEqual({ kind: 'merge-in', label: 'MERGE IN: 3000' });
+    expect(resolveMovementDate(makeGrn({ status: 'OPEN', grnNumber: '3001' }), map)).toBe('2026-02-15');
+
+    const outGrn = makeGrn({ id: 'g-out', netDeliveredBags: 5, updatedAt: new Date('2026-12-05') });
+    expect(resolveMovementType(outGrn, map)).toEqual({ kind: 'outward', label: 'Outward' });
+    expect(resolveMovementDate(outGrn, map)).toBe('2026-02-10');
+
+    expect(resolveMovementType(makeGrn({ id: 'g-rpk' }), map)).toEqual({ kind: 'repack', label: 'Repack' });
+    expect(resolveMovementDate(makeGrn({ id: 'g-rpk' }), map)).toBe('2026-02-11');
+
+    expect(resolveMovementType(makeGrn({ id: 'g-trf' }), map)).toEqual({ kind: 'transfer', label: 'Transfer' });
+    expect(resolveMovementDate(makeGrn({ id: 'g-trf' }), map)).toBe('2026-02-12');
   });
 });
 
