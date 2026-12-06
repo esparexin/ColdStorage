@@ -103,6 +103,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(res.body.targetGrn.bagType).toBe('Hybrid');
     expect(res.body.targetGrn.bags).toBe(135);
     expect(res.body.targetGrn.bagPrice).toBe(120);
+    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([120, 35]);
     expect(res.body.targetGrn.rentAmount).toBe(135 * 110);
     expect(res.body.movement.repackVariance).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(135);
@@ -193,6 +194,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     const targetExtensions = await RentExtensionModel.find({ facilityId, grnId: targetGrnId }).lean().exec();
     expect(targetExtensions).toHaveLength(0);
     expect(res.body.targetGrn.bags).toBe(135);
+    expect(res.body.targetGrn.bagPrice).toBe(120);
+    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([120, 35]);
     expect(res.body.targetGrn.rentAmount).toBe(135 * 110);
     expect(res.body.movement.hamaliCharge).toBe(1350);
   });
