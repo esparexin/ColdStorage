@@ -34,13 +34,16 @@ export function MovementTypeBadge({
   mergeInMap?: Map<string, MergeInInfo>;
 }) {
   const res = resolveMovementType(row, mergeInMap);
-  if (res.kind === 'merge' || res.kind === 'merge-in') {
-    return <Badge variant="primary">{res.label}</Badge>;
+  if (res.kind === 'none') {
+    return <span style={{ color: 'var(--color-text-muted)' }}>—</span>;
   }
-  if (res.kind === 'outward') {
-    return <Badge variant="neutral">Outward</Badge>;
-  }
-  return <span style={{ color: 'var(--color-text-muted)' }}>—</span>;
+  const variant =
+    res.kind === 'merge-out' || res.kind === 'merge-in'
+      ? 'primary'
+      : res.kind === 'transfer'
+        ? 'warning'
+        : 'neutral';
+  return <Badge variant={variant}>{res.label}</Badge>;
 }
 
 export function GrnStockStatusBadge({ row }: { row: Grn }) {

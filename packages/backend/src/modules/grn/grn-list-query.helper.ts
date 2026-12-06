@@ -1,9 +1,10 @@
 import {
-  CHALLAN_ID_REGEX_PATTERNS, type GrnMergeInInfo, type GrnQuery,
-  type GrnSortDirection, type GrnSortField, type GrnStatusCounts,
+  buildGrnStockMetaMap, CHALLAN_ID_REGEX_PATTERNS, resolveGrnStockMovement,
+  type GrnMergeInInfo, type GrnQuery, type GrnSortDirection, type GrnSortField, type GrnStatusCounts,
 } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
+import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
 
 export const CHALLAN_KIND_REGEX_EXPRS = {
   isRepackId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } },
@@ -113,27 +114,21 @@ export async function readMergeInMapForDocs(
   if (docs.length === 0) return {};
   const pageIds = docs.map((d) => d.id);
   const pageNumbers = docs.map((d) => d.grnNumber);
-  const sources = await GrnModel.find({
-    facilityId,
-    $or: [{ mergedIntoGrnId: { $in: pageIds } }, { mergedIntoGrnNumber: { $in: pageNumbers } }],
-  })
-    .select('grnNumber mergedIntoGrnId mergedIntoGrnNumber remarks updatedAt')
-    .lean()
-    .exec();
-
-  const map: Record<string, GrnMergeInInfo> = {};
-  for (const src of sources) {
-    const match = src.remarks?.match(/on\s+(\d{4}-\d{2}-\d{2})/);
-    const dateVal = match?.[1] ?? (src.updatedAt ? new Date(src.updatedAt).toISOString() : null);
-    const keys = [src.mergedIntoGrnNumber, src.mergedIntoGrnId].filter(Boolean) as string[];
-    for (const key of keys) {
-      const entry = map[key] ?? { sourceNumbers: [], date: dateVal };
-      if (!entry.sourceNumbers.includes(src.grnNumber)) entry.sourceNumbers.push(src.grnNumber);
-      if (!entry.date && dateVal) entry.date = dateVal;
-      map[key] = entry;
-    }
-  }
-  return map;
+  const [sources, outwardRows, movRows] = await Promise.all([
+    GrnModel.find({ facilityId, $or: [{ mergedIntoGrnId: { $in: pageIds } }, { mergedIntoGrnNumber: { $in: pageNumbers } }] })
+      .select('grnNumber mergedIntoGrnId mergedIntoGrnNumber remarks updatedAt').lean().exec(),
+    DeliveryChallanModel.aggregate<{ _id: string; lastDate: Date; lastCreated: Date }>([
+      { $match: { facilityId, status: 'ISSUED', grnId: { $in: pageIds } } },
+      { $match: { $expr: { $not: [NON_DELIVERY_CHALLAN_ID_EXPR] } } },
+      { $sort: { date: -1, createdAt: -1 } },
+      { $group: { _id: '$grnId', lastDate: { $first: '$date' }, lastCreated: { $first: '$createdAt' } } },
+    ]),
+    InternalMovementModel.find({
+      facilityId,
+      $or: [{ targetGrnId: { $in: pageIds } }, { grnId: { $in: pageIds } }, { sourceGrnIds: { $in: pageIds } }],
+    }).select('movementType movementDate createdAt grnId targetGrnId sourceGrnIds sourceGrnNumbers').sort({ movementDate: 1, createdAt: 1 }).lean().exec(),
+  ]);
+  return buildGrnStockMetaMap({ pageIds, sources, outwardRows, movRows });
 }
 
 type SortableRow = {
@@ -167,19 +162,9 @@ function resolveComputedSortValue(
     const ms = match?.[1] ? new Date(match[1].trim()).getTime() : 0;
     return Number.isNaN(ms) ? 0 : ms;
   }
-  const mergeIn = mergeInMap?.[row.grnNumber] ?? mergeInMap?.[row.id];
-  if (sortBy === 'type') {
-    if (row.status === 'CLOSED') return isMergedSrc ? 'Merge' : 'Outward';
-    if (mergeIn && mergeIn.sourceNumbers.length > 0) return `MERGE IN: ${mergeIn.sourceNumbers.join(', ')}`;
-    return delivered > 0 ? 'Outward' : '';
-  }
-  if (row.status === 'CLOSED') {
-    const match = isMergedSrc && row.remarks ? row.remarks.match(/on\s+(\d{4}-\d{2}-\d{2})/) : null;
-    const d = match?.[1] ?? row.updatedAt;
-    return d ? new Date(d).getTime() : 0;
-  }
-  if (mergeIn?.date) return new Date(mergeIn.date).getTime();
-  return delivered > 0 && row.updatedAt ? new Date(row.updatedAt).getTime() : 0;
+  const resolved = resolveGrnStockMovement({ ...row, netDeliveredBags: delivered }, mergeInMap?.[row.id] ?? mergeInMap?.[row.grnNumber]);
+  if (sortBy === 'type') return resolved.label;
+  return resolved.date ? new Date(resolved.date).getTime() : 0;
 }
 
 export function computeGrnClosingBags(

@@ -6,6 +6,7 @@ import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { RentPaymentModel } from '../database/models/rent-payment.model.js';
 import { grnService } from '../modules/grn/grn.service.js';
@@ -28,12 +29,9 @@ describe('Centralized GRN Pagination, Filtering, Sorting & Metadata Parity', { t
   beforeEach(async () => {
     seq = 0;
     await Promise.all([
-      FacilityModel.deleteMany({}),
-      CustomerModel.deleteMany({}),
-      CommodityModel.deleteMany({}),
-      GrnModel.deleteMany({}),
-      InventoryTransactionModel.deleteMany({}),
-      DeliveryChallanModel.deleteMany({}),
+      FacilityModel.deleteMany({}), CustomerModel.deleteMany({}), CommodityModel.deleteMany({}),
+      GrnModel.deleteMany({}), InventoryTransactionModel.deleteMany({}),
+      DeliveryChallanModel.deleteMany({}), InternalMovementModel.deleteMany({}),
       mongoose.connection.collection('rentpayments').deleteMany({}),
     ]);
 
@@ -200,6 +198,38 @@ describe('Centralized GRN Pagination, Filtering, Sorting & Metadata Parity', { t
     expect(closedRes.items.map((g) => g.grnNumber)).toEqual(['0001']);
     expect(paymentAggSpy).not.toHaveBeenCalled();
     paymentAggSpy.mockRestore();
+  });
+
+  it('returns real DeliveryChallan/InternalMovement activity types and dates in mergeInMap and closureDate sort', async () => {
+    await seedGrn({ id: 'g-out', grnNumber: '0011', bags: 10, date: new Date('2026-04-01') });
+    await seedGrn({ id: 'g-rpk', grnNumber: '0012', bags: 10, date: new Date('2026-04-01') });
+    await seedGrn({ id: 'g-trf', grnNumber: '0013', bags: 10, date: new Date('2026-04-01') });
+    await DeliveryChallanModel.create({
+      id: 'del-out-1', facilityId: fac1, challanNumber: 'CHL-26-27-0001', date: new Date('2026-04-03'),
+      grnId: 'g-out', grnNumber: '0011', customerId: 'cust-1', customerName: 'Ramesh',
+      commodityId: 'cmd-1', commodityName: 'Mirchi', chamber: 'C-1', bagType: 'S/B',
+      smallBags: 5, bigBags: 0, rentCharge: 0, status: 'ISSUED', issuedBy: 'tester',
+    });
+    await InternalMovementModel.create([
+      {
+        id: 'mov-rpk-1', facilityId: fac1, movementType: 'REPACK', movementDate: new Date('2026-04-05'),
+        targetGrnId: 'g-rpk', targetGrnNumber: '0012', grnId: 'g-rpk', grnNumber: '0012',
+        sourceGrnIds: ['g-rpk'], sourceGrnNumbers: ['0012'], totalBagsMoved: 10, smallBagsMoved: 5, bigBagsMoved: 5,
+        financialSnapshot: { rentAmount: 0, totalPaid: 0, remainingBalance: 0, paymentStatus: 'Settled' }, remarks: 'rpk', performedBy: 'tester',
+      },
+      {
+        id: 'mov-trf-1', facilityId: fac1, movementType: 'TRANSFER_OWNERSHIP', movementDate: new Date('2026-04-04'),
+        grnId: 'g-trf', grnNumber: '0013', fromCustomerId: 'cust-1', fromCustomerName: 'Ramesh',
+        toCustomerId: 'cust-2', toCustomerName: 'Suresh', totalBagsMoved: 10, smallBagsMoved: 10, bigBagsMoved: 0,
+        financialSnapshot: { rentAmount: 0, totalPaid: 0, remainingBalance: 0, paymentStatus: 'Settled' }, remarks: 'trf', performedBy: 'tester',
+      },
+    ]);
+
+    const res = await grnService.listGrns(fac1, { includeStockMeta: true, sortBy: 'closureDate', sortDir: 'desc', page: 1, limit: 10 });
+    expect(res.items.map((g) => g.grnNumber)).toEqual(['0012', '0013', '0011']);
+    expect(res.mergeInMap?.['g-out']).toMatchObject({ lastActivityType: 'OUTWARD', lastActivityDate: '2026-04-03T00:00:00.000Z' });
+    expect(res.mergeInMap?.['g-rpk']).toMatchObject({ lastActivityType: 'REPACK', lastActivityDate: '2026-04-05T00:00:00.000Z' });
+    expect(res.mergeInMap?.['g-trf']).toMatchObject({ lastActivityType: 'TRANSFER_OWNERSHIP', lastActivityDate: '2026-04-04T00:00:00.000Z' });
   });
 
   it('preserves backward-compatible complete open list for Delivery/Merge and sorts GRNs server-side', async () => {
