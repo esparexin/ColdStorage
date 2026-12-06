@@ -15,7 +15,11 @@ export interface BuildMergeTargetUpdatesParams {
   oldBagsBillAmount?: number;
   movementId?: string;
   finalCarriedRent: number; totalSourcePendingRent: number; sourceSummaries: string[]; mergeInvoiceNumber: string;
-  targetGrn: { remarks?: string | null; storageMark?: string | null; partyMark?: string | null; hamaliAmount?: number | null; hamaliRate?: number | null; bags?: number | null; rentType?: string | null };
+  targetGrn: {
+    remarks?: string | null; storageMark?: string | null; partyMark?: string | null;
+    hamaliAmount?: number | null; hamaliRate?: number | null; bags?: number | null; rentType?: string | null;
+    bagType?: string | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
+  };
   input: MergeGrnInput;
 }
 
@@ -98,14 +102,21 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
 
   if (input.isRepackSelected && isHybrid) {
     const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
-    const hybridRate = activeRentType === 'Monthly'
-      ? (input.repackMonthlyBagPrice ?? input.repackBagPrice ?? input.repackSeasonalBagPrice)
-      : (input.repackSeasonalBagPrice ?? input.repackBagPrice ?? input.repackMonthlyBagPrice);
-    if (typeof hybridRate === 'number' && hybridRate > 0) {
-      targetUpdateFields.bagPrice = hybridRate;
-      targetUpdateFields.smallBagPrice = null;
-      targetUpdateFields.bigBagPrice = null;
-    }
+    const sPrice = input.repackSeasonalBagPrice ?? input.repackBagPrice;
+    const mPrice = input.repackMonthlyBagPrice ?? input.repackBagPrice;
+    const hybridRate = activeRentType === 'Monthly' ? (mPrice ?? sPrice) : (sPrice ?? mPrice);
+    if (typeof hybridRate === 'number' && hybridRate > 0) targetUpdateFields.bagPrice = hybridRate;
+    const prevWasHybrid = targetGrn.bagType === 'Hybrid' || isHybridBagCategory(targetGrn.bagType);
+    targetUpdateFields.smallBagPrice = typeof sPrice === 'number' && sPrice > 0 ? sPrice : (prevWasHybrid ? (targetGrn.smallBagPrice ?? null) : null);
+    targetUpdateFields.bigBagPrice = typeof mPrice === 'number' && mPrice > 0 ? mPrice : (prevWasHybrid ? (targetGrn.bigBagPrice ?? null) : null);
+  } else if (isHybrid) {
+    const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
+    const sPrice = input.targetSeasonalBagPrice ?? input.targetBagPrice;
+    const mPrice = input.targetMonthlyBagPrice ?? input.targetBagPrice;
+    const hybridRate = activeRentType === 'Monthly' ? (mPrice ?? sPrice) : (sPrice ?? mPrice);
+    if (typeof hybridRate === 'number' && hybridRate > 0) targetUpdateFields.bagPrice = hybridRate;
+    if (typeof sPrice === 'number' && sPrice > 0) targetUpdateFields.smallBagPrice = sPrice;
+    if (typeof mPrice === 'number' && mPrice > 0) targetUpdateFields.bigBagPrice = mPrice;
   } else if (input.isRepackSelected && !isHybrid && repackFallbackRates) {
     targetUpdateFields.smallBagPrice = repackFallbackRates.smallRate;
     targetUpdateFields.bigBagPrice = repackFallbackRates.bigRate;
