@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import type { Grn, GrnStatus } from '@cold-storage/contracts';
 import { FilterToolbar } from '@/components/ui';
-import { DataTable } from '@/components/ui/DataTable';
+import { DataTable, type SortDirection } from '@/components/ui/DataTable';
 import { createGrnStockColumns, type MergeInInfo } from './GrnStockColumns';
 import { GrnStockStatusTabs } from './GrnStockStatusTabs';
 
@@ -25,6 +25,9 @@ interface GrnStockTableSectionProps {
   mergeInMap: Map<string, MergeInInfo>;
   onOpenMovement: (grn: Grn) => void;
   onOpenMerge: (grn: Grn) => void;
+  sortBy?: string;
+  sortDirection?: SortDirection;
+  onSortChange?: (sortKey: string, direction: SortDirection) => void;
 }
 
 export function GrnStockTableSection({
@@ -45,6 +48,9 @@ export function GrnStockTableSection({
   mergeInMap,
   onOpenMovement,
   onOpenMerge,
+  sortBy,
+  sortDirection,
+  onSortChange,
 }: GrnStockTableSectionProps) {
   const columns = useMemo(
     () =>
@@ -91,6 +97,9 @@ export function GrnStockTableSection({
           totalRecords: filteredCount,
           onPageChange,
         }}
+        sortBy={sortBy}
+        sortDirection={sortDirection}
+        onSortChange={onSortChange}
         onRowClick={onOpenMovement}
       />
     </>

@@ -65,18 +65,21 @@ export default function GrnStockPage() {
           currentFacilityName={currentFacilityName}
           loading={stock.loading}
           searchTerm={stock.searchTerm}
-          onSearchChange={(v) => { stock.setSearchTerm(v); stock.setPage(1); }}
+          onSearchChange={stock.setSearchTerm}
           statusFilter={stock.statusFilter}
-          onStatusChange={(s) => { stock.setStatusFilter(s); stock.setPage(1); }}
+          onStatusChange={stock.setStatusFilter}
           onResetFilters={() => { stock.setSearchTerm(''); stock.setStatusFilter(''); stock.setPage(1); }}
           tabCounts={stock.tabCounts}
           pagedGrns={stock.pagedGrns}
-          filteredCount={stock.filteredGrns.length}
+          filteredCount={stock.filteredCount}
           page={stock.page}
           pageSize={stock.pageSize}
           totalPages={stock.totalPages}
           onPageChange={stock.setPage}
           mergeInMap={stock.mergeInMap}
+          sortBy={stock.sortBy}
+          sortDirection={stock.sortDir}
+          onSortChange={stock.onSortChange}
           onOpenMovement={handleOpenMovement}
           onOpenMerge={handleOpenMerge}
         />

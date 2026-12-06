@@ -3,8 +3,10 @@ import type {
   CreateGrnInput,
   Grn,
   GrnAcknowledgement,
+  GrnMergeInInfo,
   GrnMovementHistory,
   GrnQuery,
+  GrnStatusCounts,
   UpdateGrnLoanStatusInput,
 } from '@cold-storage/contracts';
 import { GrnModel } from '../../database/models/grn.model.js';
@@ -15,10 +17,16 @@ import { createGrn, type CreateGrnOptions } from './handlers/create-grn.handler.
 import { correctGrn } from './handlers/update-grn.handler.js';
 import { updateGrnLoanStatus } from './handlers/update-grn-loan-status.handler.js';
 import { resolveGrnFacilityTabSummaries } from './grn-tab-query.helper.js';
+import {
+  buildGrnListFilter,
+  computeGrnClosingBags,
+  fetchPagedGrnDocs,
+  readDeliveredBagsByGrnIds,
+  readFacilityStatusCounts,
+  readMergeInMapForDocs,
+} from './grn-list-query.helper.js';
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+const EMPTY_TAB_COUNTS = { all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 };
 
 export class GrnService {
   public async createGrn(
@@ -74,62 +82,54 @@ export class GrnService {
     total: number;
     page: number;
     limit: number;
-    counts: {
-      all: number;
-      active: number;
-      partial: number;
-      pendingPayment: number;
-      closed: number;
-      merged: number;
-    };
+    counts: typeof EMPTY_TAB_COUNTS;
+    statusCounts?: GrnStatusCounts;
+    mergeInMap?: Record<string, GrnMergeInInfo>;
   }> {
-    const tabResolution = await resolveGrnFacilityTabSummaries(facilityId, query.tab);
-    const filter: Record<string, unknown> = { facilityId };
-
-    if (tabResolution.targetIds !== undefined) {
-      filter.id = { $in: tabResolution.targetIds };
-    } else if (query.status) {
-      filter.status = query.status;
-    }
-    if (query.customerId) {
-      filter.customerId = query.customerId;
-    }
-    if (query.commodityId) {
-      filter.commodityId = query.commodityId;
-    }
-    if (query.chamber) {
-      filter.chamber = query.chamber;
-    }
-    if (query.groupId) {
-      filter.groupId = query.groupId;
-    }
-    if (query.search && query.search.trim()) {
-      // grnNumber is the sole business key and therefore the only identifier searched.
-      // inwardReceiptNumber and bondNumber are reference-only: they may be printed on
-      // documents but must never become a business lookup key.
-      const regex = { $regex: escapeRegExp(query.search.trim()), $options: 'i' };
-      filter.$or = [
-        { grnNumber: regex },
-        { customerName: regex },
-        { commodityName: regex },
-        { gpNumber: regex },
-        { vehicleNumber: regex },
-      ];
-    }
-
     const page = Math.max(1, query.page || 1);
     const limit = Math.min(500, Math.max(1, query.limit || 20));
     const skip = (page - 1) * limit;
 
-    const [docs, total] = await Promise.all([
-      GrnModel.find(filter)
-        .sort({ date: -1, createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean()
-        .exec(),
-      GrnModel.countDocuments(filter).exec(),
-    ]);
+    // Direct DB-level path for Stock & Bonds when GRN profile tabs/rent statuses are not requested.
+    if (!query.tab && (query.isBondForLoan !== undefined || query.includeStockMeta)) {
+      const filter = buildGrnListFilter(facilityId, query);
+      const { docs, total } = await fetchPagedGrnDocs({
+        facilityId, filter, skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
+        loadBalancesMany: readLedgerBalanceMany,
+      });
+
+      const grnIds = docs.map((d) => d.id);
+      const [balances, deliveredMap, statusCounts, mergeInMap] = await Promise.all([
+        readLedgerBalanceMany(facilityId, grnIds),
+        readDeliveredBagsByGrnIds(facilityId, grnIds),
+        query.includeStockMeta ? readFacilityStatusCounts(facilityId) : Promise.resolve(undefined),
+        query.includeStockMeta ? readMergeInMapForDocs(facilityId, docs) : Promise.resolve(undefined),
+      ]);
+
+      return {
+        items: docs.map((d) => {
+          const netDelivered = deliveredMap.get(d.id) ?? 0;
+          const bal = balances.get(d.id);
+          const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
+          const closing = computeGrnClosingBags(isMergedSource, bal?.total, d.bags, netDelivered);
+          return toGrnEntity(d, { netDeliveredBags: netDelivered, closingBags: closing });
+        }),
+        total,
+        page,
+        limit,
+        counts: EMPTY_TAB_COUNTS,
+        ...(statusCounts ? { statusCounts } : {}),
+        ...(mergeInMap ? { mergeInMap } : {}),
+      };
+    }
+
+    const tabResolution = await resolveGrnFacilityTabSummaries(facilityId, query.tab);
+    const filter = buildGrnListFilter(facilityId, query, tabResolution.targetIds);
+    const { docs, total } = await fetchPagedGrnDocs({
+      facilityId, filter, skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
+      deliveredMap: tabResolution.deliveredMap, closingMap: tabResolution.ledgerMap,
+      loadBalancesMany: readLedgerBalanceMany,
+    });
 
     const grnIds = docs.map((d) => d.id);
     const balances = await readLedgerBalanceMany(facilityId, grnIds);
@@ -138,13 +138,8 @@ export class GrnService {
       items: docs.map((d) => {
         const netDelivered = tabResolution.deliveredMap.get(d.id) ?? 0;
         const bal = balances.get(d.id);
-        const isMergedSource = Boolean(
-          (d as Record<string, unknown>).mergedIntoGrnId ||
-          (d as Record<string, unknown>).mergedIntoGrnNumber,
-        );
-        const closing = isMergedSource
-          ? 0
-          : (bal != null ? bal.total : Math.max(0, d.bags - netDelivered));
+        const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
+        const closing = computeGrnClosingBags(isMergedSource, bal?.total, d.bags, netDelivered);
         const rentBal = tabResolution.rentBalanceMap.get(d.id);
         return toGrnEntity(d, {
           netDeliveredBags: netDelivered,

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { bagTypeSchema } from './bags.js';
 import { chamberTextSchema, rentalAmountSchema } from './common.js';
 import { grnNumberSchema } from './identifiers.js';
-import { inwardReceiptNumberSchema, rentTypeSchema, grnStatusSchema } from './grn.js';
+import { inwardReceiptNumberSchema, loanStatusSchema, rentTypeSchema, grnStatusSchema } from './grn.js';
 
 /**
  * Inward receipt acknowledgement projection.
@@ -72,6 +72,47 @@ export const grnProfileTabSchema = z.enum([
 
 export type GrnProfileTab = z.infer<typeof grnProfileTabSchema>;
 
+export const grnSortFieldSchema = z.enum([
+  'date',
+  'grnNumber',
+  'customerName',
+  'commodityName',
+  'bags',
+  'balance',
+  'closingBags',
+  'netDeliveredBags',
+  'status',
+  'loanStatus',
+  'type',
+  'closureDate',
+  'mergedDate',
+]);
+
+export type GrnSortField = z.infer<typeof grnSortFieldSchema>;
+
+export const grnSortDirectionSchema = z.enum(['asc', 'desc']);
+export type GrnSortDirection = z.infer<typeof grnSortDirectionSchema>;
+
+export interface GrnStatusCounts {
+  all: number;
+  open: number;
+  closed: number;
+}
+
+export interface GrnMergeInInfo {
+  sourceNumbers: string[];
+  date: string | null;
+}
+
+const optionalBooleanQuery = z.preprocess((val) => {
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  return val;
+}, z.boolean().optional());
+
 export const grnQuerySchema = z.object({
   customerId: z.string().optional(),
   commodityId: z.string().optional(),
@@ -82,6 +123,11 @@ export const grnQuerySchema = z.object({
     .optional(),
   groupId: z.string().trim().optional(),
   search: z.string().trim().max(100).optional(),
+  isBondForLoan: optionalBooleanQuery,
+  loanStatus: loanStatusSchema.optional(),
+  sortBy: grnSortFieldSchema.optional(),
+  sortDir: grnSortDirectionSchema.optional(),
+  includeStockMeta: optionalBooleanQuery,
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(500).default(20),
 });

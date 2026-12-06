@@ -1,7 +1,7 @@
 'use client';
 
 import type { Grn } from '@cold-storage/contracts';
-import { DataTable } from '@/components/ui/DataTable';
+import { DataTable, type SortDirection } from '@/components/ui/DataTable';
 import {
   createGrnTableColumns,
   type CreateGrnTableColumnsParams,
@@ -32,6 +32,9 @@ export interface GrnTableProps {
   onInternalMove?: (grn: Grn) => void;
   onSortGrn?: (grn: Grn) => void;
   onPrint: (type: 'grn' | 'receipt', grnId: string) => void;
+  sortBy?: string;
+  sortDirection?: SortDirection;
+  onSortChange?: (sortKey: string, direction: SortDirection) => void;
 }
 
 export function GrnTable({
@@ -54,6 +57,9 @@ export function GrnTable({
   onInternalMove,
   onSortGrn,
   onPrint,
+  sortBy,
+  sortDirection,
+  onSortChange,
 }: GrnTableProps) {
   const columns = createGrnTableColumns({
     isMergedTab,
@@ -77,6 +83,9 @@ export function GrnTable({
       rowKey={(r) => r.id}
       caption={caption}
       pagination={{ page, pageSize, totalPages, totalRecords: totalGrns, onPageChange }}
+      sortBy={sortBy}
+      sortDirection={sortDirection}
+      onSortChange={onSortChange}
       onRowClick={onSelectGrn}
     />
   );

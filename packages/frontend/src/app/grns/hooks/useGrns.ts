@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Commodity, Customer, Grn } from '@cold-storage/contracts';
+import type { Commodity, Customer, Grn, GrnSortDirection, GrnSortField } from '@cold-storage/contracts';
 import { DEFAULT_SEARCH_DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { cachedRequestWithAuth } from '@/lib/api-cache';
 import { requestApiJson } from '@/lib/api-response';
 import {
-  type GrnProfileTab,
-  type GrnStatusTab,
-  type GrnTabCounts,
-  DEFAULT_GRN_TAB_COUNTS,
-  buildGrnListQueryParams,
-  ensureGrnTabInUrl,
-  parseGrnTabFromSearch,
-  resolveInitialGrnTab,
-  syncGrnTabToLocation,
+  type GrnProfileTab, type GrnStatusTab, type GrnTabCounts, DEFAULT_GRN_TAB_COUNTS,
+  buildGrnListQueryParams, ensureGrnTabInUrl, parseGrnTabFromSearch,
+  resolveInitialGrnTab, syncGrnTabToLocation,
 } from './grnTabPersistence.helper';
 
 export type { GrnProfileTab, GrnStatusTab, GrnTabCounts };
@@ -39,6 +33,8 @@ export function useGrns(
   const [statusFilter, setStatusFilterRaw] = useState<GrnProfileTab>(() => resolveInitialGrnTab());
   const [customerFilter, setCustomerFilterRaw] = useState('');
   const [commodityFilter, setCommodityFilterRaw] = useState('');
+  const [sortBy, setSortByRaw] = useState<GrnSortField | null>(null);
+  const [sortDir, setSortDirRaw] = useState<GrnSortDirection>('desc');
 
   const resetPageOnSearchCommit = useCallback(() => { setPage(1); }, []);
   const debouncedSearchTerm = useDebouncedValue(
@@ -56,6 +52,9 @@ export function useGrns(
   }, []);
   const setCustomerFilter = useCallback((v: string) => { setCustomerFilterRaw(v); setPage(1); }, []);
   const setCommodityFilter = useCallback((v: string) => { setCommodityFilterRaw(v); setPage(1); }, []);
+  const handleSortChange = useCallback((colKey: string, dir: GrnSortDirection) => {
+    setSortByRaw(colKey as GrnSortField); setSortDirRaw(dir); setPage(1);
+  }, []);
 
   const fetchLookups = useCallback(async () => {
     if (!selectedFacilityId) return;
@@ -89,7 +88,8 @@ export function useGrns(
     const isCurrent = beginRequest();
     try {
       const params = buildGrnListQueryParams({
-        page, limit: GRN_PAGE_SIZE, statusFilter, customerFilter, commodityFilter, searchTerm: debouncedSearchTerm,
+        page, limit: GRN_PAGE_SIZE, statusFilter, customerFilter, commodityFilter,
+        searchTerm: debouncedSearchTerm, sortBy: sortBy ?? undefined, sortDir: sortBy ? sortDir : undefined,
       });
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?${params.toString()}`;
       const data = await requestApiJson<{ items?: Grn[]; total?: number; counts?: GrnTabCounts }>(url);
@@ -104,7 +104,7 @@ export function useGrns(
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [selectedFacilityId, page, statusFilter, customerFilter, commodityFilter, debouncedSearchTerm]);
+  }, [selectedFacilityId, page, statusFilter, customerFilter, commodityFilter, debouncedSearchTerm, sortBy, sortDir, beginRequest]);
 
   useEffect(() => { void fetchLookups(); }, [fetchLookups]);
   useEffect(() => { void fetchGrns(); }, [fetchGrns]);
@@ -138,6 +138,7 @@ export function useGrns(
     pageSize: GRN_PAGE_SIZE, loading, error, customers, commodities,
     searchTerm, setSearchTerm, statusFilter, setStatusFilter,
     customerFilter, setCustomerFilter, commodityFilter, setCommodityFilter,
+    sortBy: sortBy ?? 'date', sortDir: sortBy ? sortDir : 'desc', onSortChange: handleSortChange,
     currentFacilityName, fetchGrns, fetchLookups, resetFilters,
   };
 }

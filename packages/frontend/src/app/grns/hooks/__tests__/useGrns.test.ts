@@ -178,12 +178,19 @@ describe('useGrns debounced server search', () => {
     await flushMicrotasks();
     expect(mockRequestApiJson).toHaveBeenCalledTimes(5);
     expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/grns?page=2&limit=20&customerId=cust-1&search=0042');
+
+    // Controlled sort resets page to 1 and queries server with sortBy/sortDir
+    view.onSortChange('bags', 'asc');
+    renderGrns('fac-1');
+    await flushMicrotasks();
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith(
+      '/api/facilities/fac-1/grns?page=1&limit=20&customerId=cust-1&search=0042&sortBy=bags&sortDir=asc',
+    );
   });
 
   it('prevents stale GRN search responses from overwriting newer results via useRequestGuard', async () => {
     let resolveFirst!: (val: { items: Array<{ id: string; grnNumber: string }>; total: number }) => void;
     let resolveSecond!: (val: { items: Array<{ id: string; grnNumber: string }>; total: number }) => void;
-
     mockRequestApiJson
       .mockResolvedValueOnce({ items: [{ id: 'init', grnNumber: '0001' }], total: 1 })
       .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
@@ -192,16 +199,10 @@ describe('useGrns debounced server search', () => {
     let view = renderGrns('fac-1');
     await flushMicrotasks();
 
-    view.setSearchTerm('001');
-    renderGrns('fac-1');
-    vi.advanceTimersByTime(250);
-    renderGrns('fac-1');
+    view.setSearchTerm('001'); renderGrns('fac-1'); vi.advanceTimersByTime(250); renderGrns('fac-1');
     expect(mockRequestApiJson).toHaveBeenCalledTimes(2);
 
-    view.setSearchTerm('002');
-    renderGrns('fac-1');
-    vi.advanceTimersByTime(250);
-    renderGrns('fac-1');
+    view.setSearchTerm('002'); renderGrns('fac-1'); vi.advanceTimersByTime(250); renderGrns('fac-1');
     expect(mockRequestApiJson).toHaveBeenCalledTimes(3);
 
     resolveSecond({ items: [{ id: 'g-new', grnNumber: '002' }], total: 1 });
@@ -230,16 +231,12 @@ describe('useGrns debounced server search', () => {
     expect(view.loading).toBe(false);
     expect(view.error).toBeNull();
 
-    view.setSearchTerm('bad');
-    renderGrns('fac-1');
-    await advanceAndFlush(250);
+    view.setSearchTerm('bad'); renderGrns('fac-1'); await advanceAndFlush(250);
     view = renderGrns('fac-1');
     expect(view.loading).toBe(false);
     expect(view.error).toBe('GRN search failed');
 
-    view.setSearchTerm('');
-    renderGrns('fac-1');
-    await advanceAndFlush(250);
+    view.setSearchTerm(''); renderGrns('fac-1'); await advanceAndFlush(250);
     view = renderGrns('fac-1');
     expect(view.loading).toBe(false);
     expect(view.error).toBeNull();

@@ -94,6 +94,9 @@ export function GrnListSection({
           onInternalMove={onInternalMove}
           onSortGrn={onSortGrn}
           onPrint={onPrint}
+          sortBy={grnData.sortBy}
+          sortDirection={grnData.sortDir}
+          onSortChange={grnData.onSortChange}
         />
       )}
     </>

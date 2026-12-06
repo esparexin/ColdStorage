@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Grn, GrnStatus } from '@cold-storage/contracts';
+import type { Grn, GrnMergeInInfo, GrnSortDirection, GrnSortField, GrnStatus, GrnStatusCounts } from '@cold-storage/contracts';
+import { buildGrnListQueryParams } from '@/app/grns/hooks/grnTabPersistence.helper';
+import { DEFAULT_SEARCH_DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
+import { requestApiJson } from '@/lib/api-response';
+
+const DEFAULT_STATUS_COUNTS: GrnStatusCounts = { all: 0, open: 0, closed: 0 };
+export const GRN_STOCK_PAGE_SIZE = 20;
 
 interface UseGrnStockParams {
   selectedFacilityId: string | null;
@@ -10,19 +15,39 @@ interface UseGrnStockParams {
 
 export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStockParams) {
   const [grns, setGrns] = useState<Grn[]>([]);
+  const [totalGrns, setTotalGrns] = useState(0);
+  const [tabCounts, setTabCounts] = useState<GrnStatusCounts>(DEFAULT_STATUS_COUNTS);
+  const [rawMergeInMap, setRawMergeInMap] = useState<Record<string, GrnMergeInInfo>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const beginRequest = useRequestGuard();
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'' | GrnStatus>('');
+  const [searchTerm, setSearchTermRaw] = useState('');
+  const [statusFilter, setStatusFilterRaw] = useState<'' | GrnStatus>('');
+  const [sortBy, setSortByRaw] = useState<GrnSortField | null>(null);
+  const [sortDir, setSortDirRaw] = useState<GrnSortDirection>('desc');
   const [page, setPage] = useState(1);
-  const pageSize = 20;
+
+  const resetPageOnSearchCommit = useCallback(() => { setPage(1); }, []);
+  const debouncedSearchTerm = useDebouncedValue(
+    searchTerm.trim(), DEFAULT_SEARCH_DEBOUNCE_MS, resetPageOnSearchCommit,
+  );
+
+  const setSearchTerm = useCallback((v: string) => { setSearchTermRaw(v); }, []);
+  const setStatusFilter = useCallback((s: '' | GrnStatus) => { setStatusFilterRaw(s); setPage(1); }, []);
+  const handleSortChange = useCallback((colKey: string, dir: GrnSortDirection) => {
+    setSortByRaw(colKey as GrnSortField);
+    setSortDirRaw(dir);
+    setPage(1);
+  }, []);
 
   const fetchGrns = useCallback(async () => {
     if (!canViewGrnStock || !selectedFacilityId) {
       beginRequest();
       setGrns([]);
+      setTotalGrns(0);
+      setTabCounts(DEFAULT_STATUS_COUNTS);
+      setRawMergeInMap({});
       setError(null);
       setLoading(false);
       return;
@@ -32,103 +57,41 @@ export function useGrnStock({ selectedFacilityId, canViewGrnStock }: UseGrnStock
     setLoading(true);
     setError(null);
     try {
-      const result = await fetchAllFacilityGrns(selectedFacilityId);
+      const params = buildGrnListQueryParams({
+        page, limit: GRN_STOCK_PAGE_SIZE, status: statusFilter || undefined,
+        searchTerm: debouncedSearchTerm, sortBy: sortBy ?? undefined, sortDir: sortBy ? sortDir : undefined,
+        includeStockMeta: true,
+      });
+      const data = await requestApiJson<{
+        items?: Grn[]; total?: number; statusCounts?: GrnStatusCounts; mergeInMap?: Record<string, GrnMergeInInfo>;
+      }>(`/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?${params.toString()}`);
       if (!isCurrent()) return;
-      if (!result.ok) {
-        throw new Error(result.error);
-      }
-      setGrns(result.items);
+      setGrns(data.items ?? []);
+      setTotalGrns(data.total ?? 0);
+      if (data.statusCounts) setTabCounts(data.statusCounts);
+      setRawMergeInMap(data.mergeInMap ?? {});
     } catch (err: unknown) {
       if (!isCurrent()) return;
       setError(err instanceof Error ? err.message : 'Error loading GRNs');
     } finally {
-      if (isCurrent()) {
-        setLoading(false);
-      }
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedFacilityId, canViewGrnStock, beginRequest]);
+  }, [selectedFacilityId, canViewGrnStock, page, statusFilter, debouncedSearchTerm, sortBy, sortDir, beginRequest]);
+
+  useEffect(() => { setPage(1); }, [selectedFacilityId]);
 
   useEffect(() => {
     void fetchGrns();
-    setPage(1);
-    return () => {
-      beginRequest();
-    };
+    return () => { beginRequest(); };
   }, [fetchGrns, beginRequest]);
 
-  const filteredGrns = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    return grns.filter((g) => {
-      if (statusFilter && g.status !== statusFilter) return false;
-      if (!term) return true;
-      return (
-        g.grnNumber.toLowerCase().includes(term) ||
-        g.customerName.toLowerCase().includes(term) ||
-        g.commodityName.toLowerCase().includes(term) ||
-        g.chamber.toLowerCase().includes(term) ||
-        (Boolean(g.gpNumber) && g.gpNumber!.toLowerCase().includes(term))
-      );
-    });
-  }, [grns, searchTerm, statusFilter]);
-
-  const tabCounts = useMemo(() => {
-    let open = 0;
-    let closed = 0;
-    for (const g of grns) {
-      if (g.status === 'CLOSED') closed++;
-      else open++;
-    }
-    return { all: grns.length, open, closed };
-  }, [grns]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredGrns.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pagedGrns = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filteredGrns.slice(start, start + pageSize);
-  }, [filteredGrns, safePage, pageSize]);
-
-  const mergeInMap = useMemo(() => {
-    const map = new Map<string, { sourceNumbers: string[]; date: string | Date | null }>();
-    for (const g of grns) {
-      const targetNumber = g.mergedIntoGrnNumber;
-      const targetId = g.mergedIntoGrnId;
-      if (!targetNumber && !targetId) continue;
-
-      const match = g.remarks?.match(/on\s+(\d{4}-\d{2}-\d{2})/);
-      const dateVal = match?.[1] ?? g.updatedAt ?? null;
-
-      const keys = [targetNumber, targetId].filter(Boolean) as string[];
-      for (const k of keys) {
-        const existing = map.get(k) || { sourceNumbers: [], date: dateVal };
-        if (!existing.sourceNumbers.includes(g.grnNumber)) {
-          existing.sourceNumbers.push(g.grnNumber);
-        }
-        if (!existing.date && dateVal) {
-          existing.date = dateVal;
-        }
-        map.set(k, existing);
-      }
-    }
-    return map;
-  }, [grns]);
+  const totalPages = Math.max(1, Math.ceil(totalGrns / GRN_STOCK_PAGE_SIZE));
+  const mergeInMap = useMemo(() => new Map(Object.entries(rawMergeInMap)), [rawMergeInMap]);
 
   return {
-    grns,
-    loading,
-    error,
-    searchTerm,
-    setSearchTerm,
-    statusFilter,
-    setStatusFilter,
-    page: safePage,
-    setPage,
-    pageSize,
-    fetchGrns,
-    filteredGrns,
-    tabCounts,
-    totalPages,
-    pagedGrns,
-    mergeInMap,
+    grns, loading, error, searchTerm, setSearchTerm, statusFilter, setStatusFilter,
+    page: Math.min(page, totalPages), setPage, pageSize: GRN_STOCK_PAGE_SIZE, fetchGrns,
+    filteredCount: totalGrns, tabCounts, totalPages, pagedGrns: grns, mergeInMap,
+    sortBy: sortBy ?? 'date', sortDir: sortBy ? sortDir : 'desc', onSortChange: handleSortChange,
   };
 }

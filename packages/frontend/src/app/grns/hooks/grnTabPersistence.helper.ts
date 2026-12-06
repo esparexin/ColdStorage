@@ -1,3 +1,5 @@
+import type { GrnSortDirection, GrnSortField, GrnStatus, LoanStatus } from '@cold-storage/contracts';
+
 export type GrnProfileTab = '' | 'ACTIVE' | 'PARTIAL' | 'PENDING_PAYMENT' | 'CLOSED' | 'MERGED';
 export type GrnStatusTab = GrnProfileTab;
 
@@ -98,17 +100,29 @@ export function parseGrnTabFromSearch(search: string): GrnProfileTab | null {
 export function buildGrnListQueryParams(filters: {
   page: number;
   limit: number;
-  statusFilter: GrnProfileTab;
-  customerFilter: string;
-  commodityFilter: string;
-  searchTerm: string;
+  statusFilter?: GrnProfileTab;
+  status?: GrnStatus;
+  customerFilter?: string;
+  commodityFilter?: string;
+  searchTerm?: string;
+  isBondForLoan?: boolean;
+  loanStatus?: LoanStatus;
+  sortBy?: GrnSortField;
+  sortDir?: GrnSortDirection;
+  includeStockMeta?: boolean;
 }): URLSearchParams {
   const params = new URLSearchParams();
   params.set('page', String(filters.page));
   params.set('limit', String(filters.limit));
   if (filters.statusFilter) params.set('tab', filters.statusFilter);
+  if (filters.status) params.set('status', filters.status);
   if (filters.customerFilter) params.set('customerId', filters.customerFilter);
   if (filters.commodityFilter) params.set('commodityId', filters.commodityFilter);
-  if (filters.searchTerm.trim()) params.set('search', filters.searchTerm.trim());
+  if (filters.searchTerm?.trim()) params.set('search', filters.searchTerm.trim());
+  if (filters.isBondForLoan !== undefined) params.set('isBondForLoan', String(filters.isBondForLoan));
+  if (filters.loanStatus) params.set('loanStatus', filters.loanStatus);
+  if (filters.sortBy) params.set('sortBy', filters.sortBy);
+  if (filters.sortDir) params.set('sortDir', filters.sortDir);
+  if (filters.includeStockMeta) params.set('includeStockMeta', 'true');
   return params;
 }
