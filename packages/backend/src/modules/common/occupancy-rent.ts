@@ -2,32 +2,15 @@ import {
   calculateMonthlyOccupancy,
   calculateSeasonalOccupancy,
   deriveBagPrice,
+  type GrnMovementHistory,
   type GrnOccupancyRentSummary,
   type MovementSnapshot,
   type SeasonalOccupancySummary,
 } from '@cold-storage/contracts';
-import { GrnModel } from '../../database/models/grn.model.js';
+import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
 import { getGrnMovementHistory } from './grn-movement-history.js';
 
-/**
- * Canonical service for calculating monthly occupancy-based rent.
- *
- * Consumes:
- * 1. GrnModel for core inward terms and bag rates.
- * 2. Canonical getGrnMovementHistory() for chronological ledger balance movements.
- * 3. Contract pure calculateMonthlyOccupancy() calculation.
- */
-export async function calculateGrnMonthlyOccupancyRent(
-  facilityId: string,
-  grnId: string,
-  options?: { asOfDate?: Date },
-): Promise<GrnOccupancyRentSummary | null> {
-  const grn = await GrnModel.findOne({ id: grnId, facilityId }).lean().exec();
-  if (!grn) return null;
-
-  const history = await getGrnMovementHistory(facilityId, grnId);
-  if (!history) return null;
-
+function resolveOccupancyInputs(grn: GrnDoc, history: GrnMovementHistory) {
   const effectiveBagRate =
     grn.bagPrice ??
     deriveBagPrice({
@@ -40,7 +23,6 @@ export async function calculateGrnMonthlyOccupancyRent(
       rentAmount: grn.rentAmount,
     }) ??
     0;
-
   const movementSnapshots: MovementSnapshot[] = history.entries
     .filter((e) => e.type !== 'INWARD')
     .map((e) => ({
@@ -49,14 +31,22 @@ export async function calculateGrnMonthlyOccupancyRent(
       deliveredBags: e.deliveredBags,
       closingBags: e.closingBags,
     }));
+  return { effectiveBagRate, movementSnapshots };
+}
 
+/** Pure monthly occupancy-rent derivation from an already-loaded GRN + movement history. */
+export function computeMonthlyOccupancyFromHistory(
+  grn: GrnDoc,
+  history: GrnMovementHistory,
+  options?: { asOfDate?: Date },
+): GrnOccupancyRentSummary {
+  const { effectiveBagRate, movementSnapshots } = resolveOccupancyInputs(grn, history);
   const inD = new Date(grn.date);
   const inMonth = inD.getMonth();
   const marchFirst = new Date(inD.getFullYear(), 2, 1);
   const targetAsOf = options?.asOfDate ?? new Date();
   const isTransitioned =
     grn.rentType === 'Monthly' && (inMonth === 0 || inMonth === 1) && targetAsOf >= marchFirst;
-
   const effectiveAsOf = isTransitioned
     ? options?.asOfDate && options.asOfDate < marchFirst
       ? options.asOfDate
@@ -90,43 +80,13 @@ export async function calculateGrnMonthlyOccupancyRent(
   };
 }
 
-/**
- * Canonical service for calculating seasonal occupancy-based rent.
- * Consumes the exact same getGrnMovementHistory() SSOT.
- */
-export async function calculateGrnSeasonalOccupancyRent(
-  facilityId: string,
-  grnId: string,
+/** Pure seasonal occupancy-rent derivation from an already-loaded GRN + movement history. */
+export function computeSeasonalOccupancyFromHistory(
+  grn: GrnDoc,
+  history: GrnMovementHistory,
   options?: { seasonName?: string; seasonStart?: Date; seasonEnd?: Date },
-): Promise<SeasonalOccupancySummary | null> {
-  const grn = await GrnModel.findOne({ id: grnId, facilityId }).lean().exec();
-  if (!grn) return null;
-
-  const history = await getGrnMovementHistory(facilityId, grnId);
-  if (!history) return null;
-
-  const effectiveBagRate =
-    grn.bagPrice ??
-    deriveBagPrice({
-      rentType: grn.rentType,
-      bags: grn.bags,
-      bagPrice: grn.bagPrice,
-      smallBagPrice: grn.smallBagPrice,
-      bigBagPrice: grn.bigBagPrice,
-      rentMonths: grn.rentMonths,
-      rentAmount: grn.rentAmount,
-    }) ??
-    0;
-
-  const movementSnapshots: MovementSnapshot[] = history.entries
-    .filter((e) => e.type !== 'INWARD')
-    .map((e) => ({
-      date: e.date,
-      type: e.type,
-      deliveredBags: e.deliveredBags,
-      closingBags: e.closingBags,
-    }));
-
+): SeasonalOccupancySummary {
+  const { effectiveBagRate, movementSnapshots } = resolveOccupancyInputs(grn, history);
   return calculateSeasonalOccupancy({
     grnId: grn.id,
     facilityId: grn.facilityId,
@@ -139,5 +99,33 @@ export async function calculateGrnSeasonalOccupancyRent(
     seasonStart: options?.seasonStart,
     seasonEnd: options?.seasonEnd,
   });
+}
+
+/** Canonical service for calculating monthly occupancy-based rent. */
+export async function calculateGrnMonthlyOccupancyRent(
+  facilityId: string,
+  grnId: string,
+  options?: { asOfDate?: Date },
+): Promise<GrnOccupancyRentSummary | null> {
+  const [grn, history] = await Promise.all([
+    GrnModel.findOne({ id: grnId, facilityId }).lean<GrnDoc>().exec(),
+    getGrnMovementHistory(facilityId, grnId),
+  ]);
+  if (!grn || !history) return null;
+  return computeMonthlyOccupancyFromHistory(grn, history, options);
+}
+
+/** Canonical service for calculating seasonal occupancy-based rent. */
+export async function calculateGrnSeasonalOccupancyRent(
+  facilityId: string,
+  grnId: string,
+  options?: { seasonName?: string; seasonStart?: Date; seasonEnd?: Date },
+): Promise<SeasonalOccupancySummary | null> {
+  const [grn, history] = await Promise.all([
+    GrnModel.findOne({ id: grnId, facilityId }).lean<GrnDoc>().exec(),
+    getGrnMovementHistory(facilityId, grnId),
+  ]);
+  if (!grn || !history) return null;
+  return computeSeasonalOccupancyFromHistory(grn, history, options);
 }
 

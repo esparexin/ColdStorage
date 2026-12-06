@@ -61,6 +61,19 @@ export class RentExtensionRepository {
     return grouped;
   }
 
+  /** Batched finalized extension sums per GRN in one aggregation pass. */
+  public async getExtensionTotalsByGrnIds(
+    facilityId: string,
+    grnIds: string[],
+  ): Promise<Map<string, number>> {
+    if (grnIds.length === 0) return new Map();
+    const agg = await RentExtensionModel.aggregate<{ _id: string; total: number }>([
+      { $match: { facilityId, grnId: { $in: grnIds } } },
+      { $group: { _id: '$grnId', total: { $sum: '$finalAmount' } } },
+    ]);
+    return new Map(agg.map((row) => [String(row._id), Number(row.total ?? 0)]));
+  }
+
   public async findExtensionsByFacilityGrouped(
     facilityId: string,
   ): Promise<Map<string, RentExtension[]>> {

@@ -3,37 +3,24 @@ import {
   type GrnMovementEntry,
   type GrnMovementHistory,
 } from '@cold-storage/contracts';
-import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { GrnModel } from '../../database/models/grn.model.js';
-import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
-import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
+import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
+import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
+import { InternalMovementModel, type InternalMovementDoc } from '../../database/models/internal-movement.model.js';
+import { InventoryTransactionModel, type InventoryTransactionDoc } from '../../database/models/inventory-transaction.model.js';
 
-export async function getGrnMovementHistory(
-  facilityId: string,
-  grnId: string,
-): Promise<GrnMovementHistory | null> {
-  const grn = await GrnModel.findOne({ id: grnId, facilityId }).lean().exec();
-  if (!grn) return null;
+function stripGrnSuffix(refId: string, grnId: string): string {
+  const suffix = `-${grnId}`;
+  return refId.endsWith(suffix) ? refId.slice(0, -suffix.length) : refId;
+}
 
-  const [txs, ownershipMovements] = await Promise.all([
-    InventoryTransactionModel.find({ facilityId, grnId }).sort({ createdAt: 1 }).lean().exec(),
-    InternalMovementModel.find({ facilityId, grnId, movementType: 'TRANSFER_OWNERSHIP' }).lean().exec(),
-  ]);
-
-  const challanIds = txs.filter((t) => t.referenceType === 'DELIVERY').map((t) => t.referenceId);
-  const getMovId = (refId: string) => refId.replace(new RegExp(`-${grn.id}$`), '');
-  const movRefIds = [
-    ...txs.filter((t) => t.referenceType === 'PUT_AWAY' && t.referenceId !== grn.id && !t.referenceId.startsWith('mov-')).map((t) => t.referenceId),
-    ...txs.filter((t) => t.referenceId.startsWith('mov-')).map((t) => getMovId(t.referenceId)),
-  ];
-
-  const [challans, referencedMovs] = await Promise.all([
-    challanIds.length ? DeliveryChallanModel.find({ id: { $in: challanIds }, facilityId }).lean().exec() : [],
-    movRefIds.length ? InternalMovementModel.find({ id: { $in: movRefIds }, facilityId }).lean().exec() : [],
-  ]);
-
-  const challanMap = new Map(challans.map((c) => [c.id, c]));
-  const movRefMap = new Map(referencedMovs.map((m) => [m.id, m]));
+export function buildGrnMovementHistory(
+  grn: GrnDoc,
+  txs: InventoryTransactionDoc[],
+  ownershipMovements: InternalMovementDoc[],
+  challanMap: Map<string, DeliveryChallanDoc>,
+  movRefMap: Map<string, InternalMovementDoc>,
+): GrnMovementHistory {
+  const getMovId = (refId: string) => stripGrnSuffix(refId, grn.id);
 
   const genesisTx = txs.find((t) => t.referenceType === 'PUT_AWAY' && t.referenceId === grn.id);
   const subsequentTxs = txs.filter((t) => t !== genesisTx);
@@ -207,17 +194,57 @@ export async function getGrnMovementHistory(
   }
 
   return {
-    grnId: grn.id, facilityId: grn.facilityId, grnNumber: grn.grnNumber,
-    customerId: grn.customerId, customerName: grn.customerName, commodityId: grn.commodityId, commodityName: grn.commodityName,
-    chamber: grn.chamber, inwardDate: grn.date, totalInwardBags: initialTotal,
-    originalSmallBags: isGenesisVerified ? (initialSmall ?? undefined) : undefined,
-    originalBigBags: isGenesisVerified ? (initialBig ?? undefined) : undefined,
+    grnId: grn.id, facilityId: grn.facilityId, grnNumber: grn.grnNumber, customerId: grn.customerId, customerName: grn.customerName,
+    commodityId: grn.commodityId, commodityName: grn.commodityName, chamber: grn.chamber, inwardDate: grn.date, totalInwardBags: initialTotal,
+    originalSmallBags: isGenesisVerified ? (initialSmall ?? undefined) : undefined, originalBigBags: isGenesisVerified ? (initialBig ?? undefined) : undefined,
     netDeliveredBags: Math.max(0, netDelivered), currentClosingBags: runningBalance,
     currentClosingSmallBags: runningSmall != null ? runningSmall : (runningBalance === 0 ? 0 : undefined),
     currentClosingBigBags: runningBig != null ? runningBig : (runningBalance === 0 ? 0 : undefined),
     status: grn.status, bondNumber: grn.bondNumber ?? null, isBondForLoan: grn.isBondForLoan ?? false,
     loanStatus: grn.loanStatus ?? 'NONE', isLoanHoldActive: grn.loanStatus === 'TAKEN',
-    loanBankName: grn.loanBankName ?? null, loanReferenceNumber: grn.loanReferenceNumber ?? null,
-    entries,
+    loanBankName: grn.loanBankName ?? null, loanReferenceNumber: grn.loanReferenceNumber ?? null, entries,
   };
+}
+
+/** Batch-builds movement histories for multiple GRNs using constant-count queries. */
+export async function getGrnMovementHistoriesBatch(
+  facilityId: string,
+  grns: GrnDoc[],
+): Promise<Map<string, GrnMovementHistory>> {
+  if (grns.length === 0) return new Map();
+  const grnIds = grns.map((g) => g.id);
+
+  const [allTxs, allOwnership] = await Promise.all([
+    InventoryTransactionModel.find({ facilityId, grnId: { $in: grnIds } }).sort({ createdAt: 1 }).lean<InventoryTransactionDoc[]>().exec(),
+    InternalMovementModel.find({ facilityId, grnId: { $in: grnIds }, movementType: 'TRANSFER_OWNERSHIP' }).lean<InternalMovementDoc[]>().exec(),
+  ]);
+
+  const challanIdSet = new Set<string>();
+  const movRefIdSet = new Set<string>();
+  const txsByGrn = new Map<string, InventoryTransactionDoc[]>();
+  for (const t of allTxs) {
+    const list = txsByGrn.get(t.grnId);
+    if (list) list.push(t); else txsByGrn.set(t.grnId, [t]);
+    if (t.referenceType === 'DELIVERY') challanIdSet.add(t.referenceId);
+    if (t.referenceType === 'PUT_AWAY' && t.referenceId !== t.grnId && !t.referenceId.startsWith('mov-')) movRefIdSet.add(t.referenceId);
+    else if (t.referenceId.startsWith('mov-')) movRefIdSet.add(stripGrnSuffix(t.referenceId, t.grnId));
+  }
+  const ownershipByGrn = new Map<string, InternalMovementDoc[]>();
+  for (const m of allOwnership) {
+    if (!m.grnId) continue;
+    const list = ownershipByGrn.get(m.grnId);
+    if (list) list.push(m); else ownershipByGrn.set(m.grnId, [m]);
+  }
+  const [challans, referencedMovs] = await Promise.all([
+    challanIdSet.size ? DeliveryChallanModel.find({ id: { $in: [...challanIdSet] }, facilityId }).lean<DeliveryChallanDoc[]>().exec() : [],
+    movRefIdSet.size ? InternalMovementModel.find({ id: { $in: [...movRefIdSet] }, facilityId }).lean<InternalMovementDoc[]>().exec() : [],
+  ]);
+  const challanMap = new Map(challans.map((c) => [c.id, c]));
+  const movRefMap = new Map(referencedMovs.map((m) => [m.id, m]));
+  return new Map(grns.map((g) => [g.id, buildGrnMovementHistory(g, txsByGrn.get(g.id) ?? [], ownershipByGrn.get(g.id) ?? [], challanMap, movRefMap)]));
+}
+
+export async function getGrnMovementHistory(facilityId: string, grnId: string): Promise<GrnMovementHistory | null> {
+  const grn = await GrnModel.findOne({ id: grnId, facilityId }).lean<GrnDoc>().exec();
+  return grn ? (await getGrnMovementHistoriesBatch(facilityId, [grn])).get(grn.id) ?? null : null;
 }
