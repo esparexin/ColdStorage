@@ -10,9 +10,10 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState, useMemo } from 'react';
 import type { Facility } from '@cold-storage/contracts';
-import { useAuth } from './AuthContext';
+import { canUserPermission, useAuth } from './AuthContext';
 import { cachedRequestWithAuth, invalidateCache } from '@/lib/api-cache';
 import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
+import { useRequestGuard } from '@/hooks/useRequestGuard';
 
 interface FacilityContextValue {
   /** Currently selected facility ID (UI state only — not authorization) */
@@ -29,54 +30,82 @@ const FacilityContext = createContext<FacilityContextValue | null>(null);
 
 export function FacilityProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const beginRequest = useRequestGuard();
   const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
   const [availableFacilities, setAvailableFacilities] = useState<Facility[]>([]);
   const [isLoadingFacilities, setIsLoadingFacilities] = useState<boolean>(false);
   const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
 
-  const syncFacilities = useCallback(async (force = false) => {
-    if (!user) {
-      setSelectedFacilityId(null);
-      setAvailableFacilities([]);
-      setFacilitiesError(null);
-      return;
-    }
+  const userId = user?.userId ?? null;
+  const mustChangePassword = Boolean(user?.mustChangePassword);
+  const canViewFacilities = canUserPermission(user, 'facility:view');
+  const assignedFacilityIds = user?.facilityIds ?? [];
+  const assignedFacilityIdsKey = assignedFacilityIds.join(',');
 
-    setIsLoadingFacilities(true);
-    try {
-      if (force) {
-        invalidateCache('/api/facilities');
+  const syncFacilities = useCallback(
+    async (force = false) => {
+      const isCurrent = beginRequest();
+      if (!userId || mustChangePassword) {
+        setSelectedFacilityId(null);
+        setAvailableFacilities([]);
+        setFacilitiesError(null);
+        setIsLoadingFacilities(false);
+        return;
       }
-      const res = await cachedRequestWithAuth('/api/facilities', { force });
-      const parsed = await parseApiResponse<{ items?: Facility[] }>(res);
-      if (!parsed.ok) {
-        throw new Error(formatApiErrorMessage(parsed));
+      if (!canViewFacilities) {
+        setSelectedFacilityId(assignedFacilityIdsKey ? assignedFacilityIdsKey.split(',')[0] : null);
+        setAvailableFacilities([]);
+        setFacilitiesError(null);
+        setIsLoadingFacilities(false);
+        return;
       }
-      const facilities = parsed.data.items ?? [];
-      setAvailableFacilities(facilities);
-      setFacilitiesError(null);
-      const validIds = facilities.map((f) => f.id);
-      const assignedValid = user.facilityIds?.filter((fid) => validIds.includes(fid)) ?? [];
 
-      setSelectedFacilityId((current) => {
-        if (current && validIds.includes(current)) return current;
-        if (assignedValid.length > 0) return assignedValid[0];
-        return facilities.length > 0 ? facilities[0].id : null;
-      });
-    } catch (e) {
-      // Explicit error state: never synthesize {id, name:id, code:id} placeholder
-      // facilities. Consumers render an error/empty state instead of raw IDs.
-      setAvailableFacilities([]);
-      setSelectedFacilityId(null);
-      setFacilitiesError(e instanceof Error ? e.message : 'Failed to load facilities');
-    } finally {
-      setIsLoadingFacilities(false);
-    }
-  }, [user]);
+      setIsLoadingFacilities(true);
+      try {
+        if (force) {
+          invalidateCache('/api/facilities');
+        }
+        const res = await cachedRequestWithAuth('/api/facilities', { force });
+        if (!isCurrent()) return;
+        const parsed = await parseApiResponse<{ items?: Facility[] }>(res);
+        if (!isCurrent()) return;
+        if (!parsed.ok) {
+          throw new Error(formatApiErrorMessage(parsed));
+        }
+        const facilities = parsed.data.items ?? [];
+        setAvailableFacilities(facilities);
+        setFacilitiesError(null);
+        const validIds = facilities.map((f) => f.id);
+        const assignedIds = assignedFacilityIdsKey ? assignedFacilityIdsKey.split(',') : [];
+        const assignedValid = assignedIds.filter((fid) => validIds.includes(fid));
+
+        setSelectedFacilityId((current) => {
+          if (current && validIds.includes(current)) return current;
+          if (assignedValid.length > 0) return assignedValid[0];
+          return facilities.length > 0 ? facilities[0].id : null;
+        });
+      } catch (e) {
+        if (!isCurrent()) return;
+        // Explicit error state: never synthesize {id, name:id, code:id} placeholder
+        // facilities. Consumers render an error/empty state instead of raw IDs.
+        setAvailableFacilities([]);
+        setSelectedFacilityId(null);
+        setFacilitiesError(e instanceof Error ? e.message : 'Failed to load facilities');
+      } finally {
+        if (isCurrent()) {
+          setIsLoadingFacilities(false);
+        }
+      }
+    },
+    [userId, mustChangePassword, canViewFacilities, assignedFacilityIdsKey, beginRequest],
+  );
 
   useEffect(() => {
     void syncFacilities();
-  }, [syncFacilities]);
+    return () => {
+      beginRequest();
+    };
+  }, [syncFacilities, beginRequest]);
 
   // Validated setter: ignores unknown IDs (DevTools tampering cannot smuggle
   // a foreign facility into UI state; direct API calls still require backend scope).
@@ -110,11 +139,7 @@ export function FacilityProvider({ children }: { children: React.ReactNode }) {
     [selectedFacilityId, availableFacilities, isLoadingFacilities, facilitiesError, refreshFacilities, selectFacility],
   );
 
-  return (
-    <FacilityContext.Provider value={contextValue}>
-      {children}
-    </FacilityContext.Provider>
-  );
+  return React.createElement(FacilityContext.Provider, { value: contextValue }, children);
 }
 
 export function useFacility(): FacilityContextValue {

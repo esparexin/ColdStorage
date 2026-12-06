@@ -11,7 +11,7 @@ import {
 } from '@cold-storage/contracts';
 import { auditService } from '../audit/audit.service.js';
 import { UserModel } from '../../database/models/user.model.js';
-import { roleRepository, type RoleEntity } from './role.repository.js';
+import { roleRepository, type JoinedRoleSummary, type RoleEntity } from './role.repository.js';
 
 const SYSTEM_ROLES: Array<{ key: Role; displayName: string; description: string }> = [
   { key: 'SUPER_ADMIN', displayName: 'Super Admin', description: 'Complete system authority' },
@@ -42,6 +42,9 @@ export class RoleService {
   constructor(private repo: typeof roleRepository = roleRepository) {}
 
   private async findRoleByIdentifier(identifier: string): Promise<RoleEntity | null> {
+    if (typeof this.repo.findByIdOrKey === 'function') {
+      return this.repo.findByIdOrKey(identifier);
+    }
     return (await this.repo.findById(identifier)) ?? (await this.repo.findByKey(identifier));
   }
 
@@ -195,15 +198,16 @@ export class RoleService {
     return ok;
   }
 
-  public async resolvePermissionsForUser(user: {
-    role: Role;
-    roleId?: string | null;
-  }): Promise<{ permissions: PermissionKey[]; hasGlobalScope: boolean; roleKey: string }> {
-    const role = user.roleId
-      ? await this.findRoleByIdentifier(user.roleId)
-      : await this.findRoleByIdentifier(user.role);
+  public resolvePermissionsFromLookup(
+    user: { role: Role; roleId?: string | null },
+    role: Pick<JoinedRoleSummary, 'key' | 'permissions' | 'hasGlobalFacilityScope'> | null,
+  ): { permissions: PermissionKey[]; hasGlobalScope: boolean; roleKey: string } {
     if (role) {
-      return { permissions: role.permissions, hasGlobalScope: role.hasGlobalFacilityScope, roleKey: role.key };
+      return {
+        permissions: [...role.permissions],
+        hasGlobalScope: role.hasGlobalFacilityScope,
+        roleKey: role.key,
+      };
     }
     // Fail closed for missing custom roleIds: never fall back to static role permissions.
     if (user.roleId && !user.roleId.startsWith('rol-system-')) {
@@ -214,6 +218,16 @@ export class RoleService {
       hasGlobalScope: hasGlobalFacilityScope(user.role),
       roleKey: user.role,
     };
+  }
+
+  public async resolvePermissionsForUser(user: {
+    role: Role;
+    roleId?: string | null;
+  }): Promise<{ permissions: PermissionKey[]; hasGlobalScope: boolean; roleKey: string }> {
+    const role = user.roleId
+      ? await this.findRoleByIdentifier(user.roleId)
+      : await this.findRoleByIdentifier(user.role);
+    return this.resolvePermissionsFromLookup(user, role);
   }
 }
 

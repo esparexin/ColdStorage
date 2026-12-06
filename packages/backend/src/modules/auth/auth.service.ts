@@ -10,6 +10,7 @@ import { logger } from '../../utils/logger.js';
 import { auditService } from '../audit/audit.service.js';
 import { userRepository, type UserRepository } from '../users/user.repository.js';
 import { userService, type UserService } from '../users/user.service.js';
+import { roleService } from '../roles/role.service.js';
 import { sessionRepository, type SessionRepository } from './session.repository.js';
 import { assertLoginAllowedForUser, handleRefreshReuse } from './login-guard.helper.js';
 import {
@@ -113,14 +114,15 @@ export class AuthService {
     }
 
     s = Date.now();
-    const user = await this.userRepo.findById(session.userId);
+    const authUserResult = await this.userRepo.findAuthUserWithRoleById(session.userId);
     const findUserMs = Date.now() - s;
-    if (!user || user.status !== 'ACTIVE') {
+    if (!authUserResult || authUserResult.user.status !== 'ACTIVE') {
       await this.sessionRepo.revokeSession(newRefreshToken);
       throw new Error('User account is inactive or not found');
     }
 
-    const permissions = await resolveUserPermissions(user);
+    const { user, roleDoc } = authUserResult;
+    const permissions = [...roleService.resolvePermissionsFromLookup(user, roleDoc).permissions];
     const accessToken = mintAccessToken(user, permissions);
 
     const totalMs = Date.now() - opStart;
@@ -135,8 +137,8 @@ export class AuthService {
 
   public async logout(refreshToken?: string): Promise<void> {
     if (refreshToken) {
-      const session = await this.sessionRepo.findActiveSession(refreshToken);
-      if (session) {
+      const { wasActive, session } = await this.sessionRepo.revokeActiveSession(refreshToken);
+      if (wasActive && session) {
         await auditService.log({
           eventType: 'AUTH_LOGOUT',
           severity: 'INFO',
@@ -145,7 +147,6 @@ export class AuthService {
           resourceId: session.id,
         });
       }
-      await this.sessionRepo.revokeSession(refreshToken);
     }
   }
 
@@ -214,10 +215,10 @@ export class AuthService {
   }
 
   public async getMe(userId: string): Promise<UserSummary> {
-    const user = await this.userRepo.findById(userId);
-    if (!user) throw new Error('User not found');
-    const permissions = await resolveUserPermissions(user);
-    return toAuthenticatedSummary(user, permissions);
+    const result = await this.userRepo.findAuthUserWithRoleById(userId);
+    if (!result) throw new Error('User not found');
+    const permissions = [...roleService.resolvePermissionsFromLookup(result.user, result.roleDoc).permissions];
+    return toAuthenticatedSummary(result.user, permissions);
   }
 }
 

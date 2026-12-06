@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
-import type { TokenPayload } from '@cold-storage/contracts';
+import type { Role, TokenPayload } from '@cold-storage/contracts';
 import { config } from '../config.js';
+import { roleService } from '../modules/roles/role.service.js';
 import { userRepository } from '../modules/users/user.repository.js';
 import { verifyAccessToken } from '../utils/crypto.js';
 
@@ -55,24 +56,18 @@ export async function authenticate(
   // record rather than the (potentially stale) token claims.
   // Role, facility scope and permissions resolve the same way so role changes
   // take effect on the very next request instead of waiting for token refresh.
-  let gate: {
-    status: string;
-    mustChangePassword: boolean;
-    role: string;
-    roleId?: string | null;
-    facilityIds: string[];
-    tokenVersion?: number;
-  } | null;
+  let gateResult;
   try {
-    gate = await userRepository.findGateStateById(payload.userId);
+    gateResult = await userRepository.findGateStateWithRoleById(payload.userId);
   } catch {
     res.status(500).json({ error: 'Authorization check failed' });
     return;
   }
-  if (!gate) {
+  if (!gateResult) {
     res.status(401).json({ error: 'Account no longer exists' });
     return;
   }
+  const { gate, roleDoc } = gateResult;
   if ((payload.tokenVersion ?? 0) !== (gate.tokenVersion ?? 0)) {
     res.status(401).json({ error: 'Invalid or expired access token' });
     return;
@@ -82,20 +77,12 @@ export async function authenticate(
     return;
   }
 
-  let permissions: string[] = [];
-  let hasGlobalScope = false;
-  try {
-    const { roleService } = await import('../modules/roles/role.service.js');
-    const resolved = await roleService.resolvePermissionsForUser({
-      role: gate.role as never,
-      roleId: gate.roleId ?? null,
-    });
-    permissions = [...resolved.permissions];
-    hasGlobalScope = resolved.hasGlobalScope;
-  } catch {
-    res.status(500).json({ error: 'Authorization check failed' });
-    return;
-  }
+  const resolved = roleService.resolvePermissionsFromLookup(
+    { role: gate.role as Role, roleId: gate.roleId ?? null },
+    roleDoc,
+  );
+  const permissions = [...resolved.permissions];
+  const hasGlobalScope = resolved.hasGlobalScope;
 
   // Stash it so requirePasswordChanged, which runs immediately after this on
   // the same request, does not issue the identical query a second time.
