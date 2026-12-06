@@ -1,34 +1,16 @@
 import type { RentDeliveryBill } from '@cold-storage/contracts';
-import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
+import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import type { RentPaymentDoc } from '../../database/models/rent-payment.model.js';
 import { reconcileDeliveriesWithPayments } from '../delivery/handlers/delivery-settlement-reconciliation.helper.js';
 
-/**
- * Resolves issued delivery challans for a set of GRNs and computes per-delivery
- * rent charges, payments, and balances into canonical RentDeliveryBill items.
- */
-export async function findDeliveryBillsForGrns(
-  facilityId: string,
+/** Pure per-delivery RentDeliveryBill reconciliation from already-fetched grouped challans. */
+export function deriveDeliveryBillsFromChallans(
   grnIds: string[],
+  challansByGrn: Map<string, DeliveryChallanDoc[]>,
   paymentsByGrn: Map<string, RentPaymentDoc[]>,
   priorObligationsByGrn?: Map<string, number>,
-): Promise<Map<string, RentDeliveryBill[]>> {
-  const challans = await DeliveryChallanModel.find(
-    { facilityId, status: 'ISSUED', grnId: { $in: grnIds } },
-    null,
-    { lean: true },
-  )
-    .sort({ date: 1, createdAt: 1 })
-    .exec();
-
+): Map<string, RentDeliveryBill[]> {
   const result = new Map<string, RentDeliveryBill[]>();
-
-  const challansByGrn = new Map<string, typeof challans>();
-  for (const c of challans) {
-    const list = challansByGrn.get(c.grnId);
-    if (list) list.push(c);
-    else challansByGrn.set(c.grnId, [c]);
-  }
 
   for (const grnId of grnIds) {
     const grnChallans = challansByGrn.get(grnId) ?? [];
@@ -72,4 +54,32 @@ export async function findDeliveryBillsForGrns(
   }
 
   return result;
+}
+
+/**
+ * Resolves issued delivery challans for a set of GRNs and computes per-delivery
+ * rent charges, payments, and balances into canonical RentDeliveryBill items.
+ */
+export async function findDeliveryBillsForGrns(
+  facilityId: string,
+  grnIds: string[],
+  paymentsByGrn: Map<string, RentPaymentDoc[]>,
+  priorObligationsByGrn?: Map<string, number>,
+): Promise<Map<string, RentDeliveryBill[]>> {
+  const challans = await DeliveryChallanModel.find(
+    { facilityId, status: 'ISSUED', grnId: { $in: grnIds } },
+    null,
+    { lean: true },
+  )
+    .sort({ date: 1, createdAt: 1 })
+    .lean<DeliveryChallanDoc[]>()
+    .exec();
+
+  const challansByGrn = new Map<string, DeliveryChallanDoc[]>();
+  for (const c of challans) {
+    const list = challansByGrn.get(c.grnId);
+    if (list) list.push(c);
+    else challansByGrn.set(c.grnId, [c]);
+  }
+  return deriveDeliveryBillsFromChallans(grnIds, challansByGrn, paymentsByGrn, priorObligationsByGrn);
 }

@@ -4,9 +4,9 @@ import {
   type CreditedChallanItem,
 } from '@cold-storage/contracts';
 export { resolveReceiptOperationInfo, type ResolvedReceiptOperationInfo } from './rent-receipt-format.helper.js';
-import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
+import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
-import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
+import { RentPaymentModel, type RentPaymentDoc } from '../../../database/models/rent-payment.model.js';
 import {
   reconcileDeliveriesWithPayments,
   resolveCreditedChallansForPayment,
@@ -30,6 +30,8 @@ export interface ResolvedReceiptDeliveryInfo {
 export interface PaymentDeliveryContext {
   paymentId?: string;
   grnId?: string;
+  preloadedChallans?: DeliveryChallanDoc[];
+  preloadedPayments?: RentPaymentDoc[];
 }
 
 export async function resolveReceiptDeliveryInfo(
@@ -53,7 +55,9 @@ export async function resolveReceiptDeliveryInfo(
   let isRepacking = false;
 
   if (deliveryId) {
-    const delDoc = await DeliveryChallanModel.findOne({ id: deliveryId, facilityId }).lean();
+    const delDoc =
+      paymentContext?.preloadedChallans?.find((c) => c.id === deliveryId) ??
+      (await DeliveryChallanModel.findOne({ id: deliveryId, facilityId }).lean());
     if (delDoc) {
       isRepacking = isRepackLaborBillId(delDoc.id);
       challanNumber = delDoc.challanNumber;
@@ -63,7 +67,9 @@ export async function resolveReceiptDeliveryInfo(
       deliveryBigBags = delDoc.bigBags ?? 0;
       deliveryBags = deliverySmallBags + deliveryBigBags;
       deliveryObligation = delDoc.rentCharge ?? 0;
-      const allDelPayments = await RentPaymentModel.find({ facilityId, deliveryId: delDoc.id }).lean();
+      const allDelPayments = paymentContext?.preloadedPayments
+        ? paymentContext.preloadedPayments.filter((p) => p.deliveryId === delDoc.id)
+        : await RentPaymentModel.find({ facilityId, deliveryId: delDoc.id }).lean();
       const delPaid = allDelPayments.reduce((s, p) => s + p.amountPaid, 0);
       deliveryPaid = Number(delPaid.toFixed(2));
       deliveryRemaining = Math.max(0, Number(((delDoc.rentCharge ?? 0) - delPaid).toFixed(2)));
@@ -81,8 +87,12 @@ export async function resolveReceiptDeliveryInfo(
     }
   } else if (paymentContext?.grnId && paymentContext?.paymentId) {
     const [challanDocs, payments] = await Promise.all([
-      DeliveryChallanModel.find({ facilityId, grnId: paymentContext.grnId, status: 'ISSUED' }).lean(),
-      RentPaymentModel.find({ facilityId, grnId: paymentContext.grnId }).lean(),
+      paymentContext.preloadedChallans
+        ? Promise.resolve(paymentContext.preloadedChallans)
+        : DeliveryChallanModel.find({ facilityId, grnId: paymentContext.grnId, status: 'ISSUED' }).lean(),
+      paymentContext.preloadedPayments
+        ? Promise.resolve(paymentContext.preloadedPayments)
+        : RentPaymentModel.find({ facilityId, grnId: paymentContext.grnId }).lean(),
     ]);
 
     const hasRepack = challanDocs.some((c) => isRepackFamilyBillId(c.id));

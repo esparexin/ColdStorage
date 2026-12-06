@@ -1,5 +1,7 @@
 import type { FilterQuery } from 'mongoose';
 import {
+  resolveTotalRentObligation,
+  type RentObligationInput,
   type StorageOccupancyFilter,
   type StorageOccupancyReport,
   type StorageOccupancyReportItem,
@@ -11,10 +13,10 @@ import { computeRentBalance } from './rent-balance.js';
 import { computeFirstSeasonHamali } from './hamali-resolution.js';
 import { rentRepository } from '../rent/rent.repository.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
-import { getGrnMovementHistory } from './grn-movement-history.js';
+import { getGrnMovementHistoriesBatch } from './grn-movement-history.js';
 import {
-  calculateGrnMonthlyOccupancyRent,
-  calculateGrnSeasonalOccupancyRent,
+  computeMonthlyOccupancyFromHistory,
+  computeSeasonalOccupancyFromHistory,
 } from './occupancy-rent.js';
 
 export async function generateStorageOccupancyReport(
@@ -40,34 +42,46 @@ export async function generateStorageOccupancyReport(
 
   const grns = await GrnModel.find(grnQuery).sort({ date: 1, grnNumber: 1 }).lean<GrnDoc[]>().exec();
 
-  // One grouped aggregate for every GRN in the report instead of one per GRN.
-  // The report is scoped by facility and by the matched GRN ids, so a single
-  // $match/$group returns exactly the totals the loop was computing one at a time.
   const totalPaidByGrn = new Map<string, number>();
-  if (grns.length > 0) {
-    const paidAgg = await RentPaymentModel.aggregate([
-      { $match: { facilityId, grnId: { $in: grns.map((g) => g.id) } } },
-      { $group: { _id: '$grnId', total: { $sum: '$amountPaid' } } },
-    ]);
-    for (const row of paidAgg) {
-      totalPaidByGrn.set(row._id as string, row.total as number);
-    }
-  }
+  const commodityMap = new Map<string, { id: string; isHamaliApplicable?: boolean; hamaliRate?: number | null }>();
+  let historyMap = new Map<string, Awaited<ReturnType<typeof getGrnMovementHistoriesBatch>> extends Map<string, infer V> ? V : never>();
+  let outwardInfoMap = new Map<string, Awaited<ReturnType<typeof rentRepository.getOutwardRentInfoByGrnIdsGrouped>> extends Map<string, infer V> ? V : never>();
+  let extensionTotalMap = new Map<string, number>();
 
-  const commodityIds = Array.from(new Set(grns.map((g) => g.commodityId)));
-  const commodityDocs = await CommodityModel.find({ id: { $in: commodityIds } }).lean().exec();
-  const commodityMap = new Map(commodityDocs.map((c) => [c.id, c]));
+  if (grns.length > 0) {
+    const grnIds = grns.map((g) => g.id);
+    const commodityIds = Array.from(new Set(grns.map((g) => g.commodityId)));
+    const [paidAgg, commodityDocs, batchedHistory, batchedOutward, batchedExtTotals] = await Promise.all([
+      RentPaymentModel.aggregate([
+        { $match: { facilityId, grnId: { $in: grnIds } } },
+        { $group: { _id: '$grnId', total: { $sum: '$amountPaid' } } },
+      ]),
+      CommodityModel.find({ id: { $in: commodityIds } }).lean().exec(),
+      getGrnMovementHistoriesBatch(facilityId, grns),
+      rentRepository.getOutwardRentInfoByGrnIdsGrouped(facilityId, grnIds),
+      rentExtensionRepository.getExtensionTotalsByGrnIds(facilityId, grnIds),
+    ]);
+    for (const row of paidAgg) totalPaidByGrn.set(row._id as string, row.total as number);
+    for (const c of commodityDocs) commodityMap.set(c.id, c);
+    historyMap = batchedHistory;
+    outwardInfoMap = batchedOutward;
+    extensionTotalMap = batchedExtTotals;
+  }
 
   const reportItems: StorageOccupancyReportItem[] = [];
 
   for (const grn of grns) {
-    const [history, monthlySummary, seasonalSummary] = await Promise.all([
-      getGrnMovementHistory(facilityId, grn.id),
-      calculateGrnMonthlyOccupancyRent(facilityId, grn.id),
-      calculateGrnSeasonalOccupancyRent(facilityId, grn.id),
-    ]);
-
+    const history = historyMap.get(grn.id);
     if (!history) continue;
+
+    const monthlySummary =
+      view === 'monthly' || (view === 'movement' && grn.rentType !== 'Seasonal')
+        ? computeMonthlyOccupancyFromHistory(grn, history)
+        : null;
+    const seasonalSummary =
+      view === 'seasonal' || view === 'movement'
+        ? computeSeasonalOccupancyFromHistory(grn, history)
+        : null;
 
     const totalPaid = totalPaidByGrn.get(grn.id) ?? 0;
     const hamaliShare = computeFirstSeasonHamali(
@@ -76,23 +90,18 @@ export async function generateStorageOccupancyReport(
       grn.hamaliRate,
       grn.hamaliAmount,
     );
-    // Routed through the rent-obligation SSOT (W2). This report previously used
-    // the bare stored rentAmount, so every GRN whose rent is carried on its
-    // outward challans was reported as owing nothing - production GRN 0015 is
-    // that shape, and the audit showed a 0 obligation against 422250 collected.
-    const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id);
-    const totalDue = await rentExtensionRepository.resolveTotalDue(
-      facilityId,
-      {
-        id: grn.id,
-        rentAmount: grn.rentAmount,
-        rentType: grn.rentType,
-        outwardRentCharges: outwardInfo.total,
-        transferCharges: outwardInfo.transferTotal,
-        repackCharges: outwardInfo.repackTotal,
-        hamaliShare,
-      },
-    );
+    const outwardInfo = outwardInfoMap.get(grn.id);
+    const totalDue = resolveTotalRentObligation({
+      rentType: grn.rentType as RentObligationInput['rentType'],
+      rentAmount: grn.rentAmount,
+      outwardRentCharges: outwardInfo?.total ?? 0,
+      transferCharges: outwardInfo?.transferTotal ?? 0,
+      sortCharges: outwardInfo?.sortTotal ?? 0,
+      mergeCharges: outwardInfo?.mergeTotal ?? 0,
+      repackCharges: outwardInfo?.repackTotal ?? 0,
+      hamaliShare,
+      extensionAmounts: [extensionTotalMap.get(grn.id) ?? 0],
+    });
     const rentBalance = computeRentBalance(totalDue, totalPaid);
 
     if (view === 'monthly' && monthlySummary) {

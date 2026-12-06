@@ -33,28 +33,23 @@ export function toBalance(small: number, big: number): LedgerBalance {
 
 export const EMPTY: LedgerBalance = { smallBags: 0, bigBags: 0, total: 0 };
 
-/** Available stock for one GRN. `session` enables reading uncommitted balance inside transactions. */
-export async function readLedgerBalance(
-  facilityId: string,
-  grnId: string,
+const SIGNED_SUM_STAGE = { small: { $sum: ledgerSignedComposition.small }, big: { $sum: ledgerSignedComposition.big } };
+
+async function runBalanceAgg(
+  match: Record<string, unknown>,
   session?: mongoose.ClientSession,
-): Promise<LedgerBalance> {
+): Promise<RawCompositionTotals | undefined> {
   const agg = await InventoryTransactionModel.aggregate<RawCompositionTotals>(
-    [
-      { $match: { facilityId, grnId } },
-      {
-        $group: {
-          _id: null,
-          small: { $sum: ledgerSignedComposition.small },
-          big: { $sum: ledgerSignedComposition.big },
-        },
-      },
-    ],
+    [{ $match: match }, { $group: { _id: null, ...SIGNED_SUM_STAGE } }],
     session ? { session } : {},
   );
+  return agg[0];
+}
 
-  if (!agg[0]) return EMPTY;
-  return toBalance(Number(agg[0].small ?? 0), Number(agg[0].big ?? 0));
+/** Available stock for one GRN. `session` enables reading uncommitted balance inside transactions. */
+export async function readLedgerBalance(facilityId: string, grnId: string, session?: mongoose.ClientSession): Promise<LedgerBalance> {
+  const row = await runBalanceAgg({ facilityId, grnId }, session);
+  return row ? toBalance(Number(row.small ?? 0), Number(row.big ?? 0)) : EMPTY;
 }
 
 export type LedgerGroupBy = 'commodityId' | 'chamber';
@@ -66,23 +61,10 @@ export async function readLedgerGrouped(
   session?: mongoose.ClientSession,
 ): Promise<GroupedLedgerBalance[]> {
   const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>(
-    [
-      { $match: { facilityId } },
-      {
-        $group: {
-          _id: `$${groupBy}`,
-          small: { $sum: ledgerSignedComposition.small },
-          big: { $sum: ledgerSignedComposition.big },
-        },
-      },
-    ],
+    [{ $match: { facilityId } }, { $group: { _id: `$${groupBy}`, ...SIGNED_SUM_STAGE } }],
     session ? { session } : {},
   );
-
-  return agg.map((row) => ({
-    key: String(row._id),
-    ...toBalance(Number(row.small ?? 0), Number(row.big ?? 0)),
-  }));
+  return agg.map((row) => ({ key: String(row._id), ...toBalance(Number(row.small ?? 0), Number(row.big ?? 0)) }));
 }
 
 /** Stock rolled up by a commodity/chamber pair. */
@@ -122,84 +104,65 @@ export async function readLedgerGroupedPairs(
 }
 
 /** Net delivered bags for one GRN (outward deliveries). */
-export async function readLedgerNetDelivered(
-  facilityId: string,
-  grnId: string,
+export async function readLedgerNetDelivered(facilityId: string, grnId: string, session?: mongoose.ClientSession): Promise<LedgerBalance> {
+  const row = await runBalanceAgg({ facilityId, grnId, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: /^mov-/ } }, session);
+  return row ? toBalance(Math.abs(Number(row.small ?? 0)), Math.abs(Number(row.big ?? 0))) : EMPTY;
+}
+
+async function runGrnMapAgg(
+  match: Record<string, unknown>,
+  mapFn: (small: number, big: number) => LedgerBalance,
   session?: mongoose.ClientSession,
-): Promise<LedgerBalance> {
-  const agg = await InventoryTransactionModel.aggregate<RawCompositionTotals>(
-    [
-      {
-        $match: {
-          facilityId,
-          grnId,
-          transactionType: 'OUTWARD_DELIVERY',
-          referenceId: { $not: /^mov-/ },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          small: { $sum: ledgerSignedComposition.small },
-          big: { $sum: ledgerSignedComposition.big },
-        },
-      },
-    ],
+): Promise<Map<string, LedgerBalance>> {
+  const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>(
+    [{ $match: match }, { $group: { _id: '$grnId', ...SIGNED_SUM_STAGE } }],
     session ? { session } : {},
   );
-
-  if (!agg[0]) return EMPTY;
-  const small = Number(agg[0].small ?? 0);
-  const big = Number(agg[0].big ?? 0);
-  return toBalance(Math.abs(small), Math.abs(big));
+  return new Map(agg.map((r) => [String(r._id), mapFn(Number(r.small ?? 0), Number(r.big ?? 0))]));
 }
 
 /** Net delivered bags for many GRNs in one batch aggregation for list views. */
-export async function readLedgerNetDeliveredMany(
-  facilityId: string,
-  grnIds: string[],
-  session?: mongoose.ClientSession,
-): Promise<Map<string, LedgerBalance>> {
+export async function readLedgerNetDeliveredMany(facilityId: string, grnIds: string[], session?: mongoose.ClientSession): Promise<Map<string, LedgerBalance>> {
   if (grnIds.length === 0) return new Map();
-
-  const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>(
-    [
-      {
-        $match: {
-          facilityId,
-          grnId: { $in: grnIds },
-          transactionType: 'OUTWARD_DELIVERY',
-          referenceId: { $not: /^mov-/ },
-        },
-      },
-      {
-        $group: {
-          _id: '$grnId',
-          small: { $sum: ledgerSignedComposition.small },
-          big: { $sum: ledgerSignedComposition.big },
-        },
-      },
-    ],
-    session ? { session } : {},
-  );
-
-  return new Map(
-    agg.map((row) => [
-      String(row._id),
-      toBalance(Math.abs(Number(row.small ?? 0)), Math.abs(Number(row.big ?? 0))),
-    ]),
+  return runGrnMapAgg(
+    { facilityId, grnId: { $in: grnIds }, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: /^mov-/ } },
+    (s, b) => toBalance(Math.abs(s), Math.abs(b)),
+    session,
   );
 }
 
 /** Current ledger stock balance for many GRNs in one aggregation. */
-export async function readLedgerBalanceMany(
+export async function readLedgerBalanceMany(facilityId: string, grnIds: string[], session?: mongoose.ClientSession): Promise<Map<string, LedgerBalance>> {
+  if (grnIds.length === 0) return new Map();
+  return runGrnMapAgg(
+    { facilityId, grnId: { $in: grnIds } },
+    (s, b) => toBalance(Math.max(0, s), Math.max(0, b)),
+    session,
+  );
+}
+
+/** Combined stock balance + net delivered snapshots for multiple GRNs in one aggregation pass. */
+export interface LedgerStockSnapshot {
+  balance: LedgerBalance;
+  netDelivered: LedgerBalance;
+}
+
+const OUTWARD_MATCH_EXPR = {
+  $and: [
+    { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
+    { $not: [{ $regexMatch: { input: { $ifNull: ['$referenceId', ''] }, regex: '^mov-' } }] },
+  ],
+};
+
+export async function readLedgerStockSnapshotsMany(
   facilityId: string,
   grnIds: string[],
   session?: mongoose.ClientSession,
-): Promise<Map<string, LedgerBalance>> {
+): Promise<Map<string, LedgerStockSnapshot>> {
   if (grnIds.length === 0) return new Map();
-
-  const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>(
+  const agg = await InventoryTransactionModel.aggregate<{
+    _id: string; small: number; big: number; deliveredSmall: number; deliveredBig: number;
+  }>(
     [
       { $match: { facilityId, grnId: { $in: grnIds } } },
       {
@@ -207,40 +170,26 @@ export async function readLedgerBalanceMany(
           _id: '$grnId',
           small: { $sum: ledgerSignedComposition.small },
           big: { $sum: ledgerSignedComposition.big },
+          deliveredSmall: { $sum: { $cond: [OUTWARD_MATCH_EXPR, ledgerSignedComposition.small, 0] } },
+          deliveredBig: { $sum: { $cond: [OUTWARD_MATCH_EXPR, ledgerSignedComposition.big, 0] } },
         },
       },
     ],
     session ? { session } : {},
   );
-
   return new Map(
     agg.map((row) => [
       String(row._id),
-      toBalance(Math.max(0, Number(row.small ?? 0)), Math.max(0, Number(row.big ?? 0))),
+      {
+        balance: toBalance(Math.max(0, Number(row.small ?? 0)), Math.max(0, Number(row.big ?? 0))),
+        netDelivered: toBalance(Math.abs(Number(row.deliveredSmall ?? 0)), Math.abs(Number(row.deliveredBig ?? 0))),
+      },
     ]),
   );
 }
 
 /** The inward leg alone: what the GRN put into the chamber, per bag type. */
-export async function readLedgerInward(
-  facilityId: string,
-  grnId: string,
-  session?: mongoose.ClientSession,
-): Promise<LedgerBalance> {
-  const agg = await InventoryTransactionModel.aggregate<RawCompositionTotals>(
-    [
-      { $match: { facilityId, grnId, transactionType: 'INWARD_PUTAWAY' } },
-      {
-        $group: {
-          _id: null,
-          small: { $sum: ledgerSignedComposition.small },
-          big: { $sum: ledgerSignedComposition.big },
-        },
-      },
-    ],
-    session ? { session } : {},
-  );
-
-  if (!agg[0]) return EMPTY;
-  return toBalance(Number(agg[0].small ?? 0), Number(agg[0].big ?? 0));
+export async function readLedgerInward(facilityId: string, grnId: string, session?: mongoose.ClientSession): Promise<LedgerBalance> {
+  const row = await runBalanceAgg({ facilityId, grnId, transactionType: 'INWARD_PUTAWAY' }, session);
+  return row ? toBalance(Number(row.small ?? 0), Number(row.big ?? 0)) : EMPTY;
 }

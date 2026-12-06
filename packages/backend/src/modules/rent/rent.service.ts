@@ -6,16 +6,14 @@ import {
   type RentType,
 } from '@cold-storage/contracts';
 import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
-import {
-  readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered, readLedgerNetDeliveredMany,
-} from '../inventory/ledger-balance.js';
+import { readLedgerStockSnapshotsMany } from '../inventory/ledger-balance.js';
 import { calculateGrnMonthlyOccupancyRent, calculateGrnSeasonalOccupancyRent } from '../common/occupancy-rent.js';
 import { generateStorageOccupancyReport } from '../common/storage-audit-report.js';
 import { renderRentReceiptTemplate } from '../documents/templates/rent-receipt.template.js';
 import { getFacilitySubHeader, getVerifiedOrganization } from '../documents/document-headers.helper.js';
 import { executeRecordPayment } from './handlers/record-payment.handler.js';
 import { rentExtensionRepository } from './rent-extension.repository.js';
-import { rentRepository } from './rent.repository.js';
+import { rentRepository, summarizeOutwardRentFromChallans } from './rent.repository.js';
 import { buildRentSummary } from './rent-summary.helper.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
@@ -24,7 +22,7 @@ import {
   formatReceiptComposition, resolveReceiptBillingCycle, resolveReceiptOperationInfo,
 } from './handlers/rent-receipt-format.helper.js';
 import { computeFirstSeasonHamali } from '../common/hamali-resolution.js';
-import { findDeliveryBillsForGrns } from './delivery-bills.helper.js';
+import { deriveDeliveryBillsFromChallans } from './delivery-bills.helper.js';
 
 export class RentService {
   /**
@@ -54,36 +52,41 @@ export class RentService {
     return grn;
   }
 
-  /**
-   * Derives current rent summary, remaining balance, and payment history for a GRN.
-   */
-  public async getRentSummary(facilityId: string, identifier: string): Promise<RentSummaryDto> {
-    const grn = await this.resolveGrn(facilityId, identifier);
-    const [payments, netDelivered, balance, extensions, outwardInfo] = await Promise.all([
+  private async buildRentSummaryWithContext(facilityId: string, grn: GrnDoc) {
+    const [payments, snapshotMap, extensions, challansByGrn, commodity] = await Promise.all([
       rentRepository.findPaymentsByGrnId(facilityId, grn.id),
-      readLedgerNetDelivered(facilityId, grn.id),
-      readLedgerBalance(facilityId, grn.id),
+      readLedgerStockSnapshotsMany(facilityId, [grn.id]),
       rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id),
-      rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id),
+      rentRepository.findIssuedChallansByGrnIdsGrouped(facilityId, [grn.id]),
+      CommodityModel.findOne({ id: grn.commodityId }).lean().exec(),
     ]);
-    const delivered = netDelivered?.total ?? 0;
-    const remaining = balance?.total ?? Math.max(0, grn.bags - delivered);
-    const commodity = await CommodityModel.findOne({ id: grn.commodityId }).lean().exec();
+    const challans = challansByGrn.get(grn.id) ?? [];
+    const outwardInfo = summarizeOutwardRentFromChallans(challans);
+    const snap = snapshotMap.get(grn.id);
+    const delivered = snap?.netDelivered.total ?? 0;
+    const remaining = snap?.balance.total ?? Math.max(0, grn.bags - delivered);
     const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
     const priorObl = (grn.rentAmount ?? 0) > 0 ? (grn.rentAmount ?? 0) + hamaliShare : 0;
-    const delBillsMap = await findDeliveryBillsForGrns(facilityId, [grn.id], new Map([[grn.id, payments]]), new Map([[grn.id, priorObl]]));
+    const delBillsMap = deriveDeliveryBillsFromChallans([grn.id], challansByGrn, new Map([[grn.id, payments]]), new Map([[grn.id, priorObl]]));
     const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
     const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
     const rateDoc = hasNoAgreedRates
       ? await CommodityRateModel.findOne({ commodityId: grn.commodityId, rentType: ctrlType, isActive: true }).lean().exec()
       : null;
     const effectiveHamali = grn.hamaliRate ?? (commodity?.isHamaliApplicable ? commodity.hamaliRate : null) ?? null;
-    return buildRentSummary(
+    const summary = buildRentSummary(
       grn, payments, extensions, delivered, remaining,
       outwardInfo.total, hamaliShare, outwardInfo.earliestCreatedAt,
       { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
       delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal,
     );
+    return { summary, payments, challans };
+  }
+
+  /** Derives current rent summary, remaining balance, and payment history for a GRN. */
+  public async getRentSummary(facilityId: string, identifier: string): Promise<RentSummaryDto> {
+    const grn = await this.resolveGrn(facilityId, identifier);
+    return (await this.buildRentSummaryWithContext(facilityId, grn)).summary;
   }
 
   /**
@@ -99,22 +102,13 @@ export class RentService {
     const grnIds = grns.map((g) => g.id);
     if (grnIds.length === 0) return [];
     const scoped = onlyGrnIds !== undefined;
-
-    const [paymentsByGrn, deliveredMap, balanceMap, extensionsByGrn, outwardRentMap] = await Promise.all([
-      scoped
-        ? rentRepository.findPaymentsByGrnIdsGrouped(facilityId, grnIds)
-        : rentRepository.findPaymentsByFacilityGrouped(facilityId),
-      readLedgerNetDeliveredMany(facilityId, grnIds),
-      readLedgerBalanceMany(facilityId, grnIds),
-      scoped
-        ? rentExtensionRepository.findExtensionsByGrnIdsGrouped(facilityId, grnIds)
-        : rentExtensionRepository.findExtensionsByFacilityGrouped(facilityId),
-      scoped
-        ? rentRepository.getOutwardRentInfoByGrnIdsGrouped(facilityId, grnIds)
-        : rentRepository.getOutwardRentInfoByFacilityGrouped(facilityId),
-    ]);
     const commodityIds = Array.from(new Set(grns.map((g) => g.commodityId)));
-    const [commodityDocs, rateDocs] = await Promise.all([
+
+    const [paymentsByGrn, snapshotMap, extensionsByGrn, challansByGrn, commodityDocs, rateDocs] = await Promise.all([
+      scoped ? rentRepository.findPaymentsByGrnIdsGrouped(facilityId, grnIds) : rentRepository.findPaymentsByFacilityGrouped(facilityId),
+      readLedgerStockSnapshotsMany(facilityId, grnIds),
+      scoped ? rentExtensionRepository.findExtensionsByGrnIdsGrouped(facilityId, grnIds) : rentExtensionRepository.findExtensionsByFacilityGrouped(facilityId),
+      rentRepository.findIssuedChallansByGrnIdsGrouped(facilityId, scoped ? grnIds : undefined),
       CommodityModel.find({ id: { $in: commodityIds } }).lean().exec(),
       CommodityRateModel.find({ commodityId: { $in: commodityIds }, isActive: true }).lean().exec(),
     ]);
@@ -124,26 +118,25 @@ export class RentService {
       const h = computeFirstSeasonHamali(g.bags, commodityMap.get(g.commodityId) ?? null, g.hamaliRate, g.hamaliAmount);
       return [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) + h : 0];
     }));
-    const delBillsMap = await findDeliveryBillsForGrns(facilityId, grnIds, paymentsByGrn, priorMap);
+    const delBillsMap = deriveDeliveryBillsFromChallans(grnIds, challansByGrn, paymentsByGrn, priorMap);
 
     return grns.map((grn) => {
-      const delivered = deliveredMap.get(grn.id)?.total ?? 0;
-      const remaining = balanceMap.get(grn.id)?.total ?? Math.max(0, grn.bags - delivered);
+      const snap = snapshotMap.get(grn.id);
+      const delivered = snap?.netDelivered.total ?? 0;
+      const remaining = snap?.balance.total ?? Math.max(0, grn.bags - delivered);
       const extensions = extensionsByGrn.get(grn.id) ?? [];
       const comm = commodityMap.get(grn.commodityId);
-      const hamaliShare = computeFirstSeasonHamali(
-        grn.bags, comm ?? null, grn.hamaliRate, grn.hamaliAmount,
-      );
-      const outwardInfo = outwardRentMap.get(grn.id);
+      const hamaliShare = computeFirstSeasonHamali(grn.bags, comm ?? null, grn.hamaliRate, grn.hamaliAmount);
+      const outwardInfo = summarizeOutwardRentFromChallans(challansByGrn.get(grn.id) ?? []);
       const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
       const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
       const rateDoc = hasNoAgreedRates ? rateMap.get(`${grn.commodityId}:${ctrlType}`) ?? null : null;
       const effectiveHamali = grn.hamaliRate ?? (comm?.isHamaliApplicable ? comm.hamaliRate : null) ?? null;
       return buildRentSummary(
         grn, paymentsByGrn.get(grn.id) ?? [], extensions, delivered, remaining,
-        outwardInfo?.total ?? 0, hamaliShare, outwardInfo?.earliestCreatedAt ?? null,
+        outwardInfo.total, hamaliShare, outwardInfo.earliestCreatedAt,
         { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
-        delBillsMap.get(grn.id) ?? [], outwardInfo?.repackTotal ?? 0, outwardInfo?.transferTotal ?? 0, outwardInfo?.sortTotal ?? 0, outwardInfo?.mergeTotal ?? 0,
+        delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal,
       );
     });
   }
@@ -178,18 +171,16 @@ export class RentService {
       throw new Error(`GRN '${payment.grnId}' not found for receipt '${receiptNumber}'`);
     }
 
-    const summary = await this.getRentSummary(facilityId, grn.id);
-
-    const [netDelivered, organization, facility, delInfo] = await Promise.all([
-      readLedgerNetDelivered(facilityId, grn.id),
+    const [{ summary, payments: grnPayments, challans: grnChallans }, organization, facility] = await Promise.all([
+      this.buildRentSummaryWithContext(facilityId, grn),
       getVerifiedOrganization(),
       getFacilitySubHeader(facilityId),
-      resolveReceiptDeliveryInfo(
-        facilityId, payment.deliveryId, payment.challanNumber, payment.gpNumber,
-        { paymentId: payment.id, grnId: grn.id },
-      ),
     ]);
-    const netDeliveredBags = netDelivered.total;
+    const delInfo = await resolveReceiptDeliveryInfo(
+      facilityId, payment.deliveryId, payment.challanNumber, payment.gpNumber,
+      { paymentId: payment.id, grnId: grn.id, preloadedChallans: grnChallans, preloadedPayments: grnPayments },
+    );
+    const netDeliveredBags = summary.deliveredBags ?? 0;
     const remainingBags = summary.remainingBags ?? Math.max(0, grn.bags - netDeliveredBags);
     const previousPaidAmount = Math.max(0, summary.totalPaid - payment.amountPaid);
     const billingCyclePeriod = resolveReceiptBillingCycle(

@@ -1,26 +1,15 @@
 import type { ClientSession } from 'mongoose';
-import { CHALLAN_ID_REGEX_PATTERNS, type RentPayment } from '@cold-storage/contracts';
-import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
+import { CHALLAN_ID_REGEX_PATTERNS, classifyChallanBillKind, type RentPayment } from '@cold-storage/contracts';
+import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/rent-payment.model.js';
 
 export function toPaymentEntity(doc: RentPaymentDoc): RentPayment {
   return {
-    id: doc.id,
-    facilityId: doc.facilityId,
-    grnId: doc.grnId,
-    grnNumber: doc.grnNumber,
-    customerId: doc.customerId ?? null,
-    customerName: doc.customerName ?? null,
-    deliveryId: doc.deliveryId ?? null,
-    challanNumber: doc.challanNumber ?? null,
-    gpNumber: doc.gpNumber ?? null,
-    receiptNumber: doc.receiptNumber,
-    amountPaid: doc.amountPaid,
-    paymentMode: doc.paymentMode,
-    paymentDate: doc.paymentDate,
-    notes: doc.notes ?? null,
-    createdBy: doc.createdBy,
-    createdAt: doc.createdAt,
+    id: doc.id, facilityId: doc.facilityId, grnId: doc.grnId, grnNumber: doc.grnNumber,
+    customerId: doc.customerId ?? null, customerName: doc.customerName ?? null,
+    deliveryId: doc.deliveryId ?? null, challanNumber: doc.challanNumber ?? null, gpNumber: doc.gpNumber ?? null,
+    receiptNumber: doc.receiptNumber, amountPaid: doc.amountPaid, paymentMode: doc.paymentMode,
+    paymentDate: doc.paymentDate, notes: doc.notes ?? null, createdBy: doc.createdBy, createdAt: doc.createdAt,
   };
 }
 
@@ -80,6 +69,34 @@ function toOutwardRentInfo(doc?: {
   };
 }
 
+export function summarizeOutwardRentFromChallans(challans: readonly DeliveryChallanDoc[]): OutwardRentInfo {
+  const info = toOutwardRentInfo();
+  for (const c of challans) {
+    const charge = c.rentCharge ?? 0;
+    const kind = classifyChallanBillKind(c.id);
+    if (kind === 'REPACK_LABOR' || kind === 'REPACK_OLD_BAGS') info.repackTotal += charge;
+    else if (kind === 'TRANSFER') info.transferTotal += charge;
+    else if (kind === 'SORTING') info.sortTotal += charge;
+    else if (kind === 'MERGE') info.mergeTotal += charge;
+    else info.total += charge;
+    if (charge > 0 && c.createdAt) {
+      const created = new Date(c.createdAt);
+      if (!info.earliestCreatedAt || created < info.earliestCreatedAt) info.earliestCreatedAt = created;
+    }
+  }
+  return info;
+}
+
+function groupByGrnId<T extends { grnId: string }>(docs: readonly T[]): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const doc of docs) {
+    const existing = grouped.get(doc.grnId);
+    if (existing) existing.push(doc);
+    else grouped.set(doc.grnId, [doc]);
+  }
+  return grouped;
+}
+
 export class RentRepository {
   public async findPaymentsByGrnId(
     facilityId: string,
@@ -101,13 +118,24 @@ export class RentRepository {
       .sort({ paymentDate: -1, _id: -1 })
       .lean<RentPaymentDoc[]>()
       .exec();
-    const grouped = new Map<string, RentPaymentDoc[]>();
-    for (const doc of docs) {
-      const existing = grouped.get(doc.grnId);
-      if (existing) existing.push(doc);
-      else grouped.set(doc.grnId, [doc]);
-    }
-    return grouped;
+    return groupByGrnId(docs);
+  }
+
+  /** Issued delivery challans grouped by GRN in a single sorted scan (optionally scoped to grnIds). */
+  public async findIssuedChallansByGrnIdsGrouped(
+    facilityId: string,
+    grnIds?: string[],
+    session?: ClientSession,
+  ): Promise<Map<string, DeliveryChallanDoc[]>> {
+    if (grnIds && grnIds.length === 0) return new Map();
+    const filter = grnIds
+      ? { facilityId, status: 'ISSUED', grnId: { $in: grnIds } }
+      : { facilityId, status: 'ISSUED' };
+    const docs = await DeliveryChallanModel.find(filter, null, { session, lean: true })
+      .sort({ date: 1, createdAt: 1 })
+      .lean<DeliveryChallanDoc[]>()
+      .exec();
+    return groupByGrnId(docs);
   }
 
   /** Outward rent charges and earliest creation date for a specific set of GRNs. */
@@ -133,14 +161,7 @@ export class RentRepository {
       .sort({ paymentDate: -1, _id: -1 })
       .lean<RentPaymentDoc[]>()
       .exec();
-
-    const grouped = new Map<string, RentPaymentDoc[]>();
-    for (const doc of docs) {
-      const existing = grouped.get(doc.grnId);
-      if (existing) existing.push(doc);
-      else grouped.set(doc.grnId, [doc]);
-    }
-    return grouped;
+    return groupByGrnId(docs);
   }
 
   public async getTotalPaidForGrn(
