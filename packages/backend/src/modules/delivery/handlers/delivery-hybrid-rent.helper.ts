@@ -5,6 +5,7 @@ import {
   calculateOutwardSeasonalBreakdown,
   calculateRentAmount,
   deriveNetStorageRate,
+  resolveCompletedMonthlyPreRepackCycles,
   resolveSeasonalElapsedPeriods,
   validateSubscriptionRateAboveHamali,
   type RentType,
@@ -112,14 +113,22 @@ export async function computeHybridDeliveryRent(
   if (mRate <= 0) throw new Error('Hybrid monthly rate (monthlyBagPrice or bagPrice) is required');
   const mErr = validateSubscriptionRateAboveHamali(mRate, hRate, 'Hybrid monthly rate');
   if (mErr) throw new Error(mErr);
+  const monthlyStartIdx = resolveCompletedMonthlyPreRepackCycles(
+    grn.date,
+    outwardState?.repackMovementDate,
+    deliveryDate,
+  );
   const grossRent = calculateBoundaryMonthlySubscription({
     inwardDate: grn.date, deliveryDate, bagCategory: params.bagCategory,
     smallBags: 0, bigBags: 0, totalBags: withdrawnTotal,
     cycle0Rates: { small: mRate, big: mRate, single: mRate },
+    startCycleIndex: monthlyStartIdx, firstEligibleCycleIndex: monthlyStartIdx,
     hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive,
-    hamaliAlreadySettled: settled && outwardState?.generationMode !== 'GENERATE',
+    hamaliAlreadySettled: monthlyStartIdx > 0
+      ? settled
+      : settled && outwardState?.generationMode !== 'GENERATE',
   }).totalRent;
-  const expectedRentCharge = outwardState
+  const expectedRentCharge = monthlyStartIdx === 0 && outwardState
     ? deductImmediateRepackMonthlyCredit({ grossRent, withdrawnTotal, outwardState, effectiveHamaliRate: hRate })
     : grossRent;
   return { expectedRentCharge, effectiveRates: { small: mRate, big: mRate }, hamaliIncludedInExpectedRent: isInclusive && expectedRentCharge > 0 };

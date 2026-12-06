@@ -119,4 +119,26 @@ describe('deriveCreateDeliveryFormState — Phase 2E.1 Repack Hamali parity', ()
     expect(partial.outwardRent).toBe(95);
     expect(partial.inwardHamaliAlreadySettled).toBe(true);
   });
+
+  it('skips completed Apr & May cycles settled prior to June repack on Monthly out-of-month outward', () => {
+    const grn = makeGrn({
+      date: new Date('2026-04-01'),
+      rentType: 'Monthly',
+      smallBagPrice: 30,
+      bigBagPrice: 30,
+      hamaliRate: 10,
+      activeHamaliRate: 10,
+    });
+    const immediateJuneOnly = deriveCreateDeliveryFormState({
+      ...base,
+      selectedGrn: grn,
+      createDate: '2026-06-20',
+      hamaliRate: 10,
+      monthlyCommodityRates: { small: 30, big: 30 },
+      withdrawal: { smallBags: 135, bigBags: 0, availableSmall: 135, availableBig: 0, quantity: 0 },
+      deliveryBills: [makeBill({ date: new Date('2026-06-15'), totalBags: 135, smallBags: 135, bigBags: 0, billedHamaliRate: 10, billedHamaliBags: 135, billedHamaliAmount: 1350, rentCharge: 1350 })],
+    });
+    expect(immediateJuneOnly.outwardRent).toBe(2700);
+    expect(immediateJuneOnly.inwardHamaliAlreadySettled).toBe(true);
+  });
 });

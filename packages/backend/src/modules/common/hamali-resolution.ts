@@ -97,10 +97,11 @@ export interface ActiveLifecycleOutwardHamaliState {
   billedHamaliRate: number;
   totalBilledHamaliBags: number;
   alreadyCreditedOutwardBags: number;
+  repackMovementDate?: Date | null;
 }
 
 function emptyOutwardState(): ActiveLifecycleOutwardHamaliState {
-  return { hasLifecycleContext: false, generationMode: null, billedHamaliAlreadySettled: false, billedHamaliRate: 0, totalBilledHamaliBags: 0, alreadyCreditedOutwardBags: 0 };
+  return { hasLifecycleContext: false, generationMode: null, billedHamaliAlreadySettled: false, billedHamaliRate: 0, totalBilledHamaliBags: 0, alreadyCreditedOutwardBags: 0, repackMovementDate: null };
 }
 
 export async function resolveActiveLifecycleOutwardHamaliState(params: {
@@ -140,12 +141,8 @@ export async function resolveActiveLifecycleOutwardHamaliState(params: {
 
   const generationMode = movementDoc?.hamaliGenerationMode ?? (hasImmediateBill ? 'GENERATE' : null);
   return {
-    hasLifecycleContext: true,
-    generationMode,
-    billedHamaliAlreadySettled: hasImmediateBill && generationMode === 'GENERATE',
-    billedHamaliRate,
-    totalBilledHamaliBags,
-    alreadyCreditedOutwardBags,
+    hasLifecycleContext: true, generationMode, billedHamaliAlreadySettled: hasImmediateBill && generationMode === 'GENERATE',
+    billedHamaliRate, totalBilledHamaliBags, alreadyCreditedOutwardBags, repackMovementDate: movementDoc?.movementDate ?? null,
   };
 }
 

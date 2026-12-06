@@ -25,6 +25,8 @@ export interface CalculateBoundaryMonthlyInput {
   cycle0Rates: { small: number; big: number; single?: number | null };
   monthlyRateDoc?: RateVersionSnapshot | null;
   startCycleIndex?: number;
+  /** Cycle index treated as first eligible for one-time Hamali (defaults to 0). */
+  firstEligibleCycleIndex?: number;
   hamaliRate?: number | null;
   isHamaliApplicable?: boolean;
   isRatesInclusiveOfHamali?: boolean;
@@ -40,6 +42,7 @@ export function calculateBoundaryMonthlySubscription(
   input: CalculateBoundaryMonthlyInput,
 ): { totalRent: number; cycles: MonthlySubscriptionCycleDetail[] } {
   const startIdx = input.startCycleIndex ?? 0;
+  const firstEligibleIdx = input.firstEligibleCycleIndex ?? 0;
   let boundaries: Array<Date | null>;
   if (input.inwardDate && input.deliveryDate) {
     const all = resolveMonthlyCycleBoundaryDates(input.inwardDate, input.deliveryDate);
@@ -62,7 +65,7 @@ export function calculateBoundaryMonthlySubscription(
   const hamaliEnabled = input.isHamaliApplicable ?? (typeof input.hamaliRate === 'number' && input.hamaliRate > 0);
   const cycles: MonthlySubscriptionCycleDetail[] = boundaries.map((boundaryDate, idx) => {
     const absIdx = startIdx + idx;
-    const isFirstEligible = !input.hamaliAlreadySettled && absIdx === 0;
+    const isFirstEligible = !input.hamaliAlreadySettled && absIdx === firstEligibleIdx;
     const resolved = absIdx > 0 && input.monthlyRateDoc && boundaryDate
       ? resolveCommodityRateAtDate(input.monthlyRateDoc, boundaryDate)
       : null;
@@ -91,4 +94,22 @@ export function calculateBoundaryMonthlySubscription(
 
   const totalRent = Number(cycles.reduce((sum, c) => sum + c.amount, 0).toFixed(2));
   return { totalRent, cycles };
+}
+
+/**
+ * Completed Monthly cycles prior to a physical repack movement on the same GRN.
+ * Excluded from post-repack outward billing because `del-rpk-old-` settles them on old bags.
+ */
+export function resolveCompletedMonthlyPreRepackCycles(
+  inwardDate: Date | string,
+  repackMovementDate?: Date | string | null,
+  deliveryDate?: Date | string | null,
+): number {
+  if (!repackMovementDate) return 0;
+  if (deliveryDate) {
+    const repDay = new Date(repackMovementDate).toISOString().slice(0, 10);
+    const delDay = new Date(deliveryDate).toISOString().slice(0, 10);
+    if (repDay > delDay) return 0;
+  }
+  return Math.max(0, calculateMonthlyElapsedCycles(inwardDate, repackMovementDate) - 1);
 }

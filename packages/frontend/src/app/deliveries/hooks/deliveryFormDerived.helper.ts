@@ -3,6 +3,7 @@ import {
   deriveHybridRateVisibility,
   isHybridBagCategory,
   isUnclassifiedCombinedPool,
+  resolveCompletedMonthlyPreRepackCycles,
   resolveEffectiveHamaliRate,
   resolveSeasonalElapsedPeriods,
   shouldEvaluateSeasonalBreakdown,
@@ -79,6 +80,10 @@ export function deriveCreateDeliveryFormState(params: {
   const activeMovId = selectedGrn?.activeMovementId ?? null;
   const activeBills = activeMovId ? (deliveryBills ?? []).filter((b) => b.movementId === activeMovId) : [];
   const hasImmediateRepackHamali = activeBills.some((b) => b.billScope === 'REPACK_NEW_BAGS');
+  const repackDate = activeMovId ? (activeBills[0]?.date ?? selectedGrn?.mergedAt ?? null) : null;
+  const monthlyStartCycleIndex = selectedGrn?.rentType === 'Monthly' && !isMonthlyTransitioned && activeMovId
+    ? resolveCompletedMonthlyPreRepackCycles(selectedGrn.date, repackDate, deliveryDateVal)
+    : 0;
   const activeHamali = activeMovId && (selectedGrn?.activeHamaliRate ?? 0) > 0
     ? Number(selectedGrn!.activeHamaliRate)
     : !activeMovId && selectedGrn?.hamaliAmount === 0
@@ -121,11 +126,12 @@ export function deriveCreateDeliveryFormState(params: {
     seasonalRateDoc: isHybrid ? undefined : commodityRateDocs?.seasonal,
     monthlyRateDoc: isHybrid ? undefined : commodityRateDocs?.monthly,
     hasSeasonalRates,
-    hamaliAlreadySettled: hasImmediateRepackHamali && isSeasonalScope,
+    hamaliAlreadySettled: hasImmediateRepackHamali && (isSeasonalScope || monthlyStartCycleIndex > 0),
+    monthlyStartCycleIndex,
   });
   const billedRepackBags = activeBills.filter((b) => b.billScope === 'REPACK_NEW_BAGS').reduce((s, b) => s + (b.billedHamaliBags ?? b.totalBags), 0);
   const creditedOutBags = activeBills.filter((b) => b.billScope === 'OUTWARD' && b.hamaliGenerationMode === 'GENERATE' && (b.billedHamaliAmount ?? 0) === 0).reduce((s, b) => s + b.totalBags, 0);
-  const monthlyCreditBags = hasImmediateRepackHamali && !isSeasonalScope
+  const monthlyCreditBags = hasImmediateRepackHamali && !isSeasonalScope && monthlyStartCycleIndex === 0
     ? Math.min(totalWithdrawingBags, Math.max(0, billedRepackBags - creditedOutBags))
     : 0;
   const outwardRent = monthlyCreditBags > 0 && activeHamali > 0

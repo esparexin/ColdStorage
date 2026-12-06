@@ -41,6 +41,7 @@ export interface ComputeOutwardRentParams {
   hasSeasonalRates?: boolean;
   isRatesInclusiveOfHamali?: boolean;
   hamaliAlreadySettled?: boolean;
+  monthlyStartCycleIndex?: number;
 }
 
 export function resolveOutwardBillableMonths(params: {
@@ -110,10 +111,12 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
 
     const months = resolveOutwardBillableMonths({ rentType, inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: params.rentMonths });
     if (rentType === 'Monthly') {
+      const mStart = params.monthlyStartCycleIndex ?? 0;
       return computeFrontendBoundaryMonthlyRent({
         inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: months,
         bagCategory, smallBags: 0, bigBags: 0, totalBags: qty,
         cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate, monthlyRateDoc: null,
+        startCycleIndex: mStart, firstEligibleCycleIndex: mStart,
         hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive, hamaliAlreadySettled: hamaliSettled,
       });
     }
@@ -180,10 +183,12 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
 
   const billableMonths = resolveOutwardBillableMonths({ rentType, inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: params.rentMonths });
   if (rentType === 'Monthly') {
+    const mStart = params.monthlyStartCycleIndex ?? 0;
     return computeFrontendBoundaryMonthlyRent({
       inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: billableMonths,
       bagType: 'S+B', smallBags: effectiveSmall, bigBags: effectiveBig, totalBags,
       cycle0Small: smallRate, cycle0Big: bigRate, monthlyRateDoc: params.monthlyRateDoc,
+      startCycleIndex: mStart, firstEligibleCycleIndex: mStart,
       hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive, hamaliAlreadySettled: hamaliSettled,
     });
   }

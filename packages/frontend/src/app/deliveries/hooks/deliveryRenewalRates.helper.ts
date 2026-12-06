@@ -48,6 +48,7 @@ export function computeFrontendBoundaryMonthlyRent(input: {
   cycle0Single?: number | null;
   monthlyRateDoc?: RateVersionSnapshot | null;
   startCycleIndex?: number;
+  firstEligibleCycleIndex?: number;
   hamaliRate?: number | null;
   isHamaliApplicable?: boolean;
   isRatesInclusiveOfHamali?: boolean;
@@ -65,6 +66,7 @@ export function computeFrontendBoundaryMonthlyRent(input: {
     cycle0Rates: { small: input.cycle0Small, big: input.cycle0Big, single: input.cycle0Single },
     monthlyRateDoc: input.monthlyRateDoc,
     startCycleIndex: input.startCycleIndex,
+    firstEligibleCycleIndex: input.firstEligibleCycleIndex,
     hamaliRate: input.hamaliRate,
     isHamaliApplicable: input.isHamaliApplicable,
     isRatesInclusiveOfHamali: input.isRatesInclusiveOfHamali,
