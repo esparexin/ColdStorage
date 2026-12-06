@@ -54,23 +54,16 @@ export class SessionRepository {
 
     await SessionModel.create(entity as unknown as Record<string, unknown>);
 
-    // Bound concurrent sessions: evict oldest beyond cap (prevents infinite accumulation).
-    const activeCount = await SessionModel.countDocuments({ userId, revokedAt: null }).exec();
-    if (activeCount > MAX_CONCURRENT_SESSIONS_PER_USER) {
-      const excess = activeCount - MAX_CONCURRENT_SESSIONS_PER_USER;
-      const oldest = await SessionModel.find({ userId, revokedAt: null })
-        .sort({ createdAt: 1 })
-        .limit(excess)
-        .select('_id')
-        .lean()
-        .exec();
-      const ids = oldest.map((d) => (d as unknown as { _id: unknown })._id);
-      if (ids.length > 0) {
-        await SessionModel.updateMany(
-          { _id: { $in: ids } },
-          { revokedAt: nowDate },
-        ).exec();
-      }
+    // Bound concurrent sessions directly without an extra countDocuments round-trip.
+    const excessDocs = await SessionModel.find({ userId, revokedAt: null })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(MAX_CONCURRENT_SESSIONS_PER_USER)
+      .select('_id')
+      .lean()
+      .exec();
+    if (excessDocs.length > 0) {
+      const ids = excessDocs.map((d) => (d as unknown as { _id: unknown })._id);
+      await SessionModel.updateMany({ _id: { $in: ids } }, { revokedAt: nowDate }).exec();
     }
 
     return entity;
@@ -131,6 +124,26 @@ export class SessionRepository {
       .lean()
       .exec();
     return doc ? (doc as unknown as SessionEntity) : null;
+  }
+
+  public async revokeActiveSession(
+    refreshToken: string,
+  ): Promise<{ wasActive: boolean; session: SessionEntity | null }> {
+    const hash = hashOpaqueToken(refreshToken);
+    const now = new Date();
+    const doc = await SessionModel.findOneAndUpdate(
+      { refreshTokenHash: hash, revokedAt: null },
+      { revokedAt: now },
+      { new: false },
+    )
+      .lean()
+      .exec();
+    if (!doc) return { wasActive: false, session: null };
+    const entity = doc as unknown as SessionEntity;
+    const isUnexpired =
+      new Date(entity.expiresAt) > now &&
+      (!entity.absoluteExpiresAt || new Date(entity.absoluteExpiresAt) > now);
+    return { wasActive: isUnexpired, session: entity };
   }
 
   public async revokeSession(refreshToken: string): Promise<boolean> {

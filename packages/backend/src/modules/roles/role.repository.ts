@@ -1,6 +1,12 @@
 import { RoleModel, type IRoleDocument } from '../../database/models/role.model.js';
 import type { PermissionKey } from '@cold-storage/contracts';
 
+export interface JoinedRoleSummary {
+  key: string;
+  permissions: PermissionKey[];
+  hasGlobalFacilityScope: boolean;
+}
+
 export interface RoleEntity {
   id: string;
   key: string;
@@ -40,6 +46,23 @@ function sanitizeId(raw: unknown): string {
 }
 
 export class RoleRepository {
+  public async findByIdOrKey(identifier: string): Promise<RoleEntity | null> {
+    const normId = sanitizeId(identifier);
+    const normKey = sanitizeKey(String(identifier).toUpperCase().trim());
+    const clauses: Array<Record<string, unknown>> = [];
+    if (normId) clauses.push({ id: { $eq: normId } });
+    if (normKey) clauses.push({ key: { $eq: normKey } });
+    if (clauses.length === 0) return null;
+
+    const filter = clauses.length === 1 ? clauses[0] : { $or: clauses };
+    const docs = await RoleModel.find(filter).limit(2).lean().exec();
+    if (docs.length === 0) return null;
+    // Preserve ID-first, key-second precedence cleanly without collection scans.
+    const exactId = normId ? docs.find((d) => (d as unknown as IRoleDocument).id === normId) : undefined;
+    const matched = exactId ?? (normKey ? docs.find((d) => (d as unknown as IRoleDocument).key === normKey) : undefined);
+    return matched ? toEntity(matched as unknown as IRoleDocument) : null;
+  }
+
   public async findById(id: string): Promise<RoleEntity | null> {
     const doc = await RoleModel.findOne({ id: { $eq: sanitizeId(id) } }).lean().exec();
     return doc ? toEntity(doc as unknown as IRoleDocument) : null;
