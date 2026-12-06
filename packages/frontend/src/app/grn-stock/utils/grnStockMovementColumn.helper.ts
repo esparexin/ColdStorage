@@ -1,4 +1,16 @@
-import { formatDisplayBagType, type Grn } from '@cold-storage/contracts';
+import { formatDisplayBagType, type Grn, type GrnStatus } from '@cold-storage/contracts';
+import { getGrnRowActionState } from '../../grns/components/grnRowActions.helper';
+
+export function resolveGrnStockStatus(row: { status: GrnStatus; bags: number; closingBags?: number | null }): GrnStatus {
+  if (row.status === 'CLOSED') return 'CLOSED';
+  return (row.closingBags ?? row.bags) <= 0 ? 'CLOSED' : 'OPEN';
+}
+
+export function canShowGrnStockMerge(row: Grn, canMerge?: boolean): boolean {
+  if (!canMerge) return false;
+  const { isClosed, hasRemainingStock, isLoanHold } = getGrnRowActionState(row, null);
+  return !isClosed && hasRemainingStock && !isLoanHold;
+}
 
 export interface MergeInInfo {
   sourceNumbers: string[];

@@ -10,6 +10,7 @@ import { ORG_NAME_FALLBACK } from '@/lib/branding';
 import { formatDisplayDate } from '@/lib/date-format';
 import { printHtmlString } from '@/lib/print-document';
 import { parseMovementRow } from '../utils/grnMovementView.helper';
+import { resolveGrnStockStatus } from '../utils/grnStockMovementColumn.helper';
 import { renderGrnStockHtml } from '../utils/renderGrnStockHtml';
 import { MOVEMENT_COLUMNS, type MovementTableRow } from './GrnMovementColumns';
 import styles from '../page.module.css';
@@ -101,9 +102,16 @@ export function GrnStockMovementModal({
               </div>
               <div className={styles.summaryCard}>
                 <span className={styles.summaryLabel}>Status</span>
-                <Badge variant={history.status === 'CLOSED' ? 'neutral' : 'warning'} style={{ marginTop: 'var(--space-1)' }}>
-                  {history.status}
-                </Badge>
+                {(() => {
+                  const stockStatus = resolveGrnStockStatus({
+                    status: history.status, bags: history.totalInwardBags, closingBags: history.currentClosingBags,
+                  });
+                  return (
+                    <Badge variant={stockStatus === 'CLOSED' ? 'neutral' : 'warning'} style={{ marginTop: 'var(--space-1)' }}>
+                      {stockStatus}
+                    </Badge>
+                  );
+                })()}
               </div>
             </div>
 

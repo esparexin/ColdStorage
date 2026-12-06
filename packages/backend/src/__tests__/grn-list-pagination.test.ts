@@ -165,6 +165,43 @@ describe('Centralized GRN Pagination, Filtering, Sorting & Metadata Parity', { t
     paymentAggSpy.mockRestore();
   });
 
+  it('classifies zero-balance DB-OPEN GRNs as CLOSED on Stock page without rent aggregations', async () => {
+    await seedGrn({ id: 'grn-zero-open', grnNumber: '0001', bags: 2, status: 'OPEN', date: new Date('2026-04-01') });
+    await InventoryTransactionModel.create({
+      id: 'inv-out-1',
+      facilityId: fac1,
+      grnId: 'grn-zero-open',
+      grnNumber: '0001',
+      chamber: 'C-1',
+      commodityId: 'cmd-1',
+      bagType: 'S/B',
+      transactionType: 'OUTWARD_DELIVERY',
+      smallQuantity: 2,
+      bigQuantity: 0,
+      referenceType: 'DELIVERY',
+      referenceId: 'del-1',
+      createdBy: 'tester',
+      createdAt: new Date('2026-04-02'),
+    });
+    await seedGrn({ id: 'grn-has-stock', grnNumber: '0004', bags: 2, status: 'OPEN', date: new Date('2026-04-03') });
+
+    const paymentAggSpy = vi.spyOn(RentPaymentModel, 'aggregate');
+    const allRes = await grnService.listGrns(fac1, { includeStockMeta: true, page: 1, limit: 20 });
+    expect(allRes.statusCounts).toEqual({ all: 2, open: 1, closed: 1 });
+    expect(allRes.items.map((g) => [g.grnNumber, g.closingBags, g.status])).toEqual([
+      ['0004', 2, 'OPEN'],
+      ['0001', 0, 'CLOSED'],
+    ]);
+
+    const openRes = await grnService.listGrns(fac1, { includeStockMeta: true, status: 'OPEN', page: 1, limit: 20 });
+    expect(openRes.items.map((g) => g.grnNumber)).toEqual(['0004']);
+
+    const closedRes = await grnService.listGrns(fac1, { includeStockMeta: true, status: 'CLOSED', page: 1, limit: 20 });
+    expect(closedRes.items.map((g) => g.grnNumber)).toEqual(['0001']);
+    expect(paymentAggSpy).not.toHaveBeenCalled();
+    paymentAggSpy.mockRestore();
+  });
+
   it('preserves backward-compatible complete open list for Delivery/Merge and sorts GRNs server-side', async () => {
     await seedGrn({ grnNumber: '0101', bags: 90 });
     await seedGrn({ grnNumber: '0102', bags: 30 });

@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import type { Grn, GrnStatus } from '@cold-storage/contracts';
 import { FilterToolbar } from '@/components/ui';
 import { DataTable, type SortDirection } from '@/components/ui/DataTable';
+import { usePermissions } from '@/hooks/usePermissions';
 import { createGrnStockColumns, type MergeInInfo } from './GrnStockColumns';
 import { GrnStockStatusTabs } from './GrnStockStatusTabs';
 
@@ -52,14 +53,16 @@ export function GrnStockTableSection({
   sortDirection,
   onSortChange,
 }: GrnStockTableSectionProps) {
+  const canMerge = usePermissions().hasPermission('grn:correct');
   const columns = useMemo(
     () =>
       createGrnStockColumns({
         onOpenMovement,
         onMerge: onOpenMerge,
         mergeInMap,
+        canMerge,
       }),
-    [onOpenMovement, onOpenMerge, mergeInMap],
+    [onOpenMovement, onOpenMerge, mergeInMap, canMerge],
   );
 
   return (

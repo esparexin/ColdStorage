@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Grn } from '@cold-storage/contracts';
 import {
+  canShowGrnStockMerge,
   formatReceivedSubtext,
+  resolveGrnStockStatus,
   resolveMovementDate,
   resolveMovementType,
 } from '../grnStockMovementColumn.helper';
@@ -65,5 +67,22 @@ describe('resolveMovementType & resolveMovementDate', () => {
     const grn = makeGrn({ status: 'OPEN', grnNumber: '3001' });
     expect(resolveMovementType(grn, map)).toEqual({ kind: 'merge-in', label: 'MERGE IN: 3000' });
     expect(resolveMovementDate(grn, map)).toBe('2026-02-15');
+  });
+});
+
+describe('resolveGrnStockStatus & canShowGrnStockMerge', () => {
+  it('resolves CLOSED and hides Merge for zero-balance OPEN GRNs, loan holds, or missing permission', () => {
+    const zeroBalance = makeGrn({ status: 'OPEN', bags: 2, closingBags: 0 });
+    expect(resolveGrnStockStatus(zeroBalance)).toBe('CLOSED');
+    expect(canShowGrnStockMerge(zeroBalance, true)).toBe(false);
+
+    const loanHold = makeGrn({ status: 'OPEN', bags: 2, closingBags: 2, loanStatus: 'TAKEN' });
+    expect(resolveGrnStockStatus(loanHold)).toBe('OPEN');
+    expect(canShowGrnStockMerge(loanHold, true)).toBe(false);
+
+    const active = makeGrn({ status: 'OPEN', bags: 2, closingBags: 2, loanStatus: 'NONE' });
+    expect(resolveGrnStockStatus(active)).toBe('OPEN');
+    expect(canShowGrnStockMerge(active, false)).toBe(false);
+    expect(canShowGrnStockMerge(active, true)).toBe(true);
   });
 });
