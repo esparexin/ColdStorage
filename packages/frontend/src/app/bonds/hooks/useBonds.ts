@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Grn } from '@cold-storage/contracts';
+import { useRequestGuard } from '@/hooks/useRequestGuard';
 import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import { type BondStatusFilter, filterBondGrns } from './bondsFilter.helper';
 
@@ -13,6 +14,7 @@ export function useBonds(selectedFacilityId: string | null) {
   const [statusFilter, setStatusFilterRaw] = useState<BondStatusFilter>('');
   const [page, setPage] = useState(1);
   const [selectedGrn, setSelectedGrn] = useState<Grn | null>(null);
+  const beginRequest = useRequestGuard();
 
   const setSearchTerm = useCallback((v: string) => {
     setSearchTermRaw(v);
@@ -31,10 +33,15 @@ export function useBonds(selectedFacilityId: string | null) {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    const isCurrent = beginRequest();
+    setPage(1);
+    setSelectedGrn(null);
+
     const load = async () => {
       if (!selectedFacilityId) {
         setGrns([]);
+        setError(null);
+        setLoading(false);
         return;
       }
       setLoading(true);
@@ -43,20 +50,18 @@ export function useBonds(selectedFacilityId: string | null) {
         // Fetch all GRNs across pages — filter client-side for isBondForLoan
         const result = await fetchAllFacilityGrns(selectedFacilityId);
         if (!result.ok) throw new Error(result.error);
-        if (active) setGrns(result.items.filter((g) => g.isBondForLoan));
+        if (isCurrent()) setGrns(result.items.filter((g) => g.isBondForLoan));
       } catch (err: unknown) {
-        if (active) setError(err instanceof Error ? err.message : 'Error loading bonds');
+        if (isCurrent()) setError(err instanceof Error ? err.message : 'Error loading bonds');
       } finally {
-        if (active) setLoading(false);
+        if (isCurrent()) setLoading(false);
       }
     };
     void load();
-    setPage(1);
-    setSelectedGrn(null);
     return () => {
-      active = false;
+      beginRequest();
     };
-  }, [selectedFacilityId]);
+  }, [selectedFacilityId, beginRequest]);
 
   const filteredGrns = useMemo(
     () => filterBondGrns(grns, searchTerm, statusFilter),

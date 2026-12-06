@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import type { Grn } from '@cold-storage/contracts';
 import { Banner } from '@/components/ui/Banner';
@@ -8,11 +9,12 @@ import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { ACCESS_MESSAGES, ERROR_TITLES } from '@/components/ui/stateCopy';
 import { useFacility } from '@/context/FacilityContext';
 import { usePermissions } from '@/hooks/usePermissions';
-import { GrnStockMovementModal } from './components/GrnStockMovementModal';
 import { GrnStockTableSection } from './components/GrnStockTableSection';
 import { useGrnMovementHistory } from './hooks/useGrnMovementHistory';
 import { useGrnStock } from './hooks/useGrnStock';
 import styles from './page.module.css';
+
+const GrnStockMovementModal = dynamic(() => import('./components/GrnStockMovementModal').then((m) => m.GrnStockMovementModal), { ssr: false });
 
 export default function GrnStockPage() {
   const router = useRouter();

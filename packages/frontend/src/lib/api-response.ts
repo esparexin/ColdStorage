@@ -109,6 +109,34 @@ export interface ApiJsonRequestOptions extends RequestInit {
   jsonBody?: unknown;
 }
 
+const inFlightJsonGets = new Map<string, Promise<unknown>>();
+let jsonRequestEpoch = 0;
+
+function buildGetCoalesceKey(url: string, headers: Headers, init: RequestInit): string | null {
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET') return null;
+  if (init.signal || init.body !== undefined) return null;
+  if (init.cache === 'no-store' || init.cache === 'reload') return null;
+  if (url.includes('/api/auth/')) return null;
+
+  const headerPairs: string[] = [];
+  headers.forEach((value, key) => {
+    headerPairs.push(`${key.toLowerCase()}=${value}`);
+  });
+  headerPairs.sort();
+
+  return [url, headerPairs.join('&'), init.credentials ?? '', init.mode ?? '', String(jsonRequestEpoch)].join('|');
+}
+
+async function executeJsonRequest<T>(url: string, requestInit: RequestInit): Promise<T> {
+  const res = await requestWithAuth(url, requestInit);
+  const parsed = await parseApiResponse<T>(res);
+  if (!parsed.ok) {
+    throw new Error(formatApiErrorMessage(parsed));
+  }
+  return parsed.data;
+}
+
 /**
  * Issues an authenticated request via requestWithAuth, parses the JSON response
  * with parseApiResponse, and throws a formatted Error on non-OK responses.
@@ -128,10 +156,27 @@ export async function requestApiJson<T = unknown>(
     resolvedBody = JSON.stringify(jsonBody);
   }
 
-  const res = await requestWithAuth(url, { ...rest, headers, body: resolvedBody });
-  const parsed = await parseApiResponse<T>(res);
-  if (!parsed.ok) {
-    throw new Error(formatApiErrorMessage(parsed));
+  const requestInit: RequestInit = { ...rest, headers, body: resolvedBody };
+  const coalesceKey = buildGetCoalesceKey(url, headers, requestInit);
+
+  if (!coalesceKey) {
+    // Non-GET mutations or auth calls advance the epoch so subsequent GETs never join older flights.
+    jsonRequestEpoch += 1;
+    inFlightJsonGets.clear();
+    return executeJsonRequest<T>(url, requestInit);
   }
-  return parsed.data;
+
+  const existingFlight = inFlightJsonGets.get(coalesceKey);
+  if (existingFlight) {
+    return (await existingFlight) as T;
+  }
+
+  const flightPromise = executeJsonRequest<T>(url, requestInit);
+  inFlightJsonGets.set(coalesceKey, flightPromise);
+  try {
+    return await flightPromise;
+  } finally {
+    // Coalesce keys include jsonRequestEpoch, so deleting coalesceKey cannot remove a post-mutation flight.
+    inFlightJsonGets.delete(coalesceKey);
+  }
 }

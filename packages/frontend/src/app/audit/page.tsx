@@ -1,21 +1,18 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { type AuditLogRecord } from '@cold-storage/contracts';
 import { PageHeader } from '@/components/ui';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
-import {
-  ACCESS_MESSAGES,
-  EMPTY_MESSAGES,
-  ERROR_TITLES,
-  LOADING_LABELS,
-} from '@/components/ui/stateCopy';
+import { ACCESS_MESSAGES, EMPTY_MESSAGES, ERROR_TITLES, LOADING_LABELS } from '@/components/ui/stateCopy';
 import { usePermissions } from '@/hooks/usePermissions';
-import { AuditDetailModal } from './components/AuditDetailModal';
 import { AuditFilterToolbar } from './components/AuditFilterToolbar';
 import { AuditTable } from './components/AuditTable';
 import { useAuditLogs } from './hooks/useAuditLogs';
 import styles from './page.module.css';
+
+const AuditDetailModal = dynamic(() => import('./components/AuditDetailModal').then((m) => m.AuditDetailModal), { ssr: false });
 
 export default function AuditLogsPage() {
   const { hasPermission } = usePermissions();
