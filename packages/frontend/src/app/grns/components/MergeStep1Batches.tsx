@@ -18,13 +18,14 @@ interface MergeStep1BatchesProps {
   futureSeasonCount: number; submitting: boolean; recommendedSwitchGrn?: Grn | null;
   onSwitchTarget?: (targetId: string) => void; onToggleSource: (id: string) => void; onNext: () => void;
   initiatingGrnId?: string;
+  hasMixedBagFamilies?: boolean;
 }
 
 export function MergeStep1Batches({
   openGrns, targetOptions, targetGrnId, onTargetGrnChange, targetGrn, targetSeason,
   targetCurrentRemaining, isTargetHybrid, eligibleSources, selectedSourceIds, selectedSources,
   totalSourceBags, futureSeasonCount, submitting, recommendedSwitchGrn, onSwitchTarget,
-  onToggleSource, onNext, initiatingGrnId,
+  onToggleSource, onNext, initiatingGrnId, hasMixedBagFamilies,
 }: MergeStep1BatchesProps) {
   const [sourceSearch, setSourceSearch] = useState('');
   const targetOptionsList = useMemo(() => targetOptions ?? openGrns, [targetOptions, openGrns]);
@@ -123,6 +124,12 @@ export function MergeStep1Batches({
           />
         </div>
       </div>
+
+      {hasMixedBagFamilies && (
+        <div className={modalStyles.noticeBox} style={{ color: 'var(--color-warning-text)', borderColor: 'var(--color-warning)' }}>
+          Notice: Selected lots mix Hybrid and S/B bag types. Merging without repacking is blocked — enable Consolidated Repack in Step 4 or repack one lot beforehand.
+        </div>
+      )}
 
       <WizardStepActions
         stepInfoText="Step 1 of 4 • Select target GRN and source lot(s) to merge"

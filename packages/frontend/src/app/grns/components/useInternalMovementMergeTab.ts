@@ -82,10 +82,10 @@ export function useInternalMovementMergeTab({
   const sourceRentSummaries = useMergeSourceRentSummaries(facilityId ?? currentGrn.facilityId, targetGrn, selectedSources);
 
   const metrics = useMemo(() => deriveMergeWizardMetrics({
-    targetGrn, selectedSources, sourceConfirmations, commodities,
+    targetGrn, targetConfirmation, selectedSources, sourceConfirmations, commodities,
     repackMode: repack.repackMode, repackBagType: repack.repackBagType, repackQuantity: repack.repackQuantity,
     repackSmall: repack.repackSmall, repackBig: repack.repackBig, totalSourceBags, targetCurrentRemaining,
-  }), [targetGrn, selectedSources, sourceConfirmations, commodities, repack.repackMode, repack.repackBagType, repack.repackQuantity, repack.repackSmall, repack.repackBig, totalSourceBags, targetCurrentRemaining]);
+  }), [targetGrn, targetConfirmation, selectedSources, sourceConfirmations, commodities, repack.repackMode, repack.repackBagType, repack.repackQuantity, repack.repackSmall, repack.repackBig, totalSourceBags, targetCurrentRemaining]);
 
   const handleProceedToStep2 = () => {
     setValidationError(null);
@@ -119,7 +119,7 @@ export function useInternalMovementMergeTab({
     const err = validateMergeSubmit({
       ...repack, selectedSourceIds, reason, isTargetLoanHold, targetGrnNumber: targetGrn.grnNumber,
       destinationChamber: effectiveChamber, isRepackFilled: metrics.isRepackFilled,
-      totalConsolidatedBags: targetCurrentRemaining + totalSourceBags, isTargetLiveSubscription,
+      totalConsolidatedBags: targetCurrentRemaining + totalSourceBags, isTargetLiveSubscription, hasMixedBagFamilies: metrics.hasMixedBagFamilies,
     });
     if (err) return setValidationError(err);
 

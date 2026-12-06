@@ -1,11 +1,13 @@
 import {
   allocateHybridSplit,
+  evaluateMergeBagFamilyCompatibility,
   hasPositiveHybridRate,
   isHybridBagCategory,
   resolveStoredCompositionVerified,
   validateHybridQuantityInput,
   type BagType,
   type OutwardBagCategory,
+  type SourceBagConfirmation,
 } from '@cold-storage/contracts';
 import type { MergeSourceGrn } from './merge-grn.helper.js';
 import { assertMergeDateAndSeasonCompatibility } from '../merge-persistence.helper.js';
@@ -22,33 +24,19 @@ export interface ValidateMergeRepackedParams {
     grnNumber: string; isCompositionVerified?: boolean | null; rentType?: string | null;
   };
   sourceGrns: MergeSourceGrn[];
-  repackedSmallBags?: number | null;
-  repackedBigBags?: number | null;
-  repackedBagCount?: number | null;
-  sourceBagType?: BagType | null;
-  sourceBagCategory?: OutwardBagCategory | null;
-  sourceQuantity?: number | null;
-  sourceBagPrice?: number | null;
-  sourceSeasonalBagPrice?: number | null;
-  sourceMonthlyBagPrice?: number | null;
-  repackBagPrice?: number | null;
-  repackSeasonalBagPrice?: number | null;
-  repackMonthlyBagPrice?: number | null;
-  totalMovedBags: number;
-  defaultSmallMoved?: number;
-  defaultBigMoved?: number;
-  movementDate: Date;
-  isRepackSelected?: boolean;
+  repackedSmallBags?: number | null; repackedBigBags?: number | null; repackedBagCount?: number | null;
+  sourceBagType?: BagType | null; sourceBagCategory?: OutwardBagCategory | null; sourceQuantity?: number | null;
+  sourceBagPrice?: number | null; sourceSeasonalBagPrice?: number | null; sourceMonthlyBagPrice?: number | null;
+  repackBagPrice?: number | null; repackSeasonalBagPrice?: number | null; repackMonthlyBagPrice?: number | null;
+  totalMovedBags: number; defaultSmallMoved?: number; defaultBigMoved?: number;
+  movementDate: Date; isRepackSelected?: boolean;
   targetConfirmation?: TargetConfirmationValidationInput;
+  sourceConfirmations?: Record<string, SourceBagConfirmation> | null;
 }
 
 export interface ValidatedMergeRepackedResult {
-  smallMoved: number;
-  bigMoved: number;
-  actualMovedBags: number;
-  repackVariance: number;
-  repackSourceBags: number;
-  explicitConfirmation: boolean;
+  smallMoved: number; bigMoved: number; actualMovedBags: number;
+  repackVariance: number; repackSourceBags: number; explicitConfirmation: boolean;
 }
 
 export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams): ValidatedMergeRepackedResult {
@@ -163,34 +151,45 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
 
   // Final repacked counts are authoritative; variance bags are never billed or tracked separately.
   const repackVariance = params.isRepackSelected ? 0 : actualMovedBags - totalMovedBags;
+  const compat = evaluateMergeBagFamilyCompatibility({
+    target: {
+      storedBagType: targetGrn.bagType, confirmedBagType: tConf?.bagType,
+      confirmedCategory: tConf?.bagCategory, confirmedSmallBags: tConf?.smallBags, confirmedBigBags: tConf?.bigBags,
+    },
+    sources: sourceGrns.map((s) => {
+      const sc = params.sourceConfirmations?.[s.id];
+      const single = !params.isRepackSelected && sourceGrns.length === 1;
+      return {
+        storedBagType: s.bagType,
+        confirmedBagType: sc?.bagType ?? (single ? sourceBagType : null),
+        confirmedCategory: sc?.category ?? (single ? sourceBagCategory : null),
+        confirmedSmallBags: sc?.smallBags ?? (single ? repackedSmallBags : null),
+        confirmedBigBags: sc?.bigBags ?? (single ? repackedBigBags : null),
+      };
+    }),
+    isRepackSelected: params.isRepackSelected,
+  });
+  if (!compat.compatible && compat.errorMessage) throw new Error(compat.errorMessage);
 
   // 4. Final bag totals reconciliation check
   const isRepack = Boolean(params.isRepackSelected);
   const verifiedTargetSmall = tConf?.currentSmallBags ?? targetGrn.smallBags;
   const verifiedTargetBig = tConf?.currentBigBags ?? targetGrn.bigBags;
-  const baseTargetSmall = isRepack ? 0 : (tConf?.smallBags ?? (isTargetHybridConf ? targetCurrentTotal : (targetGrn.isCompositionVerified ? verifiedTargetSmall : targetGrn.bags)));
-  const baseTargetBig = isRepack ? 0 : (tConf?.bigBags ?? (isTargetHybridConf ? 0 : (targetGrn.isCompositionVerified ? verifiedTargetBig : 0)));
+  const isHybridTarget = isTargetHybridConf || (isHybridBagCategory(targetGrn.bagType) && verifiedTargetSmall + verifiedTargetBig !== targetCurrentTotal);
+  const baseTargetSmall = isRepack ? 0 : (tConf?.smallBags ?? (isHybridTarget ? targetCurrentTotal : (targetGrn.isCompositionVerified ? verifiedTargetSmall : targetGrn.bags)));
+  const baseTargetBig = isRepack ? 0 : (tConf?.bigBags ?? (isHybridTarget ? 0 : (targetGrn.isCompositionVerified ? verifiedTargetBig : 0)));
   const finalSmall = baseTargetSmall + smallMoved;
   const finalBig = baseTargetBig + bigMoved;
   const finalTotal = isRepack ? actualMovedBags : targetCurrentTotal + actualMovedBags;
 
   if (finalSmall < 0 || finalBig < 0 || finalSmall + finalBig !== finalTotal) {
-    throw new Error(
-      `Final bag totals failed reconciliation: ${finalSmall}S + ${finalBig}B does not equal ${finalTotal} total bags`,
-    );
+    throw new Error(`Final bag totals failed reconciliation: ${finalSmall}S + ${finalBig}B does not equal ${finalTotal} total bags`);
   }
 
   const explicitConfirmation =
     Boolean(hasExplicitTargetSplit || isTargetHybridConf) ||
     (effectiveCategory != null && (effectiveCategory === 'Hybrid' || isHybridBagCategory(effectiveCategory))) ||
     (repackedSmallBags != null && repackedBigBags != null);
-  return {
-    smallMoved,
-    bigMoved,
-    actualMovedBags,
-    repackVariance,
-    repackSourceBags: totalMovedBags,
-    explicitConfirmation,
-  };
+  return { smallMoved, bigMoved, actualMovedBags, repackVariance, repackSourceBags: totalMovedBags, explicitConfirmation };
 }
 

@@ -36,7 +36,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
 
   afterAll(disconnectTestDatabase);
 
-  async function seedPair(opts?: { sourceBags?: number; sourceBagType?: 'S' | 'B' | 'S+B'; smallBags?: number; bigBags?: number; targetDate?: Date; sourceDate?: Date }) {
+  async function seedPair(opts?: { targetBagType?: 'S' | 'B' | 'S+B' | 'Hybrid'; sourceBags?: number; sourceBagType?: 'S' | 'B' | 'S+B' | 'Hybrid'; smallBags?: number; bigBags?: number; targetDate?: Date; sourceDate?: Date }) {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});
     await CommodityRateModel.create([{ id: 'crt-cmd-bagcat-s', commodityId: 'cmd-bagcat', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-bagcat-m', commodityId: 'cmd-bagcat', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
@@ -44,22 +44,20 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'MOVBC', name: 'BagCat Facility' });
     customerA = await seedCustomer({ id: 'cust-bc-a', facilityId, name: 'Farmer Bagcat' });
-    const cmd = await CommodityModel.create({
-      id: 'cmd-bagcat',
-      name: 'Bagcat Paddy',
-      normalizedName: 'bagcat paddy',
-      isActive: true,
-    });
+    const cmd = await CommodityModel.create({ id: 'cmd-bagcat', name: 'Bagcat Paddy', normalizedName: 'bagcat paddy', isActive: true });
     commodityId = cmd.id;
+    const tType = opts?.targetBagType ?? 'S';
     const target = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Bagcat', commodityId,
-      commodityName: 'Bagcat Paddy', chamber: 'CH-01', bags: 100, bagType: 'S',
+      commodityName: 'Bagcat Paddy', chamber: 'CH-01', bags: 100, bagType: tType,
+      smallBags: tType === 'Hybrid' ? 100 : undefined, bigBags: tType === 'Hybrid' ? 0 : undefined,
       rentAmount: 2000, grnNumber: 'GRN-BC-0100', date: opts?.targetDate,
     });
+    const sType = opts?.sourceBagType ?? 'S';
     const source = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Bagcat', commodityId,
       commodityName: 'Bagcat Paddy', chamber: 'CH-02', bags: opts?.sourceBags ?? 50,
-      bagType: opts?.sourceBagType ?? 'S', smallBags: opts?.smallBags, bigBags: opts?.bigBags,
+      bagType: sType, smallBags: opts?.smallBags ?? (sType === 'Hybrid' ? (opts?.sourceBags ?? 50) : undefined), bigBags: opts?.bigBags ?? (sType === 'Hybrid' ? 0 : undefined),
       rentAmount: 1000, grnNumber: 'GRN-BC-0050', date: opts?.sourceDate,
     });
     return { target, source };
@@ -88,7 +86,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
 
   it('allocates Hybrid splits with the shared fill-small-first allocator', async () => {
     const { allocateHybridSplit } = await import('@cold-storage/contracts');
-    const { target, source } = await seedPair({ sourceBags: 50, sourceBagType: 'S+B', smallBags: 30, bigBags: 20 });
+    const { target, source } = await seedPair({ targetBagType: 'Hybrid', sourceBags: 50, sourceBagType: 'S+B', smallBags: 30, bigBags: 20 });
     const res = await postMerge({
       targetGrnId: target, sourceGrnIds: [source], movementDate: new Date(),
       remarks: 'Hybrid parity merge', sourceBagCategory: 'Hybrid',
@@ -125,6 +123,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
 
     // Seed Feb 2026 source merging into Mar 2026 target so Feb (1 completed period) accrues Hybrid rent while live Season 2026 continues on target
     const { target: target2, source: source2 } = await seedPair({
+      targetBagType: 'Hybrid',
       sourceDate: new Date('2026-02-10'),
       targetDate: new Date('2026-03-10'),
     });
@@ -154,7 +153,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
   });
 
   it('treats Mixed as Hybrid-family without reinterpretation', async () => {
-    const { target, source } = await seedPair();
+    const { target, source } = await seedPair({ targetBagType: 'Hybrid' });
     const res = await postMerge({
       targetGrnId: target, sourceGrnIds: [source], movementDate: new Date(),
       remarks: 'Mixed confirmed merge', sourceBagCategory: 'Mixed',

@@ -51,18 +51,22 @@ describe('Integration: Internal Merge with Repacking Flow (GRN 23 = 150 bags, GR
   });
 
   async function seedTestGrnPair(opts?: {
-    targetRentType?: 'Seasonal' | 'Monthly'; targetRentAmount?: number;
-    sourceRentType?: 'Seasonal' | 'Monthly'; sourceRentAmount?: number;
+    targetRentType?: 'Seasonal' | 'Monthly'; targetRentAmount?: number; targetBagType?: 'S' | 'B' | 'S+B' | 'Hybrid';
+    sourceRentType?: 'Seasonal' | 'Monthly'; sourceRentAmount?: number; sourceBagType?: 'S' | 'B' | 'S+B' | 'Hybrid';
+    grnSuffix?: string;
   }) {
+    const suffix = opts?.grnSuffix ?? '';
+    const tBagType = opts?.targetBagType ?? 'S+B';
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Ramesh', commodityId, commodityName: 'Cold Storage Potato',
-      chamber: 'CH-NORTH-01', bags: 150, bagType: 'S+B', smallBags: 90, bigBags: 60,
-      rentType: opts?.targetRentType ?? 'Seasonal', rentAmount: opts?.targetRentAmount ?? 3000, grnNumber: 'GRN-23',
+      chamber: 'CH-NORTH-01', bags: 150, bagType: tBagType, smallBags: tBagType === 'Hybrid' ? 150 : 90, bigBags: tBagType === 'Hybrid' ? 0 : 60,
+      rentType: opts?.targetRentType ?? 'Seasonal', rentAmount: opts?.targetRentAmount ?? 3000, grnNumber: `GRN-23${suffix}`,
     });
+    const sBagType = opts?.sourceBagType ?? 'S+B';
     const sourceGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Ramesh', commodityId, commodityName: 'Cold Storage Potato',
-      chamber: 'CH-NORTH-02', bags: 50, bagType: 'S+B', smallBags: 25, bigBags: 25,
-      rentType: opts?.sourceRentType ?? 'Seasonal', rentAmount: opts?.sourceRentAmount ?? 1000, grnNumber: 'GRN-26',
+      chamber: 'CH-NORTH-02', bags: 50, bagType: sBagType, smallBags: sBagType === 'Hybrid' ? 50 : 25, bigBags: sBagType === 'Hybrid' ? 0 : 25,
+      rentType: opts?.sourceRentType ?? 'Seasonal', rentAmount: opts?.sourceRentAmount ?? 1000, grnNumber: `GRN-26${suffix}`,
     });
     return { targetGrnId, sourceGrnId };
   }
@@ -106,8 +110,20 @@ describe('Integration: Internal Merge with Repacking Flow (GRN 23 = 150 bags, GR
     expect(movement?.hamaliCharge).toBe(150);
   });
 
-  it('2. Merges GRN 26 (50 bags) into GRN 23 (150 bags) with Hybrid Confirmation and rate validation', async () => {
-    const { targetGrnId, sourceGrnId } = await seedTestGrnPair();
+  it('2. Merges GRN 26 (50 bags) into GRN 23 (150 bags) with Hybrid Confirmation and blocks S+B + Hybrid without repack', async () => {
+    const { targetGrnId: sbTargetId, sourceGrnId: sbSourceId } = await seedTestGrnPair();
+    const mixedErr = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/merge`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        targetGrnId: sbTargetId, sourceGrnIds: [sbSourceId], movementDate: new Date(),
+        sourceBagCategory: 'Hybrid', sourceQuantity: 50, sourceBagPrice: 22,
+        remarks: 'Mixed S+B and Hybrid without repack rejected',
+      });
+    expect(mixedErr.status).toBe(400);
+    expect(mixedErr.body.error).toContain('Cannot merge Hybrid and S/B lots without repacking');
+
+    const { targetGrnId, sourceGrnId } = await seedTestGrnPair({ targetBagType: 'Hybrid', sourceBagType: 'Hybrid', grnSuffix: '-H' });
 
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/merge`)

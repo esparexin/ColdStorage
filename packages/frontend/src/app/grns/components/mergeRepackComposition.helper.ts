@@ -1,6 +1,7 @@
 import {
   allocateHybridSplit,
   calculateHamaliAmount,
+  evaluateMergeBagFamilyCompatibility,
   isHybridBagCategory,
   resolveCommodityHamaliRate,
   resolveMergedBagType,
@@ -180,22 +181,14 @@ export function deriveMovedAndTargetBags(params: MovedAndTargetBagsParams) {
 
 /** Derives hamali rate, repack status, moved bags, and resulting bag type for the merge wizard. */
 export function deriveMergeWizardMetrics(params: {
-  targetGrn: Grn;
-  selectedSources: Grn[];
-  sourceConfirmations: Record<string, BagConfirmationValue>;
-  commodities?: Commodity[];
-  repackMode: boolean;
-  repackBagType: OperationalBagType;
-  repackQuantity: number | '';
-  repackSmall: number | '';
-  repackBig: number | '';
-  totalSourceBags: number;
-  targetCurrentRemaining: number;
+  targetGrn: Grn; targetConfirmation?: BagConfirmationValue; selectedSources: Grn[];
+  sourceConfirmations: Record<string, BagConfirmationValue>; commodities?: Commodity[];
+  repackMode: boolean; repackBagType: OperationalBagType; repackQuantity: number | '';
+  repackSmall: number | ''; repackBig: number | ''; totalSourceBags: number; targetCurrentRemaining: number;
 }) {
   const {
-    targetGrn, selectedSources, sourceConfirmations, commodities,
-    repackMode, repackBagType, repackQuantity, repackSmall, repackBig,
-    totalSourceBags, targetCurrentRemaining,
+    targetGrn, targetConfirmation, selectedSources, sourceConfirmations, commodities,
+    repackMode, repackBagType, repackQuantity, repackSmall, repackBig, totalSourceBags, targetCurrentRemaining,
   } = params;
   const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
   const commodityHamaliRate = resolveCommodityHamaliRate(targetCommodity);
@@ -210,8 +203,7 @@ export function deriveMergeWizardMetrics(params: {
     selectedSources, sourceConfirmations, repackMode, repackBagType,
     isRepackFilled: repackStatus.isRepackFilled,
     repackSmall, repackBig, repackQuantity, totalSourceBags,
-    targetCurrentRemaining, targetBagType: targetGrn.bagType,
-    actualRepackedBags: repackStatus.actualRepackedBags,
+    targetCurrentRemaining, targetBagType: targetGrn.bagType, actualRepackedBags: repackStatus.actualRepackedBags,
   });
   const resultingBagType = resolveMergedBagType({
     targetBagType: targetGrn.bagType,
@@ -219,11 +211,19 @@ export function deriveMergeWizardMetrics(params: {
     newSmallBags: repackMode ? movedBags.movedSmall : (targetGrn.smallBags ?? 0) + movedBags.movedSmall,
     newBigBags: repackMode ? movedBags.movedBig : (targetGrn.bigBags ?? 0) + movedBags.movedBig,
   });
+  const targetUnverified = !(targetGrn.isCompositionVerified || isHybridBagCategory(targetGrn.bagType)) && Boolean(targetConfirmation);
+  const targetHasInput = targetUnverified && (isHybridBagCategory(targetConfirmation?.category) || typeof targetConfirmation?.smallBags === 'number' || typeof targetConfirmation?.bigBags === 'number');
+  const bagFamilyCompatibility = evaluateMergeBagFamilyCompatibility({
+    target: { storedBagType: targetGrn.bagType, confirmedCategory: targetHasInput ? targetConfirmation?.category : undefined },
+    sources: selectedSources.map((s) => {
+      const sc = sourceConfirmations[s.id];
+      const locked = Boolean(s.isCompositionVerified) || isHybridBagCategory(s.bagType) || !sc;
+      return { storedBagType: s.bagType, confirmedCategory: locked ? undefined : sc.category, confirmedSmallBags: locked ? undefined : sc.smallBags, confirmedBigBags: locked ? undefined : sc.bigBags };
+    }),
+    isRepackSelected: repackMode,
+  });
   return {
-    commodityHamaliRate,
-    ...repackStatus,
-    repackHamaliCharge,
-    ...movedBags,
-    resultingBagType,
+    commodityHamaliRate, ...repackStatus, repackHamaliCharge, ...movedBags, resultingBagType,
+    hasMixedBagFamilies: bagFamilyCompatibility.hasMixedFamilies, bagFamilyCompatibility,
   };
 }

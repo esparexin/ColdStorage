@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateRepackHamaliSummary,
+  evaluateMergeBagFamilyCompatibility,
   formatRepackStockLabel,
+  MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE,
   REPACK_DECISION_COPY,
+  resolveMergeParticipantBagFamily,
   resolveRepackedBagCount,
   transferOwnershipInputSchema,
   validateRepackingInputs,
@@ -115,5 +118,62 @@ describe('Repacking SSOT Contracts', () => {
     expect(parsed.isRepackSelected).toBe(true);
     expect(parsed.repackSeasonalBagPrice).toBe(210);
     expect(parsed.idempotencyKey).toBe('trf-idem-123');
+  });
+
+  it('enforces Hybrid vs S/B bag-type family compatibility during Merge without Repacking', () => {
+    expect(resolveMergeParticipantBagFamily({ storedBagType: 'Hybrid' })).toBe('Hybrid');
+    expect(resolveMergeParticipantBagFamily({ storedBagType: 'S+B' })).toBe('S/B');
+    expect(resolveMergeParticipantBagFamily({ storedBagType: 'S/B', confirmedCategory: 'Mixed' })).toBe('Hybrid');
+    expect(resolveMergeParticipantBagFamily({ storedBagType: 'S/B', confirmedSmallBags: 10, confirmedBigBags: 0 })).toBe('S/B');
+
+    expect(
+      evaluateMergeBagFamilyCompatibility({
+        target: { storedBagType: 'S' },
+        sources: [{ storedBagType: 'B' }, { storedBagType: 'S+B' }, { storedBagType: 'S/B' }],
+        isRepackSelected: false,
+      }),
+    ).toMatchObject({ compatible: true, hasMixedFamilies: false, errorMessage: null });
+
+    expect(
+      evaluateMergeBagFamilyCompatibility({
+        target: { storedBagType: 'Hybrid' },
+        sources: [{ storedBagType: 'Hybrid' }],
+        isRepackSelected: false,
+      }),
+    ).toMatchObject({ compatible: true, hasMixedFamilies: false, errorMessage: null });
+
+    for (const sbType of ['S', 'B', 'S+B', 'S/B'] as const) {
+      expect(
+        evaluateMergeBagFamilyCompatibility({
+          target: { storedBagType: 'Hybrid' },
+          sources: [{ storedBagType: sbType }],
+          isRepackSelected: false,
+        }),
+      ).toMatchObject({ compatible: false, hasMixedFamilies: true, errorMessage: MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE });
+
+      expect(
+        evaluateMergeBagFamilyCompatibility({
+          target: { storedBagType: sbType },
+          sources: [{ storedBagType: 'Hybrid' }],
+          isRepackSelected: false,
+        }),
+      ).toMatchObject({ compatible: false, hasMixedFamilies: true, errorMessage: MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE });
+    }
+
+    expect(
+      evaluateMergeBagFamilyCompatibility({
+        target: { storedBagType: 'S/B', confirmedCategory: 'Hybrid' },
+        sources: [{ storedBagType: 'S+B' }],
+        isRepackSelected: false,
+      }).compatible,
+    ).toBe(false);
+
+    expect(
+      evaluateMergeBagFamilyCompatibility({
+        target: { storedBagType: 'Hybrid' },
+        sources: [{ storedBagType: 'S+B' }],
+        isRepackSelected: true,
+      }),
+    ).toMatchObject({ compatible: true, hasMixedFamilies: true, errorMessage: null });
   });
 });

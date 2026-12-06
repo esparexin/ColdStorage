@@ -23,7 +23,7 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
   const onFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (merge.step === 4) {
-      if (merge.reason.trim().length < 5) {
+      if (merge.reason.trim().length < 5 || (!merge.repackMode && merge.hasMixedBagFamilies)) {
         void merge.handleMergeSubmit(e);
         return;
       }
