@@ -128,6 +128,15 @@ function buildGetCoalesceKey(url: string, headers: Headers, init: RequestInit): 
   return [url, headerPairs.join('&'), init.credentials ?? '', init.mode ?? '', String(jsonRequestEpoch)].join('|');
 }
 
+async function executeJsonRequest<T>(url: string, requestInit: RequestInit): Promise<T> {
+  const res = await requestWithAuth(url, requestInit);
+  const parsed = await parseApiResponse<T>(res);
+  if (!parsed.ok) {
+    throw new Error(formatApiErrorMessage(parsed));
+  }
+  return parsed.data;
+}
+
 /**
  * Issues an authenticated request via requestWithAuth, parses the JSON response
  * with parseApiResponse, and throws a formatted Error on non-OK responses.
@@ -154,34 +163,20 @@ export async function requestApiJson<T = unknown>(
     // Non-GET mutations or auth calls advance the epoch so subsequent GETs never join older flights.
     jsonRequestEpoch += 1;
     inFlightJsonGets.clear();
-    const res = await requestWithAuth(url, requestInit);
-    const parsed = await parseApiResponse<T>(res);
-    if (!parsed.ok) {
-      throw new Error(formatApiErrorMessage(parsed));
-    }
-    return parsed.data;
+    return executeJsonRequest<T>(url, requestInit);
   }
 
   const existingFlight = inFlightJsonGets.get(coalesceKey);
   if (existingFlight) {
-    return existingFlight as Promise<T>;
+    return (await existingFlight) as T;
   }
 
-  const flightPromise = (async () => {
-    const res = await requestWithAuth(url, requestInit);
-    const parsed = await parseApiResponse<T>(res);
-    if (!parsed.ok) {
-      throw new Error(formatApiErrorMessage(parsed));
-    }
-    return parsed.data;
-  })();
-
+  const flightPromise = executeJsonRequest<T>(url, requestInit);
   inFlightJsonGets.set(coalesceKey, flightPromise);
   try {
     return await flightPromise;
   } finally {
-    if (inFlightJsonGets.get(coalesceKey) === flightPromise) {
-      inFlightJsonGets.delete(coalesceKey);
-    }
+    // Coalesce keys include jsonRequestEpoch, so deleting coalesceKey cannot remove a post-mutation flight.
+    inFlightJsonGets.delete(coalesceKey);
   }
 }
