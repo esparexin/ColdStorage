@@ -155,3 +155,41 @@ export function findMissingGrnUniqueIndexes(
   );
 }
 
+export interface RedundantDeclaredIndex {
+  modelName: string;
+  redundant: string;
+  coveredBy: string;
+}
+
+/**
+ * Read-only audit across schema declarations detecting strict-prefix duplicate
+ * compound indexes when constraints (unique/partial/sparse/TTL) match safely.
+ */
+export function findRedundantDeclaredIndexes(): RedundantDeclaredIndex[] {
+  const findings: RedundantDeclaredIndex[] = [];
+  for (const { name, model } of MONITORED_MODELS) {
+    const specs = model.schema.indexes();
+    for (let i = 0; i < specs.length; i++) {
+      const [fieldsA, optsA = {}] = specs[i] as [Record<string, unknown>, Record<string, unknown>];
+      if (optsA.unique || optsA.partialFilterExpression || optsA.sparse || optsA.expireAfterSeconds !== undefined) continue;
+      const entriesA = Object.entries(fieldsA);
+      if (entriesA.length < 2) continue;
+      for (let j = 0; j < specs.length; j++) {
+        if (i === j) continue;
+        const [fieldsB, optsB = {}] = specs[j] as [Record<string, unknown>, Record<string, unknown>];
+        if (optsB.partialFilterExpression || optsB.sparse || optsB.expireAfterSeconds !== undefined) continue;
+        const entriesB = Object.entries(fieldsB);
+        if (entriesA.length < entriesB.length && entriesA.every(([k, v], idx) => entriesB[idx][0] === k && entriesB[idx][1] === v)) {
+          findings.push({
+            modelName: name,
+            redundant: indexKeySignature(fieldsA),
+            coveredBy: indexKeySignature(fieldsB),
+          });
+          break;
+        }
+      }
+    }
+  }
+  return findings;
+}
+

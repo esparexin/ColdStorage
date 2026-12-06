@@ -24,7 +24,7 @@ export interface RentPaymentDoc extends Document {
 const rentPaymentSchema = new Schema<RentPaymentDoc>(
   {
     id: { type: String, required: true, unique: true, index: true },
-    facilityId: { type: String, required: true, index: true },
+    facilityId: { type: String, required: true },
     grnId: { type: String, required: true, index: true },
     grnNumber: { type: String, required: true, index: true },
     customerId: { type: String, default: null, index: true },
@@ -45,7 +45,7 @@ const rentPaymentSchema = new Schema<RentPaymentDoc>(
 );
 
 // Compound indexes for fast ledger aggregation and deterministic sorting
-rentPaymentSchema.index({ grnId: 1, facilityId: 1 });
+rentPaymentSchema.index({ facilityId: 1, grnId: 1, paymentDate: -1, _id: -1 });
 rentPaymentSchema.index({ facilityId: 1, deliveryId: 1 });
 rentPaymentSchema.index({ facilityId: 1, receiptNumber: 1 }, { unique: true });
 rentPaymentSchema.index({ facilityId: 1, paymentDate: -1, _id: -1 });
