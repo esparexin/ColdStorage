@@ -171,5 +171,58 @@ describe('validateMergeRepackedCounts (Unit)', () => {
       }),
     ).toThrow('Season incompatibility: cannot merge future Season');
   });
+
+  it('blocks mixing Hybrid and S/B lots during merge without repacking, while allowing homogeneous or consolidated repack', () => {
+    const hybridTarget = { ...targetGrn, bagType: 'Hybrid' as const, smallBags: 0, bigBags: 0 };
+    const verifiedSbSource = { ...sourceGrn, isCompositionVerified: true };
+
+    expect(() =>
+      validateMergeRepackedCounts({
+        targetGrn: hybridTarget,
+        sourceGrns: [verifiedSbSource],
+        totalMovedBags: 96,
+        movementDate: new Date('2026-04-05'),
+        isRepackSelected: false,
+      }),
+    ).toThrow('Cannot merge Hybrid and S/B lots without repacking');
+
+    expect(() =>
+      validateMergeRepackedCounts({
+        targetGrn,
+        sourceGrns: [{ ...verifiedSbSource, bagType: 'Hybrid' as const, smallBags: 0, bigBags: 0 }],
+        totalMovedBags: 96,
+        movementDate: new Date('2026-04-05'),
+        isRepackSelected: false,
+        sourceBagCategory: 'Hybrid',
+        sourceQuantity: 96,
+        sourceBagPrice: 20,
+      }),
+    ).toThrow('Cannot merge Hybrid and S/B lots without repacking');
+
+    const withRepack = validateMergeRepackedCounts({
+      targetGrn: hybridTarget,
+      sourceGrns: [verifiedSbSource],
+      totalMovedBags: 96,
+      movementDate: new Date('2026-04-05'),
+      isRepackSelected: true,
+      repackedSmallBags: 70,
+      repackedBigBags: 56,
+    });
+    expect(withRepack.actualMovedBags).toBe(126);
+
+    const sameHybrid = validateMergeRepackedCounts({
+      targetGrn: hybridTarget,
+      sourceGrns: [{ ...verifiedSbSource, bagType: 'Hybrid' as const, smallBags: 0, bigBags: 0 }],
+      totalMovedBags: 96,
+      defaultSmallMoved: 96,
+      defaultBigMoved: 0,
+      movementDate: new Date('2026-04-05'),
+      isRepackSelected: false,
+      sourceBagCategory: 'Hybrid',
+      sourceQuantity: 96,
+      sourceBagPrice: 20,
+    });
+    expect(sameHybrid.actualMovedBags).toBe(96);
+  });
 });
 

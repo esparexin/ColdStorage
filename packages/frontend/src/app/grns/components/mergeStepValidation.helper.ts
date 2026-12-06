@@ -1,6 +1,7 @@
 import {
   deriveHybridRateVisibility,
   isHybridBagCategory,
+  MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE,
   validateRepackingInputs,
   type Grn,
   type OperationalBagType,
@@ -113,6 +114,7 @@ export interface MergeSubmitValidationParams {
   repackMonthlyBagPrice: number | '';
   totalConsolidatedBags?: number;
   isTargetLiveSubscription?: boolean;
+  hasMixedBagFamilies?: boolean;
 }
 
 export function validateMergeSubmit(params: MergeSubmitValidationParams): string | null {
@@ -120,11 +122,13 @@ export function validateMergeSubmit(params: MergeSubmitValidationParams): string
     selectedSourceIds, reason, isTargetLoanHold, targetGrnNumber,
     destinationChamber, repackMode, repackBagType, isRepackFilled, repackSmall, repackBig,
     repackQuantity, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+    hasMixedBagFamilies,
   } = params;
 
   if (selectedSourceIds.length === 0) return 'Select at least one source GRN to merge.';
   if (reason.trim().length < 5) return 'Audit reason must be at least 5 characters.';
   if (isTargetLoanHold) return `Target GRN '${targetGrnNumber}' has an active loan hold.`;
+  if (!repackMode && hasMixedBagFamilies) return MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE;
 
   return validateRepackingInputs({
     isRepackSelected: repackMode,

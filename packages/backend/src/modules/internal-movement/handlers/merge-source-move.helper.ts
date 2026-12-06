@@ -134,7 +134,7 @@ export async function validateProspectiveMergeMove(params: {
     sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null, repackBagPrice: input.repackBagPrice ?? null,
     repackSeasonalBagPrice: input.repackSeasonalBagPrice ?? null, repackMonthlyBagPrice: input.repackMonthlyBagPrice ?? null,
     totalMovedBags: prospectiveBags, defaultSmallMoved: poolDefaultSmall, defaultBigMoved: poolDefaultBig,
-    movementDate: moveDate, isRepackSelected: input.isRepackSelected,
+    movementDate: moveDate, isRepackSelected: input.isRepackSelected, sourceConfirmations: input.sourceConfirmations,
     targetConfirmation: { smallBags: input.targetSmallBags, bigBags: input.targetBigBags, bagType: input.targetBagType, bagCategory: input.targetBagCategory, quantity: input.targetQuantity, bagPrice: input.targetBagPrice, seasonalBagPrice: input.targetSeasonalBagPrice, monthlyBagPrice: input.targetMonthlyBagPrice, currentBags: targetBal.total, currentSmallBags: targetBal.smallBags, currentBigBags: targetBal.bigBags },
   });
   return { totalMovedBags: prospectiveBags, ...confirmed };

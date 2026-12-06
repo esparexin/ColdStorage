@@ -46,6 +46,7 @@ export function MergeWizardStepBody({
         onToggleSource={merge.handleToggleSource}
         onNext={merge.handleProceedToStep2}
         initiatingGrnId={initiatingGrnId}
+        hasMixedBagFamilies={merge.hasMixedBagFamilies}
       />
     );
   }
@@ -141,6 +142,7 @@ export function MergeWizardStepBody({
       submitting={submitting}
       onBack={() => merge.setStep(3)}
       commodities={commodities}
+      hasMixedBagFamilies={merge.hasMixedBagFamilies}
     />
   );
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-  isHybridBagCategory, resolveMergedBagType,
-  type Grn, type InternalMovementRecord,
+  isHybridBagCategory, resolveMergeParticipantBagFamily, resolveMergedBagType,
+  type BagType, type Grn, type InternalMovementRecord,
   type MergeGrnInput, type RentPayment,
 } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
@@ -135,7 +135,8 @@ export async function mergeGrn(
       const newSmall = hasExplicitRepackCounts ? totalMovedSmall : baseTSmall + totalMovedSmall;
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;
       const isRepacked = Boolean(isRepackedHybrid);
-      const effectiveSourceBagTypes = isRepacked ? ['Hybrid' as const] : sourceGrns.map((s) => s.bagType);
+      const effSrc = (s: (typeof sourceGrns)[number]) => resolveMergeParticipantBagFamily({ storedBagType: s.bagType, confirmedBagType: input.sourceConfirmations?.[s.id]?.bagType ?? (sourceGrns.length === 1 ? input.sourceBagType : null), confirmedCategory: input.sourceConfirmations?.[s.id]?.category ?? (sourceGrns.length === 1 ? input.sourceBagCategory : null) }) === 'Hybrid' ? 'Hybrid' : s.bagType;
+      const effectiveSourceBagTypes: BagType[] = isRepacked ? ['Hybrid'] : sourceGrns.map(effSrc);
       const targetEffectiveBagType = input.targetBagType === 'Hybrid' || isHybridBagCategory(input.targetBagCategory) ? 'Hybrid' : targetGrn.bagType;
       const resultingBagType = isRepacked ? 'Hybrid' : resolveMergedBagType({ targetBagType: targetEffectiveBagType, sourceBagTypes: effectiveSourceBagTypes, newSmallBags: newSmall, newBigBags: newBig });
       const newRentAmount = resolveMergeTargetRentAmount({
