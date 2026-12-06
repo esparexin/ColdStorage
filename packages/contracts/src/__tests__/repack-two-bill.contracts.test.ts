@@ -3,6 +3,10 @@ import {
   computeRepackPriorStockBill,
   computeRepackedProspectiveRent,
 } from '../repack-two-bill.js';
+import {
+  calculateBoundaryMonthlySubscription,
+  resolveCompletedMonthlyPreRepackCycles,
+} from '../monthly-boundary-pricing.js';
 
 describe('repack-two-bill contracts SSOT', () => {
   it('charges ₹0 completed rent and only unbilled inward hamali on live-season prior stock', () => {
@@ -163,5 +167,47 @@ describe('repack-two-bill contracts SSOT', () => {
     });
 
     expect(rent).toBe(360);
+  });
+
+  it('skips completed pre-repack Monthly cycles and applies Hamali once on first eligible post-repack cycle', () => {
+    const completed = resolveCompletedMonthlyPreRepackCycles('2026-04-01', '2026-06-15', '2026-06-20');
+    expect(completed).toBe(2); // April & May completed; June is cycle 2 (active)
+    expect(resolveCompletedMonthlyPreRepackCycles('2026-04-01', '2026-06-15', '2026-05-01')).toBe(0);
+
+    const immediate = calculateBoundaryMonthlySubscription({
+      inwardDate: '2026-04-01',
+      deliveryDate: '2026-06-20',
+      bagType: 'Hybrid',
+      bagCategory: 'Hybrid',
+      smallBags: 0,
+      bigBags: 0,
+      totalBags: 135,
+      cycle0Rates: { small: 30, big: 30, single: 30 },
+      startCycleIndex: completed,
+      firstEligibleCycleIndex: completed,
+      hamaliRate: 10,
+      isHamaliApplicable: true,
+      hamaliAlreadySettled: true,
+    });
+    expect(immediate.cycles).toHaveLength(1);
+    expect(immediate.totalRent).toBe(2700); // 135 * (30 - 10) for June only
+
+    const deferred = calculateBoundaryMonthlySubscription({
+      inwardDate: '2026-04-01',
+      deliveryDate: '2026-06-20',
+      bagType: 'Hybrid',
+      bagCategory: 'Hybrid',
+      smallBags: 0,
+      bigBags: 0,
+      totalBags: 135,
+      cycle0Rates: { small: 30, big: 30, single: 30 },
+      startCycleIndex: completed,
+      firstEligibleCycleIndex: completed,
+      hamaliRate: 10,
+      isHamaliApplicable: true,
+      hamaliAlreadySettled: false,
+    });
+    expect(deferred.cycles).toHaveLength(1);
+    expect(deferred.totalRent).toBe(4050); // 135 * 30 inclusive on first eligible post-repack cycle
   });
 });

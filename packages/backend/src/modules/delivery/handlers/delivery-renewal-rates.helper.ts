@@ -75,6 +75,7 @@ export async function computeBoundaryMonthlyOutwardRent(input: {
   totalBags: number;
   cycle0Rates: { small: number; big: number; single?: number | null };
   startCycleIndex?: number;
+  firstEligibleCycleIndex?: number;
   hamaliRate?: number | null;
   isHamaliApplicable?: boolean;
   isRatesInclusiveOfHamali?: boolean;
@@ -106,6 +107,7 @@ export async function computeBoundaryMonthlyOutwardRent(input: {
     cycle0Rates: input.cycle0Rates,
     monthlyRateDoc: monthlyDoc,
     startCycleIndex: startIdx,
+    firstEligibleCycleIndex: input.firstEligibleCycleIndex,
     hamaliRate: effHamali,
     isHamaliApplicable: isHamaliApp,
     isRatesInclusiveOfHamali: input.isRatesInclusiveOfHamali,

@@ -2,7 +2,7 @@ import type mongoose from 'mongoose';
 import {
   calculate3MAdditionalMonths, calculateOutwardSeasonalBreakdown,
   calculateRentAmount, deriveNetStorageRate, isHybridBagCategory, resolveCommodityRateAtDate,
-  resolveOutwardRates, resolveSeasonalElapsedPeriods,
+  resolveCompletedMonthlyPreRepackCycles, resolveOutwardRates, resolveSeasonalElapsedPeriods,
   shouldEvaluateSeasonalBreakdown,
   type BagComposition, type RentType,
 } from '@cold-storage/contracts';
@@ -169,17 +169,27 @@ export async function computeExpectedDeliveryRent(
     : effectiveRates;
   const hRate = lifecycleCtx.outwardState.billedHamaliRate > 0 ? lifecycleCtx.outwardState.billedHamaliRate : effectiveHamaliRate;
 
+  const monthlyStartIdx = resolveCompletedMonthlyPreRepackCycles(
+    grn.date,
+    lifecycleCtx.outwardState.repackMovementDate,
+    deliveryDate,
+  );
   const grossMonthlyCharge = await computeBoundaryMonthlyOutwardRent({
     commodityId: grn.commodityId, inwardDate: grn.date, deliveryDate, bagType: 'S+B',
     smallBags: withdrawal.smallBags, bigBags: withdrawal.bigBags, totalBags: withdrawnTotal,
-    cycle0Rates: monthlyEffectiveRates, hamaliRate: hRate, isHamaliApplicable: hRate != null ? hRate > 0 : undefined,
+    cycle0Rates: monthlyEffectiveRates, startCycleIndex: monthlyStartIdx, firstEligibleCycleIndex: monthlyStartIdx,
+    hamaliRate: hRate, isHamaliApplicable: hRate != null ? hRate > 0 : undefined,
     isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
-    hamaliAlreadySettled: hamaliAlreadySettled && lifecycleCtx.outwardState.generationMode !== 'GENERATE',
+    hamaliAlreadySettled: monthlyStartIdx > 0
+      ? hamaliAlreadySettled
+      : hamaliAlreadySettled && lifecycleCtx.outwardState.generationMode !== 'GENERATE',
     session, ...(monthlyRateDoc ? { preloadedMonthlyDoc: monthlyRateDoc } : {}),
   });
-  const expectedRentCharge = deductImmediateRepackMonthlyCredit({
-    grossRent: grossMonthlyCharge, withdrawnTotal, outwardState: lifecycleCtx.outwardState, effectiveHamaliRate: hRate,
-  });
+  const expectedRentCharge = monthlyStartIdx > 0
+    ? grossMonthlyCharge
+    : deductImmediateRepackMonthlyCredit({
+      grossRent: grossMonthlyCharge, withdrawnTotal, outwardState: lifecycleCtx.outwardState, effectiveHamaliRate: hRate,
+    });
 
   return { expectedRentCharge, effectiveRates: monthlyEffectiveRates, hamaliIncludedInExpectedRent: isInclusive && expectedRentCharge > 0, hamaliAlreadySettled };
 }
