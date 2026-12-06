@@ -6,7 +6,7 @@
  */
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { hasPermission, type TokenPayload, type UserSummary } from '@cold-storage/contracts';
+import { can, hasPermission, type PermissionKey, type Role, type TokenPayload, type UserSummary } from '@cold-storage/contracts';
 import { cachedRequestWithAuth, clearCache } from '@/lib/api-cache';
 import { AUTH_BOOTSTRAP_OVERALL_TIMEOUT_MS, LOGIN_REQUEST_TIMEOUT_MS, executeSingleFlightRefresh, fetchWithTimeout, requestWithAuth, setAccessToken, setOnAuthExpired } from '@/lib/api-client';
 import { LoginApiError, parseLoginResponse } from '@/lib/auth-errors';
@@ -19,6 +19,15 @@ interface AuthContextValue {
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+}
+
+export function canUserPermission(
+  sessionUser: Pick<SessionUser, 'permissions' | 'role'> | null | undefined,
+  permission: PermissionKey,
+): boolean {
+  if (!sessionUser) return false;
+  if (Array.isArray(sessionUser.permissions)) return hasPermission(sessionUser.permissions, permission);
+  return can(sessionUser.role as Role, permission);
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -92,7 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const controller = new AbortController();
     prewarmAbortRef.current = controller;
     void cachedRequestWithAuth('/api/settings', { signal: controller.signal }).catch(() => {});
-    if (hasPermission(sessionUser.permissions ?? [], 'facility:view')) {
+    if (canUserPermission(sessionUser, 'facility:view')) {
       void cachedRequestWithAuth('/api/facilities', { signal: controller.signal }).catch(() => {});
     }
   }, []);

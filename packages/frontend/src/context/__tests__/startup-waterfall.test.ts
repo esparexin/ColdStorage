@@ -114,20 +114,12 @@ describe('Auth, Facility & Settings startup waterfall and cache isolation', () =
   const originalWindow = globalThis.window;
 
   beforeEach(() => {
-    stores.clear();
-    clearCache();
-    vi.clearAllMocks();
-    clearAuthExpiredCb();
-    Object.defineProperty(globalThis, 'window', {
-      configurable: true,
-      value: { location: { pathname: '/dashboard', search: '', replace: vi.fn(), href: '/dashboard' } },
-    });
+    stores.clear(); clearCache(); vi.clearAllMocks(); clearAuthExpiredCb();
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { pathname: '/dashboard', search: '', replace: vi.fn(), href: '/dashboard' } } });
   });
 
   afterEach(() => {
-    for (const s of stores.values()) {
-      for (const eff of s.effects) eff?.cleanup?.();
-    }
+    for (const s of stores.values()) for (const eff of s.effects) eff?.cleanup?.();
     clearCache();
     Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
   });
@@ -135,10 +127,7 @@ describe('Auth, Facility & Settings startup waterfall and cache isolation', () =
   it('prewarms /api/settings and /api/facilities once on bootstrap and coalesces across providers', async () => {
     apiClientMock.executeSingleFlightRefresh.mockResolvedValueOnce({
       token: 'tok-a',
-      user: {
-        id: 'u1', username: 'admin', fullName: 'Admin', role: 'SUPER_ADMIN',
-        permissions: ['facility:view', 'settings:view'], facilityIds: ['fac-1'], mustChangePassword: false,
-      },
+      user: { id: 'u1', username: 'admin', fullName: 'Admin', role: 'SUPER_ADMIN', permissions: ['facility:view', 'dashboard:view'], facilityIds: ['fac-1'], mustChangePassword: false },
     });
     apiClientMock.requestWithAuth.mockImplementation(async (url: string) => {
       if (url === '/api/settings') return jsonResponse({ settings: { companyName: 'Arctic Co' }, isConfigured: true });
@@ -175,18 +164,25 @@ describe('Auth, Facility & Settings startup waterfall and cache isolation', () =
     expect(urls1).toEqual(['/api/settings']);
     expect(restrictedFac.selectedFacilityId).toBe('fac-9');
 
-    stores.clear();
-    clearCache();
-    vi.clearAllMocks();
+    stores.clear(); clearCache(); vi.clearAllMocks();
     apiClientMock.executeSingleFlightRefresh.mockResolvedValueOnce({
       token: 'tok-pw',
-      user: {
-        id: 'u3', username: 'pw.user', fullName: 'PW', role: 'SUPER_ADMIN',
-        permissions: ['facility:view', 'settings:view'], facilityIds: ['fac-1'], mustChangePassword: true,
-      },
+      user: { id: 'u3', username: 'pw.user', fullName: 'PW', role: 'SUPER_ADMIN', permissions: ['facility:view'], facilityIds: ['fac-1'], mustChangePassword: true },
     });
     await flushAll();
     expect(apiClientMock.requestWithAuth).not.toHaveBeenCalled();
+
+    // Falls back to static role matrix when permissions array is omitted
+    stores.clear(); clearCache(); vi.clearAllMocks();
+    apiClientMock.executeSingleFlightRefresh.mockResolvedValueOnce({
+      token: 'tok-legacy',
+      user: { id: 'u4', username: 'legacy', fullName: 'Legacy', role: 'OPERATOR', facilityIds: ['fac-1'], mustChangePassword: false },
+    });
+    apiClientMock.requestWithAuth.mockImplementation(async (url: string) =>
+      url === '/api/facilities' ? jsonResponse({ items: [{ id: 'fac-1', name: 'Main', code: 'M1' }] }) : jsonResponse({ settings: {}, isConfigured: true }),
+    );
+    const legacy = await flushAll();
+    expect((legacy.facVal as { availableFacilities: unknown[] }).availableFacilities).toHaveLength(1);
   });
 
   it('aborts in-flight prewarms and clears cache on logout, auth-expiry, and login switch', async () => {

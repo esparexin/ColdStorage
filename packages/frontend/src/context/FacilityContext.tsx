@@ -9,8 +9,8 @@
  */
 
 import React, { createContext, useCallback, useContext, useEffect, useState, useMemo } from 'react';
-import { hasPermission, type Facility } from '@cold-storage/contracts';
-import { useAuth } from './AuthContext';
+import type { Facility } from '@cold-storage/contracts';
+import { canUserPermission, useAuth } from './AuthContext';
 import { cachedRequestWithAuth, invalidateCache } from '@/lib/api-cache';
 import { formatApiErrorMessage, parseApiResponse } from '@/lib/api-response';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
@@ -38,7 +38,7 @@ export function FacilityProvider({ children }: { children: React.ReactNode }) {
 
   const userId = user?.userId ?? null;
   const mustChangePassword = Boolean(user?.mustChangePassword);
-  const canViewFacilities = Boolean(user && hasPermission(user.permissions ?? [], 'facility:view'));
+  const canViewFacilities = canUserPermission(user, 'facility:view');
   const assignedFacilityIds = user?.facilityIds ?? [];
   const assignedFacilityIdsKey = assignedFacilityIds.join(',');
 
