@@ -12,6 +12,7 @@ import {
   type ExtensionPeriod,
 } from '@cold-storage/contracts';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
+import { commodityRateService } from '../../commodities/commodity-rate.service.js';
 import { resolveBoundaryExtensionPair } from '../../commodities/commodity-rate-version.helper.js';
 
 export interface FinalizeCompletedExtensionsParams {
@@ -94,9 +95,22 @@ export async function finalizeCompletedExtensions(
     const grnFallbackPair = !isHybrid && (grn.smallBagPrice != null || grn.bigBagPrice != null)
       ? { smallRate: grn.smallBagPrice ?? grn.bigBagPrice ?? 0, bigRate: grn.bigBagPrice ?? grn.smallBagPrice ?? 0 }
       : null;
-    const pair = isHybrid
-      ? (typeof override === 'number' && override > 0 ? { smallRate: override, bigRate: override } : null)
-      : await resolveBoundaryExtensionPair({
+    const persistedHybrid = isHybrid
+      ? (p.period === 'SEASON' ? (grn.smallBagPrice ?? grn.bagPrice) : (grn.bigBagPrice ?? grn.bagPrice))
+      : null;
+    const hybridRateVal = typeof override === 'number' && override > 0
+      ? override
+      : (typeof persistedHybrid === 'number' && persistedHybrid > 0 ? persistedHybrid : null);
+    let pair: { smallRate: number; bigRate: number } | null;
+    if (isHybrid) {
+      if (hybridRateVal != null) {
+        pair = { smallRate: hybridRateVal, bigRate: hybridRateVal };
+      } else {
+        const commPair = await commodityRateService.resolvePeriodPair(grn.commodityId, p.period as ExtensionPeriod, null, snapshotDate);
+        pair = commPair ? { smallRate: commPair.smallRate, bigRate: commPair.smallRate } : null;
+      }
+    } else {
+      pair = await resolveBoundaryExtensionPair({
         commodityId: grn.commodityId,
         period: p.period as ExtensionPeriod,
         snapshotDate,
@@ -104,6 +118,7 @@ export async function finalizeCompletedExtensions(
         fallbackPair: grnFallbackPair,
         deductHamali: !isFirstEligible,
       });
+    }
     if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) continue;
 
     const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({
