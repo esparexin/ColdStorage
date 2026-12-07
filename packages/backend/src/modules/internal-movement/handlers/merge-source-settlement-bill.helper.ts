@@ -52,7 +52,7 @@ export async function createMergeSourceSettlementBill(
   const bigBags = isHybrid ? 0 : (params.confirmedBigBags ?? ledgerBalance.bigBags);
   const billAmount = Math.max(rentResolution.sourceTotalDue, rentResolution.effectiveRentAmount);
 
-  if (smallBags + bigBags <= 0 || billAmount <= 0) return null;
+  if (smallBags + bigBags <= 0 || billAmount < 0) return null;
   const created = await insertInternalMovementChallanBill({
     idPrefix: 'del-mrg',
     facilityId,

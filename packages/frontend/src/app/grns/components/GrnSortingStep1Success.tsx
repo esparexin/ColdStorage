@@ -22,18 +22,29 @@ export function GrnSortingStep1Success({
 }: GrnSortingStep1SuccessProps) {
   const [printing, setPrinting] = useState(false);
 
-  const handlePrintCashMemo = async () => {
-    if (!sortingResult.receiptNumber) return;
+  const runPrint = async (url: string, failureMessage: string) => {
     setPrinting(true);
     try {
-      await printHtmlDocument({
-        url: `/api/facilities/${encodeURIComponent(facilityId)}/rent/receipts/${encodeURIComponent(sortingResult.receiptNumber)}/print`,
-        popupBlockedMessage: PRINT_MESSAGES.popupBlocked,
-        failureMessage: PRINT_MESSAGES.grnFailed,
-      });
+      await printHtmlDocument({ url, popupBlockedMessage: PRINT_MESSAGES.popupBlocked, failureMessage });
     } finally {
       setPrinting(false);
     }
+  };
+
+  const handlePrintCashMemo = () => {
+    if (!sortingResult.receiptNumber) return;
+    void runPrint(
+      `/api/facilities/${encodeURIComponent(facilityId)}/rent/receipts/${encodeURIComponent(sortingResult.receiptNumber)}/print`,
+      PRINT_MESSAGES.grnFailed,
+    );
+  };
+
+  const handlePrintSettlementBill = () => {
+    if (!sortingResult.deliveryId) return;
+    void runPrint(
+      `/api/facilities/${encodeURIComponent(facilityId)}/documents/challan/${encodeURIComponent(sortingResult.deliveryId)}`,
+      PRINT_MESSAGES.grnFailed,
+    );
   };
 
   return (
@@ -44,7 +55,9 @@ export function GrnSortingStep1Success({
           {sortingResult.receiptNumber
             ? 'Sorting Confirmed, Rent Bill Issued & Settled'
             : sortingResult.challanNumber
-              ? 'Sorting Confirmed & Rent Bill Issued (Pending Payment)'
+              ? sortingResult.billedAmount <= 0
+                ? 'Sorting Confirmed & Zero-Value Rent Bill Issued (₹0 · Settled)'
+                : 'Sorting Confirmed & Rent Bill Issued (Pending Payment)'
               : 'Sorting Confirmed (Active Subscription Preserved)'}
         </span>
       </div>
@@ -69,7 +82,7 @@ export function GrnSortingStep1Success({
         <strong>₹{sortingResult.billedAmount.toFixed(2)}</strong>
       </div>
       <div style={{ marginTop: 'var(--space-2)', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-        {sortingResult.receiptNumber && (
+        {sortingResult.receiptNumber ? (
           <Button
             id="print-sorting-cash-memo-btn"
             variant="secondary"
@@ -81,7 +94,19 @@ export function GrnSortingStep1Success({
             <Printer size={14} style={{ marginRight: 'var(--space-1)' }} aria-hidden="true" />
             Print Cash Memo
           </Button>
-        )}
+        ) : sortingResult.deliveryId && sortingResult.challanNumber ? (
+          <Button
+            id="print-sorting-settlement-bill-btn"
+            variant="secondary"
+            size="sm"
+            onClick={handlePrintSettlementBill}
+            isLoading={printing}
+            disabled={printing}
+          >
+            <Printer size={14} style={{ marginRight: 'var(--space-1)' }} aria-hidden="true" />
+            Print Settlement Bill
+          </Button>
+        ) : null}
         <Button
           id="finish-sorting-btn"
           variant="outline"

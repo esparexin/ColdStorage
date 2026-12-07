@@ -39,6 +39,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   totalDue: number;
   totalPaid: number;
   rentBal: RentBalance;
+  isActiveSeasonalRepack: boolean;
 }> {
   const { facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack = false, movementDate, input, userId, session } = params;
 
@@ -66,6 +67,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
       totalDue: 0,
       totalPaid,
       rentBal: computeRentBalance(0, totalPaid),
+      isActiveSeasonalRepack: true,
     };
   }
 
@@ -118,6 +120,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     totalDue,
     totalPaid,
     rentBal,
+    isActiveSeasonalRepack: false,
   };
 }
 
@@ -128,6 +131,7 @@ export interface SettleTransferRentParams {
   commodityId: string; commodityName?: string; chamber: string; resultingBagType: string;
   confSmall: number; confBig: number; movementDate: Date;
   totalDue: number; totalPaid: number; rentBal: RentBalance;
+  skipZeroChallan?: boolean;
   input: TransferOwnershipInput; userId: string; session: mongoose.ClientSession;
 }
 
@@ -139,14 +143,14 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
   const {
     facilityId, grnId, grnNumber, sourceCustomerId, sourceCustomerName, newCustomerId, newCustomerName,
     commodityId, commodityName, chamber, resultingBagType, confSmall, confBig, movementDate,
-    totalDue, totalPaid, rentBal, input, userId, session,
+    totalDue, totalPaid, rentBal, skipZeroChallan = false, input, userId, session,
   } = params;
 
   let effectiveRentBal = rentBal;
   let paymentRecord: RentPayment | undefined;
   let settlementChallanNumber: string | null = null;
 
-  if (rentBal.remainingBalance > 0) {
+  if (rentBal.remainingBalance > 0 || !skipZeroChallan) {
     const isPayLater = input.paymentDecision === 'AGREED_PENDING' || !input.paymentDecision;
     const billedCustomerId = isPayLater ? newCustomerId : sourceCustomerId;
     const billedCustomerName = isPayLater ? newCustomerName : sourceCustomerName;
@@ -163,6 +167,7 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
     settlementChallanNumber = challanNumber;
 
     if (
+      rentBal.remainingBalance > 0 &&
       input.paymentDecision === 'SETTLE_NOW' &&
       input.settlementDetails &&
       input.settlementDetails.amountPaid > 0

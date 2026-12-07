@@ -1,4 +1,4 @@
-import type { RentSummaryDto, RentType } from '@cold-storage/contracts';
+import { isMovementSettlementBillId, type RentSummaryDto, type RentType } from '@cold-storage/contracts';
 
 export type RentStatusFilter =
   | ''
@@ -19,23 +19,35 @@ export interface RentFilterOptions {
 
 export type RentAccountCategory = 'UNPAID' | 'PARTIALLY_PAID' | 'SETTLED' | 'NO_DUES';
 
+export type RentStatusCategoryLike = Pick<RentSummaryDto, 'totalPaid' | 'remainingBalance' | 'paymentStatus'> & {
+  rentAmount?: number | null;
+  totalDue?: number | null;
+  rentState?: string | null;
+  deliveryId?: string | null;
+  deliveryBills?: Array<{ deliveryId?: string }>;
+};
+
+export function hasSettlementChallan(
+  item: Pick<RentStatusCategoryLike, 'deliveryId' | 'deliveryBills'>,
+): boolean {
+  return Boolean(
+    (item.deliveryId && isMovementSettlementBillId(item.deliveryId)) ||
+      item.deliveryBills?.some((b) => isMovementSettlementBillId(b.deliveryId)),
+  );
+}
+
 /**
  * Determines the mutually exclusive rent status category for an account.
- * - 'NO_DUES': Unbilled / zero-dues account (totalPaid === 0 with 0 rent or 0 due).
- * - 'SETTLED': Settled account (payments made with remainingBalance === 0, or settled obligation).
+ * - 'NO_DUES': Unbilled / zero-dues account (totalPaid === 0 with 0 rent or 0 due and no settlement challan).
+ * - 'SETTLED': Settled account (payments made with remainingBalance === 0, or ₹0 settlement bill).
  * - 'PARTIALLY_PAID': Payments have been made (totalPaid > 0) with an outstanding balance (remainingBalance > 0).
  * - 'UNPAID': No payment collected (totalPaid === 0) with an outstanding balance.
  */
-export function getRentStatusCategory(
-  acc: Pick<RentSummaryDto, 'totalPaid' | 'remainingBalance' | 'paymentStatus'> & {
-    rentAmount?: number | null;
-    totalDue?: number | null;
-    rentState?: string | null;
-  },
-): RentAccountCategory {
+export function getRentStatusCategory(acc: RentStatusCategoryLike): RentAccountCategory {
   const isSettledOrZero = acc.remainingBalance === 0 || acc.paymentStatus === 'Settled';
   const isNoDues =
     acc.totalPaid === 0 &&
+    !hasSettlementChallan(acc) &&
     isSettledOrZero &&
     ((acc.rentAmount ?? 0) === 0 || (acc.totalDue ?? 0) === 0 || acc.rentState === 'UNBILLED');
 
@@ -55,13 +67,7 @@ export function getRentStatusCategory(
  * Returns true if the account has an active bill generated, pending dues, or a payment record.
  * Unbilled active stock lots awaiting outward dispatch return false.
  */
-export function isBilledRentAccount(
-  acc: Pick<RentSummaryDto, 'totalPaid' | 'remainingBalance' | 'paymentStatus'> & {
-    rentAmount?: number | null;
-    totalDue?: number | null;
-    rentState?: string | null;
-  },
-): boolean {
+export function isBilledRentAccount(acc: RentStatusCategoryLike): boolean {
   return getRentStatusCategory(acc) !== 'NO_DUES';
 }
 
@@ -151,14 +157,14 @@ export interface RentTabCounts {
  * Computes summary tab counts for the rent ledger status tabs.
  */
 export function computeRentTabCounts(
-  rows: ReadonlyArray<Pick<RentSummaryDto, 'remainingBalance' | 'totalPaid'>>,
+  rows: ReadonlyArray<Pick<RentSummaryDto, 'remainingBalance' | 'totalPaid'> & { deliveryId?: string | null; deliveryBills?: Array<{ deliveryId?: string }> }>,
 ): RentTabCounts {
   let unpaid = 0;
   let partiallyPaid = 0;
   let settled = 0;
 
   for (const r of rows) {
-    if (r.remainingBalance === 0 && r.totalPaid > 0) settled++;
+    if (r.remainingBalance === 0 && (r.totalPaid > 0 || hasSettlementChallan(r))) settled++;
     else if (r.remainingBalance > 0 && r.totalPaid > 0) partiallyPaid++;
     else if (r.totalPaid === 0 && r.remainingBalance > 0) unpaid++;
   }

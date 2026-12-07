@@ -51,17 +51,13 @@ export function RentHistoryModal({
   const originSeason = seasonYearForInwardDate(new Date(account.inwardDate));
   const display = deriveRentHistoryDisplay(account, selectedDelivery);
 
-  const handlePrintReceipt = async (receiptNumber: string) => {
+  const handlePrintDocument = async (key: string, url: string, failureMessage: string) => {
     if (!selectedFacilityId) return;
-    setPrintingReceiptNum(receiptNumber);
+    setPrintingReceiptNum(key);
     try {
-      await printHtmlDocument({
-        url: `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/receipts/${encodeURIComponent(receiptNumber)}/print`,
-        popupBlockedMessage: PRINT_MESSAGES.popupBlocked,
-        failureMessage: 'Failed to generate rent receipt',
-      });
+      await printHtmlDocument({ url, popupBlockedMessage: PRINT_MESSAGES.popupBlocked, failureMessage });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to generate rent receipt');
+      setError(err instanceof Error ? err.message : failureMessage);
     } finally {
       setPrintingReceiptNum(null);
     }
@@ -130,14 +126,22 @@ export function RentHistoryModal({
             canCollect={canCollect}
             printingReceiptNum={printingReceiptNum}
             error={error}
-            onPrintReceipt={(num) => void handlePrintReceipt(num)}
+            onPrintReceipt={(num) => void handlePrintDocument(num, `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/receipts/${encodeURIComponent(num)}/print`, 'Failed to generate rent receipt')}
+            onPrintChallan={(id) => void handlePrintDocument(id, `/api/facilities/${encodeURIComponent(selectedFacilityId)}/documents/challan/${encodeURIComponent(id)}`, 'Failed to generate settlement bill')}
             onCollectDelivery={(delivery) => {
               onClose();
               onOpenCollect?.(account, delivery);
             }}
           />
         ) : (
-          <RentOutwardHistoryTab facilityId={selectedFacilityId} account={account} resolvedRates={resolvedRates} />
+          <RentOutwardHistoryTab
+            facilityId={selectedFacilityId}
+            account={account}
+            resolvedRates={resolvedRates}
+            canPrint={canPrint}
+            printingChallanId={printingReceiptNum}
+            onPrintChallan={(id) => void handlePrintDocument(id, `/api/facilities/${encodeURIComponent(selectedFacilityId)}/documents/challan/${encodeURIComponent(id)}`, 'Failed to generate settlement bill')}
+          />
         )}
       </div>
     </Modal>

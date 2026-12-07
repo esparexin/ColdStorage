@@ -18,6 +18,7 @@ export interface RentBillingChargesSectionProps {
   canPrint?: boolean;
   printingReceiptNum?: string | null;
   onPrintReceipt?: (receiptNumber: string) => void;
+  onPrintChallan?: (challanId: string) => void;
 }
 
 export function RentBillingChargesSection({
@@ -30,6 +31,7 @@ export function RentBillingChargesSection({
   canPrint,
   printingReceiptNum,
   onPrintReceipt,
+  onPrintChallan,
 }: RentBillingChargesSectionProps) {
   const {
     loading,
@@ -94,6 +96,7 @@ export function RentBillingChargesSection({
               canPrint={canPrint}
               printingReceiptNum={printingReceiptNum}
               onPrintReceipt={onPrintReceipt}
+              onPrintChallan={onPrintChallan}
             />
           ))}
         </div>

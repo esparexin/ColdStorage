@@ -105,7 +105,7 @@ export async function transferOwnership(
         commodityId: grn.commodityId,
         commodityName: transferCommodity?.name || 'Commodity',
         chamber: finalChamber, resultingBagType, confSmall: finalSmall, confBig: finalBig,
-        movementDate, totalDue, totalPaid, rentBal, input, userId, session,
+        movementDate, totalDue, totalPaid, rentBal, skipZeroChallan: isExplicitRepack, input, userId, session,
       });
 
       const repackBill = repackHamali.isRepackingSelected && repackHamali.repackHamaliCharge > 0

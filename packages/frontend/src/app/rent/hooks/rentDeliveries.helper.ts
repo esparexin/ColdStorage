@@ -1,5 +1,6 @@
 import {
   classifyChallanBillKind,
+  isMovementSettlementBillId,
   resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
   type ChallanBillKind,
@@ -138,14 +139,15 @@ export function resolveGatePassBillState(
   account: Pick<RentSummaryDto, 'remainingBalance' | 'totalPaid'>,
   delivery: Pick<
     DeliveryChallan,
-    'id' | 'date' | 'challanNumber' | 'gpNumber' | 'remarks' | 'rentCharge' | 'rentRemainingBalance' | 'rentTotalPaid'
+    'id' | 'date' | 'challanNumber' | 'gpNumber' | 'remarks' | 'rentCharge' | 'rentRemainingBalance' | 'rentTotalPaid' | 'rentPaymentStatus'
   >,
 ): GatePassBillState {
   const isGrnSettled = account.remainingBalance <= 0 && account.totalPaid > 0;
   const deliveryCharge = delivery.rentCharge ?? 0;
   const remainingDue = isGrnSettled ? 0 : (delivery.rentRemainingBalance ?? deliveryCharge);
   const totalPaid = isGrnSettled ? deliveryCharge : (delivery.rentTotalPaid ?? 0);
-  const isSettled = remainingDue <= 0 && (totalPaid > 0 || isGrnSettled);
+  const isZeroSettlement = deliveryCharge === 0 && remainingDue === 0 && (delivery.rentPaymentStatus === 'Settled' || isMovementSettlementBillId(delivery.id));
+  const isSettled = remainingDue <= 0 && (totalPaid > 0 || isGrnSettled || isZeroSettlement);
   const isPartiallyPaid = !isSettled && totalPaid > 0;
 
   const billKind = resolveDeliverySettlementKind(delivery);

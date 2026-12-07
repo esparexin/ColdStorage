@@ -11,8 +11,8 @@ import { computeRentBalance, type RentBalance } from '../../common/rent-balance.
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
 import {
   createTargetOldBagsBill,
+  resolveOrZeroOldBagsBill,
   resolveRepackFallbackRates,
-  resolveTargetOldBagsBill,
 } from '../target-prior-stock-bill.helper.js';
 
 /** Issues `del-rpk-old-` (assigned to Old Customer if `SETTLE_NOW`, New Customer if `AGREED_PENDING`) and computes repacked rent for Transfer + Repack. */
@@ -50,7 +50,7 @@ export async function applyTransferRepackTwoBillUpdates(params: {
   const currentSeason = seasonYearForInwardDate(movementDate);
   const extraExcludePeriodKeys = originSeason < currentSeason ? [`SEASON_${originSeason}`] : [];
 
-  const oldBagsBill = await resolveTargetOldBagsBill({
+  const oldBagsBill = await resolveOrZeroOldBagsBill({
     facilityId,
     targetGrn: grn,
     input: {

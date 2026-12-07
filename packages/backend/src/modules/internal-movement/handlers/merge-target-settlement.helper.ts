@@ -22,7 +22,7 @@ import { commodityRateService } from '../../commodities/commodity-rate.service.j
 import { resolveBoundaryExtensionPair } from '../../commodities/commodity-rate-version.helper.js';
 import { resolveEffectiveHamaliRate, resolvePriorLifecycleBillingState } from '../../common/hamali-resolution.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
-import { resolveTargetOldBagsBill, type TargetOldBagsBillSummary } from '../target-prior-stock-bill.helper.js';
+import { resolveOrZeroOldBagsBill, type TargetOldBagsBillSummary } from '../target-prior-stock-bill.helper.js';
 import type { MergeSourceGrn } from './merge-grn.helper.js';
 
 export interface FinalizeTargetCompletedPeriodsParams {
@@ -170,7 +170,7 @@ export async function finalizeTargetCompletedMergePeriods(
     : null;
 
   const oldBagsBill = hasExplicitRepackCounts
-    ? await resolveTargetOldBagsBill({
+    ? await resolveOrZeroOldBagsBill({
       facilityId, targetGrn, input, effectiveTargetRentType, effectiveBagType,
       isTargetHybrid, confirmedTotalBags, snapshotSmallBags, snapshotBigBags,
       effectiveTargetHamaliRate, moveDate, session,

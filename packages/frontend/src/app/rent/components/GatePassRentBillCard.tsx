@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { IndianRupee } from 'lucide-react';
+import { IndianRupee, Printer } from 'lucide-react';
 import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
@@ -23,6 +23,7 @@ export interface GatePassRentBillCardProps {
   canPrint?: boolean;
   printingReceiptNum?: string | null;
   onPrintReceipt?: (receiptNumber: string) => void;
+  onPrintChallan?: (challanId: string) => void;
 }
 
 const settlementColumns: DataTableColumn<{ id: string; item: string; details: string; amount: number }>[] = [
@@ -32,19 +33,9 @@ const settlementColumns: DataTableColumn<{ id: string; item: string; details: st
 ];
 
 export function GatePassRentBillCard({
-  delivery: d,
-  index: idx,
-  account,
-  agreedRates,
-  monthlyRates,
-  hamaliRate,
-  currentCommodityHamaliRate,
-  excludePeriodKeys,
-  canCollect,
-  onCollectDelivery,
-  canPrint,
-  printingReceiptNum,
-  onPrintReceipt,
+  delivery: d, index: idx, account, agreedRates, monthlyRates, hamaliRate,
+  currentCommodityHamaliRate, excludePeriodKeys, canCollect, onCollectDelivery,
+  canPrint, printingReceiptNum, onPrintReceipt, onPrintChallan,
 }: GatePassRentBillCardProps) {
   const {
     deliveryCharge,
@@ -80,16 +71,18 @@ export function GatePassRentBillCard({
             {`Customer: ${d.customerName} | Commodity: ${d.commodityName} | Bags: ${d.totalBags} (${d.smallBags} Small / ${d.bigBags} Big)`}
           </div>
         </div>
-        {canCollect && !isSettled && remainingDue > 0 && onCollectDelivery && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onCollectDelivery(d)}
-            leftIcon={<IndianRupee size={12} aria-hidden="true" />}
-          >
-            {`Collect Rent (₹${remainingDue.toLocaleString('en-IN')})`}
-          </Button>
-        )}
+        <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
+          {canPrint && isSettlementBill && onPrintChallan && (
+            <Button variant="secondary" size="sm" onClick={() => onPrintChallan(d.id)} isLoading={printingReceiptNum === d.id} disabled={Boolean(printingReceiptNum)} leftIcon={<Printer size={12} aria-hidden="true" />}>
+              Print Bill
+            </Button>
+          )}
+          {canCollect && !isSettled && remainingDue > 0 && onCollectDelivery && (
+            <Button variant="secondary" size="sm" onClick={() => onCollectDelivery(d)} leftIcon={<IndianRupee size={12} aria-hidden="true" />}>
+              {`Collect Rent (₹${remainingDue.toLocaleString('en-IN')})`}
+            </Button>
+          )}
+        </div>
       </div>
 
       {isSettlementBill ? (

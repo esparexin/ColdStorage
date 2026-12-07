@@ -156,59 +156,59 @@ export async function settleSortHistoricalDue(params: {
   let resultDeliveryId: string | undefined;
   let resultChallanNumber: string | undefined;
 
-  if (outstandingHistoricalDue > 0) {
-    const billedHamaliPortion = Math.min(outstandingHistoricalDue, historicalHamaliShare);
-    const billedNetPortion = Number(Math.max(0, outstandingHistoricalDue - billedHamaliPortion).toFixed(2));
-    const bill = await insertInternalMovementChallanBill({
-      idPrefix: 'del-srt',
+  const billedHamaliPortion = Math.min(outstandingHistoricalDue, historicalHamaliShare);
+  const billedNetPortion = Number(Math.max(0, outstandingHistoricalDue - billedHamaliPortion).toFixed(2));
+  const challanSmallBags = confSmall + confBig > 0 ? confSmall : balTotal;
+  const challanBigBags = confSmall + confBig > 0 ? confBig : 0;
+  const bill = await insertInternalMovementChallanBill({
+    idPrefix: 'del-srt',
+    facilityId,
+    grnId: grn.id,
+    grnNumber: grn.grnNumber,
+    customerId: grn.customerId,
+    customerName: grn.customerName,
+    commodityId: grn.commodityId,
+    commodityName: grn.commodityName,
+    chamber: grn.chamber || 'N/A',
+    bagType: grn.bagType,
+    smallBags: challanSmallBags,
+    bigBags: challanBigBags,
+    marks: grn.partyMark ?? grn.storageMark ?? null,
+    rentCharge: outstandingHistoricalDue,
+    remarks: `Sorting Step 1 Rent Bill (Lot ${grn.grnNumber})`,
+    date: now,
+    userId,
+    session,
+    movementId: grn.activeMovementId ?? null,
+    billScope: 'MOVEMENT_SETTLEMENT',
+    billedHamaliRate: billedHamaliPortion > 0 ? (grn.activeMovementId && grn.activeHamaliRate != null ? grn.activeHamaliRate : resolveEffectiveHamaliRate(grn.hamaliRate, commodity)) : 0,
+    billedHamaliBags: billedHamaliPortion > 0 ? balTotal : 0,
+    billedNetRentAmount: billedNetPortion,
+    billedHamaliAmount: billedHamaliPortion,
+  });
+  resultDeliveryId = bill.deliveryId;
+  resultChallanNumber = bill.challanNumber;
+
+  if (outstandingHistoricalDue > 0 && input.paymentDecision !== 'AGREED_PENDING') {
+    const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, now, session);
+    const paymentDoc = await rentRepository.createPayment({
+      id: `rp-${randomUUID()}`,
       facilityId,
       grnId: grn.id,
       grnNumber: grn.grnNumber,
       customerId: grn.customerId,
       customerName: grn.customerName,
-      commodityId: grn.commodityId,
-      commodityName: grn.commodityName,
-      chamber: grn.chamber || 'N/A',
-      bagType: grn.bagType,
-      smallBags: confSmall,
-      bigBags: confBig,
-      marks: grn.partyMark ?? grn.storageMark ?? null,
-      rentCharge: outstandingHistoricalDue,
-      remarks: `Sorting Step 1 Rent Bill (Lot ${grn.grnNumber})`,
-      date: now,
-      userId,
-      session,
-      movementId: grn.activeMovementId ?? null,
-      billScope: 'MOVEMENT_SETTLEMENT',
-      billedHamaliRate: billedHamaliPortion > 0 ? (grn.activeMovementId && grn.activeHamaliRate != null ? grn.activeHamaliRate : resolveEffectiveHamaliRate(grn.hamaliRate, commodity)) : 0,
-      billedHamaliBags: billedHamaliPortion > 0 ? balTotal : 0,
-      billedNetRentAmount: billedNetPortion,
-      billedHamaliAmount: billedHamaliPortion,
-    });
-    resultDeliveryId = bill.deliveryId;
-    resultChallanNumber = bill.challanNumber;
-
-    if (input.paymentDecision !== 'AGREED_PENDING') {
-      const receiptNumber = await counterService.generateRentReceiptNumber(facilityId, now, session);
-      const paymentDoc = await rentRepository.createPayment({
-        id: `rp-${randomUUID()}`,
-        facilityId,
-        grnId: grn.id,
-        grnNumber: grn.grnNumber,
-        customerId: grn.customerId,
-        customerName: grn.customerName,
-        deliveryId: bill.deliveryId,
-        challanNumber: bill.challanNumber,
-        receiptNumber,
-        amountPaid: outstandingHistoricalDue,
-        paymentMode: input.paymentMode ?? 'Cash',
-        paymentDate: now,
-        notes: input.paymentNotes?.trim() || `Settled prior to sorting & repacking (Lot ${grn.grnNumber})`,
-        createdBy: userId,
-      }, session);
-      resultPayment = toPaymentEntity(paymentDoc);
-      resultReceiptNumber = receiptNumber;
-    }
+      deliveryId: bill.deliveryId,
+      challanNumber: bill.challanNumber,
+      receiptNumber,
+      amountPaid: outstandingHistoricalDue,
+      paymentMode: input.paymentMode ?? 'Cash',
+      paymentDate: now,
+      notes: input.paymentNotes?.trim() || `Settled prior to sorting & repacking (Lot ${grn.grnNumber})`,
+      createdBy: userId,
+    }, session);
+    resultPayment = toPaymentEntity(paymentDoc);
+    resultReceiptNumber = receiptNumber;
   }
 
   return {
