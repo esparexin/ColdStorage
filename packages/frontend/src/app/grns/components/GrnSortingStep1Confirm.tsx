@@ -5,11 +5,10 @@ import {
   formatConfirmedBagComposition,
   type Commodity,
   type Grn,
-  type PaymentMode,
   type SortGrnInput,
   type SortGrnResult,
 } from '@cold-storage/contracts';
-import { Badge, Button, Input, Select } from '@/components/ui';
+import { Badge, Button, Input } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { useGrnSortingStep1Form } from '../hooks/useGrnSortingStep1Form';
 import { GrnSortingStep1BagFields } from './GrnSortingStep1BagFields';
@@ -74,34 +73,9 @@ export function GrnSortingStep1Confirm({
             totalWeight={form.totalWeight} onTotalWeightChange={form.setTotalWeight}
           />
 
-          {form.hasHistoricalDues ? (
-            <div className={styles.formGrid}>
-              <div className={styles.fieldGroup}>
-                <Select
-                  id="sorting-payment-decision" label="Historical Rent Settlement" value={form.paymentDecision}
-                  onChange={(e) => form.setPaymentDecision(e.target.value as 'SETTLE_NOW' | 'AGREED_PENDING')}
-                >
-                  <option value="AGREED_PENDING">Generate Rent Bill Only (Pay Later)</option>
-                  <option value="SETTLE_NOW">Pay Now (Rent Bill + Cash Memo)</option>
-                </Select>
-              </div>
-              {form.paymentDecision === 'SETTLE_NOW' && (
-                <div className={styles.fieldGroup}>
-                  <Select
-                    id="sorting-payment-mode" label="Payment Mode" value={form.paymentMode}
-                    onChange={(e) => form.setPaymentMode(e.target.value as PaymentMode)}
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="UPI">UPI</option>
-                  </Select>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-              Active subscription preserved — ₹0 settled historical bill issued upon confirmation; rent settles on Outward.
-            </p>
-          )}
+          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
+            Completed period rent (if any) bills directly on this GRN (collect later under Rent → Collect); active subscription stays preserved until Outward.
+          </p>
 
           <div className={styles.fieldGroup}>
             <Input

@@ -3,7 +3,6 @@ import type { Commodity, Grn } from '@cold-storage/contracts';
 import {
   computeRepackCharges,
   computeSortStep1Values,
-  estimateSortHistoricalDues,
   resolveSortingHybridPrefill,
   validateApplicableHybridRates,
   validateRepackOperation,
@@ -135,18 +134,6 @@ describe('grnSorting.helper - step computation helpers', () => {
           remarks: 'Repacking hybrid',
         }),
       ).toContain('per-bag rate');
-    });
-
-    it('returns ₹0 estimated historical dues for active current subscription lots', () => {
-      expect(
-        estimateSortHistoricalDues({
-          grn: baseGrn,
-          commodity: mirchi,
-          isHybrid: false,
-          smallBags: 30,
-          bigBags: 20,
-        }),
-      ).toBe(0);
     });
   });
 });
