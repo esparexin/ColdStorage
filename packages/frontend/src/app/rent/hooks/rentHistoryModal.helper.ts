@@ -1,4 +1,4 @@
-import { isRepackLaborBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
+import { isMovementSettlementBillId, isRepackLaborBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { formatRemainingDue, formatRentStructure } from './rentDisplay.helper';
 
 export interface RentHistoryDisplaySummary {
@@ -56,8 +56,13 @@ export function deriveRentHistoryDisplay(
   const isRepackingSelection = Boolean(
     isRepackLaborBillId(selectedDelivery?.id) || selectedDelivery?.remarks?.startsWith('Repacking'),
   );
+  const isMovementSettlement = isMovementSettlementBillId(selectedDelivery?.id);
+  const isZeroMovementSettlement = Boolean(
+    isMovementSettlement && (selectedDelivery?.rentRemainingBalance ?? selectedDelivery?.rentCharge ?? 0) === 0,
+  );
   const isSettledDelivery =
     account.remainingBalance <= 0 ||
+    isZeroMovementSettlement ||
     ((selectedDelivery?.rentRemainingBalance ?? 0) === 0 &&
       (selectedDelivery?.rentTotalPaid ?? 0) > 0);
 
@@ -76,7 +81,9 @@ export function deriveRentHistoryDisplay(
   const title = selectedDelivery
     ? isRepackingSelection
       ? `Cash Memos & Rent Bill: Repacking (${selectedDelivery.challanNumber})`
-      : `Cash Memos & Rent Bill: Gate Pass ${selectedDelivery.challanNumber}${selectedDelivery.gpNumber ? ` (${selectedDelivery.gpNumber})` : ''}`
+      : isMovementSettlement
+        ? `Cash Memos & Rent Bill: Settlement (${selectedDelivery.challanNumber})`
+        : `Cash Memos & Rent Bill: Gate Pass ${selectedDelivery.challanNumber}${selectedDelivery.gpNumber ? ` (${selectedDelivery.gpNumber})` : ''}`
     : account.mergedIntoGrnNumber
       ? `Cash Memos & Rent Bill: GRN merge out - Into #${account.mergedIntoGrnNumber}`
       : `Cash Memos & Rent History: ${account.grnNumber}`;
@@ -92,7 +99,9 @@ export function deriveRentHistoryDisplay(
   const statRentLabel = selectedDelivery
     ? isRepackingSelection
       ? 'Repacking Bill'
-      : 'Total Outward Rent'
+      : isMovementSettlement
+        ? 'Settlement Bill'
+        : 'Total Outward Rent'
     : isOutwardAssessed
       ? 'Total Outward Rent'
       : account.mergedIntoGrnNumber

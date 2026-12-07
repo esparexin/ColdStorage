@@ -138,6 +138,8 @@ export const challanDocumentDtoSchema = z.object({
   issuedBy: z.string(),
   status: z.string(),
   rentCharge: z.number().min(0).optional(),
+  isSettlementBill: z.boolean().optional(),
+  settlementRemarks: z.string().nullable().optional(),
   generatedAt: z.coerce.date(),
   generatedBy: z.string(),
 });

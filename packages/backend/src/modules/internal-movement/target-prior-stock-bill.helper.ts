@@ -13,6 +13,7 @@ import {
   type RentType,
 } from '@cold-storage/contracts';
 import type { GrnDoc } from '../../database/models/grn.model.js';
+import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { commodityRateService } from '../commodities/commodity-rate.service.js';
 import { resolvePriorLifecycleBillingState } from '../common/hamali-resolution.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
@@ -95,6 +96,21 @@ export async function resolveTargetOldBagsBill(params: {
   });
 }
 
+/** Resolves Prior-Stock bill summary, returning ₹0 · Settled when no prior PRIOR_STOCK bill exists and net due is ₹0. */
+export async function resolveOrZeroOldBagsBill(
+  params: Parameters<typeof resolveTargetOldBagsBill>[0] & { hasExistingPriorBill?: boolean },
+): Promise<TargetOldBagsBillSummary | null> {
+  const bill = await resolveTargetOldBagsBill(params);
+  if (bill) return bill;
+  if (params.confirmedTotalBags <= 0) return null;
+  const hasPrior = params.hasExistingPriorBill ?? Boolean(await DeliveryChallanModel.exists({ facilityId: params.facilityId, grnId: params.targetGrn.id, status: 'ISSUED', billScope: 'PRIOR_STOCK' }).session(params.session));
+  if (hasPrior) return null;
+  return {
+    amount: 0, netRentAmount: 0, hamaliAmount: 0, hamaliBags: 0, hamaliRate: 0,
+    smallBags: params.snapshotSmallBags, bigBags: params.snapshotBigBags, bagType: params.effectiveBagType,
+  };
+}
+
 /** Resolves CommodityRate fallback pair when a non-hybrid GRN lacks persisted per-bag prices. */
 export async function resolveRepackFallbackRates(params: {
   commodityId: string;
@@ -126,7 +142,7 @@ export async function createTargetOldBagsBill(params: {
   session: mongoose.ClientSession;
 }): Promise<{ deliveryId: string; challanNumber: string } | null> {
   const { facilityId, targetGrn, billedCustomer, moveDate, movementId, oldBagsBill, userId, session } = params;
-  if (!oldBagsBill || oldBagsBill.amount <= 0) return null;
+  if (!oldBagsBill || oldBagsBill.amount < 0) return null;
   const totalBags = oldBagsBill.smallBags + oldBagsBill.bigBags;
   if (totalBags <= 0) return null;
 
@@ -180,7 +196,7 @@ export async function applySortRepackTwoBillUpdates(params: {
     movementDate, isMonthly: effectiveRentType === 'Monthly', session,
   });
 
-  const oldBagsBill = await resolveTargetOldBagsBill({
+  const oldBagsBill = await resolveOrZeroOldBagsBill({
     facilityId, targetGrn: grn, effectiveTargetRentType: effectiveRentType, effectiveBagType: originalBagType,
     isTargetHybrid: isOldHybrid, confirmedTotalBags: prevStock.total,
     snapshotSmallBags: isOldHybrid ? prevStock.total : prevStock.smallBags,

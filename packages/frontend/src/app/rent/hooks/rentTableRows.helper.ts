@@ -1,4 +1,5 @@
 import {
+  isMovementSettlementBillId,
   isOutwardDeliveryBillId,
   type PaymentStatus,
   type RentDeliveryBill,
@@ -231,10 +232,10 @@ export function filterRentBillRows(
 }
 
 export function getRentRowStatusBadge(
-  row: Pick<RentBillTableRow, 'remainingBalance' | 'totalPaid'>,
+  row: Pick<RentBillTableRow, 'remainingBalance' | 'totalPaid'> & { deliveryId?: string | null },
 ): { label: string; variant: 'success' | 'warning' | 'neutral'; isSettled: boolean } {
-  const isSettled = row.remainingBalance === 0 && row.totalPaid > 0;
-  const isUnbilled = row.remainingBalance === 0 && row.totalPaid === 0;
+  const isSettled = row.remainingBalance === 0 && (row.totalPaid > 0 || isMovementSettlementBillId(row.deliveryId));
+  const isUnbilled = row.remainingBalance === 0 && !isSettled;
   const isPartial = row.remainingBalance > 0 && row.totalPaid > 0;
   const label = isSettled ? 'Settled' : isUnbilled ? 'Unbilled' : isPartial ? 'Partially Paid' : 'Pending';
   const variant = isSettled ? 'success' : isUnbilled ? 'neutral' : isPartial ? 'warning' : 'neutral';

@@ -1,6 +1,7 @@
-import type {
-  ChallanDocumentDto,
-  RentReceiptPreviewDto,
+import {
+  isMovementSettlementBillId,
+  type ChallanDocumentDto,
+  type RentReceiptPreviewDto,
 } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
@@ -99,6 +100,8 @@ export class DocumentService {
       issuedBy: challan.issuedBy,
       status: challan.status,
       rentCharge: challan.rentCharge,
+      isSettlementBill: isMovementSettlementBillId(challan.id),
+      settlementRemarks: challan.remarks ?? null,
       generatedAt: new Date(),
       generatedBy: userId,
     };

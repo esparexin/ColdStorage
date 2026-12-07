@@ -77,7 +77,11 @@ export function renderChallanTemplate(dto: ChallanDocumentDto): string {
         <th>Outward Weight</th>
         <td><strong>${dto.weight != null ? `${escapeHtml(dto.weight.toLocaleString('en-IN'))} kg` : '—'}</strong></td>
       </tr>
-      ${dto.rentCharge != null && dto.rentCharge > 0 ? `
+      ${dto.isSettlementBill ? `
+      <tr>
+        <th>Settlement Rent Amount</th>
+        <td colspan="3"><strong style="color: #0056b3;">${(dto.rentCharge ?? 0) === 0 ? '₹0 (Settled)' : `₹${escapeHtml((dto.rentCharge ?? 0).toLocaleString('en-IN'))}`}</strong></td>
+      </tr>` : dto.rentCharge != null && dto.rentCharge > 0 ? `
       <tr>
         <th>Outward Rent Charge</th>
         <td colspan="3"><strong style="color: #0056b3;">₹${escapeHtml(dto.rentCharge.toLocaleString('en-IN'))}</strong></td>
@@ -85,24 +89,31 @@ export function renderChallanTemplate(dto: ChallanDocumentDto): string {
     </table>
 
     <div style="margin-top: 5px; margin-bottom: 3px; font-weight: 700; font-size: 8.5px;">
-      Outward Bags Details
+      ${dto.isSettlementBill ? 'Assessed Stock Details' : 'Outward Bags Details'}
     </div>
 
     ${bagsTable}
 
+    ${dto.isSettlementBill ? `
+    <div style="margin-top: 6px; font-size: 7.5px; color: #333; border: 1px dashed #888; padding: 4px 6px; line-height: 1.25;">
+      <strong style="font-size: 8px;">Settlement Particulars:</strong>
+      <p style="margin-top: 2px; line-height: 1.25;">
+        ${escapeHtml(dto.settlementRemarks || 'Pre-activity settlement bill.')} No physical outward dispatch or Gate Pass is associated with this bill.
+      </p>
+    </div>` : `
     <div style="margin-top: 6px; font-size: 7.5px; color: #333; border: 1px dashed #888; padding: 4px 6px; line-height: 1.25;">
       <strong style="font-size: 8px;">Gate Pass Declaration:</strong>
       <p style="margin-top: 2px; line-height: 1.25;">
         ${gatePassText}
       </p>
-    </div>
+    </div>`}
   `;
 
   return renderBaseLayout({
-    title: dto.challanNumber ? `Delivery Challan - ${dto.challanNumber}` : 'Delivery Challan',
+    title: dto.challanNumber ? `${dto.isSettlementBill ? 'Settlement Bill' : 'Delivery Challan'} - ${dto.challanNumber}` : 'Delivery Challan',
     organization: dto.organization,
     facility: dto.facility,
-    documentTitle: 'OUTWARD DELIVERY CHALLAN (GATE PASS)',
+    documentTitle: dto.isSettlementBill ? 'SETTLEMENT RENT BILL (CHALLAN)' : 'OUTWARD DELIVERY CHALLAN (GATE PASS)',
     documentNumber: dto.challanNumber,
     documentNumberLabel: 'Challan #',
     documentDate:
