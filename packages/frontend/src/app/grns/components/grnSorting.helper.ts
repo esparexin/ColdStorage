@@ -1,24 +1,17 @@
 import {
   calculateHamaliAmount,
-  calculateOutwardSeasonalBreakdown,
   calculateRepackHamaliSummary,
   deriveHybridRateVisibility,
   HYBRID_RATE_REQUIRED_MESSAGE,
   isHybridBagCategory,
-  resolveEffectiveGrnRentType,
-  resolveEffectiveHamaliRate,
-  resolveSeasonalElapsedPeriods,
-  resolveUncompletedPeriodKeys,
-  toExcludedPeriodKeys,
   toOperationalBagType,
   validateRepackingInputs,
   type BagType,
   type Commodity,
   type Grn,
   type OperationalBagType,
-  type RentSummaryDto,
 } from '@cold-storage/contracts';
-import { resolveInitialHybridTransferRates, resolveTransferRates } from './transferRentRates.helper';
+import { resolveInitialHybridTransferRates } from './transferRentRates.helper';
 
 export interface SortConfirmationFields {
   confirmedBagType: OperationalBagType;
@@ -211,29 +204,4 @@ export function validateApplicableHybridRates(params: {
   const effM = (params.monthlyRate && params.monthlyRate > 0 ? params.monthlyRate : null) ?? (params.bagPrice && params.bagPrice > 0 ? params.bagPrice : null);
   if ((vis.showSeasonalRate && !effS) || (vis.showMonthlyRate && !effM)) return HYBRID_RATE_REQUIRED_MESSAGE;
   return !vis.showSeasonalRate && !vis.showMonthlyRate && !effS && !effM ? HYBRID_RATE_REQUIRED_MESSAGE : null;
-}
-
-/** Estimates unpaid historical rent dues for Step 1 using extensions and prior payments. */
-export function estimateSortHistoricalDues(params: {
-  grn: Grn; commodity?: Commodity | null; rentSummary?: RentSummaryDto | null;
-  isHybrid: boolean; smallBags: number; bigBags: number; seasonalRate?: number; monthlyRate?: number;
-}): number {
-  const { grn, commodity, rentSummary, isHybrid, smallBags, bigBags, seasonalRate, monthlyRate } = params;
-  if (!grn.date || smallBags + bigBags <= 0) return rentSummary?.remainingBalance ?? 0;
-  const effectiveType = resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date });
-  const excludeKeys = Array.from(new Set([...resolveUncompletedPeriodKeys(grn.date, new Date()), ...toExcludedPeriodKeys(rentSummary?.extensions ?? [])]));
-  const hasCompleted = effectiveType === 'Seasonal'
-    ? resolveSeasonalElapsedPeriods(grn.date, new Date()).some((p) => !excludeKeys.includes(p.key))
-    : true;
-  if (!hasCompleted && (rentSummary?.remainingBalance ?? 0) <= 0) return 0;
-  const baseRates = resolveTransferRates(grn, commodity);
-  const sRates = isHybrid && seasonalRate && seasonalRate > 0 ? { small: seasonalRate, big: seasonalRate } : baseRates.seasonalRates;
-  const mRates = isHybrid && monthlyRate && monthlyRate > 0 ? { small: monthlyRate, big: monthlyRate } : baseRates.monthlyRates;
-  const hamaliRate = hasCompleted ? resolveEffectiveHamaliRate(grn.hamaliRate, commodity) : 0;
-  const breakdown = calculateOutwardSeasonalBreakdown({
-    inwardDate: grn.date, deliveryDate: new Date(), smallBags, bigBags,
-    seasonalRates: sRates, monthlyRates: mRates, excludePeriodKeys: excludeKeys, hamaliRate,
-  });
-  const totalObl = Math.max(rentSummary?.totalDue ?? 0, breakdown.storageRent + breakdown.hamaliAmount);
-  return Math.max(0, Number((totalObl - (rentSummary?.totalPaid ?? 0)).toFixed(2)));
 }

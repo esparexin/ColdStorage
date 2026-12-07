@@ -5,16 +5,13 @@ import {
   type Commodity,
   type Grn,
   type OperationalBagType,
-  type PaymentMode,
   type SortGrnInput,
-  type TransferPaymentDecision,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { deriveAutoInheritedBagComposition } from '../components/bagConfirmation.helper';
 import {
   clampSortBagAllocation,
   computeSortStep1Values,
-  estimateSortHistoricalDues,
   resolveSortingHybridPrefill,
   validateSortConfirmation,
 } from '../components/grnSorting.helper';
@@ -57,8 +54,6 @@ export function useGrnSortingStep1Form(
   const [totalWeight, setTotalWeight] = useState<string>(
     grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '',
   );
-  const [paymentDecision, setPaymentDecision] = useState<TransferPaymentDecision>('AGREED_PENDING');
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [physicalActivityConfirmed, setPhysicalActivityConfirmed] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -86,12 +81,6 @@ export function useGrnSortingStep1Form(
 
   const parsedSeasonalPrice = seasonalBagPrice.trim() ? Number(seasonalBagPrice) : undefined;
   const parsedMonthlyPrice = monthlyBagPrice.trim() ? Number(monthlyBagPrice) : undefined;
-  const estimatedHistoricalDues = estimateSortHistoricalDues({
-    grn, commodity, rentSummary, isHybrid,
-    smallBags: isHybrid ? availableBags : (parsedSmall ?? 0),
-    bigBags: isHybrid ? 0 : (parsedBig ?? 0),
-    seasonalRate: parsedSeasonalPrice, monthlyRate: parsedMonthlyPrice,
-  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,8 +111,8 @@ export function useGrnSortingStep1Form(
       monthlyBagPrice: isHybrid && parsedMonthlyPrice != null && parsedMonthlyPrice > 0 ? parsedMonthlyPrice : undefined,
       bagPrice: isHybrid ? (parsedSeasonalPrice ?? parsedMonthlyPrice) : undefined,
       totalBagsWeight: parsedWeight,
-      paymentDecision,
-      paymentMode,
+      paymentDecision: 'AGREED_PENDING',
+      paymentMode: 'Cash',
       paymentNotes: paymentNotes.trim() || undefined,
       idempotencyKey: idempotencyKeyRef.current,
     });
@@ -134,8 +123,7 @@ export function useGrnSortingStep1Form(
     confirmedSmallBags, confirmedBigBags, seasonalBagPrice, setSeasonalBagPrice,
     monthlyBagPrice, setMonthlyBagPrice, parsedSeasonalPrice, parsedMonthlyPrice,
     showSeasonalRate: rateVisibility.showSeasonalRate, showMonthlyRate: rateVisibility.showMonthlyRate,
-    rentSummary, estimatedHistoricalDues, hasHistoricalDues: estimatedHistoricalDues > 0,
-    totalWeight, setTotalWeight, paymentDecision, setPaymentDecision, paymentMode, setPaymentMode,
+    rentSummary, totalWeight, setTotalWeight,
     paymentNotes, setPaymentNotes, physicalActivityConfirmed, setPhysicalActivityConfirmed,
     validationError, handleBagChange,
     parsedSmall, parsedBig, isFormValid, liveMismatchNotice, handleSubmit,
