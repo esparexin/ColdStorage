@@ -32,7 +32,7 @@ export function GrnSortingStep1Confirm({
   facilityId, grn, commodity, submitting, onConfirmAndBill,
   sortingResult, onFinishSorting, onProceedToRepack,
 }: GrnSortingStep1ConfirmProps) {
-  const form = useGrnSortingStep1Form(grn, onConfirmAndBill);
+  const form = useGrnSortingStep1Form(grn, onConfirmAndBill, commodity, facilityId);
 
   return (
     <div className={styles.modalContainer}>
@@ -70,31 +70,38 @@ export function GrnSortingStep1Confirm({
             confirmedSmallBags={form.confirmedSmallBags} confirmedBigBags={form.confirmedBigBags} onBagChange={form.handleBagChange}
             seasonalBagPrice={form.seasonalBagPrice} onSeasonalBagPriceChange={form.setSeasonalBagPrice}
             monthlyBagPrice={form.monthlyBagPrice} onMonthlyBagPriceChange={form.setMonthlyBagPrice}
+            showSeasonalRate={form.showSeasonalRate} showMonthlyRate={form.showMonthlyRate}
             totalWeight={form.totalWeight} onTotalWeightChange={form.setTotalWeight}
           />
 
-          <div className={styles.formGrid}>
-            <div className={styles.fieldGroup}>
-              <Select
-                id="sorting-payment-decision" label="Historical Rent Settlement" value={form.paymentDecision}
-                onChange={(e) => form.setPaymentDecision(e.target.value as 'SETTLE_NOW' | 'AGREED_PENDING')}
-              >
-                <option value="SETTLE_NOW">Pay Now (Rent Bill + Cash Memo)</option>
-                <option value="AGREED_PENDING">Generate Rent Bill Only (Pay Later)</option>
-              </Select>
-            </div>
-            {form.paymentDecision === 'SETTLE_NOW' && (
+          {form.hasHistoricalDues ? (
+            <div className={styles.formGrid}>
               <div className={styles.fieldGroup}>
                 <Select
-                  id="sorting-payment-mode" label="Payment Mode" value={form.paymentMode}
-                  onChange={(e) => form.setPaymentMode(e.target.value as PaymentMode)}
+                  id="sorting-payment-decision" label="Historical Rent Settlement" value={form.paymentDecision}
+                  onChange={(e) => form.setPaymentDecision(e.target.value as 'SETTLE_NOW' | 'AGREED_PENDING')}
                 >
-                  <option value="Cash">Cash</option>
-                  <option value="UPI">UPI</option>
+                  <option value="AGREED_PENDING">Generate Rent Bill Only (Pay Later)</option>
+                  <option value="SETTLE_NOW">Pay Now (Rent Bill + Cash Memo)</option>
                 </Select>
               </div>
-            )}
-          </div>
+              {form.paymentDecision === 'SETTLE_NOW' && (
+                <div className={styles.fieldGroup}>
+                  <Select
+                    id="sorting-payment-mode" label="Payment Mode" value={form.paymentMode}
+                    onChange={(e) => form.setPaymentMode(e.target.value as PaymentMode)}
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="UPI">UPI</option>
+                  </Select>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
+              Active subscription preserved — ₹0 settled historical bill issued upon confirmation; rent settles on Outward.
+            </p>
+          )}
 
           <div className={styles.fieldGroup}>
             <Input
@@ -106,15 +113,24 @@ export function GrnSortingStep1Confirm({
 
           {form.isFormValid && (
             <GrnSortingStep1Breakdown
-              grn={grn} commodity={commodity} confirmedBagType={form.confirmedBagType}
+              grn={grn} commodity={commodity} rentSummary={form.rentSummary} confirmedBagType={form.confirmedBagType}
               smallBags={form.isHybrid ? form.availableBags : (form.parsedSmall ?? 0)}
               bigBags={form.isHybrid ? 0 : (form.parsedBig ?? 0)}
               hybridSeasonalRate={form.parsedSeasonalPrice} hybridMonthlyRate={form.parsedMonthlyPrice}
             />
           )}
 
+          <label htmlFor="sorting-physical-activity-confirm" style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--color-text-primary)', cursor: 'pointer' }}>
+            <input
+              id="sorting-physical-activity-confirm" type="checkbox"
+              checked={form.physicalActivityConfirmed}
+              onChange={(e) => form.setPhysicalActivityConfirmed(e.target.checked)}
+            />
+            <span>Confirm physical sorting / repacking activity is occurring on this lot. If goods are only leaving storage without sorting/repacking, close this dialog and use Deliveries → Outward.</span>
+          </label>
+
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'var(--space-1)' }}>
-            <Button id="confirm-sort-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting || !form.isFormValid}>
+            <Button id="confirm-sort-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting || !form.isFormValid || !form.physicalActivityConfirmed}>
               Confirm Details &amp; Generate Bill
             </Button>
           </div>

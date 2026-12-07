@@ -8,9 +8,11 @@ import {
   resolveEffectiveHamaliRate,
   resolveSeasonalElapsedPeriods,
   resolveUncompletedPeriodKeys,
+  toExcludedPeriodKeys,
   type Commodity,
   type Grn,
   type OperationalBagType,
+  type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
@@ -19,6 +21,7 @@ import { resolveTransferRates } from './transferRentRates.helper';
 interface GrnSortingStep1BreakdownProps {
   grn: Grn;
   commodity?: Commodity | null;
+  rentSummary?: RentSummaryDto | null;
   confirmedBagType: OperationalBagType;
   smallBags: number;
   bigBags: number;
@@ -29,6 +32,7 @@ interface GrnSortingStep1BreakdownProps {
 export function GrnSortingStep1Breakdown({
   grn,
   commodity,
+  rentSummary,
   confirmedBagType,
   smallBags,
   bigBags,
@@ -49,7 +53,11 @@ export function GrnSortingStep1Breakdown({
 
   const currentCommodityHamaliRate = useMemo(() => resolveCommodityHamaliRate(commodity), [commodity]);
   const effectiveHamaliRate = useMemo(() => resolveEffectiveHamaliRate(grn.hamaliRate, commodity), [grn.hamaliRate, commodity]);
-  const excludePeriodKeys = useMemo(() => (grn.date ? resolveUncompletedPeriodKeys(grn.date, new Date()) : []), [grn.date]);
+  const excludePeriodKeys = useMemo(() => {
+    const base = grn.date ? resolveUncompletedPeriodKeys(grn.date, new Date()) : [];
+    const extKeys = toExcludedPeriodKeys(rentSummary?.extensions ?? []);
+    return Array.from(new Set([...base, ...extKeys]));
+  }, [grn.date, rentSummary?.extensions]);
   const livePeriodLabel = useMemo(() => deriveLivePeriodLabel(new Date(), excludePeriodKeys), [excludePeriodKeys]);
 
   const isSeasonal = grn.date
@@ -91,6 +99,7 @@ export function GrnSortingStep1Breakdown({
         excludePeriodKeys={excludePeriodKeys}
         grnNumber={grn.grnNumber}
         livePeriodLabel={livePeriodLabel}
+        caption="Historical Subscription Rent Breakdown (Completed Periods)"
       />
     </div>
   );

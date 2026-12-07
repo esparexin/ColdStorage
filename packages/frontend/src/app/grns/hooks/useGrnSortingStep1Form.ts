@@ -1,23 +1,34 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  deriveHybridRateVisibility,
   toOperationalBagType,
+  type Commodity,
   type Grn,
   type OperationalBagType,
   type PaymentMode,
   type SortGrnInput,
   type TransferPaymentDecision,
 } from '@cold-storage/contracts';
+import { useRentGate } from '@/hooks/useRentGate';
 import { deriveAutoInheritedBagComposition } from '../components/bagConfirmation.helper';
 import {
   clampSortBagAllocation,
   computeSortStep1Values,
+  estimateSortHistoricalDues,
+  resolveSortingHybridPrefill,
   validateSortConfirmation,
 } from '../components/grnSorting.helper';
 
 export function useGrnSortingStep1Form(
   grn: Grn,
   onConfirmAndBill: (input: SortGrnInput) => Promise<void>,
+  commodity?: Commodity | null,
+  facilityId?: string,
 ) {
+  const { rentSummary, refreshRentGate } = useRentGate();
+  useEffect(() => {
+    void refreshRentGate(facilityId ?? grn.facilityId, grn.id);
+  }, [facilityId, grn.facilityId, grn.id, refreshRentGate]);
   const availableBags = grn.closingBags ?? grn.bags;
   const isAlreadyVerified = grn.isCompositionVerified === true;
   const [confirmedBagType, setConfirmedBagType] = useState<OperationalBagType>(
@@ -35,18 +46,21 @@ export function useGrnSortingStep1Form(
 
   const [confirmedSmallBags, setConfirmedSmallBags] = useState<string>(initialSmall);
   const [confirmedBigBags, setConfirmedBigBags] = useState<string>(initialBig);
+  const initialHybridRates = resolveSortingHybridPrefill(grn, commodity);
   const [seasonalBagPrice, setSeasonalBagPrice] = useState<string>(
-    grn.smallBagPrice != null ? String(grn.smallBagPrice) : '',
+    initialHybridRates.seasonalBagPrice !== '' ? String(initialHybridRates.seasonalBagPrice) : '',
   );
   const [monthlyBagPrice, setMonthlyBagPrice] = useState<string>(
-    grn.bigBagPrice != null ? String(grn.bigBagPrice) : '',
+    initialHybridRates.monthlyBagPrice !== '' ? String(initialHybridRates.monthlyBagPrice) : '',
   );
+  const rateVisibility = deriveHybridRateVisibility({ rentType: grn.rentType, inwardDate: grn.date, deliveryDate: new Date() });
   const [totalWeight, setTotalWeight] = useState<string>(
     grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '',
   );
-  const [paymentDecision, setPaymentDecision] = useState<TransferPaymentDecision>('SETTLE_NOW');
+  const [paymentDecision, setPaymentDecision] = useState<TransferPaymentDecision>('AGREED_PENDING');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [paymentNotes, setPaymentNotes] = useState<string>('');
+  const [physicalActivityConfirmed, setPhysicalActivityConfirmed] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const idempotencyKeyRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -72,17 +86,29 @@ export function useGrnSortingStep1Form(
 
   const parsedSeasonalPrice = seasonalBagPrice.trim() ? Number(seasonalBagPrice) : undefined;
   const parsedMonthlyPrice = monthlyBagPrice.trim() ? Number(monthlyBagPrice) : undefined;
+  const estimatedHistoricalDues = estimateSortHistoricalDues({
+    grn, commodity, rentSummary, isHybrid,
+    smallBags: isHybrid ? availableBags : (parsedSmall ?? 0),
+    bigBags: isHybrid ? 0 : (parsedBig ?? 0),
+    seasonalRate: parsedSeasonalPrice, monthlyRate: parsedMonthlyPrice,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
+    if (!physicalActivityConfirmed) {
+      return setValidationError('Please confirm physical sorting / rebagging activity or cancel and use Outward for deliveries.');
+    }
 
     const error = validateSortConfirmation(
       {
         confirmedBagType, confirmedBags: parsedBags, confirmedSmallBags: parsedSmall,
-        confirmedBigBags: parsedBig, totalBagsWeight: parsedWeight,
+        confirmedBigBags: parsedBig, seasonalBagPrice: parsedSeasonalPrice,
+        monthlyBagPrice: parsedMonthlyPrice, bagPrice: parsedSeasonalPrice ?? parsedMonthlyPrice,
+        totalBagsWeight: parsedWeight,
       },
       grn.bagType, availableBags, isAlreadyVerified,
+      { rentType: grn.rentType, inwardDate: grn.date, requireHybridRates: true },
     );
     if (error) return setValidationError(error);
 
@@ -107,8 +133,11 @@ export function useGrnSortingStep1Form(
     availableBags, isAlreadyVerified, confirmedBagType, setConfirmedBagType, isHybrid,
     confirmedSmallBags, confirmedBigBags, seasonalBagPrice, setSeasonalBagPrice,
     monthlyBagPrice, setMonthlyBagPrice, parsedSeasonalPrice, parsedMonthlyPrice,
+    showSeasonalRate: rateVisibility.showSeasonalRate, showMonthlyRate: rateVisibility.showMonthlyRate,
+    rentSummary, estimatedHistoricalDues, hasHistoricalDues: estimatedHistoricalDues > 0,
     totalWeight, setTotalWeight, paymentDecision, setPaymentDecision, paymentMode, setPaymentMode,
-    paymentNotes, setPaymentNotes, validationError, handleBagChange,
+    paymentNotes, setPaymentNotes, physicalActivityConfirmed, setPhysicalActivityConfirmed,
+    validationError, handleBagChange,
     parsedSmall, parsedBig, isFormValid, liveMismatchNotice, handleSubmit,
   };
 }
