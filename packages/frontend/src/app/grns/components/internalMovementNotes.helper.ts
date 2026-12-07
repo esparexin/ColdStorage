@@ -4,6 +4,7 @@
  */
 
 import { isHybridBagCategory, type Grn } from '@cold-storage/contracts';
+import { resolveSourceMergedOutDetails } from './structuredMovementsTable.helper';
 export { mapStructuredMovementsToTableRows } from './structuredMovementsTable.helper';
 
 export interface MergedGrnNote {
@@ -127,24 +128,7 @@ export function parseRemarksToTableRows(currentGrn: Grn, allGrns: Grn[] = []): M
         ? new Date(currentGrn.updatedAt).toISOString().slice(0, 10)
         : new Date(currentGrn.date).toISOString().slice(0, 10);
     const reason = mergeOutMatch?.[3]?.trim() || 'Merged into surviving target lot';
-    const bagType = currentGrn.bagType ?? 'S/B';
-    const hybridMatch = remarks.match(/cleared\s*\((?:Confirmed\s+)?Hybrid(?:\s*-\s*(\d+))?\)/i);
-    const sbMatch = remarks.match(
-      /cleared\s*\((?:Small\s*[-:]\s*(\d+)[,\s]*Big\s*[-:]\s*(\d+)|S:\s*(\d+)\s*•\s*B:\s*(\d+))(?:,\s*BagType:\s*([^)]+))?\)/i,
-    );
-
-    let sbDetail = 'Hybrid';
-    if (!hybridMatch && bagType !== 'Hybrid' && !isHybridBagCategory(bagType)) {
-      if (sbMatch) {
-        const sVal = sbMatch[1] ?? sbMatch[3];
-        const bVal = sbMatch[2] ?? sbMatch[4];
-        sbDetail = `S: ${Number(sVal).toLocaleString('en-IN')} • B: ${Number(bVal).toLocaleString('en-IN')} (${sbMatch[5]?.trim() || bagType})`;
-      } else {
-        const s = currentGrn.smallBags != null ? currentGrn.smallBags.toLocaleString('en-IN') : 'N/A';
-        const b = currentGrn.bigBags != null ? currentGrn.bigBags.toLocaleString('en-IN') : currentGrn.bags.toLocaleString('en-IN');
-        sbDetail = `S: ${s} • B: ${b} (${bagType})`;
-      }
-    }
+    const { totalBagsText, sbDetail } = resolveSourceMergedOutDetails(currentGrn);
 
     list.push({
       id: `merge-out-${currentGrn.grnNumber}`, badgeLabel: '📤 Merged Out', badgeVariant: 'neutral',
@@ -153,7 +137,7 @@ export function parseRemarksToTableRows(currentGrn: Grn, allGrns: Grn[] = []): M
       partyMark: currentGrn.partyMark ? `PM: ${currentGrn.partyMark}` : 'PM: N/A', commodity: currentGrn.commodityName || 'N/A',
       chamber: currentGrn.chamber ? `Chamber: ${currentGrn.chamber}` : 'Chamber: N/A',
       storageMark: currentGrn.storageMark ? `SM: ${currentGrn.storageMark}` : `SM: ${currentGrn.storageMark || currentGrn.grnNumber}`,
-      totalBags: `${currentGrn.bags.toLocaleString('en-IN')} bags`, sbDetail, reason,
+      totalBags: totalBagsText, sbDetail, reason,
     });
   }
 

@@ -111,5 +111,52 @@ describe('structuredMovementsTable.helper', () => {
       expect(rows[0].grnLabel).toBe('Into: GRN-0999');
       expect(rows[0].totalBags).toBe('300 bags');
     });
+
+    it('preserves source GRN original bags and excludes target repacking hamali on Merged Out row (#196)', () => {
+      const sourceGrn: Grn = {
+        ...baseGrn,
+        id: 'grn-0011',
+        grnNumber: '0011',
+        bags: 96,
+        closingBags: 0,
+        smallBags: 48,
+        bigBags: 48,
+        bagType: 'S/B',
+        status: 'CLOSED',
+        mergedIntoGrnId: 'grn-0007',
+        mergedIntoGrnNumber: '0007',
+        remarks:
+          '[MERGED into GRN 0007 on 2026-11-02: 96 bags cleared (Small -48, Big -48, BagType: S/B). Reason: User requested]',
+      };
+      const repackMergeRec: InternalMovementRecord = {
+        id: 'mov-repack-merge',
+        facilityId: 'fac-1',
+        movementType: 'MERGE',
+        movementDate: new Date('2026-11-02'),
+        targetGrnId: 'grn-0007',
+        targetGrnNumber: '0007',
+        sourceGrnIds: ['grn-0011', 'grn-0008'],
+        sourceGrnNumbers: ['0011', '0008'],
+        totalBagsMoved: 140,
+        smallBagsMoved: 70,
+        bigBagsMoved: 70,
+        resultingBagType: 'S/B',
+        hamaliBags: 140,
+        hamaliRate: 25,
+        hamaliCharge: 3500,
+        repackVariance: 44,
+        financialSnapshot: { rentAmount: 20640, totalPaid: 0, remainingBalance: 20640, paymentStatus: 'Not Settled' },
+        remarks: 'User requested',
+        performedBy: 'user-admin',
+        createdAt: new Date('2026-11-02'),
+      };
+
+      const rows = mapStructuredMovementsToTableRows([repackMergeRec], sourceGrn);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].badgeLabel).toBe('📤 Merged Out');
+      expect(rows[0].totalBags).toBe('96 bags');
+      expect(rows[0].sbDetail).toBe('S: 48 • B: 48 (S/B)');
+      expect(rows[0].sbDetail).not.toContain('Hamali');
+    });
   });
 });
