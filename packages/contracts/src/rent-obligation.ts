@@ -129,7 +129,7 @@ export function resolveTotalRentObligation(input: RentObligationInput): number {
   );
   const rawBaseAndHamali = baseRent + hamali;
   const baseWithExtensions = totalRentDue(rawBaseAndHamali, extensionAmounts);
-  const settlementFloor = Math.max(transferCharges, sortCharges, mergeCharges);
+  const settlementFloor = Number((transferCharges + sortCharges + mergeCharges).toFixed(2));
   const effectiveObligation =
     settlementFloor > 0 && settlementFloor > Number(baseWithExtensions.toFixed(2))
       ? settlementFloor

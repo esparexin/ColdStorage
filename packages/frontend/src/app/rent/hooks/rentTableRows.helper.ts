@@ -1,6 +1,8 @@
 import {
+  isMergeBillId,
   isMovementSettlementBillId,
   isOutwardDeliveryBillId,
+  isTransferBillId,
   type PaymentStatus,
   type RentDeliveryBill,
   type RentState,
@@ -102,7 +104,7 @@ export function projectRentBillRows(accounts: RentSummaryDto[]): RentBillTableRo
 
       // If there is also inward storage rent for remaining stock not yet outwarded, include it
       const totalOutwardBilled = deliveryBills
-        .filter((b) => isOutwardDeliveryBillId(b.deliveryId))
+        .filter((b) => isOutwardDeliveryBillId(b.deliveryId) || isTransferBillId(b.deliveryId) || isMergeBillId(b.deliveryId))
         .reduce((s, b) => s + b.rentCharge, 0);
       const netDiff = Number((acc.rentAmount - totalOutwardBilled).toFixed(2));
       const remainingInwardRent = netDiff > 0 ? netDiff : 0;

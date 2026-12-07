@@ -50,7 +50,10 @@ export async function createMergeSourceSettlementBill(
   const isHybrid = resolvedBagType === 'Hybrid' || isHybridBagCategory(resolvedBagType);
   const smallBags = isHybrid ? ledgerBalance.total : (params.confirmedSmallBags ?? ledgerBalance.smallBags);
   const bigBags = isHybrid ? 0 : (params.confirmedBigBags ?? ledgerBalance.bigBags);
-  const billAmount = Math.max(rentResolution.sourceTotalDue, rentResolution.effectiveRentAmount);
+  const billAmount =
+    rentResolution.incrementalBillAmount !== undefined
+      ? rentResolution.incrementalBillAmount
+      : Math.max(rentResolution.sourceTotalDue, rentResolution.effectiveRentAmount);
 
   if (smallBags + bigBags <= 0 || billAmount < 0) return null;
   const created = await insertInternalMovementChallanBill({

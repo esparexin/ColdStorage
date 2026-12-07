@@ -85,7 +85,7 @@ export async function transferOwnership(
 
       const {
         effectiveObligation, transferHamaliShare, transferHamaliRate, transferCommodity, lockInwardHamaliRate, lockInwardHamaliAmount,
-        totalDue, totalPaid, rentBal,
+        totalDue, totalPaid, rentBal, incrementalBillAmount,
       } = await calculateTransferDues({
         facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack, movementDate, input, userId, session,
       });
@@ -105,7 +105,7 @@ export async function transferOwnership(
         commodityId: grn.commodityId,
         commodityName: transferCommodity?.name || 'Commodity',
         chamber: finalChamber, resultingBagType, confSmall: finalSmall, confBig: finalBig,
-        movementDate, totalDue, totalPaid, rentBal, skipZeroChallan: isExplicitRepack, input, userId, session,
+        movementDate, totalDue, totalPaid, rentBal, incrementalBillAmount, skipZeroChallan: isExplicitRepack, input, userId, session,
       });
 
       const repackBill = repackHamali.isRepackingSelected && repackHamali.repackHamaliCharge > 0
@@ -128,7 +128,7 @@ export async function transferOwnership(
         ? await applyTransferRepackTwoBillUpdates({
             facilityId, grn, newCustomer, balTotal: bal.total, confSmall, confBig, isHybrid,
             isRepackedHybrid, resultingBagType, finalSmall, finalBig, transferHamaliRate,
-            newRepackHamaliRate: repackHamali.repackHamaliRate, settlementBilledAmount: rentBal.remainingBalance,
+            newRepackHamaliRate: repackHamali.repackHamaliRate, settlementBilledAmount: incrementalBillAmount,
             movementId, hamaliGenerationMode: repackGenerationMode, input, movementDate, userId, session,
           })
         : null;

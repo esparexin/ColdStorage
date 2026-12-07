@@ -26,6 +26,7 @@ export * from './backup.js';
 export * from './rent.js';
 export * from './rent-extension.js';
 export * from './rent-obligation.js';
+export * from './settlement-delta.js';
 export * from './pricing.js';
 export * from './monthly-boundary-pricing.js';
 export * from './monthly-occupancy.js';
