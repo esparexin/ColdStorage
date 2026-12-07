@@ -18,7 +18,7 @@ import { counterService } from '../common/counter.service.js';
 import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../common/hamali-resolution.js';
 import { computeMovementHistoricalNetRent } from './movement-historical-rent.helper.js';
 import { rentRepository, toPaymentEntity } from '../rent/rent.repository.js';
-import { insertInternalMovementChallanBill } from './movement-challan.helper.js';
+import { insertInternalMovementChallanBill, resolveUnbilledSettlementDelta } from './movement-challan.helper.js';
 import { finalizeCompletedExtensions } from './handlers/movement-extensions.helper.js';
 
 export interface SortHistoricalDueResult {
@@ -92,8 +92,6 @@ export async function settleSortHistoricalDue(params: {
   });
 
   const allExtensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
-  const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
-  const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
 
   const billedKeys = toExcludedPeriodKeys(allExtensions);
   const uncompletedKeys = resolveUncompletedPeriodKeys(grn.date, now);
@@ -150,7 +148,12 @@ export async function settleSortHistoricalDue(params: {
     hamaliShare: historicalHamaliShare,
   });
 
-  const outstandingHistoricalDue = Math.max(0, Number((historicalTotalDue - totalPaid).toFixed(2)));
+  const outstandingHistoricalDue = await resolveUnbilledSettlementDelta({
+    facilityId,
+    grnId: grn.id,
+    totalObligation: historicalTotalDue,
+    session,
+  });
   let resultPayment: RentPayment | undefined;
   let resultReceiptNumber: string | undefined;
   let resultDeliveryId: string | undefined;

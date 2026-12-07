@@ -191,7 +191,9 @@ export async function processMergeSource(params: {
   const paymentDoc = rentResolution.paidAmount > 0
     ? await createSourceMergeSettlementPayment({
       facilityId, sourceGrn: s, targetGrnNumber: targetGrn.grnNumber, movementDate: moveDate,
-      amountPaid: rentResolution.paidAmount, paymentMode: input.sourcePaymentMode, settlementBill, userId, session,
+      amountPaid: rentResolution.paidAmount, paymentMode: input.sourcePaymentMode,
+      settlementBill: (rentResolution.incrementalBillAmount ?? 1) > 0 ? settlementBill : null,
+      userId, session,
     })
     : undefined;
   return { movedTotal: bal.total, movedSmall: confirmedSmall ?? bal.smallBags, movedBig: confirmedBig ?? bal.bigBags, summary, pendingRent: rentResolution.rentBal.remainingBalance, paidAmount: rentResolution.paidAmount, paymentDoc };

@@ -14,7 +14,7 @@ import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
 import { finalizeTransferCompletedExtensions } from './transfer-ownership.helper.js';
-import { insertInternalMovementChallanBill, recordTransferSettlementPayment } from '../movement-challan.helper.js';
+import { insertInternalMovementChallanBill, recordTransferSettlementPayment, resolveUnbilledSettlementDelta } from '../movement-challan.helper.js';
 
 export interface CalculateTransferDuesParams {
   facilityId: string;
@@ -39,6 +39,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   totalDue: number;
   totalPaid: number;
   rentBal: RentBalance;
+  incrementalBillAmount: number;
   isActiveSeasonalRepack: boolean;
 }> {
   const { facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack = false, movementDate, input, userId, session } = params;
@@ -67,6 +68,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
       totalDue: 0,
       totalPaid,
       rentBal: computeRentBalance(0, totalPaid),
+      incrementalBillAmount: 0,
       isActiveSeasonalRepack: true,
     };
   }
@@ -109,6 +111,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     session,
   );
   const rentBal = computeRentBalance(totalDue, totalPaid);
+  const incrementalBillAmount = await resolveUnbilledSettlementDelta({ facilityId, grnId: grn.id, totalObligation: totalDue, session });
   const shouldLockHamali = grn.hamaliAmount == null && grn.bags > 0 && transferHamaliRate > 0;
 
   return {
@@ -120,6 +123,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     totalDue,
     totalPaid,
     rentBal,
+    incrementalBillAmount,
     isActiveSeasonalRepack: false,
   };
 }
@@ -131,6 +135,7 @@ export interface SettleTransferRentParams {
   commodityId: string; commodityName?: string; chamber: string; resultingBagType: string;
   confSmall: number; confBig: number; movementDate: Date;
   totalDue: number; totalPaid: number; rentBal: RentBalance;
+  incrementalBillAmount?: number;
   skipZeroChallan?: boolean;
   input: TransferOwnershipInput; userId: string; session: mongoose.ClientSession;
 }
@@ -143,14 +148,15 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
   const {
     facilityId, grnId, grnNumber, sourceCustomerId, sourceCustomerName, newCustomerId, newCustomerName,
     commodityId, commodityName, chamber, resultingBagType, confSmall, confBig, movementDate,
-    totalDue, totalPaid, rentBal, skipZeroChallan = false, input, userId, session,
+    totalDue, totalPaid, rentBal, incrementalBillAmount, skipZeroChallan = false, input, userId, session,
   } = params;
 
   let effectiveRentBal = rentBal;
   let paymentRecord: RentPayment | undefined;
   let settlementChallanNumber: string | null = null;
+  const billCharge = incrementalBillAmount ?? rentBal.remainingBalance;
 
-  if (rentBal.remainingBalance > 0 || !skipZeroChallan) {
+  if (billCharge > 0 || !skipZeroChallan) {
     const isPayLater = input.paymentDecision === 'AGREED_PENDING' || !input.paymentDecision;
     const billedCustomerId = isPayLater ? newCustomerId : sourceCustomerId;
     const billedCustomerName = isPayLater ? newCustomerName : sourceCustomerName;
@@ -162,7 +168,7 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
       customerId: billedCustomerId, customerName: billedCustomerName,
       commodityId, commodityName: commodityName || 'Commodity', chamber: chamber || 'N/A',
       bagType: resultingBagType, smallBags: confSmall, bigBags: confBig, marks: null,
-      rentCharge: rentBal.remainingBalance, remarks, date: movementDate, userId, session,
+      rentCharge: billCharge, remarks, date: movementDate, userId, session,
     });
     settlementChallanNumber = challanNumber;
 
@@ -174,7 +180,9 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
     ) {
       ({ paymentRecord, effectiveRentBal } = await recordTransferSettlementPayment({
         facilityId, grnId, grnNumber, billedCustomerId, billedCustomerName, newCustomerName,
-        deliveryId, challanNumber, amountPaid: input.settlementDetails.amountPaid,
+        deliveryId: billCharge > 0 ? deliveryId : undefined,
+        challanNumber: billCharge > 0 ? challanNumber : undefined,
+        amountPaid: input.settlementDetails.amountPaid,
         paymentMode: input.settlementDetails.paymentMode, paymentNotes: input.settlementDetails.paymentNotes,
         movementDate, totalDue, totalPaid, remainingBalance: rentBal.remainingBalance, userId, session,
       }));

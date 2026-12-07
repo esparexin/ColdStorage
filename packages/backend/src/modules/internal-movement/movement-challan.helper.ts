@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
-import type { ChallanBillScope, PaymentMode, RentPayment, RepackBillingDecision } from '@cold-storage/contracts';
+import {
+  computeIncrementalSettlementBillAmount,
+  type ChallanBillScope,
+  type PaymentMode,
+  type RentPayment,
+  type RepackBillingDecision,
+} from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { counterService } from '../common/counter.service.js';
 import { computeRentBalance, type RentBalance } from '../common/rent-balance.js';
@@ -95,8 +101,8 @@ export async function recordTransferSettlementPayment(params: {
   billedCustomerId: string;
   billedCustomerName: string;
   newCustomerName: string;
-  deliveryId: string;
-  challanNumber: string;
+  deliveryId?: string | null;
+  challanNumber?: string | null;
   amountPaid: number;
   paymentMode: PaymentMode;
   paymentNotes?: string | null;
@@ -126,8 +132,8 @@ export async function recordTransferSettlementPayment(params: {
       grnNumber,
       customerId: billedCustomerId,
       customerName: billedCustomerName,
-      deliveryId,
-      challanNumber,
+      deliveryId: deliveryId ?? null,
+      challanNumber: challanNumber ?? null,
       receiptNumber,
       amountPaid,
       paymentMode,
@@ -141,4 +147,23 @@ export async function recordTransferSettlementPayment(params: {
     paymentRecord: toPaymentEntity(paymentDoc),
     effectiveRentBal: computeRentBalance(totalDue, totalPaid + amountPaid),
   };
+}
+
+/** Resolves net unbilled settlement amount by excluding prior ISSUED challans and pre-challan payments. */
+export async function resolveUnbilledSettlementDelta(params: {
+  facilityId: string;
+  grnId: string;
+  totalObligation: number;
+  session?: mongoose.ClientSession;
+}): Promise<number> {
+  const { facilityId, grnId, totalObligation, session } = params;
+  const [priorChallans, payments] = await Promise.all([
+    DeliveryChallanModel.find(
+      { facilityId, grnId, status: 'ISSUED' },
+      { id: 1, challanNumber: 1, rentCharge: 1, date: 1, createdAt: 1 },
+      { session },
+    ).lean().exec(),
+    rentRepository.findPaymentsByGrnId(facilityId, grnId, session),
+  ]);
+  return computeIncrementalSettlementBillAmount({ totalObligation, priorChallans, payments });
 }

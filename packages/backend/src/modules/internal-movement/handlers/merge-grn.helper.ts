@@ -12,6 +12,7 @@ import {
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { computeMergeSourceEffectiveRent } from '../merge-persistence.helper.js';
+import { resolveUnbilledSettlementDelta } from '../movement-challan.helper.js';
 
 export interface MergeSourceGrn {
   id: string; grnNumber: string; inwardReceiptNumber: string; date: Date; customerId?: string; customerName: string;
@@ -26,6 +27,7 @@ export interface SourceRentResolution {
   effectiveRentAmount: number; totalPaid: number; sourceTotalDue: number; rentBal: RentBalance;
   isSameSeason: boolean; isPendingVerification: boolean; verificationReason?: string | null;
   paidAmount: number;
+  incrementalBillAmount?: number;
 }
 
 export interface ResolveSourceRentParams {
@@ -101,6 +103,12 @@ export async function resolveSourceRentObligation(
   );
 
   const remainingSourceBalance = Math.max(0, Number((sourceTotalDue - totalPaid).toFixed(2)));
+  const incrementalBillAmount = await resolveUnbilledSettlementDelta({
+    facilityId,
+    grnId: sourceGrn.id,
+    totalObligation: sourceTotalDue,
+    session,
+  });
 
   let paidAmount = 0;
   // Compute planned payment; persisted after closing the source lot so deliveryId/challanNumber link to del-mrg-.
@@ -134,6 +142,7 @@ export async function resolveSourceRentObligation(
     isPendingVerification,
     verificationReason,
     paidAmount,
+    incrementalBillAmount,
   };
 }
 

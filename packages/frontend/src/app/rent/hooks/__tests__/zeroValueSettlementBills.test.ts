@@ -113,4 +113,35 @@ describe('Zero-value settlement bills in /rent helpers (Q-02)', () => {
     expect(modalDisplay.statTotalRent).toBe('₹0');
     expect(modalDisplay.statRemaining).toBe('₹0 (Settled)');
   });
+
+  it('does not project duplicate inward row when del-trf- or del-mrg- already bills acc.rentAmount (Q-05)', () => {
+    const base = makeZeroSettlementAccount('del-trf-1', 'CHL-26-27-0002');
+    const monthlyTransferGrn: RentSummaryDto = {
+      ...base,
+      rentAmount: 150,
+      totalDue: 150,
+      remainingBalance: 150,
+      rentState: 'PENDING',
+      paymentStatus: 'Not Settled',
+      deliveryBills: [
+        {
+          deliveryId: 'del-trf-1',
+          challanNumber: 'CHL-26-27-0002',
+          gpNumber: null,
+          date: new Date('2026-04-01T10:00:00.000Z'),
+          totalBags: 20,
+          smallBags: 20,
+          bigBags: 0,
+          rentCharge: 150,
+          rentTotalPaid: 0,
+          rentRemainingBalance: 150,
+          rentPaymentStatus: 'Not Settled',
+        },
+      ],
+    };
+    const rows = projectRentBillRows([monthlyTransferGrn]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].deliveryId).toBe('del-trf-1');
+    expect(rows[0].totalDue).toBe(150);
+  });
 });
