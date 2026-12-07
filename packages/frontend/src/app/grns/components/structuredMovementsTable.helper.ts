@@ -6,6 +6,40 @@
 import { isHybridBagCategory, type Grn, type InternalMovementRecord } from '@cold-storage/contracts';
 import type { MergeTableRow } from './internalMovementNotes.helper';
 
+export function resolveSourceMergedOutDetails(
+  currentGrn: Pick<Grn, 'bags' | 'netDeliveredBags' | 'smallBags' | 'bigBags' | 'bagType' | 'remarks'>,
+  fallbackBagType?: string | null,
+): { totalBagsText: string; sbDetail: string } {
+  const remarks = currentGrn.remarks ?? '';
+  const clearedMatch = remarks.match(/\[MERGED into [^\]]*?:\s*(\d+)\s+bags\s+cleared/i);
+  const netBags = currentGrn.bags - (currentGrn.netDeliveredBags ?? 0);
+  const sourceTotal = clearedMatch
+    ? Number(clearedMatch[1])
+    : (netBags > 0 ? netBags : currentGrn.bags);
+
+  const hybridMatch = remarks.match(/cleared\s*\((?:Confirmed\s+)?Hybrid(?:\s*-\s*(\d+))?\)/i);
+  const sbMatch = remarks.match(
+    /cleared\s*\((?:Small\s*[-:]\s*(\d+)[,\s]*Big\s*[-:]\s*(\d+)|S:\s*(\d+)\s*•\s*B:\s*(\d+))(?:,\s*BagType:\s*([^)]+))?\)/i,
+  );
+  const bagType = sbMatch?.[5]?.trim() || currentGrn.bagType || fallbackBagType || 'S/B';
+  const isSourceHybrid = Boolean(hybridMatch) || bagType === 'Hybrid' || isHybridBagCategory(bagType);
+
+  let sbDetail = 'Hybrid';
+  if (!isSourceHybrid) {
+    if (sbMatch) {
+      const sVal = sbMatch[1] ?? sbMatch[3];
+      const bVal = sbMatch[2] ?? sbMatch[4];
+      sbDetail = `S: ${Number(sVal).toLocaleString('en-IN')} • B: ${Number(bVal).toLocaleString('en-IN')} (${bagType})`;
+    } else {
+      const s = currentGrn.smallBags != null ? currentGrn.smallBags.toLocaleString('en-IN') : 'N/A';
+      const b = currentGrn.bigBags != null ? currentGrn.bigBags.toLocaleString('en-IN') : sourceTotal.toLocaleString('en-IN');
+      sbDetail = `S: ${s} • B: ${b} (${bagType})`;
+    }
+  }
+
+  return { totalBagsText: `${sourceTotal.toLocaleString('en-IN')} bags`, sbDetail };
+}
+
 export function mapStructuredMovementsToTableRows(
   movements: InternalMovementRecord[],
   currentGrn: Grn,
@@ -56,6 +90,7 @@ export function mapStructuredMovementsToTableRows(
           reason: rec.remarks?.trim() || 'Consolidation Merge',
         };
       } else {
+        const sourceDetails = resolveSourceMergedOutDetails(currentGrn, rec.sourceBagType);
         return {
           id: rec.id,
           badgeLabel: '📤 Merged Out',
@@ -68,8 +103,8 @@ export function mapStructuredMovementsToTableRows(
           commodity: currentGrn.commodityName || 'N/A',
           chamber: currentGrn.chamber ? `Chamber: ${currentGrn.chamber}` : 'Chamber: N/A',
           storageMark: currentGrn.storageMark ? `SM: ${currentGrn.storageMark}` : `SM: ${currentGrn.grnNumber}`,
-          totalBags: `${rec.totalBagsMoved.toLocaleString('en-IN')} bags`,
-          sbDetail,
+          totalBags: sourceDetails.totalBagsText,
+          sbDetail: sourceDetails.sbDetail,
           reason: rec.remarks?.trim() || 'Merged into surviving target lot',
         };
       }
