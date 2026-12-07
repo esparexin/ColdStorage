@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Layers } from 'lucide-react';
-import type { OperationalBagType, RentType } from '@cold-storage/contracts';
+import { MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE, type OperationalBagType, type RentType } from '@cold-storage/contracts';
 import { Input } from '@/components/ui';
 import { RepackingHamaliSection } from './RepackingHamaliSection';
 import styles from './InternalMovementModal.module.css';
@@ -25,6 +25,7 @@ export interface MergeStep4RepackSectionProps {
   targetGrnRentType: RentType;
   totalConsolidatedBags?: number;
   targetGrnNumber?: string;
+  hasMixedBagFamilies?: boolean;
 }
 
 export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
@@ -36,7 +37,7 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange,
     commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
-    targetBigRate, submitting, targetGrnRentType, totalConsolidatedBags, targetGrnNumber,
+    targetBigRate, submitting, targetGrnRentType, totalConsolidatedBags, targetGrnNumber, hasMixedBagFamilies,
   } = props;
 
   return (
@@ -73,6 +74,12 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         stockLabelPrefix="New Bags On GRN"
         hamaliLabel="Repacking Hamali charges:"
       />
+
+      {hasMixedBagFamilies && !repackMode && (
+        <div role="alert" className={styles.noticeBox} style={{ color: 'var(--color-danger-text)', borderColor: 'var(--color-danger)' }}>
+          {MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE}
+        </div>
+      )}
 
       <div className={lotStyles.repackRowTop}>
         <div className={lotStyles.flex1}>

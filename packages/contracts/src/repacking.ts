@@ -166,3 +166,59 @@ export function formatRepackStockLabel(params: {
   }
   return `${actualBags} Bags, ${bagType}`;
 }
+
+export const MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE =
+  'Cannot merge Hybrid and S/B lots without repacking. Repack one of the lots beforehand or enable Consolidated Repack during Merge.';
+
+export interface MergeLotFamilyParticipant {
+  storedBagType?: string | null;
+  confirmedBagType?: string | null;
+  confirmedCategory?: string | null;
+  confirmedSmallBags?: number | '' | null;
+  confirmedBigBags?: number | '' | null;
+}
+
+export interface MergeBagFamilyCompatibilityResult {
+  compatible: boolean;
+  hasHybrid: boolean;
+  hasSb: boolean;
+  hasMixedFamilies: boolean;
+  families: OperationalBagType[];
+  errorMessage: string | null;
+}
+
+/** Resolves effective operational bag-type family ('Hybrid' | 'S/B') for a merge participant. */
+export function resolveMergeParticipantBagFamily(participant: MergeLotFamilyParticipant): OperationalBagType {
+  const confirmed = participant.confirmedBagType ?? participant.confirmedCategory;
+  if (confirmed) return toOperationalBagType(confirmed);
+  if (typeof participant.confirmedSmallBags === 'number' || typeof participant.confirmedBigBags === 'number') {
+    return 'S/B';
+  }
+  return toOperationalBagType(participant.storedBagType);
+}
+
+/**
+ * Enforces bag-type family homogeneity ('Hybrid' vs 'S/B') during Merge without Repacking.
+ * Homogeneous lots ('Hybrid' + 'Hybrid' or any 'S'/'B'/'S+B'/'S/B' combination) are allowed;
+ * mixing 'Hybrid' with 'S/B' requires either prior repacking or Consolidated Repack (`isRepackSelected: true`).
+ */
+export function evaluateMergeBagFamilyCompatibility(params: {
+  target: MergeLotFamilyParticipant;
+  sources: MergeLotFamilyParticipant[];
+  isRepackSelected?: boolean;
+}): MergeBagFamilyCompatibilityResult {
+  const participants = [params.target, ...params.sources];
+  const families = participants.map(resolveMergeParticipantBagFamily);
+  const hasHybrid = families.includes('Hybrid');
+  const hasSb = families.includes('S/B');
+  const hasMixedFamilies = hasHybrid && hasSb;
+  const compatible = Boolean(params.isRepackSelected) || !hasMixedFamilies;
+  return {
+    compatible,
+    hasHybrid,
+    hasSb,
+    hasMixedFamilies,
+    families,
+    errorMessage: compatible ? null : MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE,
+  };
+}

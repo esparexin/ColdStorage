@@ -31,6 +31,7 @@ interface MergeStep4RepackConfirmProps {
   reason: string; onReasonChange: (r: string) => void; remarks: string; onRemarksChange: (r: string) => void;
   selectedSourcesCount: number; submitting: boolean; onBack: () => void;
   commodities?: Commodity[];
+  hasMixedBagFamilies?: boolean;
 }
 
 export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
@@ -44,7 +45,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
     totalSourceBags, referenceWeight, onReferenceWeightChange, repackHamaliCharge,
     actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetGrn,
     reason, onReasonChange, remarks, onRemarksChange, selectedSourcesCount,
-    submitting, onBack, totalConsolidatedBags, commodities,
+    submitting, onBack, totalConsolidatedBags, commodities, hasMixedBagFamilies,
   } = props;
 
   const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
@@ -93,6 +94,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           targetBigRate={targetBigRate}
           submitting={submitting}
           targetGrnRentType={effectiveTargetRentType}
+          hasMixedBagFamilies={hasMixedBagFamilies}
         />
 
         <div className={styles.compactCard}>
