@@ -4,6 +4,7 @@ import { toOperationalBagType, type Grn, type SortGrnInput } from '@cold-storage
 import type { GrnDoc } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { auditService } from '../../audit/audit.service.js';
+import { resolveCentralizedHybridRates } from '../movement-historical-rent.helper.js';
 
 export interface SortConfirmationResult {
   updateFields: Record<string, unknown>;
@@ -62,20 +63,30 @@ export async function applySortBagConfirmationAndLedger(params: {
     targetLedgerSmall = small;
     targetLedgerBig = big;
   } else if (input.confirmedBagType === 'Hybrid') {
+    const { seasonalRate, monthlyRate, flatRate } = await resolveCentralizedHybridRates({
+      commodityId: grn.commodityId,
+      grn: {
+        bagType: previousBagType, rentType: grn.rentType, date: grn.date,
+        bagPrice: grn.bagPrice, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
+      },
+      asOfDate: now,
+      explicitBagPrice: input.bagPrice,
+      explicitSeasonalBagPrice: input.seasonalBagPrice,
+      explicitMonthlyBagPrice: input.monthlyBagPrice,
+    });
     grn.bagType = 'Hybrid';
     grn.smallBags = 0;
     grn.bigBags = 0;
     grn.isCompositionVerified = true;
-    Object.assign(updateFields, { bagType: 'Hybrid', smallBags: 0, bigBags: 0, isCompositionVerified: true });
+    grn.bagPrice = flatRate;
+    grn.smallBagPrice = seasonalRate;
+    grn.bigBagPrice = monthlyRate;
+    Object.assign(updateFields, {
+      bagType: 'Hybrid', smallBags: 0, bigBags: 0, isCompositionVerified: true,
+      bagPrice: flatRate, smallBagPrice: seasonalRate, bigBagPrice: monthlyRate,
+    });
     targetLedgerSmall = bal.total;
     targetLedgerBig = 0;
-
-    const seasonal = input.seasonalBagPrice ?? input.bagPrice;
-    const monthly = input.monthlyBagPrice ?? input.bagPrice;
-    const flat = input.bagPrice ?? seasonal ?? monthly;
-    if (typeof flat === 'number' && flat > 0) { grn.bagPrice = flat; updateFields.bagPrice = flat; }
-    if (typeof seasonal === 'number' && seasonal > 0) { grn.smallBagPrice = seasonal; updateFields.smallBagPrice = seasonal; }
-    if (typeof monthly === 'number' && monthly > 0) { grn.bigBagPrice = monthly; updateFields.bigBagPrice = monthly; }
   }
 
   if (typeof input.totalBagsWeight === 'number' && input.totalBagsWeight > 0) {

@@ -7,6 +7,8 @@ import { GrnModel } from '../database/models/grn.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
+import { seedControllerRates } from './helpers/lifecycle-testkit.js';
 import { getGrnMovementHistory } from '../modules/common/grn-movement-history.js';
 import { readLedgerBalance } from '../modules/inventory/ledger-balance.js';
 import {
@@ -40,6 +42,7 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
 
   beforeEach(async () => {
     await resetStockCollections();
+    await CommodityRateModel.deleteMany({});
     await mongoose.connection.collection('rentpayments').deleteMany({});
     await mongoose.connection.collection('deliverychallans').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
@@ -181,5 +184,55 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     expect(movement?.hamaliCharge).toBe(0);
     expect(movement?.sortingLaborCharge).toBe(0);
     expect(await DeliveryChallanModel.countDocuments({ grnId, id: /^del-rpk-(?!old-)/ })).toBe(0);
+  });
+
+  it('rejects Hybrid confirmation/repack without rates, resolves CommodityRate fallback, and enforces centralized Hamali rate (#332)', async () => {
+    const grn1 = await createUnverifiedGrn('GRN-26-27-0204R');
+    const missingSort = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId: grn1, confirmedBagType: 'Hybrid', confirmedBags: 100 });
+    expect(missingSort.status).toBe(400);
+
+    await seedControllerRates(commodityId, { small: 125, big: 205 }, { small: 30, big: 40 });
+    await GrnModel.updateOne({ id: grn1 }, { $set: { smallBagPrice: 125, bigBagPrice: 205 } }).exec();
+    const resolvedSort = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId: grn1, confirmedBagType: 'Hybrid', confirmedBags: 100 });
+    expect(resolvedSort.status).toBe(200);
+    const hybDoc = await GrnModel.findOne({ id: grn1 }).lean().exec();
+    expect(hybDoc?.smallBagPrice).toBe(125);
+    expect(hybDoc?.bigBagPrice).toBe(30); // Monthly controller rate resolved, stale S/B 205 cleared
+
+    const grn2 = await createUnverifiedGrn('GRN-26-27-0205H');
+    await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId: grn2, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 });
+
+    // Client zero sortingLaborRatePerBag is ignored when isHamaliApplicable=true & hamaliRate=4
+    const repackGen = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        grnId: grn2, resultingBagType: 'S/B', destinationChamber: 'CH-04',
+        repackedSmallBags: 60, repackedBigBags: 40, hamaliGenerationMode: 'GENERATE',
+        sortingLaborRatePerBag: 0, totalSortingLaborCharge: 0, remarks: 'Verify centralized rate override rejection',
+      });
+    expect(repackGen.status).toBe(200);
+    expect(repackGen.body.hamaliCharge).toBe(400);
+
+    // Unconfigured Hamali rate on applicable commodity fails closed with 400
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 0 } }).exec();
+    await GrnModel.updateOne({ id: grn2 }, { $set: { hamaliRate: null, isSorted: true } }).exec();
+    const missingHamali = await request(app)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        grnId: grn2, resultingBagType: 'S/B', destinationChamber: 'CH-04',
+        repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Should reject missing commodity Hamali',
+      });
+    expect(missingHamali.status).toBe(400);
   });
 });

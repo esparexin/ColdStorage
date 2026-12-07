@@ -119,9 +119,15 @@ export async function settleSortHistoricalDue(params: {
         : await computeMovementHistoricalNetRent({
             grn: {
               id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType,
-              commodityId: grn.commodityId, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
+              commodityId: grn.commodityId, bagType: isHybrid ? 'Hybrid' : grn.bagType,
+              smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
               bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
             },
+            bagType: isHybrid ? 'Hybrid' : grn.bagType,
+            bagCategory: isHybrid ? 'Hybrid' : undefined,
+            bagPrice: isHybrid ? (input.bagPrice ?? grn.bagPrice) : undefined,
+            seasonalBagPrice: isHybrid ? (input.seasonalBagPrice ?? grn.smallBagPrice) : undefined,
+            monthlyBagPrice: isHybrid ? (input.monthlyBagPrice ?? grn.bigBagPrice) : undefined,
             withdrawal: { smallBags: confSmall, bigBags: confBig },
             quantity: isHybrid ? balTotal : undefined,
             deliveryDate: now,

@@ -69,27 +69,28 @@ export async function executeRepackGrn(
       const destinationChamber = input.destinationChamber?.trim() || grn.chamber;
       if (!destinationChamber) throw new Error('Destination chamber is required for repacking putaway');
 
+      const movementDate = new Date();
       const {
-        isHybrid, inSmall, inBig, actualRepackedBags,
-      } = resolveAndValidateRepackComposition({ grn, bal, resultingBagType, input, destinationChamber });
+        isHybrid, inSmall, inBig, actualRepackedBags, resolvedHybridRates,
+      } = await resolveAndValidateRepackComposition({ grn, bal, resultingBagType, input, destinationChamber, asOfDate: movementDate });
       const repackVariance = actualRepackedBags - bal.total;
 
       const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
       const hamaliGenerationMode = input.hamaliGenerationMode ?? (input.isCustomerAgreed === false ? 'DEFER' : 'GENERATE');
       const isCustomerAgreed = hamaliGenerationMode === 'GENERATE';
-      const effectiveNewBagHamaliRate = isCustomerAgreed && typeof input.sortingLaborRatePerBag === 'number'
-        ? input.sortingLaborRatePerBag
-        : (input.sortingLaborRatePerBag && input.sortingLaborRatePerBag > 0 ? input.sortingLaborRatePerBag : resolveCommodityHamaliRate(commodity));
+      const centralizedRate = resolveCommodityHamaliRate(commodity, grn.hamaliRate);
+      if (commodity?.isHamaliApplicable && centralizedRate <= 0) {
+        throw new Error(`Applicable commodity Hamali rate is not configured for '${commodity.name || grn.commodityName || grn.commodityId}'`);
+      }
       const summary = calculateRepackHamaliSummary({
         isRepackSelected: true, bagType: resultingBagType,
         smallBags: isHybrid ? null : inSmall, bigBags: isHybrid ? null : inBig,
-        quantity: isHybrid ? actualRepackedBags : null, hamaliRate: effectiveNewBagHamaliRate,
+        quantity: isHybrid ? actualRepackedBags : null, hamaliRate: centralizedRate,
       });
       const sortingLaborRate = summary.hamaliRate;
-      const sortingLaborCharge = isCustomerAgreed ? (input.totalSortingLaborCharge ?? summary.hamaliCharge) : 0;
+      const sortingLaborCharge = isCustomerAgreed ? summary.hamaliCharge : 0;
       const totalServiceCharge = sortingLaborCharge;
 
-      const movementDate = new Date();
       const sortingInvoiceNumber = await counterService.generateSortingInvoiceNumber(facilityId, movementDate, session);
       if (typeof input.referenceWeight === 'number' && input.referenceWeight > 0) {
         grn.totalBagsWeight = input.referenceWeight;
@@ -114,7 +115,7 @@ export async function executeRepackGrn(
         facilityId, grn, prevStock, originalBagType, originalIntakeBags, resultingBagType,
         isHybrid, inSmall, inBig, actualRepackedBags,
         effectiveIntakeHamaliRate: effectiveIntakeRate, newRepackHamaliRate: sortingLaborRate,
-        hamaliGenerationMode, movementId, movementDate, input, userId, session,
+        hamaliGenerationMode, resolvedHybridRates, movementId, movementDate, input, userId, session,
       });
       grn.bags = actualRepackedBags; grn.smallBags = isHybrid ? 0 : inSmall; grn.bigBags = isHybrid ? 0 : inBig;
       grn.isCompositionVerified = true; grn.isSorted = false; grn.updatedAt = movementDate;

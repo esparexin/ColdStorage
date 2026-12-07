@@ -15,6 +15,7 @@ import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { rentRepository } from '../../rent/rent.repository.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { computeFirstSeasonHamali, type HamaliCommodityConfig } from '../../common/hamali-resolution.js';
+import { resolveCentralizedHybridRates, type ResolvedHybridRatesResult } from '../movement-historical-rent.helper.js';
 
 export interface RecalculateRepackRentInput {
   grn: GrnDoc;
@@ -34,39 +35,30 @@ export interface RecalculateRepackRentInput {
  * Resolves and validates physical repacking target composition via `@cold-storage/contracts` SSOT,
  * defaulting omitted counts cleanly to current ledger composition.
  */
-export function resolveAndValidateRepackComposition(params: {
-  grn: GrnDoc;
-  bal: { total: number; smallBags: number; bigBags: number };
-  resultingBagType: 'S/B' | 'Hybrid';
-  input: RepackGrnInput;
-  destinationChamber: string;
-}): { isHybrid: boolean; inSmall: number; inBig: number; actualRepackedBags: number } {
-  const { grn, bal, resultingBagType, input, destinationChamber } = params;
+export async function resolveAndValidateRepackComposition(params: {
+  grn: GrnDoc; bal: { total: number; smallBags: number; bigBags: number }; resultingBagType: 'S/B' | 'Hybrid';
+  input: RepackGrnInput; destinationChamber: string; asOfDate?: Date;
+}): Promise<{ isHybrid: boolean; inSmall: number; inBig: number; actualRepackedBags: number; resolvedHybridRates?: ResolvedHybridRatesResult }> {
+  const { grn, bal, resultingBagType, input, destinationChamber, asOfDate = new Date() } = params;
   const isHybrid = resultingBagType === 'Hybrid';
   const splitOk = grn.smallBags != null && grn.bigBags != null && grn.smallBags + grn.bigBags === bal.total;
-  const targetSmall = splitOk ? grn.smallBags! : bal.smallBags;
-  const targetBig = splitOk ? grn.bigBags! : bal.bigBags;
-
-  const inSmall = isHybrid ? 0 : (input.repackedSmallBags ?? targetSmall);
-  const inBig = isHybrid ? 0 : (input.repackedBigBags ?? targetBig);
+  const inSmall = isHybrid ? 0 : (input.repackedSmallBags ?? (splitOk ? grn.smallBags! : bal.smallBags));
+  const inBig = isHybrid ? 0 : (input.repackedBigBags ?? (splitOk ? grn.bigBags! : bal.bigBags));
   const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? bal.total) : (inSmall + inBig);
-
+  const resolvedHybridRates = isHybrid
+    ? await resolveCentralizedHybridRates({
+        commodityId: grn.commodityId, grn, asOfDate,
+        explicitBagPrice: input.repackBagPrice, explicitSeasonalBagPrice: input.repackSeasonalBagPrice, explicitMonthlyBagPrice: input.repackMonthlyBagPrice,
+      })
+    : undefined;
   const err = validateRepackingInputs({
-    isRepackSelected: true, bagType: resultingBagType,
-    smallBags: isHybrid ? null : inSmall, bigBags: isHybrid ? null : inBig,
-    quantity: isHybrid ? actualRepackedBags : null, bagPrice: input.repackBagPrice ?? grn.bagPrice,
-    seasonalBagPrice: input.repackSeasonalBagPrice ?? grn.smallBagPrice,
-    monthlyBagPrice: input.repackMonthlyBagPrice ?? grn.bigBagPrice,
-    destinationChamber, requireChamberWhenRepacking: true, requireHybridRates: false,
+    isRepackSelected: true, bagType: resultingBagType, smallBags: isHybrid ? null : inSmall, bigBags: isHybrid ? null : inBig,
+    quantity: isHybrid ? actualRepackedBags : null, bagPrice: resolvedHybridRates?.flatRate,
+    seasonalBagPrice: resolvedHybridRates?.seasonalRate, monthlyBagPrice: resolvedHybridRates?.monthlyRate,
+    destinationChamber, requireChamberWhenRepacking: true, requireHybridRates: true,
   });
   if (err) throw new Error(err);
-
-  return {
-    isHybrid,
-    inSmall: isHybrid ? actualRepackedBags : inSmall,
-    inBig: isHybrid ? 0 : inBig,
-    actualRepackedBags,
-  };
+  return { isHybrid, inSmall: isHybrid ? actualRepackedBags : inSmall, inBig: isHybrid ? 0 : inBig, actualRepackedBags, resolvedHybridRates };
 }
 
 /** Prospective subscription recalculation delegated to contracts SSOT (updates even from ₹0 when rates exist). */
