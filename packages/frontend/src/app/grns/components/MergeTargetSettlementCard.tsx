@@ -43,7 +43,11 @@ export function MergeTargetSettlementCard({
         inwardDate={targetGrn.date}
         bags={targetGrn.closingBags ?? targetGrn.bags}
         bordered
-        rightBadges={<Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>}
+        rightBadges={
+          billing.rentState !== 'GENERATED_UNPAID' && (
+            <Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>
+          )
+        }
       />
 
       {hasTargetDues ? (
