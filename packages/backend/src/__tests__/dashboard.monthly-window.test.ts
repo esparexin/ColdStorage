@@ -108,6 +108,23 @@ describe('P7 DashboardService monthly window (IST)', () => {
     expect(summary.monthlyInwardBags).toBe(500);
   });
 
+  it('counts only physical arrivals and releases while retaining internal chamber changes', async () => {
+    const now = new Date();
+    await seedLedgerEntries([
+      { ...ledger, smallQuantity: 80, createdAt: previousMonthDate() },
+      { ...ledger, referenceId: 'grn-in', smallQuantity: 12, bigQuantity: 4, createdAt: now },
+      { ...ledger, referenceId: 'mov-transfer', transactionType: 'OUTWARD_DELIVERY', smallQuantity: 44, createdAt: now },
+      { ...ledger, referenceId: 'mov-transfer', chamber: 'CH-2', smallQuantity: 44, createdAt: now },
+      { ...ledger, referenceId: 'del-first', transactionType: 'OUTWARD_DELIVERY', smallQuantity: 48, bigQuantity: 4, createdAt: now },
+      { ...ledger, referenceId: 'del-final', chamber: 'CH-2', transactionType: 'OUTWARD_DELIVERY', smallQuantity: 4, createdAt: now },
+    ]);
+    const summary = await dashboardService.getSummary(facilityId);
+    expect(summary).toMatchObject({ monthlyInwardBags: 16, monthlyDeliveredBags: 56, totalStockBags: 40 });
+    expect(summary.chamberStock).toContainEqual({ chamber: 'CH-2', totalBags: 40 });
+    expect(summary.commodityBreakdown).toMatchObject([{ totalBags: 40 }]);
+    expect(summary.recentActivity).toHaveLength(4);
+  });
+
   it('reports 0 for both monthly windows when the ledger is empty', async () => {
     await GrnModel.deleteMany({});
     const summary = await dashboardService.getSummary(facilityId);
