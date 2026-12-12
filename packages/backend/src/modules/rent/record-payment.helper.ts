@@ -1,13 +1,36 @@
+import { createHash } from 'node:crypto';
+import type { RecordRentPaymentInput } from '@cold-storage/contracts';
 import type { ClientSession } from 'mongoose';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import type { GrnDoc } from '../../database/models/grn.model.js';
-import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
+import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/rent-payment.model.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
 import { calculateHamaliAmount } from '@cold-storage/contracts';
 import { readLedgerNetDelivered } from '../inventory/ledger-balance.js';
 import { computeRentBalance } from '../common/rent-balance.js';
 import { rentExtensionRepository } from './rent-extension.repository.js';
 import { rentRepository } from './rent.repository.js';
+
+// The existing unique payment id makes the key atomic across GRNs in a facility.
+export function paymentIdentity(facilityId: string, userId: string, input: RecordRentPaymentInput) {
+  if (!input.idempotencyKey) return null;
+  const hash = (fields: unknown[]) => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+  return {
+    id: 'rp-' + hash([facilityId, input.idempotencyKey]),
+    requestHash: hash([userId, input.grnId, input.deliveryId, input.challanNumber,
+      input.amountPaid, input.paymentMode, input.paymentDate, input.notes?.trim() || null]),
+  };
+}
+
+export async function findPaymentReplay(
+  facilityId: string, identity: NonNullable<ReturnType<typeof paymentIdentity>>, session?: ClientSession,
+) {
+  const payment = await RentPaymentModel.findOne({ facilityId, id: identity.id }, null, { session }).lean<RentPaymentDoc>().exec();
+  if (payment && payment.requestHash !== identity.requestHash) {
+    throw new Error('PAYMENT_KEY_CONFLICT: This key was already used for another payment request.');
+  }
+  return payment;
+}
 
 // A historical bill stays on the ledger. Only its released portion can be collected.
 // Never infer release from a movement adjustment or allocate ambiguous bills across lots.

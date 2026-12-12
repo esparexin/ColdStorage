@@ -172,3 +172,35 @@ export function formatCollectModalHeader(params: {
 
   return { title, subtitle };
 }
+
+// Retain only an opaque key and digest in this tab until the server acknowledges collection.
+export async function pendingCollection(
+  facilityId: string,
+  payload: ReturnType<typeof buildCollectPaymentPayload>,
+  memory: Map<string, string>,
+) {
+  const serialized = JSON.stringify([facilityId, payload]);
+  const digest = crypto.subtle
+    ? await crypto.subtle.digest('SHA-256', new TextEncoder().encode(serialized))
+    : null;
+  const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  const slot = digest ? 'rent:pending:' + hex(new Uint8Array(digest)) : serialized;
+  let key = memory.get(slot);
+  try {
+    if (digest) key ??= sessionStorage.getItem(slot) ?? undefined;
+  } catch { /* Storage may be disabled. Keep retries stable in the open form. */ }
+  key ??= hex(crypto.getRandomValues(new Uint8Array(16)));
+  memory.set(slot, key);
+  try {
+    if (digest) sessionStorage.setItem(slot, key);
+  } catch { /* The form still holds the pending key. */ }
+  return {
+    idempotencyKey: key,
+    complete() {
+      memory.delete(slot);
+      try {
+        if (digest && sessionStorage.getItem(slot) === key) sessionStorage.removeItem(slot);
+      } catch { /* Do not report a committed payment as failed. */ }
+    },
+  };
+}

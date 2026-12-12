@@ -19,13 +19,15 @@ export const recordRentPaymentInputSchema = z
     grnId: z.string().trim().min(1, 'GRN ID is required'),
     amountPaid: z.number({ invalid_type_error: 'Amount paid must be a number' }).min(0, 'Amount paid cannot be negative'),
     paymentMode: paymentModeSchema,
-    paymentDate: z.coerce.date().default(() => new Date()),
+    // Keep an omitted date stable across retries. The server dates the first payment.
+    paymentDate: z.coerce.date().optional(),
+    idempotencyKey: z.string().trim().min(1).max(100).optional(),
     notes: z.string().trim().max(500, 'Notes cannot exceed 500 characters').nullish(),
     deliveryId: z.string().trim().min(1).nullish(),
     challanNumber: z.string().trim().min(1).nullish(),
   })
   .refine(
-    (data) => data.paymentDate <= new Date(Date.now() + 5 * 60 * 1000), // 5-minute future tolerance for clock skew
+    (data) => !data.paymentDate || data.paymentDate <= new Date(Date.now() + 5 * 60 * 1000), // 5-minute future tolerance for clock skew
     { message: 'Payment date cannot be in the future', path: ['paymentDate'] },
   );
 

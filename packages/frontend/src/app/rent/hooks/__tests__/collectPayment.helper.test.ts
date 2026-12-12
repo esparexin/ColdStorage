@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DeliveryChallan } from '@cold-storage/contracts';
 import {
-  buildCollectPaymentPayload,
+  buildCollectPaymentPayload, pendingCollection,
   calculateConsolidatedGrandTotal,
   calculatePendingAfterPayment,
   getDeliveryRemainingDue,
@@ -208,4 +208,29 @@ describe('collectPayment.helper', () => {
       expect(payload.notes).toBeUndefined();
     });
   });
+});
+
+it('reuses an unacknowledged payment across retries, then rotates for a new instalment', async () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => storage.get(k), setItem: (k: string, v: string) => storage.set(k, v),
+    removeItem: (k: string) => storage.delete(k),
+  });
+  try {
+    const payload = buildCollectPaymentPayload({
+      grnId: 'grn-1', amountPaid: 100, paymentMode: 'Cash', paymentDate: '2026-12-12',
+      notes: 'private notes', upiReference: '',
+    });
+    const attempt = () => pendingCollection('fac-1', payload, new Map());
+    const [a, b] = await Promise.all([attempt(), attempt()]);
+    expect(a.idempotencyKey).toBe(b.idempotencyKey);
+    expect(JSON.stringify([...storage])).not.toContain('private notes');
+    expect((await attempt()).idempotencyKey).toBe(a.idempotencyKey);
+    const other = await pendingCollection('fac-2', payload, new Map());
+    expect(other.idempotencyKey).not.toBe(a.idempotencyKey);
+    a.complete();
+    expect((await attempt()).idempotencyKey).not.toBe(a.idempotencyKey);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

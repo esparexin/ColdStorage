@@ -12,6 +12,7 @@ export interface RentPaymentDoc extends Document {
   challanNumber?: string | null;
   gpNumber?: string | null;
   receiptNumber: string;
+  requestHash?: string;
   amountPaid: number;
   paymentMode: PaymentMode;
   paymentDate: Date;
@@ -32,6 +33,7 @@ const rentPaymentSchema = new Schema<RentPaymentDoc>(
     deliveryId: { type: String, default: null, index: true },
     challanNumber: { type: String, default: null, index: true },
     gpNumber: { type: String, default: null, index: true },
+    requestHash: { type: String },
     receiptNumber: { type: String, required: true, index: true },
     amountPaid: { type: Number, required: true, min: 0 },
     paymentMode: { type: String, required: true, enum: ['Cash', 'UPI'], index: true },

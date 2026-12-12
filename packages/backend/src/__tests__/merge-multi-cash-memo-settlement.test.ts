@@ -98,7 +98,7 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     expect(src1Html).toContain('GRN-26-27-0402');
   });
 
-  it('excludes del-mrg- from Monthly outwardRentCharges when collecting Source settlement bill later', async () => {
+  async function seedMonthlyBill() {
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
       chamber: 'CH-01', bags: 10, bagType: 'S/B', smallBags: 10, bigBags: 0,
@@ -128,6 +128,41 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     expect(prePaySummary.totalDue).toBe(300);
     expect(prePaySummary.remainingBalance).toBe(300);
 
+    return { monthlySrcId, mrgBill };
+  }
+
+  it('replays concurrent and lost-response retries without another payment or receipt', async () => {
+    const { monthlySrcId: grnId, mrgBill } = await seedMonthlyBill();
+    const collect = (key: string, changes = {}) => request(app)
+      .post(`/api/facilities/${facilityId}/rent/collect`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Idempotency-Key', key)
+      .send({ grnId, deliveryId: mrgBill!.id, amountPaid: 100, paymentMode: 'Cash', ...changes });
+    const pair = await Promise.all([collect('first'), collect('first')]);
+    expect(pair.map(r => r.status)).toEqual([201, 201]);
+    const original = pair[0].body.payment;
+    expect(original.receiptNumber).toBeTruthy();
+    expect(pair[1].body.payment).toEqual(original);
+    expect(pair[1].body.summary.remainingBalance).toBe(200);
+    await collect('first', { amountPaid: 99 }).expect(409);
+    await collect('first', { deliveryId: null }).expect(409);
+    await collect('first', { paymentDate: '2026-06-15' }).expect(409);
+    await collect('first', { idempotencyKey: 'other' }).expect(400);
+    const next = await collect('second').expect(201);
+    expect(next.body.payment.receiptNumber).not.toBe(original.receiptNumber);
+    expect(next.body.summary.remainingBalance).toBe(100);
+    await collect('final').expect(201);
+    const retry = await request(app).post(`/api/facilities/${facilityId}/rent/collect`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId, deliveryId: mrgBill!.id, amountPaid: 100, paymentMode: 'Cash', idempotencyKey: 'first' })
+      .expect(201);
+    expect(retry.body.payment).toEqual(original);
+    expect(retry.body.summary.totalPaid).toBe(300);
+    expect(retry.body.summary.payments).toHaveLength(3);
+  });
+
+  it('excludes del-mrg- from Monthly outwardRentCharges when collecting Source settlement bill later', async () => {
+    const { monthlySrcId, mrgBill } = await seedMonthlyBill();
     const collectRes = await request(app)
       .post(`/api/facilities/${facilityId}/rent/collect`)
       .set('Authorization', `Bearer ${adminToken}`)
