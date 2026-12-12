@@ -38,6 +38,7 @@ REQUIRED_GOVERNANCE_FILES=(
   "dangerfile.ts"
   "scripts/governance-pr-declarations.cjs"
   "scripts/governance-pr-checks.cjs"
+  "scripts/governance-pr-outward-lock.cjs"
   "scripts/hygiene-audit.sh"
   "scripts/check-line-budget.sh"
   "scripts/line-budget-baseline.json"
@@ -203,6 +204,7 @@ fi
 if [ -s "$ROOT/scripts/governance-pr-checks.cjs" ]; then
   for pr_guard in \
     "AUTHORIZED_OWNER_LOGINS = ['esparexin']" \
+    "lockedOutwardFiles(allChangedFiles)" \
     "LOCKED_DELIVERY_HAMALI_MATCHERS" \
     "CRITICAL_NON_DELETABLE_GOVERNANCE" \
     "FINANCIAL_BILLING_MATCHERS" \
@@ -212,6 +214,10 @@ if [ -s "$ROOT/scripts/governance-pr-checks.cjs" ]; then
     fi
   done
 fi
+
+for file in scripts/check-seasonal-hamali-lock.sh .github/workflows/dangerjs-governance.yml; do
+  grep -qF 'governance-pr-outward-lock.cjs' "$ROOT/$file" || fail "Physical Outward lock missing in $file"
+done
 
 if [ -s "$ROOT/.github/CODEOWNERS" ]; then
   for owner_rule in ".agents/rules/ @esparexin" "/packages/contracts/ @esparexin"; do

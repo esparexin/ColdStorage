@@ -212,3 +212,34 @@ test('positive & negative: Financial & Historical Billing Verification required 
   });
   assert.ok(financialMissing.failures.some((f) => f.includes('Missing required `Financial & Historical Billing Verification`')));
 });
+
+test('Physical Outward freeze survives sole-owner mode, old unlock code and review', () => {
+  const paths = [
+    'packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts',
+    'packages/frontend/src/app/rent/components/GatePassRentBillCard.tsx',
+    'packages/backend/src/modules/delivery/handlers/create-delivery.handler.ts',
+    'packages/backend/src/routes/delivery.routes.ts',
+    'packages/backend/src/database/models/delivery-challan.model.ts',
+    'packages/backend/src/modules/documents/templates/challan.template.ts',
+    'packages/backend/src/modules/inventory/ledger-balance.ts',
+    'packages/contracts/src/monthly-boundary-pricing.ts',
+    'packages/contracts/src/seasonal-periods.ts',
+    'packages/backend/src/__tests__/delivery-outward-rent.test.ts',
+    'packages/backend/src/database/migrations/change.ts',
+  ];
+  for (const file of paths) {
+    const approved = evaluatePrGovernance({
+      pr: basePr({ body: body({ scope: 'CONFIRM_UNLOCK_HAMALI_2026' }) }),
+      git: baseGit({ createdFiles: [file] }),
+      reviews: [{ state: 'APPROVED', commitId: 'abc1234', userLogin: 'esparexin', isBot: false }],
+    });
+    assert.ok(approved.failures.some(f => f.includes('Physical Outward')));
+    for (const change of ['modifiedFiles', 'createdFiles', 'deletedFiles']) {
+      const result = evaluatePrGovernance({
+        pr: basePr({ userLogin: 'esparexin', body: body({ scope: 'CONFIRM_UNLOCK_HAMALI_2026' }) }),
+        git: baseGit({ [change]: [file] }), reviews: [],
+      });
+      assert.ok(result.failures.some(f => f.includes('Physical Outward') && f.includes(file)));
+    }
+  }
+});
