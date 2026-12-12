@@ -29,9 +29,11 @@ vi.mock('../mergeStep3.helper', () => ({
 
 const movementDate = '2026-12-12';
 const lot = (id: string, verified: boolean) => ({
-  id, grnNumber: id, date: '2025-01-09', bags: 2, rentType: 'Seasonal',
+  id, grnNumber: id, date: new Date('2025-01-09'), bags: 2, rentType: 'Seasonal',
   isCompositionVerified: verified, hamaliAmount: 0,
 } as Grn);
+
+const summary = (totalPaid: number) => ({ totalPaid } as RentSummaryDto);
 
 describe('merge header badges', () => {
   it.each([false, true])('keeps bag confirmation with verified=%s', (verified) => {
@@ -49,8 +51,8 @@ describe('merge header badges', () => {
       targetGrn: lot('2009', true), selectedSources: [lot('2008', true)],
       sourceConfirmations: {}, movementDate, submitting: false, onBack: vi.fn(), onNext: vi.fn(),
       sourceRentSummaries: {
-        '2008': { totalPaid: paid ? 510 : 0 }, '2009': { totalPaid: paid ? 100 : 0 },
-      } as Record<string, RentSummaryDto>,
+        '2008': summary(paid ? 510 : 0), '2009': summary(paid ? 100 : 0),
+      },
     }));
     expect(html).not.toContain('Pending');
     expect(html).toContain('Amount 100');
