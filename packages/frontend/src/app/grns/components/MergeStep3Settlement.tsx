@@ -29,7 +29,7 @@ export function MergeStep3Settlement({
   targetGrn, targetConfirmation, selectedSources, sourceConfirmations, sourceRentSummaries,
   movementDate, commodities, commodityHamaliRate = 0, submitting, onBack, onNext,
 }: MergeStep3SettlementProps) {
-  const { targetSummary, targetSeasonalRates, targetMonthlyRates, targetCalc } = useMemo(
+  const { targetSummary, preview: targetPreview, targetCalc } = useMemo(
     () => deriveStep3TargetContext({
       targetGrn, targetConfirmation, sourceRentSummaries, movementDate, commodities, commodityHamaliRate,
     }),
@@ -42,10 +42,7 @@ export function MergeStep3Settlement({
         <MergeTargetSettlementCard
           targetGrn={targetGrn}
           targetCalc={targetCalc}
-          targetConfirmation={targetConfirmation}
-          targetSeasonalRates={targetSeasonalRates}
-          targetMonthlyRates={targetMonthlyRates}
-          commodityHamaliRate={commodityHamaliRate}
+          preview={targetPreview}
           movementDate={movementDate}
           targetSummary={targetSummary}
         />
@@ -53,7 +50,7 @@ export function MergeStep3Settlement({
         {selectedSources.map((source) => {
           const conf = sourceConfirmations[source.id];
           const summary = sourceRentSummaries?.[source.id];
-          const { seasonalRates, monthlyRates, rentCalc, livePeriodLabel } = deriveStep3SourceContext({
+          const { rentCalc, preview } = deriveStep3SourceContext({
             source, targetGrnDate: targetGrn.date, conf, summary, movementDate, commodities, commodityHamaliRate,
           });
           const billing = resolveMovementBillingClassification({
@@ -76,27 +73,7 @@ export function MergeStep3Settlement({
                 rightBadges={<Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>}
               />
 
-              <OutwardRentBreakdown
-                storageOnly
-                hideHeader
-                rentType={source.rentType}
-                inwardDate={source.date}
-                deliveryDate={movementDate}
-                smallBags={rentCalc.smallBags}
-                bigBags={rentCalc.bigBags}
-                bagType={rentCalc.isHybrid ? 'Hybrid' : 'S/B'}
-                bagPrice={rentCalc.isHybrid ? (typeof conf?.bagPrice === 'number' && conf.bagPrice > 0 ? conf.bagPrice : source.bagPrice) : undefined}
-                seasonalBagPrice={rentCalc.isHybrid ? (typeof conf?.seasonalBagPrice === 'number' && conf.seasonalBagPrice > 0 ? conf.seasonalBagPrice : (typeof conf?.bagPrice === 'number' && conf.bagPrice > 0 ? conf.bagPrice : source.bagPrice)) : undefined}
-                monthlyBagPrice={rentCalc.isHybrid ? (typeof conf?.monthlyBagPrice === 'number' && conf.monthlyBagPrice > 0 ? conf.monthlyBagPrice : (typeof conf?.bagPrice === 'number' && conf.bagPrice > 0 ? conf.bagPrice : source.bagPrice)) : undefined}
-                seasonalRates={seasonalRates}
-                monthlyRates={monthlyRates}
-                totalRent={rentCalc.netStorageRent}
-                hamaliRate={rentCalc.hamaliRate}
-                currentCommodityHamaliRate={commodityHamaliRate}
-                excludePeriodKeys={rentCalc.excludePeriodKeys}
-                grnNumber={source.grnNumber}
-                livePeriodLabel={livePeriodLabel}
-              />
+              <OutwardRentBreakdown {...preview} />
             </div>
           );
         })}

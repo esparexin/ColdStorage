@@ -4,7 +4,7 @@ import { computeTransferRentAssessment } from '../transferRentAssessment.helper'
 import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 
 describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
-  it('computes Hybrid source GRN rent, hamali, and total to pay correctly', () => {
+  it('uses storage-only rates throughout a Hybrid merge preview', () => {
     const source = makeSourceGrn({
       id: 'grn-source-0008',
       grnNumber: '0008',
@@ -37,7 +37,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.bagCountLabel).toBe('100 Bags');
     expect(result.hamaliAmount).toBe(0);
     expect(result.netStorageRent).toBe(16500);
-    expect(result.totalRent).toBe(19000);
+    expect(result.totalRent).toBe(result.netStorageRent);
     expect(result.totalAmountToPay).toBe(16500);
   });
 
@@ -78,8 +78,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.bagCountLabel).toBe('100 Bags (60 Small, 40 Big)');
     expect(result.hamaliAmount).toBe(0);
     expect(result.netStorageRent).toBe(10000);
-    // 60 * 100 + 40 * 150 = 6,000 + 6,000 = 12,000 inclusive
-    expect(result.totalRent).toBe(12000);
+    expect(result.totalRent).toBe(result.netStorageRent);
     expect(result.totalAmountToPay).toBe(10000);
   });
 
@@ -145,6 +144,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     });
 
     expect(result.hamaliAmount).toBe(0);
+    expect(result.totalAmountToPay).toBe(60 * 45);
   });
 
   it('keeps active subscription storage rent at ₹0 without charging Hamali for live target GRN', () => {
@@ -222,7 +222,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
       confirmation: { category: 'S/B', quantity: 2, smallBags: 1, bigBags: 1, bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' },
       movementDate: '2026-12-03', targetGrnDate: new Date('2026-06-01'), commodityHamaliRate: 25, commodity: ratesCommodity,
     });
-    expect(mergeSummary).toMatchObject({ hamaliRate: 20, totalRent: 480, netStorageRent: 440, hamaliAmount: 0, totalAmountToPay: 440 });
+    expect(mergeSummary).toMatchObject({ hamaliRate: 20, totalRent: 440, netStorageRent: 440, hamaliAmount: 0, totalAmountToPay: 440 });
 
     const transferSummary = computeTransferRentAssessment({
       currentGrn: grn0006, remainingBags: 2, movementDate: '2026-12-03', sourceBagCategory: 'S/B',
