@@ -37,6 +37,7 @@ export interface OutwardBreakdownStateParams {
   isRatesInclusiveOfHamali?: boolean;
   livePeriodLabel?: string;
   reconcileToTotalRent?: boolean;
+  storageOnly?: boolean;
 }
 
 export interface OutwardBreakdownState {
@@ -192,6 +193,16 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
     rows = appendHamaliRowIfNeeded(periodRows, totalWithdrawing, additionalHamaliAmount > 0 ? hamaliRate : 0);
   }
 
+  if (params.storageOnly) {
+    const storageRows = rows.filter((row) => row.id !== 'hamali-charges');
+    const adjustment = Number((totalRent - storageRows.reduce((sum, row) => sum + row.amount, 0)).toFixed(2));
+    if (adjustment) storageRows.push({
+      id: 'storage-adjustment', title: 'Storage rent adjustment', periodMeta: '',
+      details: 'Agreed storage rent', amount: adjustment,
+    });
+    return { storageRent: totalRent, netStorageRent: totalRent, totalAmount: totalRent,
+      hamaliAmount: 0, additionalHamaliAmount: 0, rows: storageRows };
+  }
   const state: OutwardBreakdownState = { storageRent, netStorageRent, hamaliAmount, additionalHamaliAmount, totalAmount, rows };
   return reconcileToTotalRent ? reconcilePersistedBreakdown(state, totalRent, totalWithdrawing) : state;
 }

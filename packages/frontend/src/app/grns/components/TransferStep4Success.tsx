@@ -26,7 +26,7 @@ export interface TransferStep4SuccessProps {
 
 export function TransferStep4Success({ facilityId, grn, movement, payment, onDone }: TransferStep4SuccessProps) {
   const [printing, setPrinting] = useState(false);
-  const { oldBagsBill, repackBill } = useGrnRepackBills(facilityId, grn.id);
+  const { oldBagsBill } = useGrnRepackBills(facilityId, grn.id);
   const invoiceNumber = movement.transferInvoiceNumber;
   const financials = resolveTransferSuccessFinancials(movement, grn);
   const settlementRows = buildTransferSettlementRows(
@@ -92,17 +92,6 @@ export function TransferStep4Success({ facilityId, grn, movement, payment, onDon
             style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}
           >
             ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
-          </span>
-        </div>
-      )}
-
-      {(movement.hamaliCharge ?? 0) > 0 && (
-        <div className={styles.detailRow}>
-          <span className={styles.detailLabel}>
-            Repacking Bill{repackBill?.challanNumber ? ` (#${repackBill.challanNumber})` : ''}:
-          </span>
-          <span className={styles.detailValue} style={{ color: 'var(--color-warning-text)' }}>
-            ₹{(movement.hamaliCharge ?? 0).toFixed(2)} (Unpaid)
           </span>
         </div>
       )}

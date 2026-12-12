@@ -20,7 +20,7 @@ export interface MergeStep4RepackSectionProps {
   repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
   repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
-  repackHamaliCharge: number; actualRepackedBags: number; commodityHamaliRate: number;
+  actualRepackedBags: number;
   movementDate: string; onMovementDateChange?: (val: string) => void; targetSmallRate: number; targetBigRate: number; submitting: boolean;
   targetGrnRentType: RentType;
   totalConsolidatedBags?: number;
@@ -36,7 +36,7 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange,
-    commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
+    movementDate, onMovementDateChange, targetSmallRate,
     targetBigRate, submitting, targetGrnRentType, totalConsolidatedBags, targetGrnNumber, hasMixedBagFamilies,
   } = props;
 
@@ -68,11 +68,9 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         targetBigRate={targetBigRate}
         targetGrnRentType={targetGrnRentType}
         nonRepackBags={totalConsolidatedBags ?? props.totalSourceBags}
-        commodityHamaliRate={commodityHamaliRate}
         grnNumber={targetGrnNumber || storageMark}
         submitting={submitting}
         stockLabelPrefix="New Bags On GRN"
-        hamaliLabel="Repacking Hamali charges:"
       />
 
       {hasMixedBagFamilies && !repackMode && (

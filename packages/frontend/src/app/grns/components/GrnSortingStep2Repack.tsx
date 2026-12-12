@@ -53,7 +53,6 @@ export function GrnSortingStep2Repack({
         targetBigRate={activeRates.big}
         targetGrnRentType={resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date })}
         nonRepackBags={form.originalBags}
-        commodityHamaliRate={form.centralizedHamaliRate}
         grnNumber={grn.grnNumber}
         submitting={submitting}
         alwaysShowBagInputs={true}

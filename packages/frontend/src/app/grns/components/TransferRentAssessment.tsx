@@ -111,6 +111,7 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
 
       {assessment.totalRent > 0 ? (
         <OutwardRentBreakdown
+          storageOnly
           rentType={currentGrn.rentType}
           inwardDate={currentGrn.date}
           deliveryDate={movementDate}

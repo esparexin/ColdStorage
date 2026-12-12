@@ -56,6 +56,9 @@ describe('Sorting, Grading & Repacking Service Invoice (Unit)', () => {
       };
 
       const html = renderSortingInvoiceTemplate(dto);
+      const current = renderSortingInvoiceTemplate({ ...dto, sortingLaborCharge: 0, totalServiceCharge: 0 });
+      expect(current).not.toMatch(/Hamali|Repacking Labor|Total Service Invoice Amount/i);
+      expect(current).toContain('195 bags');
 
       expect(html).toContain('SRT-INV-2026-0015');
       expect(html).toContain('SORTING, GRADING &amp; REPACKING SERVICE INVOICE');

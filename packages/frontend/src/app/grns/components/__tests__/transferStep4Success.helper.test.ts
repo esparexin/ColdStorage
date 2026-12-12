@@ -59,7 +59,6 @@ describe('transferStep4Success.helper', () => {
         remainingBalance: 1475,
         paymentStatus: 'Not Settled',
         netStorageRent: 1375,
-        inwardHamali: 0,
       });
 
       const rows = buildTransferSettlementRows(financials, 'CHL-26-27-0009');

@@ -77,6 +77,7 @@ export function MergeStep3Settlement({
               />
 
               <OutwardRentBreakdown
+                storageOnly
                 hideHeader
                 rentType={source.rentType}
                 inwardDate={source.date}
@@ -89,7 +90,7 @@ export function MergeStep3Settlement({
                 monthlyBagPrice={rentCalc.isHybrid ? (typeof conf?.monthlyBagPrice === 'number' && conf.monthlyBagPrice > 0 ? conf.monthlyBagPrice : (typeof conf?.bagPrice === 'number' && conf.bagPrice > 0 ? conf.bagPrice : source.bagPrice)) : undefined}
                 seasonalRates={seasonalRates}
                 monthlyRates={monthlyRates}
-                totalRent={rentCalc.totalRent}
+                totalRent={rentCalc.netStorageRent}
                 hamaliRate={rentCalc.hamaliRate}
                 currentCommodityHamaliRate={commodityHamaliRate}
                 excludePeriodKeys={rentCalc.excludePeriodKeys}

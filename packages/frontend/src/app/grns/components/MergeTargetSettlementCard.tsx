@@ -54,6 +54,7 @@ export function MergeTargetSettlementCard({
 
       {hasTargetDues ? (
         <OutwardRentBreakdown
+          storageOnly
           hideHeader
           rentType={targetGrn.rentType}
           inwardDate={targetGrn.date}
@@ -88,7 +89,7 @@ export function MergeTargetSettlementCard({
           }
           seasonalRates={targetSeasonalRates}
           monthlyRates={targetMonthlyRates}
-          totalRent={targetCalc.totalRent}
+          totalRent={targetCalc.netStorageRent}
           hamaliRate={targetCalc.hamaliRate}
           currentCommodityHamaliRate={commodityHamaliRate}
           excludePeriodKeys={targetCalc.excludePeriodKeys}

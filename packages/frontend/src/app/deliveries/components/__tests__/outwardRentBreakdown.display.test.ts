@@ -132,3 +132,15 @@ describe('OutwardRentBreakdown canonical rows and internal accounting', () => {
     expect(state.additionalHamaliAmount).toBe(25);
   });
 });
+
+it.each([0, 190])('keeps internal storage totals at ₹%i without a handling row or rate notice', (totalRent) => {
+  const state = buildOutwardBreakdownState({
+    rentType: 'Seasonal', inwardDate: '2026-04-01', deliveryDate: '2026-05-01',
+    smallBags: 2, bigBags: 0, seasonalRates: { small: 100, big: 150 },
+    monthlyRates: { small: 20, big: 30 }, hamaliRate: 5, totalRent, storageOnly: true,
+  });
+  expect(state.hamaliAmount).toBe(0);
+  expect(state.totalAmount).toBe(totalRent);
+  expect(state.rows.reduce((sum, row) => sum + row.amount, 0)).toBe(totalRent);
+  expect(JSON.stringify(state.rows)).not.toMatch(/hamali/i);
+});

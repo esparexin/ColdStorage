@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildTransferOverviewRows,
   formatTransferComposition,
-  formatTransferHamali,
   formatTransferSettlement,
 } from '../transferStep3Summary.helper';
 import { buildTransferExecutionArgs } from '../transferPayload.helper';
@@ -39,23 +39,6 @@ describe('transferStep3Summary.helper', () => {
           confirmedBigBags: 50,
         }),
       ).toBe('0 Small + 50 Big');
-    });
-  });
-
-  describe('formatTransferHamali', () => {
-    it('formats hamali rate and amount when applicable', () => {
-      expect(
-        formatTransferHamali({
-          hamaliRate: 5,
-          hamaliAmount: 85,
-        }),
-      ).toBe('₹5/bag (₹85)');
-    });
-
-    it('returns "None" when hamali rate is zero or null', () => {
-      expect(formatTransferHamali({ hamaliRate: 0, hamaliAmount: 0 })).toBe('None');
-      expect(formatTransferHamali({ hamaliRate: null, hamaliAmount: 0 })).toBe('None');
-      expect(formatTransferHamali({ hamaliRate: undefined, hamaliAmount: 0 })).toBe('None');
     });
   });
 
@@ -165,3 +148,14 @@ describe('transferStep3Summary.helper', () => {
   });
 });
 
+it.each([true, false])('shows storage only for transfer with repacking %s', (repackMode) => {
+  const rows = buildTransferOverviewRows({
+    currentGrn: { grnNumber: '0010', hamaliAmount: 500 } as Parameters<typeof buildTransferOverviewRows>[0]['currentGrn'],
+    remainingBags: 100, isHybrid: false, resolvedChamber: 'A', assessedRent: 9500,
+    totalPaid: 0, effectiveDue: 9500, decision: 'SETTLE_NOW', movementDate: '2026-06-01',
+    repackMode, repackBagType: 'Hybrid', repackQuantity: 90,
+  });
+  expect(JSON.stringify(rows)).not.toMatch(/hamali|labor|repacking bill/i);
+  expect(rows.find(row => row.label === 'Total Rent Assessed:')?.value).toBe('₹9,500');
+  expect(rows.find(row => row.label === 'Updated Total Bags:')?.value).toBe(repackMode ? '90 Bags' : '100 Bags');
+});

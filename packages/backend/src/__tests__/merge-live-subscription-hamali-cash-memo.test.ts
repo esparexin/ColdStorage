@@ -102,6 +102,7 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     const invoiceDto = await buildMergeShiftingInvoiceDto(facilityId, res.body.movement.id, 'usr-merge-memo-admin');
     expect(invoiceDto.hamaliReceiptNumber).toBeNull();
     expect(invoiceDto.repackHamaliCharge).toBe(0);
+    expect(renderMergeShiftingInvoiceTemplate(invoiceDto)).not.toContain('Hamali Charges');
     expect(renderMergeShiftingInvoiceTemplate(invoiceDto)).not.toContain('Status: UNPAID (Pending)');
 
     const payRes = await request(app).post(`/api/facilities/${facilityId}/rent/collect`)

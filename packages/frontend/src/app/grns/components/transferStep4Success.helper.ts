@@ -41,8 +41,6 @@ export interface TransferSuccessFinancials {
   paymentStatus: string | null;
   /** Persisted Net Storage Rent (`grn.rentAmount`), if recorded. */
   netStorageRent: number | null;
-  /** Historical Hamali billed on the transfer, independent of the intake snapshot. */
-  inwardHamali: number | null;
 }
 
 function finiteNonNegative(val: unknown): number | null {
@@ -64,7 +62,6 @@ export function resolveTransferSuccessFinancials(
       remainingBalance: null,
       paymentStatus: null,
       netStorageRent: null,
-      inwardHamali: null,
     };
   }
   return {
@@ -74,7 +71,6 @@ export function resolveTransferSuccessFinancials(
     remainingBalance: finiteNonNegative(snapshot?.remainingBalance),
     paymentStatus: typeof snapshot?.paymentStatus === 'string' && snapshot.paymentStatus ? snapshot.paymentStatus : null,
     netStorageRent: finiteNonNegative(grn?.rentAmount),
-    inwardHamali: finiteNonNegative(snapshot?.hamaliAmount),
   };
 }
 
@@ -110,9 +106,6 @@ export function buildTransferSettlementRows(
   const rows: TransferFinancialRow[] = [];
   if (financials.netStorageRent !== null) {
     rows.push({ label: 'Net Storage Rent:', value: `₹${financials.netStorageRent.toLocaleString('en-IN')}` });
-  }
-  if (financials.inwardHamali !== null && financials.inwardHamali > 0) {
-    rows.push({ label: 'Inward Hamali:', value: `₹${financials.inwardHamali.toLocaleString('en-IN')}` });
   }
   const challanSuffix = challanNumber && financials.settlementTotal > 0 ? ` (#${challanNumber})` : '';
   const statusNote = formatTransferSettlementStatus(financials);

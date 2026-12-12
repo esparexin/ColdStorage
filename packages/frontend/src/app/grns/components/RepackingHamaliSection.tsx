@@ -31,16 +31,14 @@ export interface RepackingHamaliSectionProps {
   targetBigRate: number;
   targetGrnRentType: RentType;
   nonRepackBags: number;
-  commodityHamaliRate: number;
   grnNumber?: string;
   submitting: boolean;
   alwaysShowBagInputs?: boolean;
   stockLabelPrefix?: string;
-  hamaliLabel?: string;
 }
 
 /**
- * Single centralized Repacking & New Bags Hamali UI control shared across
+ * Single centralized physical repacking UI control shared across
  * Merge, Ownership Transfer, and Standalone Sorting & Repacking.
  */
 export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
@@ -52,7 +50,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange, targetSmallRate, targetBigRate,
     targetGrnRentType, nonRepackBags, grnNumber, submitting,
     alwaysShowBagInputs = false,
-    stockLabelPrefix = 'New Bags On GRN', hamaliLabel = 'Repacking Hamali charges:',
+    stockLabelPrefix = 'New Bags On GRN',
   } = props;
 
   const stockLabel = formatRepackStockLabel({
@@ -107,10 +105,6 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
             <strong style={{ color: 'var(--color-primary-text)' }}>{stockLabel}</strong>
           </div>
 
-          <div className={`${lotStyles.summaryStatBox} ${lotStyles.summaryStatMuted}`}>
-            <span>{hamaliLabel}</span>
-            <span>₹0 · Hamali applies only at physical Outward</span>
-          </div>
         </div>
       </div>
     </>
