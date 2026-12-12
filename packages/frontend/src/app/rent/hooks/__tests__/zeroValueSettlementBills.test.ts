@@ -62,6 +62,31 @@ describe('Zero-value settlement bills in /rent helpers (Q-02)', () => {
     ['del-trf-001', 'CHL-TRF-001'],
   ];
 
+  it.each(zeroPrefixes)('never bills the running subscription alongside %s', (id, number) => {
+    const account = makeZeroSettlementAccount(id, number);
+    account.rentAmount = 720;
+    account.rentType = 'Seasonal';
+    const bill = account.deliveryBills![0];
+    expect(projectRentBillRows([account]).map(row => row.totalDue)).toEqual([0]);
+    bill.rentCharge = 100;
+    bill.rentRemainingBalance = 100;
+    bill.rentPaymentStatus = 'Not Settled';
+    expect(projectRentBillRows([account])).toMatchObject([{ deliveryId: id, totalDue: 100, remainingBalance: 100 }]);
+  });
+
+  it('retains a physical bill alongside linked movement rent without projecting the active subscription', () => {
+    const account = makeZeroSettlementAccount('del-mrg-1', 'CHL-01');
+    account.rentAmount = 870;
+    const bill = account.deliveryBills![0];
+    account.deliveryBills = [
+      { ...bill, movementId: 'mov-1', rentCharge: 100, rentRemainingBalance: 100, rentPaymentStatus: 'Not Settled' },
+      { ...bill, deliveryId: 'del-2', challanNumber: 'CHL-02', gpNumber: 'GP-1', rentCharge: 150, rentTotalPaid: 150 },
+    ];
+    const rows = projectRentBillRows([account]);
+    expect(rows.map(row => row.totalDue)).toEqual([100, 150]);
+    expect(rows.map(row => row.remainingBalance)).toEqual([100, 0]);
+  });
+
   it('classifies ₹0 settlement bills as SETTLED and keeps them visible in /rent ledger', () => {
     const accounts = zeroPrefixes.map(([id, num]) => makeZeroSettlementAccount(id, num));
     for (const acc of accounts) {

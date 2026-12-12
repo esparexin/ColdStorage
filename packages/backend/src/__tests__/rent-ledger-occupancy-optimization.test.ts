@@ -7,7 +7,7 @@ import { InternalMovementModel } from '../database/models/internal-movement.mode
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { RentExtensionModel } from '../database/models/rent-extension.model.js';
 import { RentPaymentModel } from '../database/models/rent-payment.model.js';
-import { SystemSettingsModel } from '../database/models/system-settings.model.js';
+import { seedOrganizationSettings } from './helpers/rent-fixtures.js';
 import { calculateGrnMonthlyOccupancyRent, calculateGrnSeasonalOccupancyRent } from '../modules/common/occupancy-rent.js';
 import { generateStorageOccupancyReport } from '../modules/common/storage-audit-report.js';
 import { readLedgerBalanceMany, readLedgerNetDeliveredMany, readLedgerStockSnapshotsMany } from '../modules/inventory/ledger-balance.js';
@@ -26,11 +26,7 @@ describe('PERF-05 — Rent, Ledger & Occupancy Optimization + Financial Parity',
 
   beforeEach(async () => {
     await resetStockCollections();
-    await SystemSettingsModel.findOneAndUpdate(
-      { _id: 'SYSTEM_SETTINGS' },
-      { $set: { orgName: 'ColdCo Test' } },
-      { upsert: true },
-    ).exec();
+    await seedOrganizationSettings();
     await CommodityModel.findOneAndUpdate(
       { id: 'cmd-p5' },
       { $set: { name: 'Potato P5', normalizedName: 'potato p5', isActive: true, isHamaliApplicable: true, hamaliRate: 5 } },
