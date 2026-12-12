@@ -135,6 +135,7 @@ export async function resolveRepackFallbackRates(params: {
 export async function createTargetOldBagsBill(params: {
   facilityId: string;
   targetGrn: PriorStockBillGrnLike;
+  mergeSettlement?: boolean;
   billedCustomer?: { id: string; name: string } | null;
   moveDate: Date;
   movementId?: string | null;
@@ -148,7 +149,7 @@ export async function createTargetOldBagsBill(params: {
   if (totalBags <= 0) return null;
 
   return insertInternalMovementChallanBill({
-    idPrefix: 'del-rpk-old',
+    idPrefix: params.mergeSettlement ? 'del-mrg' : 'del-rpk-old',
     facilityId,
     grnId: targetGrn.id,
     grnNumber: targetGrn.grnNumber,
@@ -162,7 +163,7 @@ export async function createTargetOldBagsBill(params: {
     bigBags: oldBagsBill.bigBags,
     marks: targetGrn.marks || null,
     rentCharge: oldBagsBill.amount,
-    remarks: `Old-Bags Rent Settlement prior to Repack (${totalBags} bags)`,
+    remarks: params.mergeSettlement ? `Merge Target Rent Bill (${totalBags} bags)` : `Old-Bags Rent Settlement prior to Repack (${totalBags} bags)`,
     date: moveDate,
     userId,
     session,

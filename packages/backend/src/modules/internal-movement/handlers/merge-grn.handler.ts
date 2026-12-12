@@ -118,7 +118,11 @@ export async function mergeGrn(
         confirmedTotalBags: input.targetSmallBags != null && input.targetBigBags != null ? input.targetSmallBags + input.targetBigBags : prevStock.targetStock,
         moveDate, userId, session,
       });
-      if (input.isRepackSelected) await createTargetOldBagsBill({ facilityId, targetGrn, moveDate, movementId, oldBagsBill: targetSettlement.oldBagsBill, userId, session });
+      await createTargetOldBagsBill({
+        facilityId, targetGrn, moveDate, movementId, oldBagsBill: targetSettlement.oldBagsBill, userId, session,
+        // Keep the existing zero-value repack history. Positive extension bills reconcile as merge rent.
+        mergeSettlement: !input.isRepackSelected || targetSettlement.oldBagsBill.amount > 0,
+      });
 
       const finalCarriedRent = 0;
 

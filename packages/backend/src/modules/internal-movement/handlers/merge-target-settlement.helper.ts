@@ -9,7 +9,7 @@ import {
   resolveEffectiveGrnRentType,
   resolvePeriodEffectiveRate,
   seasonYearForInwardDate,
-  toExcludedPeriodKeys,
+  totalRentDue,
   type BagType,
   type ExtensionPeriod,
   type MergeGrnInput,
@@ -21,7 +21,8 @@ import { commodityRateService } from '../../commodities/commodity-rate.service.j
 import { resolveBoundaryExtensionPair } from '../../commodities/commodity-rate-version.helper.js';
 import { resolveEffectiveHamaliRate, resolvePriorLifecycleBillingState } from '../../common/hamali-resolution.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
-import { resolveOrZeroOldBagsBill, type TargetOldBagsBillSummary } from '../target-prior-stock-bill.helper.js';
+import { resolveUnbilledSettlementDelta } from '../movement-challan.helper.js';
+import { resolveTargetOldBagsBill, type TargetOldBagsBillSummary } from '../target-prior-stock-bill.helper.js';
 import type { MergeSourceGrn } from './merge-grn.helper.js';
 
 export interface FinalizeTargetCompletedPeriodsParams {
@@ -40,13 +41,11 @@ export interface FinalizeTargetCompletedPeriodsParams {
 export async function finalizeTargetCompletedMergePeriods(
   params: FinalizeTargetCompletedPeriodsParams,
 ): Promise<{
-  createdCount: number;
-  totalExtensionAmount: number;
   lockHamaliRate?: number;
   lockHamaliAmount?: number;
   effectiveTargetRentType: RentType;
   repackFallbackRates: { smallRate: number; bigRate: number } | null;
-  oldBagsBill?: TargetOldBagsBillSummary | null;
+  oldBagsBill: TargetOldBagsBillSummary;
   priorActiveDeliveredRent: number;
 }> {
   const {
@@ -65,14 +64,12 @@ export async function finalizeTargetCompletedMergePeriods(
   const snapshotSmallBags = isTargetHybrid ? confirmedTotalBags : confirmedSmallBags;
   const snapshotBigBags = isTargetHybrid ? 0 : confirmedBigBags;
 
-  let createdCount = 0;
-  let totalExtensionAmount = 0;
+  let completedRent = 0;
 
   if (effectiveTargetRentType === 'Seasonal' && confirmedTotalBags > 0) {
     const existing = await rentExtensionRepository.findExtensionsByGrn(facilityId, targetGrn.id, session);
-    const billedKeys = toExcludedPeriodKeys(existing);
     const { completedPeriods } = resolveCompletedMergePeriods({
-      inwardDate: targetGrn.date, movementDate: moveDate, billedExtensionKeys: billedKeys,
+      inwardDate: targetGrn.date, movementDate: moveDate,
     });
     const originSeason = seasonYearForInwardDate(targetGrn.date);
     const legacySingle = isTargetHybrid
@@ -85,10 +82,17 @@ export async function finalizeTargetCompletedMergePeriods(
         null);
 
     for (const p of completedPeriods) {
-      if (existing.some((e) => e.seasonYear === p.seasonYear && e.period === p.period)) continue;
+      const snapshot = existing.find((e) => e.seasonYear === p.seasonYear && e.period === p.period);
+      if (snapshot) {
+        completedRent = totalRentDue(completedRent, [snapshot.finalAmount]);
+        continue;
+      }
       if (p.period === 'SEASON' && p.seasonYear === originSeason && (targetGrn.rentAmount ?? 0) > 0) {
         // When repacking updates targetGrn.rentAmount for the new active period, preserve the completed origin SEASON bill.
-        if (!input.isRepackSelected) continue;
+        if (!input.isRepackSelected) {
+          completedRent = totalRentDue(completedRent, [targetGrn.rentAmount]);
+          continue;
+        }
         const seasonAmt = Number(targetGrn.rentAmount);
         await RentExtensionModel.create([{
           id: `re-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
@@ -98,8 +102,7 @@ export async function finalizeTargetCompletedMergePeriods(
           overrideReason: 'Historical origin season preserved prior to merge repacking',
           overriddenBy: null, overriddenAt: null, finalizedBy: userId, finalizedAt: moveDate,
         }], { session });
-        createdCount += 1;
-        totalExtensionAmount = Number((totalExtensionAmount + seasonAmt).toFixed(2));
+        completedRent = totalRentDue(completedRent, [seasonAmt]);
         continue;
       }
 
@@ -135,8 +138,7 @@ export async function finalizeTargetCompletedMergePeriods(
         snapshotBags: confirmedTotalBags, bagRate, calculatedAmount, manualAmount: null, finalAmount: calculatedAmount,
         overrideReason: null, overriddenBy: null, overriddenAt: null, finalizedBy: userId, finalizedAt: moveDate,
       }], { session });
-      createdCount += 1;
-      totalExtensionAmount = Number((totalExtensionAmount + calculatedAmount).toFixed(2));
+      completedRent = totalRentDue(completedRent, [calculatedAmount]);
     }
   }
 
@@ -166,13 +168,22 @@ export async function finalizeTargetCompletedMergePeriods(
     )
     : null;
 
-  const oldBagsBill = hasExplicitRepackCounts
-    ? await resolveOrZeroOldBagsBill({
-      facilityId, targetGrn, input, effectiveTargetRentType, effectiveBagType,
-      isTargetHybrid, confirmedTotalBags, snapshotSmallBags, snapshotBigBags,
-      effectiveTargetHamaliRate, moveDate, session,
+  // Seasonal extensions already own these charges. Bill only the uncovered completed
+  // amount, never the surviving GRN's active subscription or another Hamali charge.
+  const prior = effectiveTargetRentType !== 'Seasonal'
+    ? await resolveTargetOldBagsBill({
+      facilityId, targetGrn, input, effectiveTargetRentType, effectiveBagType, isTargetHybrid,
+      confirmedTotalBags, snapshotSmallBags, snapshotBigBags, effectiveTargetHamaliRate, moveDate, session,
     })
     : null;
+  const totalObligation = prior?.netRentAmount ?? completedRent;
+  const amount = totalObligation > 0
+    ? await resolveUnbilledSettlementDelta({ facilityId, grnId: targetGrn.id, totalObligation, session })
+    : 0;
+  const oldBagsBill: TargetOldBagsBillSummary = {
+    amount, netRentAmount: amount, hamaliAmount: 0, hamaliRate: 0, hamaliBags: 0,
+    bagType: effectiveBagType, smallBags: snapshotSmallBags, bigBags: snapshotBigBags,
+  };
   const priorState = hasExplicitRepackCounts
     ? await resolvePriorLifecycleBillingState({
       facilityId, grnId: targetGrn.id, activeMovementId: (targetGrn as { activeMovementId?: string | null }).activeMovementId ?? null,
@@ -181,7 +192,7 @@ export async function finalizeTargetCompletedMergePeriods(
     : { priorActiveDeliveredRent: 0 };
 
   return {
-    createdCount, totalExtensionAmount, lockHamaliRate, lockHamaliAmount,
+    lockHamaliRate, lockHamaliAmount,
     effectiveTargetRentType, repackFallbackRates, oldBagsBill,
     priorActiveDeliveredRent: priorState.priorActiveDeliveredRent,
   };
