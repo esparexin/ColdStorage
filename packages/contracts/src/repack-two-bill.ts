@@ -98,9 +98,8 @@ export interface ComputeRepackedProspectiveRentInput {
 }
 
 /**
- * Pure SSOT calculation for Updated Prospective Rent Obligation (`grn.rentAmount`)
- * on newly repacked bags: uses net rates when new bags' Hamali is billed immediately
- * (`GENERATE`) and configured inclusive rates when deferred (`DEFER`).
+ * Configured seasonal rates include Hamali. A rate derived from stored
+ * prospective rent is already net, even after multiple repacks.
  */
 export function computeRepackedProspectiveRent(
   params: ComputeRepackedProspectiveRentInput,
@@ -157,11 +156,10 @@ export function computeRepackedProspectiveRent(
 
   const deductPerBagForSeasonal = rentType !== 'Monthly' && typeof hamaliRate === 'number' && hamaliRate > 0;
   const deductOneTimeMonthly = rentType === 'Monthly' && typeof hamaliRate === 'number' && hamaliRate > 0;
-  const effFlat = isHybrid
-    ? (fallbackHybridRate != null ? (deductPerBagForSeasonal ? deriveNetStorageRate(fallbackHybridRate, hamaliRate) : fallbackHybridRate) : undefined)
-    : (bagPrice ?? derivedBagPrice) != null
-      ? (deductPerBagForSeasonal ? deriveNetStorageRate((bagPrice ?? derivedBagPrice) as number, hamaliRate) : (bagPrice ?? derivedBagPrice) as number)
-      : undefined;
+  const configuredFlat = isHybrid ? fallbackHybridRate : bagPrice;
+  const effFlat = configuredFlat == null
+    ? derivedBagPrice ?? undefined
+    : deductPerBagForSeasonal ? deriveNetStorageRate(configuredFlat, hamaliRate) : configuredFlat;
   const effSmall = !isHybrid && resolvedSmall != null ? (deductPerBagForSeasonal ? deriveNetStorageRate(resolvedSmall, hamaliRate) : resolvedSmall) : undefined;
   const effBig = !isHybrid && resolvedBig != null ? (deductPerBagForSeasonal ? deriveNetStorageRate(resolvedBig, hamaliRate) : resolvedBig) : undefined;
 

@@ -107,6 +107,16 @@ export async function correctGrn(
         update.totalBagsWeight = input.totalBagsWeight ?? null;
       }
 
+      let rate = grn.hamaliRate;
+      if (input.commodityId !== undefined || bagEdit.wantsBagsChange) {
+        const commId = input.commodityId ?? grn.commodityId;
+        const comm = await CommodityModel.findOne({ id: toEqId(commId) }).lean().exec();
+        const commodityChanged = input.commodityId !== undefined && input.commodityId !== grn.commodityId;
+        rate = resolveEffectiveHamaliRate(commodityChanged ? null : grn.hamaliRate, comm);
+        update.hamaliRate = rate;
+        update.hamaliAmount = calculateHamaliAmount(bagEdit.finalBags, rate);
+      }
+
       // Rate enforcement lives inside resolveRentEdit, which validates touched
       // fields and agreement switches against final values with fail-closed omission.
       if (wantsRentChange(input, bagEdit.wantsBagsChange)) {
@@ -121,6 +131,7 @@ export async function correctGrn(
               rentType: grn.rentType,
               rentMonths: grn.rentMonths,
               rentAmount: grn.rentAmount,
+              hamaliRate: rate,
               bagPrice: grn.bagPrice,
               smallBagPrice: grn.smallBagPrice,
               bigBagPrice: grn.bigBagPrice,
@@ -135,15 +146,6 @@ export async function correctGrn(
             session,
           }),
         );
-      }
-
-      if (input.commodityId !== undefined || bagEdit.wantsBagsChange) {
-        const commId = input.commodityId ?? grn.commodityId;
-        const comm = await CommodityModel.findOne({ id: toEqId(commId) }).lean().exec();
-        const commodityChanged = input.commodityId !== undefined && input.commodityId !== grn.commodityId;
-        const rate = resolveEffectiveHamaliRate(commodityChanged ? null : grn.hamaliRate, comm);
-        update.hamaliRate = rate;
-        update.hamaliAmount = calculateHamaliAmount(bagEdit.finalBags, rate);
       }
 
       applyDescriptiveEdits(input, update, inwardUpdate);

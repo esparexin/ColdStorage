@@ -1,6 +1,6 @@
 import type mongoose from 'mongoose';
 import {
-  calculateRentAmount,
+  calculateNetRentAmount,
   deriveBagPrice,
   rentMonthsForType,
   SEASONAL_3M_RENT_MONTHS,
@@ -17,6 +17,7 @@ export interface StoredRentState {
   rentType: RentType;
   rentMonths: number | null;
   rentAmount: number;
+  hamaliRate?: number | null;
   bagPrice: number | null;
   smallBagPrice: number | null;
   bigBagPrice: number | null;
@@ -88,37 +89,24 @@ export async function resolveRentEdit(
   const finalBigBagPrice =
     input.bigBagPrice !== undefined ? (input.bigBagPrice ?? null) : grn.bigBagPrice;
 
-  let finalRentAmount: number;
-  if (input.rentAmount !== undefined && input.rentAmount != null) {
-    finalRentAmount = input.rentAmount;
-  } else if (
-    finalRentType === 'Monthly' &&
-    (input.rentAmount === null ||
-      (input.rentAmount === undefined && (grn.rentAmount === 0 || finalRentMonths == null)))
-  ) {
+  const agreed = calculateNetRentAmount({
+    rentAmount: finalRentType === 'Monthly' ? grn.rentAmount : undefined,
+    rentType: finalRentType, bags: finalBags, bagType: finalBagType,
+    bagPrice: finalBagPrice, smallBags: finalSmallBags, bigBags: finalBigBags,
+    smallBagPrice: finalSmallBagPrice, bigBagPrice: finalBigBagPrice, rentMonths: finalRentMonths,
+  }, grn.hamaliRate);
+  const monthly = finalRentType === 'Monthly';
+  const recalculate = input.bagPrice !== undefined || input.smallBagPrice !== undefined ||
+    input.bigBagPrice !== undefined || input.rentType !== undefined ||
+    input.rentMonths !== undefined || bagsChanged;
+  let finalRentAmount = grn.rentAmount;
+  if (input.rentAmount != null) {
+    finalRentAmount = !monthly && input.rentAmount === agreed.grossRent
+      ? agreed.netStorageRent : input.rentAmount;
+  } else if (monthly && (input.rentAmount === null || grn.rentAmount === 0 || finalRentMonths == null)) {
     finalRentAmount = 0;
-  } else if (
-    input.bagPrice !== undefined ||
-    input.smallBagPrice !== undefined ||
-    input.bigBagPrice !== undefined ||
-    input.rentType !== undefined ||
-    input.rentMonths !== undefined ||
-    bagsChanged
-  ) {
-    finalRentAmount = calculateRentAmount({
-      rentType: finalRentType,
-      bags: finalBags,
-      bagType: finalBagType,
-      bagPrice: finalBagPrice,
-      smallBags: finalSmallBags,
-      bigBags: finalBigBags,
-      smallBagPrice: finalSmallBagPrice,
-      bigBagPrice: finalBigBagPrice,
-      rentMonths: finalRentMonths,
-      rentAmount: grn.rentAmount,
-    });
-  } else {
-    finalRentAmount = grn.rentAmount;
+  } else if (recalculate && (monthly || agreed.grossRent > 0)) {
+    finalRentAmount = monthly ? agreed.grossRent : agreed.netStorageRent;
   }
 
   // Correction-path controller enforcement (B5–B7): any touched rate field or
@@ -166,7 +154,7 @@ export async function resolveRentEdit(
     rentAmount: finalRentAmount,
     bagPrice:
       finalBagPrice ??
-      (finalRentAmount > 0
+      (monthly && finalRentAmount > 0
         ? deriveBagPrice({
             rentType: finalRentType,
             bags: finalBags,
