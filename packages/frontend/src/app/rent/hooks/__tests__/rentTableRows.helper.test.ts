@@ -220,7 +220,7 @@ describe('rentTableRows.helper', () => {
     expect(noDues.map((r) => r.grnNumber)).toEqual(['0014']);
   });
 
-  it('excludes del-srt- sorting bills from outward billed subtraction when projecting remaining inward rent', () => {
+  it('keeps the issued sorting bill and excludes running storage from dues', () => {
     const grnWithSortBill = makeMockAccount({
       grnId: 'grn-sort',
       grnNumber: '0020',
@@ -236,8 +236,9 @@ describe('rentTableRows.helper', () => {
       ],
     });
     const rows = projectRentBillRows([grnWithSortBill]);
-    const inwardRow = rows.find((r) => r.id === 'grn-sort_inward');
-    expect(inwardRow?.totalDue).toBe(2000);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ deliveryId: 'del-srt-1', totalDue: 1200, remainingBalance: 1200 });
+    expect(rows.some(row => row.id === 'grn-sort_inward')).toBe(false);
   });
 });
 
