@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveInclusiveBillingBreakdown } from '@cold-storage/contracts';
+import { calculateMergeSourceRentSummary } from '../../../grns/components/mergeRentAssessment.helper';
+import { makeSourceGrn } from '../../../grns/components/__tests__/mergeRentAssessment.test-fixtures';
 import { buildOutwardBreakdownState } from '../outwardRentBreakdownRows.helper';
 
 describe('OutwardRentBreakdown canonical rows and internal accounting', () => {
@@ -143,4 +145,32 @@ it.each([0, 190])('keeps internal storage totals at ₹%i without a handling row
   expect(state.totalAmount).toBe(totalRent);
   expect(state.rows.reduce((sum, row) => sum + row.amount, 0)).toBe(totalRent);
   expect(JSON.stringify(state.rows)).not.toMatch(/hamali/i);
+});
+
+it.each([
+  ['2006', '2026-01-03', [50, 50, 0], 100],
+  ['2007', '2025-02-07', [50, 310, 50, 50, 0], 460],
+] as const)('shows only storage rates for merge GRN %s', (grnNumber, inwardDate, amounts, totalRent) => {
+  const source = makeSourceGrn({
+    grnNumber, date: new Date(inwardDate), bags: 2, closingBags: 2, smallBags: 1, bigBags: 1,
+    isCompositionVerified: true, smallBagPrice: 135, bigBagPrice: 225, rentAmount: 0, hamaliRate: 25,
+  });
+  const assessment = calculateMergeSourceRentSummary({
+    source, movementDate: '2026-12-12', isTargetGrn: grnNumber === '2006', targetGrnDate: '2026-01-03',
+    commodity: { rates: [
+      { id: 'm', commodityId: source.commodityId, rentType: 'Monthly', smallRate: 40, bigRate: 60, isActive: true },
+    ] },
+  });
+  expect(assessment).toMatchObject({ totalAmountToPay: totalRent, totalRent, hamaliAmount: 0 });
+  const state = buildOutwardBreakdownState({
+    grnNumber, rentType: 'Seasonal', inwardDate, deliveryDate: '2026-12-12',
+    smallBags: 1, bigBags: 1, seasonalRates: { small: 135, big: 225 },
+    monthlyRates: { small: 40, big: 60 }, hamaliRate: assessment.hamaliRate, totalRent: assessment.netStorageRent, storageOnly: true,
+    excludePeriodKeys: assessment.excludePeriodKeys, livePeriodLabel: '(2026) Mar - Dec',
+  });
+  expect(state.rows.map(row => row.amount)).toEqual(amounts);
+  expect(state.rows[0].details).toContain('₹15');
+  expect(state.rows[0].details).toContain('₹35');
+  expect(JSON.stringify(state.rows)).not.toMatch(/hamali|adjustment/i);
+  expect(state).toMatchObject({ hamaliAmount: 0, additionalHamaliAmount: 0, totalAmount: totalRent });
 });

@@ -4,6 +4,7 @@ import {
   calculateBoundaryMonthlySubscription,
   calculateHamaliAmount,
   calculateRentAmount,
+  deriveNetStorageRate,
   resolveActiveSubscriptionPeriodKey,
   type ResolvedOutwardBreakdownRates,
 } from '@cold-storage/contracts';
@@ -121,6 +122,7 @@ export function buildNonSeasonalPeriodRows(params: {
   totalWithdrawing: number;
   hamaliRate?: number | null;
   isRatesInclusiveOfHamali?: boolean;
+  storageOnly?: boolean;
   resolved: ResolvedOutwardBreakdownRates;
 }): { rows: RentBreakdownItem[]; derivedTotal: number } {
   const { isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths, totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, resolved } = params;
@@ -129,7 +131,10 @@ export function buildNonSeasonalPeriodRows(params: {
   let derivedTotal = totalRent;
 
   if (isSeasonal3M) {
-    const { small: baseRateS, big: baseRateB } = resolved.effectiveSeasonalRates;
+    const { small, big } = resolved.effectiveSeasonalRates;
+    const net = params.storageOnly && isRatesInclusiveOfHamali !== false;
+    const baseRateS = net ? deriveNetStorageRate(small, hVal) : small;
+    const baseRateB = net ? deriveNetStorageRate(big, hVal) : big;
     const baseAmt = totalWithdrawing > 0 ? calculateRentAmount({
       rentType: 'Seasonal_3M', bags: totalWithdrawing, bagType: isHybrid ? 'Hybrid' : 'S+B',
       smallBags: resolved.smallBags, bigBags: resolved.bigBags,
@@ -149,7 +154,7 @@ export function buildNonSeasonalPeriodRows(params: {
         inwardDate, deliveryDate, bagType: isHybrid ? 'Hybrid' : 'S+B', bagCategory,
         smallBags: resolved.smallBags, bigBags: resolved.bigBags, totalBags: totalWithdrawing,
         cycle0Rates: { small: resolved.effectiveMonthlyRates.small, big: resolved.effectiveMonthlyRates.big, single: resolved.effectiveMonthlyRates.small },
-        startCycleIndex: 3, hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
+        startCycleIndex: 3, hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali, hamaliAlreadySettled: params.storageOnly,
       });
       for (const c of extra.cycles) {
         rows.push({
@@ -169,7 +174,7 @@ export function buildNonSeasonalPeriodRows(params: {
     inwardDate, deliveryDate, rentMonths, bagType: isHybrid ? 'Hybrid' : 'S+B', bagCategory,
     smallBags: resolved.smallBags, bigBags: resolved.bigBags, totalBags: totalWithdrawing,
     cycle0Rates: { small: resolved.effectiveMonthlyRates.small, big: resolved.effectiveMonthlyRates.big, single: resolved.effectiveMonthlyRates.small },
-    hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
+    hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali, hamaliAlreadySettled: params.storageOnly,
   }) : { totalRent: 0, cycles: [] };
   if (mSub.cycles.length > 0 && (mSub.totalRent > 0 || totalRent > 0)) {
     derivedTotal = mSub.totalRent > 0 ? mSub.totalRent : totalRent;
