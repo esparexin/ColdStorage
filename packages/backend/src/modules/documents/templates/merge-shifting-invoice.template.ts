@@ -84,20 +84,22 @@ export function renderMergeShiftingInvoiceTemplate(dto: MergeShiftingInvoiceDocu
       </tfoot>
     </table>
 
+    ${dto.repackHamaliCharge > 0 || dto.remarks ? `
     <h3 style="margin: 20px 0 8px; font-size: 13px; color: #333; text-transform: uppercase; border-bottom: 2px solid #555; padding-bottom: 4px;">
-      3. Charges Summary
+      3. ${dto.repackHamaliCharge > 0 ? 'Charges Summary' : 'Remarks'}
     </h3>
     <table class="data-table">
+      ${dto.repackHamaliCharge > 0 ? `
       <tr>
         <th style="width: 25%;">Hamali Charges</th>
         <td style="width: 75%;" colspan="3"><strong>${laborDetailStr}</strong></td>
-      </tr>
+      </tr>` : ''}
       ${dto.remarks ? `
       <tr>
         <th>Remarks</th>
         <td colspan="3">${escapeHtml(dto.remarks)}</td>
       </tr>` : ''}
-    </table>
+    </table>` : ''}
 
     <div style="margin-top: 15px; padding: 8px 12px; background: #eef2f7; border-left: 3px solid #0056b3; font-size: 10px; line-height: 1.4;">
       <strong>Note:</strong> Source consignments merged into target Lot <strong>${escapeHtml(dto.targetGrnNumber)}</strong> in Chamber <strong>${escapeHtml(dto.destinationChamber)}</strong>.

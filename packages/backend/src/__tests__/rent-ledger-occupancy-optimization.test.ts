@@ -168,12 +168,12 @@ describe('PERF-05 — Rent, Ledger & Occupancy Optimization + Financial Parity',
     expect(txAggSpy).toHaveBeenCalledTimes(1);
     expect(list[0]).toEqual(single);
 
-    // Total due preserves Seasonal obligation SSOT: GRN rent (4000) + hamali (500) + repack (90) + extension (2600)
+    // Total due preserves Seasonal obligation SSOT: GRN rent (4000) + repack (90) + extension (2600)
     expect(single.deliveredBags).toBe(30);
     expect(single.remainingBags).toBe(70);
-    expect(single.totalDue).toBe(7190);
+    expect(single.totalDue).toBe(6690);
     expect(single.totalPaid).toBe(400);
-    expect(single.remainingBalance).toBe(6790);
+    expect(single.remainingBalance).toBe(6290);
     expect(single.paymentStatus).toBe('Not Settled');
     expect(single.rentState).toBe('PENDING');
     expect(single.deliveryBills).toHaveLength(5);
@@ -188,7 +188,7 @@ describe('PERF-05 — Rent, Ledger & Occupancy Optimization + Financial Parity',
     expect(html).toContain('DC-1');
 
     // Recording settlement of remaining balance updates summary accurately
-    await rentService.recordPayment(facilityId, { grnId, amountPaid: 6790, paymentMode: 'UPI', paymentDate: new Date() }, 'usr-1');
+    await rentService.recordPayment(facilityId, { grnId, amountPaid: 6290, paymentMode: 'UPI', paymentDate: new Date() }, 'usr-1');
     const settled = await rentService.getRentSummary(facilityId, grnId);
     expect(settled.remainingBalance).toBe(0);
     expect(settled.paymentStatus).toBe('Settled');

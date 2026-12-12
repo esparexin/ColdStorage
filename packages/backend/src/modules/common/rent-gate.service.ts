@@ -4,8 +4,6 @@ import { computeRentBalance, type RentBalance } from './rent-balance.js';
 import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { rentRepository } from '../rent/rent.repository.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
-import { computeFirstSeasonHamali } from './hamali-resolution.js';
-import { CommodityModel } from '../../database/models/commodity.model.js';
 
 export type RentGateResult = RentBalance;
 
@@ -45,28 +43,17 @@ export async function assertRentAllowedForOutward(
     { $group: { _id: null, total: { $sum: '$amountPaid' } } },
   ]).session(session ?? null);
 
-  const [outwardInfo, commodity] = await Promise.all([
-    rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session),
-    CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
-  ]);
-
-  // Hamali joins the total only when the base is the stored obligation; the
-  // SSOT decides that, this only supplies the raw share.
-  const hamaliShare =
-    Number(grn.rentAmount ?? 0) > 0
-      ? computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount)
-      : 0;
-
+  const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
   const totalDue = await rentExtensionRepository.resolveTotalDue(
     facilityId,
     {
       id: grn.id,
       rentAmount: grn.rentAmount,
       rentType: grn.rentType,
-      outwardRentCharges: outwardInfo.total,
+      outwardRentCharges: outwardInfo.total, outwardHamali: outwardInfo.outwardHamali, settlementHamali: outwardInfo.settlementHamali,
+      sortCharges: outwardInfo.sortTotal, mergeCharges: outwardInfo.mergeTotal,
       transferCharges: outwardInfo.transferTotal,
       repackCharges: outwardInfo.repackTotal,
-      hamaliShare,
     },
     session,
   );

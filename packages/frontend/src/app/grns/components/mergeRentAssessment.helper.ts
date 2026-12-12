@@ -123,8 +123,6 @@ export function calculateMergeSourceRentSummary(params: {
   const { historicalObligation } = deriveMergeRentAssessment({
     source,
     summary,
-    repackMode: false,
-    commodityHamaliRate: effectiveHamaliRate,
     calculatedRent,
   });
 
@@ -159,7 +157,7 @@ export function calculateMergeSourceRentSummary(params: {
     inwardHamaliAlreadySettled: isPreservedLiveTarget,
   });
   const netStorageRent = billing.netStorageRent;
-  const totalAmountToPay = billing.totalAmount;
+  const totalAmountToPay = billing.netStorageRent;
 
   let bagCountLabel = `${sourceBags} Bags`;
   if (!isHybrid) {
@@ -178,7 +176,7 @@ export function calculateMergeSourceRentSummary(params: {
     totalRent,
     netStorageRent,
     hamaliRate: effectiveHamaliRate,
-    hamaliAmount,
+    hamaliAmount: 0,
     totalAmountToPay,
     isConfirmed,
     bagCountLabel,

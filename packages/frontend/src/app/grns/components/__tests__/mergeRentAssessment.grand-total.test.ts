@@ -84,7 +84,7 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
     });
 
     // Grand Total matches inclusive SSOT (first eligible season + net renewal months/seasons, without double-charging hamali)
-    expect(grandTotal).toBe(3890);
+    expect(grandTotal).toBe(3500);
   });
 
   it('updates dynamically when a source confirmation rate or split changes', () => {
@@ -116,7 +116,7 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(initialTotal).toBe(3750); // Inclusive seasonal rent (2024: 1100, Jan 25 Net: 450, Feb 25 Net: 450, 2025 Net: 850, Jan 26 Net: 450, Feb 26 Net: 450)
+    expect(initialTotal).toBe(3500);
 
     // Increase seasonal rate from 110 to 120
     const updatedTotal = sumMergeSourcesTotal({
@@ -138,10 +138,10 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
     });
 
     // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (3,750 + 200 = 3,950)
-    expect(updatedTotal).toBe(3950);
+    expect(updatedTotal).toBe(3700);
   });
 
-  it('preserves authoritative stored seasonal obligations for GRN 0010 and GRN 0012 totaling ₹39,700 without manual rate overrides', () => {
+  it('preserves authoritative stored seasonal obligations for GRN 0010 and GRN 0012 totaling ₹39,150 without manual rate overrides', () => {
     const liveGrn0010 = makeSourceGrn({
       id: 'grn-live-0010',
       grnNumber: '0010',
@@ -194,8 +194,8 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
     });
 
     expect(calc0010.totalRent).toBe(26100);
-    expect(calc0010.hamaliAmount).toBe(250); // 10 bags @ ₹25
-    expect(calc0010.totalAmountToPay).toBe(26350);
+    expect(calc0010.hamaliAmount).toBe(0);
+    expect(calc0010.totalAmountToPay).toBe(26100);
 
     const calc0012 = calculateMergeSourceRentSummary({
       source: liveGrn0012,
@@ -206,8 +206,8 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
     });
 
     expect(calc0012.totalRent).toBe(13050);
-    expect(calc0012.hamaliAmount).toBe(300); // 12 bags @ ₹25
-    expect(calc0012.totalAmountToPay).toBe(13350);
+    expect(calc0012.hamaliAmount).toBe(0);
+    expect(calc0012.totalAmountToPay).toBe(13050);
 
     const grandTotal = sumMergeSourcesTotal({
       selectedSources: [liveGrn0010, liveGrn0012],
@@ -216,7 +216,7 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       targetGrnDate: new Date('2026-10-20'),
       commodityHamaliRate: 25,
     });
-    // Storage Rent + Hamali = 26,350 + 13,350 = 39,700
-    expect(grandTotal).toBe(39700);
+    // Storage Rent + Hamali = 26,350 + 13,350 = 39,150
+    expect(grandTotal).toBe(39150);
   });
 });

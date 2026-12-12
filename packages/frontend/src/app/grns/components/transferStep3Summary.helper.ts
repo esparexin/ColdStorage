@@ -1,5 +1,5 @@
 import {
-  calculateRepackHamaliSummary,
+  resolveRepackedBagCount,
   type Grn,
   type OperationalBagType,
   type OutwardBagCategory,
@@ -18,18 +18,6 @@ export function formatTransferComposition(params: {
   const s = typeof params.confirmedSmallBags === 'number' ? params.confirmedSmallBags : 0;
   const b = typeof params.confirmedBigBags === 'number' ? params.confirmedBigBags : 0;
   return `${s} Small + ${b} Big`;
-}
-
-export function formatTransferHamali(params: {
-  hamaliRate?: number | null;
-  hamaliAmount?: number;
-}): string {
-  const rate = params.hamaliRate ?? 0;
-  const amount = params.hamaliAmount ?? 0;
-  if (rate > 0) {
-    return `₹${rate}/bag (₹${amount.toLocaleString('en-IN')})`;
-  }
-  return 'None';
 }
 
 export function formatTransferSettlement(params: {
@@ -64,8 +52,6 @@ export function buildTransferOverviewRows(params: {
   confirmedBigBags?: number | '';
   isHybrid: boolean;
   resolvedChamber: string;
-  hamaliRate?: number | null;
-  hamaliAmount?: number;
   assessedRent: number;
   totalPaid: number;
   effectiveDue: number;
@@ -76,22 +62,17 @@ export function buildTransferOverviewRows(params: {
   repackSmall?: number | '';
   repackBig?: number | '';
   repackQuantity?: number | '';
-  commodityHamaliRate?: number;
 }): TransferOverviewRow[] {
   const { currentGrn, isHybrid, remainingBags, confirmedSmallBags, confirmedBigBags } = params;
-  const totalLabor = params.hamaliAmount ?? 0;
-  const totalApplicableRent = params.assessedRent + totalLabor;
   const isRepack = Boolean(params.repackMode);
-  const repackSummary = calculateRepackHamaliSummary({
-    isRepackSelected: isRepack,
+  const repackedCount = resolveRepackedBagCount({
     bagType: params.repackBagType,
     smallBags: params.repackSmall,
     bigBags: params.repackBig,
     quantity: params.repackQuantity,
-    hamaliRate: params.commodityHamaliRate,
   });
-  const displayHybrid = isRepack ? repackSummary.bagType === 'Hybrid' : isHybrid;
-  const displayBags = isRepack ? repackSummary.totalBags : remainingBags;
+  const displayHybrid = isRepack ? params.repackBagType === 'Hybrid' : isHybrid;
+  const displayBags = isRepack ? repackedCount : remainingBags;
   const displaySmall = isRepack ? params.repackSmall : confirmedSmallBags;
   const displayBig = isRepack ? params.repackBig : confirmedBigBags;
 
@@ -116,11 +97,7 @@ export function buildTransferOverviewRows(params: {
         isHybrid: displayHybrid, remainingBags: displayBags, confirmedSmallBags: displaySmall, confirmedBigBags: displayBig,
       }),
     },
-    { label: 'Applicable Hamali:', value: formatTransferHamali({ hamaliRate: params.hamaliRate, hamaliAmount: totalLabor }) },
-    ...(repackSummary.isRepackSelected
-      ? [{ label: 'Repacking Hamali Bill:', value: formatTransferHamali({ hamaliRate: repackSummary.hamaliRate, hamaliAmount: repackSummary.hamaliCharge }) }]
-      : []),
-    { label: 'Total Rent Assessed:', value: `₹${totalApplicableRent.toLocaleString('en-IN')}`, dashedTop: true },
+    { label: 'Total Rent Assessed:', value: `₹${params.assessedRent.toLocaleString('en-IN')}`, dashedTop: true },
     { label: 'Already Paid:', value: `₹${params.totalPaid.toLocaleString('en-IN')}` },
     { label: 'Outstanding Balance:', value: `₹${params.effectiveDue.toLocaleString('en-IN')}`, boldValue: true },
     {

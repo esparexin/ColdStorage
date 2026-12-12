@@ -79,12 +79,15 @@ export function deriveCreateDeliveryFormState(params: {
   const isSeasonalScope = selectedGrn?.rentType === 'Seasonal' || selectedGrn?.rentType === 'Seasonal_3M' || isSeasonalTransitioned;
   const activeMovId = selectedGrn?.activeMovementId ?? null;
   const activeBills = activeMovId ? (deliveryBills ?? []).filter((b) => b.movementId === activeMovId) : [];
-  const hasImmediateRepackHamali = activeBills.some((b) => b.billScope === 'REPACK_NEW_BAGS');
+  const hasImmediateRepackHamali = (deliveryBills ?? []).some((bill) =>
+    (bill.billedHamaliAmount ?? 0) > 0 && (activeMovId
+      ? bill.movementId === activeMovId && (bill.billScope === 'REPACK_NEW_BAGS' || bill.billScope === 'MOVEMENT_SETTLEMENT')
+      : bill.billScope === 'MOVEMENT_SETTLEMENT'));
   const repackDate = activeMovId ? (activeBills[0]?.date ?? selectedGrn?.mergedAt ?? null) : null;
   const monthlyStartCycleIndex = selectedGrn?.rentType === 'Monthly' && !isMonthlyTransitioned && activeMovId
     ? resolveCompletedMonthlyPreRepackCycles(selectedGrn.date, repackDate, deliveryDateVal)
     : 0;
-  const activeHamali = activeMovId && (selectedGrn?.activeHamaliRate ?? 0) > 0
+  const activeHamali = activeMovId && selectedGrn?.activeHamaliRate != null
     ? Number(selectedGrn!.activeHamaliRate)
     : !activeMovId && selectedGrn?.hamaliAmount === 0
       ? 0
@@ -168,14 +171,12 @@ export function deriveCreateDeliveryFormState(params: {
       ? resolveSeasonalElapsedPeriods(selectedGrn.date, deliveryDateVal)
       : [];
   const firstEligibleKey = elapsedForSettledCheck[0]?.key;
-  const hasUnsettledPeriod = elapsedForSettledCheck.some((p) => !excludePeriodKeys.includes(p.key));
-  const inwardHamaliAlreadySettled = Boolean(
-    hasImmediateRepackHamali || (firstEligibleKey && excludePeriodKeys.includes(firstEligibleKey) && hasUnsettledPeriod),
-  );
+  const isRatesInclusiveOfHamali = !firstEligibleKey || !excludePeriodKeys.includes(firstEligibleKey);
+  const inwardHamaliAlreadySettled = hasImmediateRepackHamali;
 
   return {
     isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty,
-    totalWithdrawingBags, rateVisibility, outwardRent, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
+    totalWithdrawingBags, rateVisibility, outwardRent, isRatesInclusiveOfHamali, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
   };
 }
 

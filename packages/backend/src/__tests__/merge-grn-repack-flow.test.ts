@@ -107,7 +107,7 @@ describe('Integration: Internal Merge with Repacking Flow (GRN 23 = 150 bags, GR
     const movement = await InternalMovementModel.findOne({ targetGrnId }).lean();
     expect(movement?.movementType).toBe('MERGE');
     expect(movement?.totalBagsMoved).toBe(50);
-    expect(movement?.hamaliCharge).toBe(150);
+    expect(movement?.hamaliCharge).toBe(0);
   });
 
   it('2. Merges GRN 26 (50 bags) into GRN 23 (150 bags) with Hybrid Confirmation and blocks S+B + Hybrid without repack', async () => {

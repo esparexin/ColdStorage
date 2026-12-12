@@ -7,6 +7,7 @@ import { requestApiJson } from '@/lib/api-response';
 import { findRepackBillPair } from './transferStep4Success.helper';
 
 export { findRepackBillPair };
+export { oldBagsBillStatus } from './transferStep4Success.helper';
 
 /** Fetches the GRN rent summary after Repack/Transfer success so Two-Bill details can render cleanly. */
 export function useGrnRepackBills(facilityId: string, grnId?: string | null) {

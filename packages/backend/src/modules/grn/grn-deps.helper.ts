@@ -1,5 +1,5 @@
 import {
-  calculateHamaliAmount,
+  calculateHamaliAmount, calculateNetRentAmount,
   isBagCompositionVerified,
   normalizeBagComposition,
   rentMonthsForType,
@@ -114,9 +114,15 @@ export async function prepareCreateGrnValues(
 
   const smallBagWeight = input.smallBagWeight ?? null, bigBagWeight = input.bigBagWeight ?? null;
   const rentMonths = rentMonthsForType(input.rentType) ?? (input.rentMonths ?? null);
-  const finalRentAmount = input.rentAmount != null && input.rentAmount > 0 ? input.rentAmount : 0;
   const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
   const hamaliAmount = calculateHamaliAmount(input.bags, hamaliRate);
+  const agreed = calculateNetRentAmount({
+    rentType: input.rentType, bags, bagType: effectiveBagType, smallBags, bigBags,
+    smallBagPrice, bigBagPrice, bagPrice, rentMonths,
+  }, hamaliRate);
+  // An explicit storage balance or pay-at-release zero must not be split again.
+  const finalRentAmount = rentAmount && rentAmount === agreed.grossRent
+    ? agreed.netStorageRent : (rentAmount ?? 0);
 
   return {
     customer,

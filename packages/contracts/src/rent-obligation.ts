@@ -37,6 +37,10 @@ export interface RentObligationInput {
   rentAmount: number | null | undefined;
   /** Sum of rent charges on the GRN's ISSUED delivery challans. */
   outwardRentCharges?: number | null;
+  /** Portion of issued physical challans already included in outwardRentCharges. */
+  outwardHamali?: number | null;
+  /** Already issued on historical settlement bills, independent of payment status. */
+  settlementHamali?: number | null;
   /** Sum of rent charges on ownership-transfer settlement challans (`del-trf-*`). */
   transferCharges?: number | null;
   /** Sum of rent charges on sorting settlement challans (`del-srt-*`). */
@@ -104,7 +108,9 @@ function deriveHamaliComponent(
  */
 export function resolveTotalRentObligation(input: RentObligationInput): number {
   const rentAmount = Number(input.rentAmount ?? 0);
-  const outwardRentCharges = Number(input.outwardRentCharges ?? 0);
+  const gross = Number(input.outwardRentCharges ?? 0);
+  const releasedHamali = Math.min(gross, Math.max(0, input.outwardHamali ?? 0));
+  const outwardRentCharges = gross - releasedHamali;
   const rawTransferCharges = Number(input.transferCharges ?? 0);
   const transferCharges = Number.isFinite(rawTransferCharges) && rawTransferCharges > 0 ? rawTransferCharges : 0;
   const rawSortCharges = Number(input.sortCharges ?? 0);
@@ -127,7 +133,7 @@ export function resolveTotalRentObligation(input: RentObligationInput): number {
     remainingBags,
     totalBags,
   );
-  const rawBaseAndHamali = baseRent + hamali;
+  const rawBaseAndHamali = baseRent + hamali + releasedHamali + (input.settlementHamali ?? 0);
   const baseWithExtensions = totalRentDue(rawBaseAndHamali, extensionAmounts);
   const settlementFloor = Number((transferCharges + sortCharges + mergeCharges).toFixed(2));
   const effectiveObligation =
@@ -152,7 +158,9 @@ export function splitRentObligation(input: RentObligationInput): {
   total: number;
 } {
   const rentAmount = Number(input.rentAmount ?? 0);
-  const outwardRentCharges = Number(input.outwardRentCharges ?? 0);
+  const gross = Number(input.outwardRentCharges ?? 0);
+  const releasedHamali = Math.min(gross, Math.max(0, input.outwardHamali ?? 0));
+  const outwardRentCharges = gross - releasedHamali;
   const hamaliShare = Number(input.hamaliShare ?? 0);
   const totalBags = Number(input.totalBags ?? 0);
   const remainingBags = input.remainingBags != null ? Number(input.remainingBags) : null;
@@ -174,7 +182,7 @@ export function splitRentObligation(input: RentObligationInput): {
 
   return {
     baseRent: Number(baseRent.toFixed(2)),
-    hamali: Number(hamali.toFixed(2)),
+    hamali: Number((hamali + releasedHamali + (input.settlementHamali ?? 0)).toFixed(2)),
     total: resolveTotalRentObligation(input),
   };
 }

@@ -2,7 +2,6 @@
 
 import React from 'react';
 import {
-  calculateRepackHamaliSummary,
   formatRepackStockLabel,
   REPACK_DECISION_COPY,
   type OperationalBagType,
@@ -32,16 +31,14 @@ export interface RepackingHamaliSectionProps {
   targetBigRate: number;
   targetGrnRentType: RentType;
   nonRepackBags: number;
-  commodityHamaliRate: number;
   grnNumber?: string;
   submitting: boolean;
   alwaysShowBagInputs?: boolean;
   stockLabelPrefix?: string;
-  hamaliLabel?: string;
 }
 
 /**
- * Single centralized Repacking & New Bags Hamali UI control shared across
+ * Single centralized physical repacking UI control shared across
  * Merge, Ownership Transfer, and Standalone Sorting & Repacking.
  */
 export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
@@ -51,19 +48,10 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange, targetSmallRate, targetBigRate,
-    targetGrnRentType, nonRepackBags, commodityHamaliRate, grnNumber, submitting,
+    targetGrnRentType, nonRepackBags, grnNumber, submitting,
     alwaysShowBagInputs = false,
-    stockLabelPrefix = 'New Bags On GRN', hamaliLabel = 'Repacking Hamali charges:',
+    stockLabelPrefix = 'New Bags On GRN',
   } = props;
-
-  const summary = calculateRepackHamaliSummary({
-    isRepackSelected: repackMode,
-    bagType: repackBagType,
-    smallBags: repackSmall,
-    bigBags: repackBig,
-    quantity: repackQuantity,
-    hamaliRate: commodityHamaliRate,
-  });
 
   const stockLabel = formatRepackStockLabel({
     isRepackSelected: repackMode || alwaysShowBagInputs,
@@ -76,7 +64,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
 
   return (
     <>
-      <div className={lotStyles.repackSectionCol}>
+      {!alwaysShowBagInputs && <div className={lotStyles.repackSectionCol}>
         <span className={lotStyles.sectionLabelXs}>{REPACK_DECISION_COPY.sectionLabel}</span>
         <div className={lotStyles.flexRowGap2}>
           <Button type="button" size="sm" variant={repackMode ? 'primary' : 'outline'} onClick={() => onRepackModeChange?.(true)} disabled={submitting}>
@@ -86,7 +74,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
             {REPACK_DECISION_COPY.deferLabel}
           </Button>
         </div>
-      </div>
+      </div>}
 
       <div className={lotStyles.repackFieldsCol}>
         {(repackMode || alwaysShowBagInputs) && (
@@ -117,18 +105,6 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
             <strong style={{ color: 'var(--color-primary-text)' }}>{stockLabel}</strong>
           </div>
 
-          <div className={`${lotStyles.summaryStatBox} ${lotStyles.summaryStatMuted}`}>
-            <span>{hamaliLabel}</span>
-            {summary.isRepackSelected && summary.hamaliCharge > 0 ? (
-              <span>
-                <strong style={{ color: 'var(--color-text-primary)' }}>₹{summary.hamaliCharge}</strong> ({summary.totalBags} bags @ ₹{summary.hamaliRate}/bag)
-              </span>
-            ) : (
-              <span style={{ color: 'var(--color-text-muted)' }}>
-                {summary.isRepackSelected ? '₹0 (Exempt / ₹0 Commodity Rate)' : '₹0 (Not Generated Now)'}
-              </span>
-            )}
-          </div>
         </div>
       </div>
     </>

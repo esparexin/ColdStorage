@@ -107,7 +107,7 @@ export async function computeHybridDeliveryRent(
       hamaliRate: hRate, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
       hamaliAlreadySettled: settled,
     });
-    return { expectedRentCharge: breakdown.totalRent, effectiveRates: { small: sRate, big: sRate }, hamaliIncludedInExpectedRent: breakdown.hamaliAmount === 0 };
+    return { expectedRentCharge: breakdown.totalRent, effectiveRates: { small: sRate, big: sRate }, hamaliIncludedInExpectedRent: (breakdown.includedHamaliAmount ?? 0) > 0 };
   }
 
   if (mRate <= 0) throw new Error('Hybrid monthly rate (monthlyBagPrice or bagPrice) is required');

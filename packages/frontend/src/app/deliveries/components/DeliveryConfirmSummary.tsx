@@ -3,7 +3,6 @@
 import React from 'react';
 import { formatInwardAgreedHamaliNotice, resolveInclusiveBillingBreakdown } from '@cold-storage/contracts';
 import {
-  calculateProRataHamali,
   formatBagCompositionText,
   formatCurrencyAmount,
 } from './deliveryConfirmSummary.helper';
@@ -37,19 +36,13 @@ export function DeliveryConfirmSummary({
   totalBags,
   smallBags,
   bigBags,
-  outwardRent, hamaliRate, currentCommodityHamaliRate, vehicleNumber, gpNumber, originalBags, priorDeliveredBags, totalHamaliAmount,
+  outwardRent, hamaliRate, currentCommodityHamaliRate, vehicleNumber, gpNumber,
   inwardHamaliAlreadySettled, isRatesInclusiveOfHamali,
 }: DeliveryConfirmSummaryProps) {
   const compositionText = formatBagCompositionText(bagType, totalBags, smallBags, bigBags);
-  const hamaliCharge = calculateProRataHamali(totalBags, hamaliRate, {
-    originalBags,
-    priorDeliveredBags,
-    totalHamaliAmount,
-  });
   const billing = resolveInclusiveBillingBreakdown({
     grossRentTotal: outwardRent,
-    bags: 1,
-    hamaliRate: hamaliCharge,
+    bags: totalBags, hamaliRate,
     hasBilledStoragePeriod: outwardRent > 0,
     isRatesInclusiveOfHamali,
     inwardHamaliAlreadySettled,

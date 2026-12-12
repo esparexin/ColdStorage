@@ -36,7 +36,7 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
     bigBags: 20,
   } as unknown as Grn;
 
-  it('computes hamali rate, hamali charge, and resulting bag type', () => {
+  it('retains the rate and resulting bag type without computing a repack charge', () => {
     const commodities = [{ id: 'cmd-1', isHamaliApplicable: true, hamaliRate: 15 }] as unknown as Commodity[];
     const res = deriveMergeWizardMetrics({
       targetGrn: sampleTargetGrn,
@@ -53,7 +53,7 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
     });
     expect(res.commodityHamaliRate).toBe(15);
     expect(res.actualRepackedBags).toBe(50);
-    expect(res.repackHamaliCharge).toBe(750);
+    expect(res).not.toHaveProperty('repackHamaliCharge');
     expect(res.resultingBagType).toBe('S/B');
   });
 

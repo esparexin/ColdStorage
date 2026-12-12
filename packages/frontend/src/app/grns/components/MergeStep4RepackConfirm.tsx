@@ -26,7 +26,7 @@ interface MergeStep4RepackConfirmProps {
   repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   totalConsolidatedBags?: number;
-  repackHamaliCharge: number; actualRepackedBags: number; commodityHamaliRate: number;
+  actualRepackedBags: number;
   movementDate: string; onMovementDateChange?: (val: string) => void; targetGrn: Grn;
   reason: string; onReasonChange: (r: string) => void; remarks: string; onRemarksChange: (r: string) => void;
   selectedSourcesCount: number; submitting: boolean; onBack: () => void;
@@ -42,8 +42,8 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
-    totalSourceBags, referenceWeight, onReferenceWeightChange, repackHamaliCharge,
-    actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetGrn,
+    totalSourceBags, referenceWeight, onReferenceWeightChange,
+    actualRepackedBags, movementDate, onMovementDateChange, targetGrn,
     reason, onReasonChange, remarks, onRemarksChange, selectedSourcesCount,
     submitting, onBack, totalConsolidatedBags, commodities, hasMixedBagFamilies,
   } = props;
@@ -85,9 +85,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           totalConsolidatedBags={totalConsolidatedBags}
           referenceWeight={referenceWeight}
           onReferenceWeightChange={onReferenceWeightChange}
-          repackHamaliCharge={repackHamaliCharge}
           actualRepackedBags={actualRepackedBags}
-          commodityHamaliRate={commodityHamaliRate}
           movementDate={movementDate}
           onMovementDateChange={onMovementDateChange}
           targetSmallRate={targetSmallRate}

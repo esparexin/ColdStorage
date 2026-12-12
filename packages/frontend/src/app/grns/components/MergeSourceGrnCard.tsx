@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Package } from 'lucide-react';
 import {
-  formatInwardAgreedHamaliNotice, resolveEffectiveGrnRentType, resolveMovementBillingClassification,
+  resolveEffectiveGrnRentType, resolveMovementBillingClassification,
   type Commodity, type Grn, type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { Badge, Button } from '@/components/ui';
@@ -93,10 +93,6 @@ export function MergeSourceGrnCard({
             <div>
               <span className={lotStyles.metaMutedLabel}>Active Subscription</span>
               <span className={lotStyles.metaValueMedium}>{effectiveSourceRentType}</span>
-            </div>
-            <div>
-              <span className={lotStyles.metaMutedLabel}>Hamali Rate</span>
-              <span className={lotStyles.metaValueMedium}>{rentCalc.hamaliRate > 0 ? `₹${rentCalc.hamaliRate}/bag` : '—'}{(() => { const n = formatInwardAgreedHamaliNotice(rentCalc.hamaliRate, commodityHamaliRate); return n ? ` — ${n}` : ''; })()}</span>
             </div>
           </div>
 

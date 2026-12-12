@@ -92,7 +92,6 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             repackMonthlyBagPrice={tab.repack.repackMonthlyBagPrice} onRepackMonthlyBagPriceChange={tab.repack.setRepackMonthlyBagPrice}
             referenceWeight={tab.repack.referenceWeight} onReferenceWeightChange={tab.repack.setReferenceWeight}
             movementDate={tab.movementDate} onMovementDateChange={tab.setMovementDate}
-            hamaliRate={tab.effectiveHamaliRate} hamaliAmount={tab.hamaliAmount} commodityHamaliRate={tab.currentCommodityHamaliRate}
             assessedRent={tab.assessedRent} totalPaid={tab.totalPaid} effectiveDue={tab.effectiveDue}
             decision={tab.decision} onDecisionChange={tab.setDecision}
             reason={tab.reason} onReasonChange={tab.setReason}

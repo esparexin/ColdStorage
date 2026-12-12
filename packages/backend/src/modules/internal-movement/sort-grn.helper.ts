@@ -140,18 +140,16 @@ export async function settleSortHistoricalDue(params: {
     .filter((e) => !uncompletedKeys.includes(extensionPeriodKey(e.seasonYear, e.period)))
     .map((e) => e.finalAmount);
 
-  const historicalHamaliShare = hasCompletedPeriods ? hamaliShare : 0;
 
   const historicalTotalDue = resolveTotalRentObligation({
     rentType: effectiveRentType,
     rentAmount: historicalRentAmount,
-    outwardRentCharges: outwardInfo.total,
+    outwardRentCharges: outwardInfo.total, outwardHamali: outwardInfo.outwardHamali, settlementHamali: outwardInfo.settlementHamali,
     transferCharges: outwardInfo.transferTotal,
     sortCharges: outwardInfo.sortTotal,
     mergeCharges: outwardInfo.mergeTotal,
     repackCharges: outwardInfo.repackTotal,
     extensionAmounts: historicalExtensions,
-    hamaliShare: historicalHamaliShare,
   });
 
   const outstandingHistoricalDue = await resolveUnbilledSettlementDelta({
@@ -165,8 +163,7 @@ export async function settleSortHistoricalDue(params: {
   let resultDeliveryId: string | undefined;
   let resultChallanNumber: string | undefined;
 
-  const billedHamaliPortion = Math.min(outstandingHistoricalDue, historicalHamaliShare);
-  const billedNetPortion = Number(Math.max(0, outstandingHistoricalDue - billedHamaliPortion).toFixed(2));
+  const billedNetPortion = outstandingHistoricalDue;
   const challanSmallBags = confSmall + confBig > 0 ? confSmall : balTotal;
   const challanBigBags = confSmall + confBig > 0 ? confBig : 0;
   const bill = await insertInternalMovementChallanBill({
@@ -190,10 +187,10 @@ export async function settleSortHistoricalDue(params: {
     session,
     movementId: grn.activeMovementId ?? null,
     billScope: 'MOVEMENT_SETTLEMENT',
-    billedHamaliRate: billedHamaliPortion > 0 ? (grn.activeMovementId && grn.activeHamaliRate != null ? grn.activeHamaliRate : resolveEffectiveHamaliRate(grn.hamaliRate, commodity)) : 0,
-    billedHamaliBags: billedHamaliPortion > 0 ? balTotal : 0,
+    billedHamaliRate: 0,
+    billedHamaliBags: 0,
     billedNetRentAmount: billedNetPortion,
-    billedHamaliAmount: billedHamaliPortion,
+    billedHamaliAmount: 0,
   });
   resultDeliveryId = bill.deliveryId;
   resultChallanNumber = bill.challanNumber;

@@ -1,44 +1,67 @@
 import type { ClientSession } from 'mongoose';
-import { CommodityModel } from '../../database/models/commodity.model.js';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import type { GrnDoc } from '../../database/models/grn.model.js';
 import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
-import { computeFirstSeasonHamali } from '../common/hamali-resolution.js';
+import { calculateHamaliAmount } from '@cold-storage/contracts';
+import { readLedgerNetDelivered } from '../inventory/ledger-balance.js';
 import { computeRentBalance } from '../common/rent-balance.js';
 import { rentExtensionRepository } from './rent-extension.repository.js';
 import { rentRepository } from './rent.repository.js';
+
+// A historical bill stays on the ledger. Only its released portion can be collected.
+// Never infer release from a movement adjustment or allocate ambiguous bills across lots.
+async function heldHistoricalAmounts(facilityId: string, grnId: string, session: ClientSession) {
+  const bills = await DeliveryChallanModel.find({
+    facilityId, grnId, status: 'ISSUED', billedHamaliAmount: { $gt: 0 },
+    billScope: { $in: ['MOVEMENT_SETTLEMENT', 'REPACK_NEW_BAGS'] },
+  }, null, { session }).lean();
+  const held = new Map<string, number>();
+  if (!bills.length) return held;
+  const ledger = await readLedgerNetDelivered(facilityId, grnId, session);
+  for (const bill of bills) {
+    const passes = ledger.total && bills.length === 1 ? await DeliveryChallanModel.find({
+      facilityId, grnId, status: 'ISSUED', billScope: 'OUTWARD', gpNumber: { $gt: '' },
+      movementId: bill.movementId ?? null, date: { $gte: bill.date }, billedHamaliAmount: 0,
+    }, { smallBags: 1, bigBags: 1 }, { session }).lean() : [];
+    const bags = Math.min(ledger.total, passes.reduce((n, pass) => n + pass.smallBags + pass.bigBags, 0));
+    const released = calculateHamaliAmount(bags, bill.billedHamaliRate ?? 0);
+    const payments = await RentPaymentModel.find({ facilityId, grnId, deliveryId: bill.id }, { amountPaid: 1 }, { session }).lean();
+    const paid = payments.reduce((n, payment) => n + payment.amountPaid, 0);
+    const outstanding = (bill.rentCharge ?? 0) - paid;
+    held.set(bill.id, Math.max(0, Math.min(outstanding, (bill.billedHamaliAmount ?? 0) - released)));
+  }
+  return held;
+}
 
 /** Authoritative ledger aggregation inside the record-payment transaction session. */
 export async function resolveLockedGrnObligationForPayment(
   facilityId: string,
   grn: GrnDoc,
   session: ClientSession,
-): Promise<{ totalDue: number; totalPaidBefore: number; remainingBalance: number }> {
+): Promise<{ totalDue: number; totalPaidBefore: number; remainingBalance: number; held: Map<string, number> }> {
   const totalPaidBefore = await rentRepository.getTotalPaidForGrn(facilityId, grn.id, session);
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
-  const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-  const hamaliShare =
-    grn.rentAmount > 0
-      ? computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount)
-      : 0;
   const totalDue = await rentExtensionRepository.resolveTotalDue(
     facilityId,
     {
       id: grn.id,
       rentAmount: grn.rentAmount,
       rentType: grn.rentType,
-      outwardRentCharges: outwardInfo.total,
+      outwardRentCharges: outwardInfo.total, outwardHamali: outwardInfo.outwardHamali, settlementHamali: outwardInfo.settlementHamali,
       transferCharges: outwardInfo.transferTotal,
       sortCharges: outwardInfo.sortTotal,
       mergeCharges: outwardInfo.mergeTotal,
       repackCharges: outwardInfo.repackTotal,
-      hamaliShare,
     },
     session,
   );
   const balanceBefore = computeRentBalance(totalDue, totalPaidBefore);
-  return { totalDue, totalPaidBefore, remainingBalance: balanceBefore.remainingBalance };
+  const held = outwardInfo.settlementHamali || outwardInfo.repackTotal
+    ? await heldHistoricalAmounts(facilityId, grn.id, session) : new Map<string, number>();
+  const deferred = [...held.values()].reduce((sum, amount) => sum + amount, 0);
+  const remainingBalance = Math.max(0, Number((balanceBefore.remainingBalance - deferred).toFixed(2)));
+  return { totalDue, totalPaidBefore, remainingBalance, held };
 }
 
 /** Loads locked GRN obligation and optional targeted delivery remaining balance in the session. */
@@ -54,7 +77,7 @@ export async function loadPaymentObligationAndDelivery(
   targetedDeliveryDoc: DeliveryChallanDoc | null;
   deliveryRemaining: number | null;
 }> {
-  const { totalDue, totalPaidBefore, remainingBalance } =
+  const { totalDue, totalPaidBefore, remainingBalance, held } =
     await resolveLockedGrnObligationForPayment(facilityId, grn, session);
   if (!deliveryId) {
     return { totalDue, totalPaidBefore, remainingBalance, targetedDeliveryDoc: null, deliveryRemaining: null };
@@ -74,6 +97,6 @@ export async function loadPaymentObligationAndDelivery(
   ).lean();
   const deliveryPaidBefore = deliveryPaidDocs.reduce((sum, p) => sum + p.amountPaid, 0);
   const deliveryRentCharge = targetedDeliveryDoc.rentCharge ?? 0;
-  const deliveryRemaining = Math.max(0, Number((deliveryRentCharge - deliveryPaidBefore).toFixed(2)));
+  const deliveryRemaining = Math.max(0, Number((deliveryRentCharge - deliveryPaidBefore - (held.get(targetedDeliveryDoc.id) ?? 0)).toFixed(2)));
   return { totalDue, totalPaidBefore, remainingBalance, targetedDeliveryDoc, deliveryRemaining };
 }

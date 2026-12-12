@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildDeliveryPayload, type DeliveryPayloadInput } from '../deliveryPayload.helper';
 
 describe('buildDeliveryPayload', () => {
@@ -13,6 +13,18 @@ describe('buildDeliveryPayload', () => {
     createGpNumber: 'GP-0001',
     createRemarks: 'Delivering goods',
   };
+
+  it('submits the current time for today and keeps explicit dates intact', () => {
+    vi.useFakeTimers();
+    try {
+      const now = new Date('2026-12-12T10:00:00Z');
+      vi.setSystemTime(now);
+      expect(buildDeliveryPayload({ ...baseInput, createDate: '2026-12-12' }).date).toEqual(now);
+      expect(buildDeliveryPayload(baseInput).date).toEqual(new Date(baseInput.createDate));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('builds standard Small & Big payload with bagType S/B by default', () => {
     const payload = buildDeliveryPayload({

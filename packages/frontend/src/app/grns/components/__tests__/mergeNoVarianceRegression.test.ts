@@ -21,7 +21,7 @@ describe('Merge Step 4 Repacking Net Variance Removal Regression Tests', () => {
     // Regression check: Core operational metrics MUST remain present
     expect(source).not.toContain('Consolidated Stock Pool:');
     expect(source).toContain('New Bags On GRN');
-    expect(source).toContain('Hamali charges:');
+    expect(source).not.toContain('Hamali charges:');
   });
 
   it('confirms MergeConfirmSummary.tsx never renders Repack Net Variance or uses variance helpers', () => {
@@ -37,7 +37,7 @@ describe('Merge Step 4 Repacking Net Variance Removal Regression Tests', () => {
     expect(source).toContain('Target GRN (Surviving)');
     expect(source).toContain('Source GRN(s) (Closing)');
     expect(source).toContain('Repacked Composition');
-    expect(source).toContain('Repacking Labor Hamali');
+    expect(source).not.toContain('Repacking Labor Hamali');
     expect(source).not.toContain('Consolidated Stock Pool');
   });
 
@@ -49,7 +49,7 @@ describe('Merge Step 4 Repacking Net Variance Removal Regression Tests', () => {
     expect((summaryHelper as Record<string, unknown>).formatRepackVariance).toBeUndefined();
   });
 
-  it('verifies remaining summary helpers produce clean composition and hamali without variance', () => {
+  it('verifies remaining summary helpers produce clean composition without variance', () => {
     // 38 Consolidated Bags -> 54 Repacked S/B Bags
     const composition = summaryHelper.formatRepackComposition(true, 'S/B', 25, 29, 54, 30, 38);
     expect(composition).toBe('25 Small / 29 Big (54 Total)');
@@ -57,10 +57,6 @@ describe('Merge Step 4 Repacking Net Variance Removal Regression Tests', () => {
     expect(composition).not.toContain('Smaller');
     expect(composition).not.toContain('Shrinkage');
 
-    // Repacking hamali formatting
-    const hamali = summaryHelper.formatRepackHamali(1350, 54, 25);
-    expect(hamali).toBe('₹1,350.00 (54 bags @ ₹25/bag)');
-    expect(hamali).not.toContain('Variance');
   });
 
   it('confirms GrnSortingStep2Success.tsx never renders Physical Variance', () => {

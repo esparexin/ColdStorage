@@ -6,11 +6,9 @@ import {
   type StorageOccupancyReport,
   type StorageOccupancyReportItem,
 } from '@cold-storage/contracts';
-import { CommodityModel } from '../../database/models/commodity.model.js';
 import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
 import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { computeRentBalance } from './rent-balance.js';
-import { computeFirstSeasonHamali } from './hamali-resolution.js';
 import { rentRepository } from '../rent/rent.repository.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
 import { getGrnMovementHistoriesBatch } from './grn-movement-history.js';
@@ -43,26 +41,22 @@ export async function generateStorageOccupancyReport(
   const grns = await GrnModel.find(grnQuery).sort({ date: 1, grnNumber: 1 }).lean<GrnDoc[]>().exec();
 
   const totalPaidByGrn = new Map<string, number>();
-  const commodityMap = new Map<string, { id: string; isHamaliApplicable?: boolean; hamaliRate?: number | null }>();
   let historyMap = new Map<string, Awaited<ReturnType<typeof getGrnMovementHistoriesBatch>> extends Map<string, infer V> ? V : never>();
   let outwardInfoMap = new Map<string, Awaited<ReturnType<typeof rentRepository.getOutwardRentInfoByGrnIdsGrouped>> extends Map<string, infer V> ? V : never>();
   let extensionTotalMap = new Map<string, number>();
 
   if (grns.length > 0) {
     const grnIds = grns.map((g) => g.id);
-    const commodityIds = Array.from(new Set(grns.map((g) => g.commodityId)));
-    const [paidAgg, commodityDocs, batchedHistory, batchedOutward, batchedExtTotals] = await Promise.all([
+    const [paidAgg, batchedHistory, batchedOutward, batchedExtTotals] = await Promise.all([
       RentPaymentModel.aggregate([
         { $match: { facilityId, grnId: { $in: grnIds } } },
         { $group: { _id: '$grnId', total: { $sum: '$amountPaid' } } },
       ]),
-      CommodityModel.find({ id: { $in: commodityIds } }).lean().exec(),
       getGrnMovementHistoriesBatch(facilityId, grns),
       rentRepository.getOutwardRentInfoByGrnIdsGrouped(facilityId, grnIds),
       rentExtensionRepository.getExtensionTotalsByGrnIds(facilityId, grnIds),
     ]);
     for (const row of paidAgg) totalPaidByGrn.set(row._id as string, row.total as number);
-    for (const c of commodityDocs) commodityMap.set(c.id, c);
     historyMap = batchedHistory;
     outwardInfoMap = batchedOutward;
     extensionTotalMap = batchedExtTotals;
@@ -84,22 +78,17 @@ export async function generateStorageOccupancyReport(
         : null;
 
     const totalPaid = totalPaidByGrn.get(grn.id) ?? 0;
-    const hamaliShare = computeFirstSeasonHamali(
-      grn.bags,
-      commodityMap.get(grn.commodityId) ?? null,
-      grn.hamaliRate,
-      grn.hamaliAmount,
-    );
     const outwardInfo = outwardInfoMap.get(grn.id);
     const totalDue = resolveTotalRentObligation({
       rentType: grn.rentType as RentObligationInput['rentType'],
       rentAmount: grn.rentAmount,
+      settlementHamali: outwardInfo?.settlementHamali,
+      outwardHamali: outwardInfo?.outwardHamali,
       outwardRentCharges: outwardInfo?.total ?? 0,
       transferCharges: outwardInfo?.transferTotal ?? 0,
       sortCharges: outwardInfo?.sortTotal ?? 0,
       mergeCharges: outwardInfo?.mergeTotal ?? 0,
       repackCharges: outwardInfo?.repackTotal ?? 0,
-      hamaliShare,
       extensionAmounts: [extensionTotalMap.get(grn.id) ?? 0],
     });
     const rentBalance = computeRentBalance(totalDue, totalPaid);

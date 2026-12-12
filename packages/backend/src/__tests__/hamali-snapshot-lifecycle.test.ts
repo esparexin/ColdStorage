@@ -97,7 +97,7 @@ describe('Hamali Snapshot Lifecycle & Historical Fallback Verification', () => {
 
     // Rent summary reflects original snapshot (not 4200)
     const summary = await rentService.getRentSummary(facilityId, grn.id);
-    expect(summary.totalDue).toBe(3000 + 400);
+    expect(summary.totalDue).toBe(2600);
 
     // Delivery 1: 40 bags @ ₹4 = ₹160
     const d1Date = new Date('2025-07-10');

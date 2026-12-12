@@ -1,4 +1,5 @@
 import { isHybridBagCategory, type DeliveryChallan } from '@cold-storage/contracts';
+import { isSettlementBill } from '../../rent/hooks/rentDeliveries.helper';
 
 export function formatOutwardCompositionText(
   challan: Pick<DeliveryChallan, 'bagCategory' | 'bagType' | 'totalBags' | 'smallBags' | 'bigBags'>,
@@ -13,4 +14,9 @@ export function formatOutwardCompositionText(
     return `Hybrid - ${challan.totalBags.toLocaleString('en-IN')} bags`;
   }
   return `Small - ${challan.smallBags.toLocaleString('en-IN')}, Big - ${challan.bigBags.toLocaleString('en-IN')}`;
+}
+
+/** An internal settlement can share the challan collection without releasing stock. */
+export function isGrnOutwardDelivery(row: Pick<DeliveryChallan, 'id' | 'remarks' | 'billScope'>): boolean {
+  return row.billScope ? row.billScope === 'OUTWARD' : !isSettlementBill(row);
 }

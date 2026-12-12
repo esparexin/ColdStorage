@@ -68,8 +68,8 @@ describe('Monthly Repack → Outward Completed Cycle Exclusion (Q-04A)', { timeo
       grnId: hybImm, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
     }, userId);
     const outHybImm = await DeliveryChallanModel.findOne({ grnId: hybImm, billScope: 'OUTWARD' }).lean();
-    expect(outHybImm?.rentCharge).toBe(2700); // Active cycle 2 only (30 - 10) * 135, never cycles 0 & 1
-    expect(outHybImm?.billedHamaliAmount).toBe(0);
+    expect(outHybImm?.rentCharge).toBe(4050);
+    expect(outHybImm?.billedHamaliAmount).toBe(1350);
 
     await createDeliveryWithRetry(facilityId, {
       grnId: hybDef, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
@@ -82,10 +82,10 @@ describe('Monthly Repack → Outward Completed Cycle Exclusion (Q-04A)', { timeo
       grnId: sbImm, date: now, smallBags: 135, bigBags: 0,
     }, userId);
     const outSbImm = await DeliveryChallanModel.findOne({ grnId: sbImm, billScope: 'OUTWARD' }).lean();
-    expect(outSbImm?.rentCharge).toBe(2700); // S/B post-repack cycle 2 only (20 * 135)
+    expect(outSbImm?.rentCharge).toBe(4050);
 
     const rpkHybImm = await DeliveryChallanModel.findOne({ grnId: hybImm, billScope: 'REPACK_NEW_BAGS' }).lean();
-    expect(rpkHybImm?.rentCharge).toBe(1350);
-    expect((outHybImm?.rentCharge ?? 0) + (rpkHybImm?.rentCharge ?? 0)).toBe(outHybDef?.rentCharge); // Immediate == Deferred post-repack outward parity (2700 + 1350 == 4050)
+    expect(rpkHybImm).toBeNull();
+    expect(outHybImm?.rentCharge).toBe(outHybDef?.rentCharge);
   });
 });

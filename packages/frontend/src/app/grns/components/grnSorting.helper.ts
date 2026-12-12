@@ -1,5 +1,4 @@
 import {
-  calculateHamaliAmount,
   calculateRepackHamaliSummary,
   deriveHybridRateVisibility,
   HYBRID_RATE_REQUIRED_MESSAGE,
@@ -133,9 +132,6 @@ export function validateRepackOperation(
   return null;
 }
 
-export function computeHamaliCharge(bags: number, rate?: number | null): number {
-  return calculateHamaliAmount(bags, rate);
-}
 
 export function computeSortStep1Values(params: {
   isHybrid: boolean;

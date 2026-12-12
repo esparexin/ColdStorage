@@ -31,13 +31,12 @@ export function GrnSortingStep2Repack({
 
       <div className={styles.formCardTitle}>Step 2: Repacking &amp; Service Invoicing</div>
       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-        Specify repacked bag counts, target chamber, marks, and sorting Hamali charges.
+        Specify repacked bag counts, target chamber, and marks.
       </p>
 
       <RepackingHamaliSection
         idPrefix="sorting-repack"
-        repackMode={form.isCustomerAgreed}
-        onRepackModeChange={form.setIsCustomerAgreed}
+        repackMode={true}
         repackBagType={form.repackBagType}
         onRepackBagTypeChange={form.setRepackBagType}
         repackSmall={form.repackSmall}
@@ -54,12 +53,10 @@ export function GrnSortingStep2Repack({
         targetBigRate={activeRates.big}
         targetGrnRentType={resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date })}
         nonRepackBags={form.originalBags}
-        commodityHamaliRate={form.centralizedHamaliRate}
         grnNumber={grn.grnNumber}
         submitting={submitting}
         alwaysShowBagInputs={true}
         stockLabelPrefix="Repacked Stock"
-        hamaliLabel="Labor / Hamali Charge:"
       />
 
       <GrnSortingStep2Fields
@@ -71,8 +68,6 @@ export function GrnSortingStep2Repack({
         onPartyMarkChange={form.setPartyMark}
         referenceWeight={form.referenceWeight}
         onReferenceWeightChange={form.setReferenceWeight}
-        isCustomerAgreed={form.isCustomerAgreed}
-        laborRate={form.laborRate}
         remarks={form.remarks}
         onRemarksChange={form.setRemarks}
       />
@@ -89,7 +84,7 @@ export function GrnSortingStep2Repack({
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)' }}>
         <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>
         <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting || !form.physicalRepackConfirmed}>
-          {form.isCustomerAgreed ? 'Execute & Generate Hamali Bill' : 'Confirm Without Hamali Charge'}
+          Confirm Repacking
         </Button>
       </div>
     </form>

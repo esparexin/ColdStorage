@@ -77,8 +77,6 @@ export function InternalMovementMergeTab(props: InternalMovementMergeTabProps) {
               repackSmall={merge.repackSmall}
               repackBig={merge.repackBig}
               repackBagType={merge.repackBagType}
-              commodityHamaliRate={merge.commodityHamaliRate}
-              repackHamaliCharge={merge.repackHamaliCharge}
               totalConsolidatedBags={merge.targetCurrentRemaining + merge.totalSourceBags}
             />
           }

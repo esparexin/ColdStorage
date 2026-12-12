@@ -4,13 +4,13 @@ import {
   resolveEffectiveGrnRentType,
   resolveTotalRentObligation,
 } from '@cold-storage/contracts';
-import { CommodityModel } from '../../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { RentExtensionModel } from '../../database/models/rent-extension.model.js';
 import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
-import { computeFirstSeasonHamali, type HamaliCommodityConfig } from '../common/hamali-resolution.js';
+import { settlementHamaliSum, releasedHamaliSum } from '../rent/rent.repository.js';
+import { type HamaliCommodityConfig } from '../common/hamali-resolution.js';
 import { ledgerSignedComposition } from '../inventory/ledger-polarity.js';
 import { CHALLAN_KIND_REGEX_EXPRS, NON_DELIVERY_CHALLAN_ID_EXPR } from './grn-list-query.helper.js';
 
@@ -21,6 +21,7 @@ export function computeGrnTabLiability(params: {
   bags: number;
   rentAmount?: number | null;
   outwardRentCharges: number;
+  outwardHamali?: number; settlementHamali?: number;
   transferCharges?: number;
   sortCharges?: number;
   mergeCharges?: number;
@@ -34,12 +35,6 @@ export function computeGrnTabLiability(params: {
     rentType: (params.rentType ?? 'Seasonal') as RentType,
     inwardDate: params.inwardDate,
   });
-  const hamaliShare = computeFirstSeasonHamali(
-    params.bags,
-    params.commodity,
-    params.hamaliRate,
-    params.hamaliAmount,
-  );
   return resolveTotalRentObligation({
     rentType: effectiveRentType,
     rentAmount: params.rentAmount,
@@ -49,7 +44,7 @@ export function computeGrnTabLiability(params: {
     mergeCharges: params.mergeCharges ?? 0,
     repackCharges: params.repackCharges,
     extensionAmounts: params.extensionAmounts,
-    hamaliShare,
+    outwardHamali: params.outwardHamali, settlementHamali: params.settlementHamali,
   });
 }
 
@@ -83,15 +78,16 @@ export async function resolveGrnFacilityTabSummaries(
 ): Promise<GrnFacilityTabResolution> {
   const { isRepackId, isTransferId, isSortId, isMergeId } = CHALLAN_KIND_REGEX_EXPRS;
   const isNonDeliveryId = NON_DELIVERY_CHALLAN_ID_EXPR;
-  const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg, commodities] = await Promise.all([
+  const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg] = await Promise.all([
     DeliveryChallanModel.aggregate<{
-      _id: string; totalDelivered: number; totalRentCharge: number; totalTransferCharge: number; totalSortCharge: number; totalMergeCharge: number; totalRepackCharge: number;
+      _id: string; totalDelivered: number; outwardHamali: number; settlementHamali: number; totalRentCharge: number; totalTransferCharge: number; totalSortCharge: number; totalMergeCharge: number; totalRepackCharge: number;
     }>([
       { $match: { facilityId, status: 'ISSUED' } },
       {
         $group: {
           _id: '$grnId',
           totalDelivered: { $sum: { $cond: [isNonDeliveryId, 0, { $add: ['$smallBags', '$bigBags'] }] } },
+          outwardHamali: releasedHamaliSum, settlementHamali: settlementHamaliSum,
           totalRentCharge: { $sum: { $cond: [isNonDeliveryId, 0, '$rentCharge'] } },
           totalTransferCharge: { $sum: { $cond: [isTransferId, '$rentCharge', 0] } },
           totalSortCharge: { $sum: { $cond: [isSortId, '$rentCharge', 0] } },
@@ -122,10 +118,10 @@ export async function resolveGrnFacilityTabSummaries(
         },
       },
     ]),
-    CommodityModel.find({}).select('id isHamaliApplicable hamaliRate').lean().exec(),
   ]);
 
   const deliveredMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalDelivered]));
+  const billed = new Map(deliveryAgg.map((d) => [d._id, d]));
   const rentChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRentCharge]));
   const transferChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalTransferCharge]));
   const sortChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalSortCharge]));
@@ -133,7 +129,6 @@ export async function resolveGrnFacilityTabSummaries(
   const repackChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRepackCharge]));
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
   const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
-  const commodityMap = new Map(commodities.map((c) => [c.id, c]));
   const ledgerMap = new Map<string, number>(
     ledgerAgg.map((l) => [
       String(l._id),
@@ -172,7 +167,7 @@ export async function resolveGrnFacilityTabSummaries(
       inwardDate: grn.date,
       bags: grn.bags,
       rentAmount: grn.rentAmount,
-      outwardRentCharges: outwardRent,
+      outwardRentCharges: outwardRent, outwardHamali: billed.get(grn.id)?.outwardHamali, settlementHamali: billed.get(grn.id)?.settlementHamali,
       transferCharges,
       sortCharges,
       mergeCharges,
@@ -180,7 +175,6 @@ export async function resolveGrnFacilityTabSummaries(
       extensionAmounts: extensionMap.get(grn.id),
       hamaliRate: grn.hamaliRate,
       hamaliAmount: grn.hamaliAmount,
-      commodity: grn.commodityId ? commodityMap.get(grn.commodityId) : null,
     });
     const remainingLiability = Math.max(0, Number((effectiveLiability - totalPaid).toFixed(2)));
     const paymentStatus: 'Settled' | 'Not Settled' = remainingLiability === 0 ? 'Settled' : 'Not Settled';

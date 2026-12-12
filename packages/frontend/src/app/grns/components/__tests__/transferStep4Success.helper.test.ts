@@ -3,6 +3,7 @@ import type { RentSummaryDto } from '@cold-storage/contracts';
 import {
   buildTransferSettlementRows,
   findRepackBillPair,
+  oldBagsBillStatus,
   formatTransferStockSummary,
   resolveAuthoritativeTransferChallan,
   resolveTransferDocumentUrl,
@@ -37,7 +38,7 @@ describe('transferStep4Success.helper', () => {
   });
 
   describe('resolveTransferSuccessFinancials & buildTransferSettlementRows', () => {
-    it('displays authoritative ₹1,475 settlement total and persisted ₹1,375 + ₹100 breakdown for GRN 0006', () => {
+    it('preserves the historical transfer total without inferring Hamali from the intake snapshot', () => {
       const financials = resolveTransferSuccessFinancials(
         {
           financialSnapshot: {
@@ -59,13 +60,11 @@ describe('transferStep4Success.helper', () => {
         remainingBalance: 1475,
         paymentStatus: 'Not Settled',
         netStorageRent: 1375,
-        inwardHamali: 100,
       });
 
       const rows = buildTransferSettlementRows(financials, 'CHL-26-27-0009');
       expect(rows).toEqual([
         { label: 'Net Storage Rent:', value: '₹1,375' },
-        { label: 'Inward Hamali:', value: '₹100' },
         {
           label: 'Transfer Settlement Total (#CHL-26-27-0009):',
           value: '₹1,475 (Balance Due: ₹1,475)',
@@ -90,7 +89,7 @@ describe('transferStep4Success.helper', () => {
 
       expect(financials.settlementTotal).toBe(1975);
       const rows = buildTransferSettlementRows(financials, 'CHL-26-27-0012');
-      expect(rows[2]).toEqual({
+      expect(rows[1]).toEqual({
         label: 'Transfer Settlement Total (#CHL-26-27-0012):',
         value: '₹1,975 (Paid: ₹475 · Due: ₹1,500)',
         tone: 'warning',
@@ -223,4 +222,10 @@ describe('transferStep4Success.helper', () => {
         .toBeNull();
     });
   });
+});
+
+it('distinguishes a zero settlement from a paid bill', () => {
+  expect(oldBagsBillStatus({ rentCharge: 0, rentRemainingBalance: 0 })).toBe('Settled');
+  expect(oldBagsBillStatus({ rentCharge: 100, rentRemainingBalance: 0 })).toBe('Paid');
+  expect(oldBagsBillStatus({ rentCharge: 100, rentRemainingBalance: 100 })).toBe('Unpaid');
 });

@@ -62,6 +62,7 @@ export function useDeliveries(
     const isCurrent = beginRequest();
     try {
       const params = new URLSearchParams();
+      params.set('billScope', 'OUTWARD');
       params.set('page', String(page));
       params.set('limit', String(DELIVERY_PAGE_SIZE));
       params.set('tab', statusTab === '' ? 'ALL' : statusTab);

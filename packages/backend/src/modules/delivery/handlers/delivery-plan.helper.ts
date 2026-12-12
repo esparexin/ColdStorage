@@ -12,7 +12,6 @@ import { validateStockAndBalances } from './delivery-validation.helper.js';
 import { computeExpectedDeliveryRent } from './delivery-rent.helper.js';
 import { resolveMergedStockPools, validateDualSectionDispatch } from './dual-section-validation.helper.js';
 import { computeDualSectionRent } from './dual-section-rent.helper.js';
-
 export interface DeliveryPlanResult {
   isHybrid: boolean;
   finalSmall: number;
@@ -90,6 +89,7 @@ export async function resolveDeliveryPlan(params: {
       expectedRentCharge: rentRes.expectedRentCharge,
       available,
       hasUnclassifiedGenesis,
+      hamaliAlreadySettled: rentRes.hamaliAlreadySettled,
       hamaliIncludedInExpectedRent: rentRes.hamaliIncludedInExpectedRent,
     };
   }

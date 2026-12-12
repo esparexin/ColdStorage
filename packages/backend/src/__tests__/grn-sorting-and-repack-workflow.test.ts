@@ -168,17 +168,17 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(repackRes.status, JSON.stringify(repackRes.body)).toBe(200);
     expect(repackRes.body.success).toBe(true);
     expect(repackRes.body.repackVariance).toBe(0);
-    // Hamali: 100 repacked bags * 4 = 400 + actionable del-rpk- challan
-    expect(repackRes.body.hamaliCharge).toBe(400);
-    expect(repackRes.body.repackDeliveryId).toMatch(/^del-rpk-/);
-    expect(repackRes.body.repackChallanNumber).toBeDefined();
+    // No repacking receivable or payment reference.
+    expect(repackRes.body.hamaliCharge).toBe(0);
+    expect(repackRes.body.repackDeliveryId).toBeUndefined();
+    expect(repackRes.body.repackChallanNumber).toBeUndefined();
 
-    const rpkChallan = await DeliveryChallanModel.findOne({ id: repackRes.body.repackDeliveryId }).lean().exec();
-    expect(rpkChallan?.rentCharge).toBe(400);
+    const rpkChallan = await DeliveryChallanModel.findOne({ grnId, billScope: 'REPACK_NEW_BAGS' }).lean();
+    expect(rpkChallan).toBeNull();
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);
-    expect(rentSummary.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-') && b.rentCharge === 400 && b.rentPaymentStatus === 'Not Settled')).toBe(true);
+    expect(rentSummary.deliveryBills?.some((b) => b.billScope === 'REPACK_NEW_BAGS')).toBe(false);
 
-    // Verify GRN document state: prospective net rent recalculated after Immediate del-rpk- (100 * (30 - 4) = 2600)
+    // 100 × (30 - 4) = 2600 storage rent.
     const grn = await GrnModel.findOne({ id: grnId }).lean().exec();
     expect(grn?.chamber).toBe('CH-09');
     expect(grn?.bagType).toBe('S/B');
@@ -193,7 +193,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(movement).toBeDefined();
     expect(movement?.movementType).toBe('REPACK');
     expect(movement?.repackVariance).toBe(0);
-    expect(movement?.hamaliCharge).toBe(400);
+    expect(movement?.hamaliCharge).toBe(0);
     expect(movement?.repackSourceBags).toBe(100);
 
     // Verify inventory transactions (outward old, inward new)
@@ -228,8 +228,8 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
 
     expect(repackRes.status, JSON.stringify(repackRes.body)).toBe(200);
     expect(repackRes.body.repackVariance).toBe(-10);
-    expect(repackRes.body.hamaliCharge).toBe(360);
-    expect(repackRes.body.repackDeliveryId).toMatch(/^del-rpk-/);
+    expect(repackRes.body.hamaliCharge).toBe(0);
+    expect(repackRes.body.repackDeliveryId).toBeUndefined();
 
     const updated = await GrnModel.findOne({ id: grnId }).lean().exec();
     expect(updated?.bagType).toBe('Hybrid');

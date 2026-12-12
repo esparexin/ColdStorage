@@ -19,11 +19,11 @@ async function resolvePriorObligationForRepack(
 ): Promise<number> {
   if (!challans.some((d) => isRepackFamilyBillId(d.id))) return 0;
   const grnDoc = await GrnModel.findOne({ id: grnId, facilityId })
-    .select('rentAmount hamaliAmount')
+    .select('rentAmount')
     .lean()
     .exec();
   return grnDoc && (grnDoc.rentAmount ?? 0) > 0
-    ? (grnDoc.rentAmount ?? 0) + (grnDoc.hamaliAmount ?? 0)
+    ? (grnDoc.rentAmount ?? 0)
     : 0;
 }
 
@@ -108,7 +108,7 @@ async function enrichDeliveryChallans(
     const grnChallans = challansByGrn.get(grnId) ?? [];
     const grnPayments = paymentsByGrn.get(grnId) ?? [];
     const r = rentMap.get(grnId);
-    const prior = r && r.rentAmount > 0 ? r.rentAmount + (r.hamaliShare ?? 0) : 0;
+    const prior = r && r.rentAmount > 0 ? r.rentAmount : 0;
     const recon = reconcileDeliveriesWithPayments(grnChallans, grnPayments, { priorNonChallanObligation: prior });
     for (const [delId, val] of recon.entries()) {
       reconciliationMap.set(delId, val);

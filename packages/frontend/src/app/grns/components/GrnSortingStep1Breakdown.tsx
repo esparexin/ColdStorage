@@ -84,6 +84,7 @@ export function GrnSortingStep1Breakdown({
         Historical Rent Assessment (Eligible Completed Subscriptions)
       </div>
       <OutwardRentBreakdown
+        storageOnly
         rentType={grn.rentType}
         inwardDate={grn.date}
         deliveryDate={new Date()}
@@ -93,7 +94,7 @@ export function GrnSortingStep1Breakdown({
         bagCategory={isHybrid ? 'Hybrid' : 'S/B'}
         seasonalRates={resolvedRates.seasonalRates}
         monthlyRates={resolvedRates.monthlyRates}
-        totalRent={breakdownResult?.storageRent ?? 0}
+        totalRent={breakdownResult?.netStorageRent ?? 0}
         hamaliRate={completedHamaliRate}
         currentCommodityHamaliRate={hasCompletedPeriods || !isSeasonal ? currentCommodityHamaliRate : 0}
         excludePeriodKeys={excludePeriodKeys}

@@ -37,7 +37,6 @@ export interface TransferStep4RepackSectionProps {
   targetBigRate: number;
   targetGrnRentType: RentType;
   remainingBags: number;
-  commodityHamaliRate: number;
   submitting: boolean;
 }
 
@@ -52,7 +51,7 @@ export function TransferStep4RepackSection(props: TransferStep4RepackSectionProp
     repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
     targetSmallRate, targetBigRate, targetGrnRentType,
-    remainingBags, commodityHamaliRate, submitting,
+    remainingBags, submitting,
   } = props;
 
   return (
@@ -84,7 +83,6 @@ export function TransferStep4RepackSection(props: TransferStep4RepackSectionProp
         targetBigRate={targetBigRate}
         targetGrnRentType={targetGrnRentType}
         nonRepackBags={remainingBags}
-        commodityHamaliRate={commodityHamaliRate}
         grnNumber={grnNumber}
         submitting={submitting}
       />

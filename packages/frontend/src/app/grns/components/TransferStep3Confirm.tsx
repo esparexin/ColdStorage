@@ -29,7 +29,6 @@ interface TransferStep3ConfirmProps {
   repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
   referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   movementDate: string; onMovementDateChange: (val: string) => void;
-  hamaliRate?: number | null; hamaliAmount?: number; commodityHamaliRate?: number;
   assessedRent: number; totalPaid: number; effectiveDue: number; decision: TransferPaymentDecision;
   onDecisionChange?: (d: TransferPaymentDecision) => void;
   reason: string; onReasonChange: (r: string) => void;
@@ -45,7 +44,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange, repackQuantity, onRepackQuantityChange,
     repackSeasonalBagPrice, onRepackSeasonalBagPriceChange, repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
-    hamaliRate, hamaliAmount, commodityHamaliRate = 0, assessedRent, totalPaid, effectiveDue, decision,
+    assessedRent, totalPaid, effectiveDue, decision,
     onDecisionChange, reason, onReasonChange, remarks, onRemarksChange, submitting, onBack,
   } = props;
   const isHybrid = isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType);
@@ -58,8 +57,8 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
   const overviewRows = buildTransferOverviewRows({
     currentGrn, newCustomerName: selectedNewCustomer?.name, remainingBags,
     confirmedSmallBags, confirmedBigBags, isHybrid, resolvedChamber,
-    hamaliRate, hamaliAmount, assessedRent, totalPaid, effectiveDue, decision, movementDate,
-    repackMode, repackBagType, repackSmall, repackBig, repackQuantity, commodityHamaliRate,
+    assessedRent, totalPaid, effectiveDue, decision, movementDate,
+    repackMode, repackBagType, repackSmall, repackBig, repackQuantity,
   });
 
   return (
@@ -76,7 +75,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
         movementDate={movementDate} onMovementDateChange={onMovementDateChange}
         targetSmallRate={effectiveRates.small} targetBigRate={effectiveRates.big}
         targetGrnRentType={effectiveRentType} remainingBags={remainingBags}
-        commodityHamaliRate={commodityHamaliRate} submitting={submitting}
+        submitting={submitting}
       />
       {repackMode && effectiveDue <= 0 && onDecisionChange && (
         <MovementSettlementDecisionSection
@@ -86,7 +85,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
           disabled={submitting}
           transfereeOrTargetName={selectedNewCustomer?.name}
           forceShowDecision
-          decisionHint="Choose who is billed for the prior stock's Old-Bags Bill prior to Repack (Repacking Bill and new stock rent stay with New Customer):"
+          decisionHint="Choose who pays the old bags’ storage rent before repacking:"
         />
       )}
       <div className={styles.reviewGrid}>

@@ -98,9 +98,9 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
     );
     expect(merged.targetGrn.bags).toBe(150);
 
-    // When additionalRentAmount is 0, source pending rent remains on source GRN. Target total: 3000 rent + 400 target hamali = 3400.
+    // Target storage remains separate from the source.
     const summary = await rentService.getRentSummary(facilityId, target.id);
-    expect(summary.totalDue).toBe(3400);
+    expect(summary.totalDue).toBe(2600);
 
     // Delivery 1 (100 bags): ₹3,000 inclusive (includes ₹400 hamali, zero double-charge)
     const d1Date = new Date('2025-07-15');
@@ -110,13 +110,14 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
     );
     expect(del1.rentCharge).toBeCloseTo(r1, 2);
 
-    // Delivery 2 (50 merged bags): Hamali share = 0 (no duplicate)
+    // The merged bags are released for the first time.
     const d2Date = new Date('2025-07-25');
     const r2 = await expectedRentOnly(target.id, 50, d2Date);
     const { delivery: del2 } = await createDeliveryWithRetry(
       facilityId, { grnId: target.id, date: d2Date, smallBags: 50, bigBags: 0, rentCharge: r2 }, userId,
     );
     expect(del2.rentCharge).toBeCloseTo(r2, 2);
+    expect(del2.billedHamaliAmount).toBe(200);
   });
 
   it('partially paid source merge: source pending dues remain on source without inflating target obligation', async () => {
@@ -129,11 +130,11 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
       { targetGrnId: target.id, sourceGrnIds: [source.id], movementDate: new Date('2025-07-10'), additionalRentAmount: 0, remarks: 'Partial paid merge' },
       userId,
     );
-    // Source pending rent remains on source GRN when additionalRentAmount is 0. Target total: 3000 base + 400 target hamali = 3400.
-    expect(merged.movement.financialSnapshot.rentAmount).toBe(3000);
+    // Target storage remains separate from the source.
+    expect(merged.movement.financialSnapshot.rentAmount).toBe(2600);
     const summary = await rentService.getRentSummary(facilityId, target.id);
-    expect(summary.totalDue).toBe(3400); // 3000 base + 400 target hamali
-    expect(summary.remainingBalance).toBe(3400);
+    expect(summary.totalDue).toBe(2600);
+    expect(summary.remainingBalance).toBe(2600);
   });
 
   it('fully paid source merge: target retains base obligation and charges zero duplicate Hamali on target delivery', async () => {
@@ -146,9 +147,9 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
       { targetGrnId: target.id, sourceGrnIds: [source.id], movementDate: new Date('2025-07-10'), additionalRentAmount: 0, remarks: 'Fully paid merge' },
       userId,
     );
-    expect(merged.movement.financialSnapshot.rentAmount).toBe(3000); // 0 carried
+    expect(merged.movement.financialSnapshot.rentAmount).toBe(2600); // 0 carried
     const summary = await rentService.getRentSummary(facilityId, target.id);
-    expect(summary.totalDue).toBe(3400); // 3000 rent + 400 target hamali
+    expect(summary.totalDue).toBe(2600);
 
     const dDate = new Date('2025-07-20');
     const r = await expectedRentOnly(target.id, 150, dDate);

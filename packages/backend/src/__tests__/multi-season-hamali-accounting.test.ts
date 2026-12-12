@@ -91,22 +91,22 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
   }
 
   it('preserves inward hamali across Season 1, Jan/Feb extensions, and Season 2 renewal without new charges', async () => {
-    // 100 bags @ ₹30 storage rent = 3000, inward hamali @ ₹4 = 400.
+    // 100 bags @ ₹30 storage rent = 2600, inward hamali @ ₹4 = 400.
     const grn = await makeGrn(100, 30);
     const initialSummary = await rentService.getRentSummary(facilityId, grn.id);
-    expect(initialSummary.totalDue).toBe(3400); // 3000 rent + 400 inward hamali
+    expect(initialSummary.totalDue).toBe(2600);
 
-    // Finalize Jan 2026 extension (100 bags × ₹30 = 3000)
+    // Finalize Jan 2026 extension (100 bags × ₹30 = 2600)
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2025, period: 'JANUARY' }, userId);
     const janSummary = await rentService.getRentSummary(facilityId, grn.id);
     const janExt = janSummary.extensions.find((e) => e.period === 'JANUARY')!.finalAmount;
-    expect(janSummary.totalDue).toBe(3000 + janExt + 400);
+    expect(janSummary.totalDue).toBe(2600 + janExt);
 
     // Finalize Feb 2026 extension
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2025, period: 'FEBRUARY' }, userId);
     const febSummary = await rentService.getRentSummary(facilityId, grn.id);
     const febExtTotal = febSummary.extensions.reduce((s, e) => s + e.finalAmount, 0);
-    expect(febSummary.totalDue).toBe(3000 + febExtTotal + 400);
+    expect(febSummary.totalDue).toBe(2600 + febExtTotal);
 
     // Finalize Season 2 (2026) renewal
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2026, period: 'SEASON' }, userId);
@@ -114,9 +114,9 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     const allExtTotal = renewedSummary.extensions.reduce((s, e) => s + e.finalAmount, 0);
 
     // Original inward hamali (₹400) remains preserved; no new hamali charge was added
-    expect(renewedSummary.totalDue).toBe(3000 + allExtTotal + 400);
-    expect(renewedSummary.remainingBalance).toBe(3000 + allExtTotal + 400);
-  }, 30000);
+    expect(renewedSummary.totalDue).toBe(2600 + allExtTotal);
+    expect(renewedSummary.remainingBalance).toBe(2600 + allExtTotal);
+  }, 26000);
 
   it('bills inclusive rates across partial outward deliveries spanning Season 1 and Season 2 without double-charging', async () => {
     // 100 bags @ ₹30 inclusive (₹26 net + ₹4 inward hamali = ₹30)
@@ -152,16 +152,16 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     // Total charged equals exact inclusive sum without double-charging ₹400 hamali
     const totalCharged = (d1.rentCharge ?? 0) + (d2.rentCharge ?? 0) + (d3.rentCharge ?? 0);
     expect(totalCharged).toBeCloseTo(rentOnly1 + rentOnly2 + rentOnly3, 2);
-  }, 30000);
+  }, 26000);
 
-  it('supports multi-season lot with pre-settled hamali and final balance payment', async () => {
-    // Inward: 100 bags @ ₹30 = 3000 rent + 400 hamali = 3400 total
+    it('supports storage-only collection and renewal before release', async () => {
+    // Storage only before the release.
     const grn = await makeGrn(100, 30);
 
     // Customer settles initial bill in Season 1 via rent payment
     const pay1 = await rentService.recordPayment(
       facilityId,
-      { grnId: grn.id, amountPaid: 3400, paymentMode: 'Cash', paymentDate: new Date('2025-07-01') },
+    { grnId: grn.id, amountPaid: 2600, paymentMode: 'Cash', paymentDate: new Date('2025-07-01') },
       userId,
     );
     expect(pay1.summary.remainingBalance).toBe(0);
@@ -172,9 +172,9 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     const s2Summary = await rentService.getRentSummary(facilityId, grn.id);
     const s2Ext = s2Summary.extensions.find((e) => e.period === 'SEASON')!.finalAmount;
 
-    // Total due: 3400 (S1 rent+hamali) + s2Ext. Remaining balance is just s2Ext (hamali not billed again)
-    expect(s2Summary.totalDue).toBe(3400 + s2Ext);
-    expect(s2Summary.totalPaid).toBe(3400);
+    // Renewal adds the new storage period only.
+    expect(s2Summary.totalDue).toBe(2600 + s2Ext);
+    expect(s2Summary.totalPaid).toBe(2600);
     expect(s2Summary.remainingBalance).toBe(s2Ext);
 
     // Transferee / owner clears Season 2 balance

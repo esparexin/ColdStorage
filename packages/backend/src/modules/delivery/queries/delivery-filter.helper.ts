@@ -1,4 +1,4 @@
-import type { DeliveryChallan, DeliveryQuery, DeliveryRentStatusQuery, DeliveryTabQuery } from '@cold-storage/contracts';
+import { CHALLAN_ID_REGEX_PATTERNS, type DeliveryChallan, type DeliveryQuery, type DeliveryRentStatusQuery, type DeliveryTabQuery } from '@cold-storage/contracts';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -10,6 +10,14 @@ export function buildDeliveryBaseFilter(
   query: DeliveryQuery,
 ): Record<string, unknown> {
   const filter: Record<string, unknown> = { facilityId };
+  // Filter before pagination. Older challans predate billScope and use the shared ID families.
+  if (query.billScope === 'OUTWARD') {
+    const { repackFamily, sorting, merge, transfer } = CHALLAN_ID_REGEX_PATTERNS;
+    filter.$and = [{ $or: [
+      { billScope: 'OUTWARD' },
+      { billScope: null, id: { $not: { $regex: [repackFamily, sorting, merge, transfer].join('|') } } },
+    ] }];
+  }
   if (query.grnId) filter.grnId = query.grnId;
   if (query.customerId) filter.customerId = query.customerId;
   if (query.status) {

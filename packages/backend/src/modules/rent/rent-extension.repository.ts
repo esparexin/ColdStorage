@@ -111,6 +111,8 @@ export class RentExtensionRepository {
       id: string;
       rentAmount: number | null;
       rentType: RentObligationInput['rentType'];
+      settlementHamali?: number;
+      outwardHamali?: number;
       outwardRentCharges?: number | null;
       transferCharges?: number | null;
       sortCharges?: number | null;
@@ -129,6 +131,8 @@ export class RentExtensionRepository {
     return resolveTotalRentObligation({
       rentType: grn.rentType,
       rentAmount: grn.rentAmount,
+      settlementHamali: grn.settlementHamali,
+      outwardHamali: grn.outwardHamali,
       outwardRentCharges: grn.outwardRentCharges,
       transferCharges: grn.transferCharges,
       sortCharges: grn.sortCharges,

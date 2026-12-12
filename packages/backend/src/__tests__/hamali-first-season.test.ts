@@ -96,13 +96,13 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
     }
   }
 
-  it('includes the full one-time hamali in first-season total due with internal rate snapshotting', async () => {
+    it('keeps the agreed snapshot separate from first-season dues', async () => {
     const grn = await makeGrn(100);
     expect(grn.hamaliRate).toBe(4);
     expect(grn.hamaliAmount).toBe(400);
     const summary = await rentService.getRentSummary(facilityId, grn.id);
-    expect(summary.totalDue).toBe(3400); // 3000 rent + 400 hamali
-    expect(summary.remainingBalance).toBe(3400);
+    expect(summary.totalDue).toBe(2600);
+    expect(summary.remainingBalance).toBe(2600);
     expect('hamaliRate' in summary).toBe(false);
     expect('hamaliAmount' in summary).toBe(false);
     const persisted = await GrnModel.findOne({ id: grn.id }).lean().exec();
@@ -122,19 +122,19 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
     const grn = await makeGrn(100);
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2025, period: 'JANUARY' }, userId);
     const jan = await rentService.getRentSummary(facilityId, grn.id);
-    expect(jan.totalDue).toBe(3000 + jan.extensions.reduce((s, e) => s + e.finalAmount, 0) + 400);
+    expect(jan.totalDue).toBe(2600 + jan.extensions.reduce((s, e) => s + e.finalAmount, 0));
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2025, period: 'FEBRUARY' }, userId);
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2026, period: 'SEASON' }, userId);
     const renewed = await rentService.getRentSummary(facilityId, grn.id);
     const extTotal = renewed.extensions.reduce((s, e) => s + e.finalAmount, 0);
-    expect(renewed.totalDue).toBe(3000 + extTotal + 400);
+    expect(renewed.totalDue).toBe(2600 + extTotal);
   });
 
   it('preserves snapshotted rate when the Admin rate changes (no retroactive repricing)', async () => {
     const grn = await makeGrn(100);
-    expect((await rentService.getRentSummary(facilityId, grn.id)).totalDue).toBe(3400);
+    expect((await rentService.getRentSummary(facilityId, grn.id)).totalDue).toBe(2600);
     await CommodityModel.updateOne({ id: 'cmd-fs' }, { $set: { hamaliRate: 10 } });
-    expect((await rentService.getRentSummary(facilityId, grn.id)).totalDue).toBe(3400);
+    expect((await rentService.getRentSummary(facilityId, grn.id)).totalDue).toBe(2600);
   });
 
   it('bills inclusive first-season outward shares without double-charging hamali', async () => {
@@ -154,7 +154,7 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
     );
     expect(d2.rentCharge).toBeCloseTo(rentOnly2, 2); // 70 * ₹30 inclusive (includes ₹280 hamali)
     const summary = await rentService.getRentSummary(facilityId, grn.id);
-    expect(summary.totalDue).toBe(3000 + 400);
+    expect(summary.totalDue).toBe(3000);
   });
 
   it('adds no hamali on merge or ownership transfer', async () => {
@@ -235,13 +235,13 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
     expect(delivery.rentCharge).toBe(800); // 360 (S1) + 60 (Jan net) + 60 (Feb net) + 320 (S2) = 800; NOT 920
   });
 
-  it('collects first-season hamali through rent payment to Settled (BUG-2)', async () => {
+    it('collects only storage rent before the first release', async () => {
     const grn = await makeGrn(100);
     const before = await rentService.getRentSummary(facilityId, grn.id);
-    expect(before.remainingBalance).toBe(3400);
+    expect(before.remainingBalance).toBe(2600);
     const result = await rentService.recordPayment(
       facilityId,
-      { grnId: grn.id, amountPaid: 3400, paymentMode: 'Cash', paymentDate: new Date('2025-07-10') },
+      { grnId: grn.id, amountPaid: 2600, paymentMode: 'Cash', paymentDate: new Date('2025-07-10') },
       userId,
     );
     expect(result.summary.remainingBalance).toBe(0);

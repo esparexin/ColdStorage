@@ -14,6 +14,7 @@ export function toPaymentEntity(doc: RentPaymentDoc): RentPayment {
 }
 
 export interface OutwardRentInfo {
+  outwardHamali: number; settlementHamali: number;
   total: number;
   repackTotal: number;
   transferTotal: number;
@@ -27,19 +28,20 @@ const isTransferChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_R
 const isSortChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } };
 const isMergeChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } };
 
+export const settlementHamaliSum = { $sum: { $cond: [
+  { $eq: ['$billScope', 'MOVEMENT_SETTLEMENT'] }, '$billedHamaliAmount', 0,
+] } };
+export const releasedHamaliSum = { $sum: { $cond: [
+  { $and: [{ $eq: ['$billScope', 'OUTWARD'] }, { $gt: ['$gpNumber', ''] }] }, '$billedHamaliAmount', 0,
+] } };
 function buildOutwardRentGroupStage(idExpr: string | null) {
   return {
     $group: {
       _id: idExpr,
-      total: {
-        $sum: {
-          $cond: [
-            { $or: [isRepackChallanExpr, isTransferChallanExpr, isSortChallanExpr, isMergeChallanExpr] },
-            0,
-            '$rentCharge',
-          ],
-        },
-      },
+      total: { $sum: { $cond: [
+        { $or: [isRepackChallanExpr, isTransferChallanExpr, isSortChallanExpr, isMergeChallanExpr] }, 0, '$rentCharge',
+      ] } },
+      outwardHamali: releasedHamaliSum, settlementHamali: settlementHamaliSum,
       repackTotal: { $sum: { $cond: [isRepackChallanExpr, '$rentCharge', 0] } },
       transferTotal: { $sum: { $cond: [isTransferChallanExpr, '$rentCharge', 0] } },
       sortTotal: { $sum: { $cond: [isSortChallanExpr, '$rentCharge', 0] } },
@@ -53,6 +55,7 @@ function buildOutwardRentGroupStage(idExpr: string | null) {
 
 function toOutwardRentInfo(doc?: {
   total?: number;
+  outwardHamali?: number; settlementHamali?: number;
   repackTotal?: number;
   transferTotal?: number;
   sortTotal?: number;
@@ -60,6 +63,7 @@ function toOutwardRentInfo(doc?: {
   earliestCreatedAt?: Date | string | null;
 }): OutwardRentInfo {
   return {
+    settlementHamali: doc?.settlementHamali ?? 0, outwardHamali: doc?.outwardHamali ?? 0,
     total: doc?.total ?? 0,
     repackTotal: doc?.repackTotal ?? 0,
     transferTotal: doc?.transferTotal ?? 0,
@@ -73,12 +77,16 @@ export function summarizeOutwardRentFromChallans(challans: readonly DeliveryChal
   const info = toOutwardRentInfo();
   for (const c of challans) {
     const charge = c.rentCharge ?? 0;
+    if (c.billScope === 'MOVEMENT_SETTLEMENT') info.settlementHamali += c.billedHamaliAmount ?? 0;
     const kind = classifyChallanBillKind(c.id);
     if (kind === 'REPACK_LABOR' || kind === 'REPACK_OLD_BAGS') info.repackTotal += charge;
     else if (kind === 'TRANSFER') info.transferTotal += charge;
     else if (kind === 'SORTING') info.sortTotal += charge;
     else if (kind === 'MERGE') info.mergeTotal += charge;
-    else info.total += charge;
+    else {
+      info.total += charge;
+      if (c.billScope === 'OUTWARD' && c.gpNumber) info.outwardHamali += c.billedHamaliAmount ?? 0;
+    }
     if (charge > 0 && c.createdAt) {
       const created = new Date(c.createdAt);
       if (!info.earliestCreatedAt || created < info.earliestCreatedAt) info.earliestCreatedAt = created;

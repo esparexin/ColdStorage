@@ -9,7 +9,7 @@ import {
 } from '../monthly-boundary-pricing.js';
 
 describe('repack-two-bill contracts SSOT', () => {
-  it('charges ₹0 completed rent and only unbilled inward hamali on live-season prior stock', () => {
+  it('issues no charge on live-season prior stock', () => {
     const bill = computeRepackPriorStockBill({
       inwardDate: '2026-04-01',
       movementDate: '2026-06-15',
@@ -25,16 +25,7 @@ describe('repack-two-bill contracts SSOT', () => {
       storedRentAmount: 4860,
     });
 
-    expect(bill).toEqual({
-      amount: 720,
-      netRentAmount: 0,
-      hamaliAmount: 720,
-      hamaliBags: 36,
-      hamaliRate: 20,
-      smallBags: 36,
-      bigBags: 0,
-      bagType: 'S/B',
-    });
+    expect(bill).toBeNull();
   });
 
   it('settles completed prior season less alreadyBilledAmount and returns null when all completed periods are excluded', () => {
@@ -52,7 +43,7 @@ describe('repack-two-bill contracts SSOT', () => {
       excludePeriodKeys: ['JANUARY_2026', 'FEBRUARY_2026'],
       alreadyBilledAmount: 350,
     });
-    expect(completedSeasonBill?.amount).toBe(1000);
+    expect(completedSeasonBill?.amount).toBe(800);
 
     const allCompletedExcluded = computeRepackPriorStockBill({
       inwardDate: '2025-04-01',
@@ -106,11 +97,10 @@ describe('repack-two-bill contracts SSOT', () => {
       hamaliRate: 25,
       hamaliGenerationMode: 'DEFER',
     });
-    expect(grn0005Old?.amount).toBe(200);
+    expect(grn0005Old).toBeNull();
     expect(grn0005ImmediateNet).toBe(1000);
-    expect(grn0005Old!.amount + grn0005ImmediateNet + 10 * 25).toBe(1450);
-    expect(grn0005DeferredInclusive).toBe(1250);
-    expect(grn0005Old!.amount + grn0005DeferredInclusive).toBe(1450);
+    expect(grn0005ImmediateNet + 10 * 25).toBe(1250);
+    expect(grn0005DeferredInclusive).toBe(grn0005ImmediateNet);
 
     const grn0002Old = computeRepackPriorStockBill({
       inwardDate: '2026-04-01',
@@ -146,11 +136,10 @@ describe('repack-two-bill contracts SSOT', () => {
       hamaliRate: 25,
       hamaliGenerationMode: 'DEFER',
     });
-    expect(grn0002Old?.amount).toBe(200);
+    expect(grn0002Old).toBeNull();
     expect(grn0002ImmediateNet).toBe(1900);
-    expect(grn0002Old!.amount + grn0002ImmediateNet + 20 * 25).toBe(2600);
-    expect(grn0002DeferredInclusive).toBe(2400);
-    expect(grn0002Old!.amount + grn0002DeferredInclusive).toBe(2600);
+    expect(grn0002ImmediateNet + 20 * 25).toBe(2400);
+    expect(grn0002DeferredInclusive).toBe(grn0002ImmediateNet);
   });
 
   it('computes updated prospective rent even when prior stored rentAmount is 0 using fallback commodity rates', () => {

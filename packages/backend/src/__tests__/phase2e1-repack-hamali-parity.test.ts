@@ -41,7 +41,7 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     await seedControllerRates(commodityId, { small: 100, big: 150 }, { small: 20, big: 30 });
   });
 
-  it('matches GRN 0005 (6S/4B -> 5S/5B) exact ₹1,450 total obligation across Immediate (GENERATE) and Deferred (DEFER) with partial & full outward', async () => {
+  it('matches GRN 0005 (6S/4B -> 5S/5B) exact ₹1,250 total obligation across Immediate (GENERATE) and Deferred (DEFER) with partial & full outward', async () => {
     const run0005 = async (mode: 'GENERATE' | 'DEFER', grnNo: string) => {
       await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 20 } });
       const { grn } = await createGrn(facilityId, {
@@ -69,26 +69,25 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     expect(immGrn?.rentAmount).toBe(1000);
     const immOld = await DeliveryChallanModel.findOne({ grnId: imm.grnId, billScope: 'PRIOR_STOCK' }).lean();
     const immNew = await DeliveryChallanModel.findOne({ grnId: imm.grnId, billScope: 'REPACK_NEW_BAGS' }).lean();
-    expect(immOld?.rentCharge).toBe(200);
-    expect(immNew?.rentCharge).toBe(250);
-    expect(immNew?.billedNetRentAmount).toBe(0);
-    expect((await rentService.getRentSummary(facilityId, imm.grnId)).totalDue).toBe(1450);
+    expect(immOld?.rentCharge).toBe(0);
+    expect(immNew).toBeNull();
+    expect((await rentService.getRentSummary(facilityId, imm.grnId)).totalDue).toBe(1000);
 
     await createDeliveryWithRetry(facilityId, { grnId: imm.grnId, date: new Date('2026-07-01'), smallBags: 3, bigBags: 2 }, userId);
     const immOut1 = await DeliveryChallanModel.findOne({ grnId: imm.grnId, billScope: 'OUTWARD' }).lean();
-    expect(immOut1?.rentCharge).toBe(475);
-    expect(immOut1?.billedHamaliAmount).toBe(0);
+    expect(immOut1?.rentCharge).toBe(600);
+    expect(immOut1?.billedHamaliAmount).toBe(125);
     await createDeliveryWithRetry(facilityId, { grnId: imm.grnId, date: new Date('2026-07-15'), smallBags: 2, bigBags: 3 }, userId);
-    expect((await rentService.getRentSummary(facilityId, imm.grnId)).totalDue).toBe(1450);
+    expect((await rentService.getRentSummary(facilityId, imm.grnId)).totalDue).toBe(1250);
 
     const def = await run0005('DEFER', '0005-DEF');
     const defGrn = await GrnModel.findOne({ id: def.grnId }).lean();
     expect(defGrn?.hamaliRate).toBe(20);
     expect(defGrn?.activeHamaliRate).toBe(25);
-    expect(defGrn?.rentAmount).toBe(1250);
+    expect(defGrn?.rentAmount).toBe(1000);
     expect(await DeliveryChallanModel.findOne({ grnId: def.grnId, billScope: 'REPACK_NEW_BAGS' })).toBeNull();
     expect(def.rpk.movement.hamaliGenerationMode).toBe('DEFER');
-    expect((await rentService.getRentSummary(facilityId, def.grnId)).totalDue).toBe(1450);
+    expect((await rentService.getRentSummary(facilityId, def.grnId)).totalDue).toBe(1000);
 
     await createDeliveryWithRetry(facilityId, { grnId: def.grnId, date: new Date('2026-07-01'), smallBags: 3, bigBags: 2 }, userId);
     const defOut1 = await DeliveryChallanModel.findOne({ grnId: def.grnId, billScope: 'OUTWARD' }).lean();
@@ -96,10 +95,10 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     expect(defOut1?.billedHamaliAmount).toBe(125);
     expect(defOut1?.billedNetRentAmount).toBe(475);
     await createDeliveryWithRetry(facilityId, { grnId: def.grnId, date: new Date('2026-07-15'), smallBags: 2, bigBags: 3 }, userId);
-    expect((await rentService.getRentSummary(facilityId, def.grnId)).totalDue).toBe(1450);
+    expect((await rentService.getRentSummary(facilityId, def.grnId)).totalDue).toBe(1250);
   });
 
-  it('matches GRN 0002 (₹2,600 Immediate & Deferred parity) + Source GRN 0007 (₹960)', async () => {
+  it('prices source and target storage independently of the legacy generation mode', async () => {
     const run0002 = async (mode: 'GENERATE' | 'DEFER', tag: string) => {
       await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 20 } });
       const { grn: target } = await createGrn(facilityId, {
@@ -123,14 +122,14 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     const imm = await run0002('GENERATE', 'IMM');
     const immTarget = await rentService.getRentSummary(facilityId, imm.targetId);
     const immSource = await rentService.getRentSummary(facilityId, imm.sourceId);
-    expect(immSource.totalDue).toBe(960);
+    expect(immSource.totalDue).toBe(640);
     expect(immTarget.rentAmount).toBe(1900);
-    expect(immTarget.totalDue).toBe(2600);
+    expect(immTarget.totalDue).toBe(1900);
 
     const def = await run0002('DEFER', 'DEF');
     const defTarget = await rentService.getRentSummary(facilityId, def.targetId);
-    expect(defTarget.rentAmount).toBe(2400);
-    expect(defTarget.totalDue).toBe(2600);
+    expect(defTarget.rentAmount).toBe(1900);
+    expect(defTarget.totalDue).toBe(1900);
     expect(await InternalMovementModel.countDocuments({ targetGrnId: def.targetId, hamaliGenerationMode: 'DEFER' })).toBe(1);
   });
 
@@ -151,11 +150,11 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     }
     await internalMovementService.repackGrn(facilityId, { grnId: mImm.id, resultingBagType: 'S/B', destinationChamber: 'CH-02', repackedSmallBags: 5, repackedBigBags: 5, isCustomerAgreed: true, hamaliGenerationMode: 'GENERATE', sortingLaborRatePerBag: 25, remarks: 'Monthly Imm #1' }, userId);
     await internalMovementService.repackGrn(facilityId, { grnId: mDef.id, resultingBagType: 'S/B', destinationChamber: 'CH-02', repackedSmallBags: 5, repackedBigBags: 5, isCustomerAgreed: false, hamaliGenerationMode: 'DEFER', sortingLaborRatePerBag: 0, remarks: 'Monthly Def #1' }, userId);
-    // 0 completed Monthly cycles -> sort bills ₹0; del-rpk-old- bills ₹200 old Hamali; Immediate (del-rpk- 250 + net 0) == Deferred (rentAmount 250) => ₹450
-    expect((await rentService.getRentSummary(facilityId, mImm.id)).totalDue).toBe(450);
-    expect((await rentService.getRentSummary(facilityId, mDef.id)).totalDue).toBe(450);
+    // No completed monthly cycles and no payable Hamali.
+    expect((await rentService.getRentSummary(facilityId, mImm.id)).totalDue).toBe(0);
+    expect((await rentService.getRentSummary(facilityId, mDef.id)).totalDue).toBe(0);
 
-    // Partial payment on REPACK_NEW_BAGS + Partial Outward + Repeated Repack #2 on Seasonal Immediate
+    // Pay only after the first physical release.
     await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 20 } });
     const { grn: rep } = await createGrn(facilityId, {
       grnNumber: `REP-${++seq}`, date: new Date('2026-04-01'), customerId, commodityId,
@@ -165,17 +164,20 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     await internalMovementService.sortGrn(facilityId, { grnId: rep.id, confirmedBagType: 'S/B', confirmedBags: 10, confirmedSmallBags: 10, confirmedBigBags: 0, paymentMode: 'Cash', paymentDecision: 'SETTLE_NOW' }, userId);
     await internalMovementService.repackGrn(facilityId, { grnId: rep.id, resultingBagType: 'S/B', destinationChamber: 'CH-02', repackedSmallBags: 5, repackedBigBags: 5, isCustomerAgreed: true, hamaliGenerationMode: 'GENERATE', sortingLaborRatePerBag: 25, remarks: 'Repack #1' }, userId);
     const rpkBill1 = await DeliveryChallanModel.findOne({ grnId: rep.id, billScope: 'REPACK_NEW_BAGS' }).lean();
-    await rentService.recordPayment(facilityId, { grnId: rep.id, deliveryId: rpkBill1!.id, amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2026-06-20') }, userId);
-    // Partial outward 4S (4*75 = 300) leaving 1S + 5B (6 bags)
+    expect(rpkBill1).toBeNull();
+    // 4 small bags at ₹75 storage plus ₹25 Hamali.
     await createDeliveryWithRetry(facilityId, { grnId: rep.id, date: new Date('2026-07-01'), smallBags: 4, bigBags: 0 }, userId);
+    const outward = await DeliveryChallanModel.findOne({ grnId: rep.id, billScope: 'OUTWARD' }).lean();
+    expect(outward).toMatchObject({ billedNetRentAmount: 300, billedHamaliAmount: 100, rentCharge: 400 });
+    await rentService.recordPayment(facilityId, { grnId: rep.id, deliveryId: outward!.id, amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2026-07-01') }, userId);
     await internalMovementService.sortGrn(facilityId, { grnId: rep.id, confirmedBagType: 'S/B', confirmedBags: 6, confirmedSmallBags: 1, confirmedBigBags: 5, paymentMode: 'Cash', paymentDecision: 'AGREED_PENDING' }, userId);
     await internalMovementService.repackGrn(facilityId, { grnId: rep.id, resultingBagType: 'S/B', destinationChamber: 'CH-03', repackedSmallBags: 2, repackedBigBags: 4, isCustomerAgreed: false, hamaliGenerationMode: 'DEFER', sortingLaborRatePerBag: 0, remarks: 'Repack #2' }, userId);
     const sumAfter = await rentService.getRentSummary(facilityId, rep.id);
     expect(sumAfter.totalPaid).toBe(100);
-    // Old Hamali (200) already billed in Repack #1 -> zero duplicate PRIOR_STOCK bill in Repack #2!
+    // Keep the zero-value activity history.
     expect(await DeliveryChallanModel.countDocuments({ grnId: rep.id, billScope: 'PRIOR_STOCK' })).toBe(1);
-    expect(sumAfter.totalDue).toBe(1550);
-    expect(sumAfter.remainingBalance).toBe(1450);
+    expect(sumAfter.totalDue).toBe(1050);
+    expect(sumAfter.remainingBalance).toBe(950);
   });
 
   it('preserves agreed ₹100/₹150 rent on active & repacked lots when commodity rises to ₹120/₹180 and Hamali ₹20->₹25, while Direct Inward takes ₹120/₹180', async () => {
@@ -213,7 +215,7 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     expect(repackedDoc?.smallBagPrice).toBe(100);
     expect(repackedDoc?.activeHamaliRate).toBe(25);
     expect(repackedDoc?.rentAmount).toBe(750); // 10 * (100 - 25)
-    expect((await rentService.getRentSummary(facilityId, toRepack.id)).totalDue).toBe(1200); // 200 old + 250 new hamali + 750 net
+    expect((await rentService.getRentSummary(facilityId, toRepack.id)).totalDue).toBe(750); // Only storage remains payable.
 
     // 3. New Direct Inward after revision captures ₹120 = ₹95 Rent + ₹25 Hamali (controller validated)
     const { grn: newDirect } = await createGrn(facilityId, {
