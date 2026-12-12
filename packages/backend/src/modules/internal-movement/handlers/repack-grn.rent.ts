@@ -14,7 +14,6 @@ import { auditService } from '../../audit/audit.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { rentRepository } from '../../rent/rent.repository.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
-import { computeFirstSeasonHamali, type HamaliCommodityConfig } from '../../common/hamali-resolution.js';
 import { resolveCentralizedHybridRates, type ResolvedHybridRatesResult } from '../movement-historical-rent.helper.js';
 
 export interface RecalculateRepackRentInput {
@@ -80,16 +79,14 @@ export function updateRepackProspectiveRent(input: RecalculateRepackRentInput): 
 export async function snapshotRepackRentObligation(
   facilityId: string,
   grn: GrnDoc,
-  commodity: HamaliCommodityConfig | null | undefined,
   session: ClientSession,
 ): Promise<RentBalance> {
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
   const extensions = await RentExtensionModel.find({ facilityId, grnId: grn.id }, null, { session }).lean().exec();
-  const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
   const totalDue = resolveTotalRentObligation({
-    rentType: grn.rentType, rentAmount: grn.rentAmount, outwardRentCharges: outwardInfo.total,
+    rentType: grn.rentType, rentAmount: grn.rentAmount, outwardRentCharges: outwardInfo.total, outwardHamali: outwardInfo.outwardHamali, settlementHamali: outwardInfo.settlementHamali,
     transferCharges: outwardInfo.transferTotal, sortCharges: outwardInfo.sortTotal,
-    mergeCharges: outwardInfo.mergeTotal, repackCharges: outwardInfo.repackTotal, extensionAmounts: extensions.map((e) => e.finalAmount), hamaliShare,
+    mergeCharges: outwardInfo.mergeTotal, repackCharges: outwardInfo.repackTotal, extensionAmounts: extensions.map((e) => e.finalAmount),
   });
   const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
   const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);

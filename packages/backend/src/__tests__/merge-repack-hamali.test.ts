@@ -62,7 +62,7 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
     nonHamaliCommodityId = c2.id;
   });
 
-  it('charges qualifying repacking hamali when repacking counts are explicitly supplied', async () => {
+  it('defers Hamali even with explicit repacking counts', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Trader Vikas', commodityId: hamaliCommodityId,
       commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S+B', smallBags: 40,
@@ -93,11 +93,11 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
     // Repacking hamali = 50 moved bags * 4/bag = 200.
     // Old 100-bag unbilled Hamali billed via del-rpk-old-, while Target updates to repacked 30S + 20B net rent (30*6 + 20*11 = 400).
     expect(res.body.targetGrn.rentAmount).toBe(400);
-    expect(res.body.movement.hamaliCharge).toBe(200);
+    expect(res.body.movement.hamaliCharge).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(50);
     expect(res.body.movement.hamaliRate).toBe(4);
-    expect(res.body.movement.financialSnapshot.hamaliAmount).toBe(200);
-    expect(res.body.targetGrn.remarks).toContain('Repacking Hamali: ₹200 (50 bags @ ₹4/bag)');
+    expect(res.body.movement.financialSnapshot.hamaliAmount).toBeUndefined();
+    expect(res.body.targetGrn.remarks).not.toContain('Repacking Hamali');
   });
 
   it('charges zero repacking hamali when lot composition is confirmed but repacking is not explicitly selected', async () => {
@@ -164,7 +164,7 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
     expect(res.body.success).toBe(true);
     // 20 bags * 4 = 80 hamali. Target storage rent updates to repacked net composition (30*6 + 20*11 = 400).
     expect(res.body.targetGrn.rentAmount).toBe(400);
-    expect(res.body.movement.hamaliCharge).toBe(80);
+    expect(res.body.movement.hamaliCharge).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(20);
   });
 

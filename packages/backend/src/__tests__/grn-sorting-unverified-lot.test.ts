@@ -186,7 +186,7 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     expect(await DeliveryChallanModel.countDocuments({ grnId, id: /^del-rpk-(?!old-)/ })).toBe(0);
   });
 
-  it('rejects Hybrid confirmation/repack without rates, resolves CommodityRate fallback, and enforces centralized Hamali rate (#332)', async () => {
+  it('rejects Hybrid confirmation/repack without rates, resolves CommodityRate fallback, and ignores stale Hamali controls (#338)', async () => {
     const grn1 = await createUnverifiedGrn('GRN-26-27-0204R');
     const missingSort = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
@@ -221,9 +221,9 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
         sortingLaborRatePerBag: 0, totalSortingLaborCharge: 0, remarks: 'Verify centralized rate override rejection',
       });
     expect(repackGen.status).toBe(200);
-    expect(repackGen.body.hamaliCharge).toBe(400);
+    expect(repackGen.body.hamaliCharge).toBe(0);
 
-    // Unconfigured Hamali rate on applicable commodity fails closed with 400
+    // Internal repacking requires no Hamali rate
     await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 0 } }).exec();
     await GrnModel.updateOne({ id: grn2 }, { $set: { hamaliRate: null, isSorted: true } }).exec();
     const missingHamali = await request(app)
@@ -231,8 +231,9 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         grnId: grn2, resultingBagType: 'S/B', destinationChamber: 'CH-04',
-        repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Should reject missing commodity Hamali',
+        repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Repack without commodity Hamali',
       });
-    expect(missingHamali.status).toBe(400);
+    expect(missingHamali.status).toBe(200);
+    expect(missingHamali.body.hamaliCharge).toBe(0);
   });
 });

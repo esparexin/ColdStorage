@@ -150,7 +150,7 @@ export async function computeExpectedDeliveryRent(
       hamaliAlreadySettled, periodRatesByKey,
     });
 
-    return { expectedRentCharge: breakdown.totalRent, effectiveRates: seasonalRates, hamaliIncludedInExpectedRent: breakdown.hamaliAmount === 0, hamaliAlreadySettled };
+    return { expectedRentCharge: breakdown.totalRent, effectiveRates: seasonalRates, hamaliIncludedInExpectedRent: (breakdown.includedHamaliAmount ?? 0) > 0, hamaliAlreadySettled };
   }
 
   const hasAgreedRates = grn.smallBagPrice != null || grn.bigBagPrice != null || grn.bagPrice != null;

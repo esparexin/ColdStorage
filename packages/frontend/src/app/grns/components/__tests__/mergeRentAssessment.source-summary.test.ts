@@ -35,10 +35,10 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.bagTypeLabel).toBe('Hybrid');
     expect(result.totalBags).toBe(100);
     expect(result.bagCountLabel).toBe('100 Bags');
-    expect(result.hamaliAmount).toBe(2500); // 100 bags @ ₹25 embedded in inclusive rate
+    expect(result.hamaliAmount).toBe(0);
     expect(result.netStorageRent).toBe(16500);
     expect(result.totalRent).toBe(19000);
-    expect(result.totalAmountToPay).toBe(19000);
+    expect(result.totalAmountToPay).toBe(16500);
   });
 
   it('computes S/B source GRN with split counts and formats breakdown label', () => {
@@ -76,11 +76,11 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.smallBags).toBe(60);
     expect(result.bigBags).toBe(40);
     expect(result.bagCountLabel).toBe('100 Bags (60 Small, 40 Big)');
-    expect(result.hamaliAmount).toBe(2000); // 100 bags @ ₹20 embedded in inclusive rate
+    expect(result.hamaliAmount).toBe(0);
     expect(result.netStorageRent).toBe(10000);
     // 60 * 100 + 40 * 150 = 6,000 + 6,000 = 12,000 inclusive
     expect(result.totalRent).toBe(12000);
-    expect(result.totalAmountToPay).toBe(12000);
+    expect(result.totalAmountToPay).toBe(10000);
   });
 
   it('handles unconfirmed S/B composition by labeling Pending Split', () => {
@@ -116,7 +116,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.bagCountLabel).toBe('Pending Split');
   });
 
-  it('calculates hamali from initial intake bags and respects snapshot even after partial deliveries', () => {
+  it('keeps the intake snapshot out of payable charges even after partial deliveries', () => {
     const source = makeSourceGrn({
       id: 'grn-source-partially-delivered',
       grnNumber: '0033',
@@ -144,10 +144,10 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
       commodityHamaliRate: 5,
     });
 
-    expect(result.hamaliAmount).toBe(500);
+    expect(result.hamaliAmount).toBe(0);
   });
 
-  it('keeps active subscription storage rent at ₹0 while retaining real inward hamali calculation for live target GRN', () => {
+  it('keeps active subscription storage rent at ₹0 without charging Hamali for live target GRN', () => {
     const target = makeSourceGrn({
       id: 'grn-target-2026',
       grnNumber: '5001',
@@ -167,7 +167,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     });
 
     expect(result.totalRent).toBe(0);
-    expect(result.hamaliAmount).toBe(2500);
+    expect(result.hamaliAmount).toBe(0);
     expect(result.totalAmountToPay).toBe(0); // Preserved live target subscription incurs ₹0 merge dues
     expect(result.isConfirmed).toBe(true);
     expect(result.bagCountLabel).toBe('100 Bags');
@@ -205,7 +205,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.totalAmountToPay).toBeGreaterThan(0);
   });
 
-  it('reconciles GRN #0006 Merge and Ownership Transfer completed-period assessments identically to ₹560 without double-charging hamali', () => {
+  it('reconciles completed storage periods across merge and transfer', () => {
     const grn0006 = makeSourceGrn({
       id: 'grn-0006', grnNumber: '0006', date: new Date('2025-04-17'), bags: 2, closingBags: 2,
       bagType: 'S/B', smallBags: 1, bigBags: 1, smallBagPrice: 135, bigBagPrice: 225,
@@ -222,13 +222,13 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
       confirmation: { category: 'S/B', quantity: 2, smallBags: 1, bigBags: 1, bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' },
       movementDate: '2026-12-03', targetGrnDate: new Date('2026-06-01'), commodityHamaliRate: 25, commodity: ratesCommodity,
     });
-    expect(mergeSummary).toMatchObject({ hamaliRate: 20, totalRent: 480, netStorageRent: 440, hamaliAmount: 40, totalAmountToPay: 480 });
+    expect(mergeSummary).toMatchObject({ hamaliRate: 20, totalRent: 480, netStorageRent: 440, hamaliAmount: 0, totalAmountToPay: 440 });
 
     const transferSummary = computeTransferRentAssessment({
       currentGrn: grn0006, remainingBags: 2, movementDate: '2026-12-03', sourceBagCategory: 'S/B',
       sourceQuantity: '', sourceBagPrice: '', confirmedSmallBags: 1, confirmedBigBags: 1,
       hamaliRate: 20, seasonalRates: { small: 135, big: 225 }, monthlyRates: { small: 40, big: 60 },
     });
-    expect(transferSummary).toMatchObject({ totalRent: 480, totalObligation: 480 });
+    expect(transferSummary).toMatchObject({ totalRent: 440, totalObligation: 440 });
   });
 });

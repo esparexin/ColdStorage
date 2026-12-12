@@ -50,7 +50,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     rentRepository.findPaymentsByGrnId(facilityId, grn.id, session),
   ]);
   const transferHamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, transferCommodity);
-  const transferHamaliShare = computeFirstSeasonHamali(grn.bags, transferCommodity, grn.hamaliRate, grn.hamaliAmount);
+  const intakeSnapshot = computeFirstSeasonHamali(grn.bags, transferCommodity, grn.hamaliRate, grn.hamaliAmount);
   const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
   const effectiveOldRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,
@@ -89,14 +89,11 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     withdrawal: { smallBags: confSmall, bigBags: confBig }, quantity: isHybrid ? (input.sourceQuantity ?? bal.total) : undefined,
     deliveryDate: movementDate, session, excludePeriodKeys,
     bagCategory: input.sourceBagCategory, bagPrice: input.sourceBagPrice, seasonalBagPrice: input.sourceSeasonalBagPrice, monthlyBagPrice: input.sourceMonthlyBagPrice,
-    hamaliShare: transferHamaliShare,
+    hamaliShare: intakeSnapshot,
   });
   const storedRent = grn.rentAmount ?? 0;
-  let effectiveObligation = storedRent > 0 ? Math.max(storedRent, netExpected) : netExpected;
+  const effectiveObligation = storedRent > 0 ? Math.max(storedRent, netExpected) : netExpected;
 
-  if (totalPaid > effectiveObligation + transferHamaliShare) {
-    effectiveObligation = Math.max(0, totalPaid - transferHamaliShare);
-  }
 
   const totalDue = await resolveMovementObligation(
     facilityId,
@@ -104,7 +101,6 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
       id: grn.id,
       rentAmount: effectiveObligation,
       rentType: grn.rentType,
-      hamaliShare: transferHamaliShare,
       remainingBags: bal.total,
       totalBags: grn.bags,
     },
@@ -116,10 +112,10 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
 
   return {
     effectiveObligation,
-    transferHamaliShare,
+    transferHamaliShare: 0,
     transferHamaliRate,
     transferCommodity,
-    ...(shouldLockHamali ? { lockInwardHamaliRate: transferHamaliRate, lockInwardHamaliAmount: transferHamaliShare } : {}),
+    ...(shouldLockHamali ? { lockInwardHamaliRate: transferHamaliRate, lockInwardHamaliAmount: intakeSnapshot } : {}),
     totalDue,
     totalPaid,
     rentBal,

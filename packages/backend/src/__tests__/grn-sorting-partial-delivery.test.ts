@@ -135,8 +135,8 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
     expect(repackRes.status).toBe(200);
     expect(repackRes.body.success).toBe(true);
     expect(repackRes.body.repackVariance).toBe(0);
-    // Hamali: 80 * 3 = 240
-    expect(repackRes.body.hamaliCharge).toBe(240);
+    // A stock adjustment is not a physical release.
+    expect(repackRes.body.hamaliCharge).toBe(0);
 
     // 4. Verify InternalMovement document audit snapshot
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();

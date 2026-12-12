@@ -79,8 +79,8 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     });
 
     const targetSummaryBefore = await rentService.getRentSummary(facilityId, targetGrnId);
-    expect(targetSummaryBefore.totalDue).toBe(3600);
-    expect(targetSummaryBefore.remainingBalance).toBe(3000);
+    expect(targetSummaryBefore.totalDue).toBe(3000);
+    expect(targetSummaryBefore.remainingBalance).toBe(2400);
 
     const res = await postMerge({
       targetGrnId, sourceGrnIds: [sourceGrnId], movementDate: moveDate,
@@ -96,24 +96,24 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect(targetDoc?.hamaliAmount).toBe(600);
 
     const summaryAfterMerge = await rentService.getRentSummary(facilityId, targetGrnId);
-    expect(summaryAfterMerge.totalDue).toBe(3900);
-    expect(summaryAfterMerge.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-') && b.rentCharge === 300 && b.rentPaymentStatus === 'Not Settled')).toBe(true);
+    expect(summaryAfterMerge.totalDue).toBe(3000);
+    expect(summaryAfterMerge.deliveryBills?.some((b) => b.billScope === 'REPACK_NEW_BAGS')).toBe(false);
 
     const invoiceDto = await buildMergeShiftingInvoiceDto(facilityId, res.body.movement.id, 'usr-merge-memo-admin');
     expect(invoiceDto.hamaliReceiptNumber).toBeNull();
-    expect(invoiceDto.repackHamaliCharge).toBe(300);
-    expect(renderMergeShiftingInvoiceTemplate(invoiceDto)).toContain('Status: UNPAID (Pending)');
+    expect(invoiceDto.repackHamaliCharge).toBe(0);
+    expect(renderMergeShiftingInvoiceTemplate(invoiceDto)).not.toContain('Status: UNPAID (Pending)');
 
     const payRes = await request(app).post(`/api/facilities/${facilityId}/rent/collect`)
       .set('Authorization', `Bearer ${adminToken}`).send({
-        grnId: targetGrnId, amountPaid: 300, paymentMode: 'Cash', paymentDate: moveDate, notes: 'Paid Hamali charges for merge lot',
+    grnId: targetGrnId, amountPaid: 300, paymentMode: 'Cash', paymentDate: moveDate, notes: 'Partial storage rent',
       });
     expect(payRes.status).toBe(201);
     expect(payRes.body.payment.receiptNumber).toMatch(/^RRCPT-\d{2}-\d{2}-\d{4}$/);
     expect(payRes.body.payment.amountPaid).toBe(300);
   });
 
-  it('generates hamali cash memo when target GRN was inwarded in January of current year (2026 Jan GRN)', async () => {
+  it('defers Hamali on the January 2026 merge target', async () => {
     const commodity = await CommodityModel.findOne({ id: 'cmd-memo-chilli' }).lean().exec();
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Srinivas', commodityId: commodity!.id, commodityName: 'Guntur Chilli',
@@ -136,7 +136,7 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect(res.body.payment.amountPaid).toBe(240);
   });
 
-  it('generates hamali cash memo for 2026 August inward target GRN merged in November 2026', async () => {
+  it('defers Hamali for the August target merged in November', async () => {
     const commodity = await CommodityModel.findOne({ id: 'cmd-memo-chilli' }).lean().exec();
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Srinivas', commodityId: commodity!.id, commodityName: 'Guntur Chilli',
@@ -209,7 +209,7 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect('hamaliCharge' in res.body.movement).toBe(false);
   });
 
-  it('generates a Cash Memo with Hamali charges name when operator selects Generate Hamali Charge and pays now', async () => {
+    it('allocates the payment to source rent and leaves merge Hamali off the invoice', async () => {
     const commodity = (await CommodityModel.findOne({ id: 'cmd-memo-chilli' }).lean().exec())!;
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Srinivas', commodityId: commodity.id, commodityName: 'Guntur Chilli',
@@ -232,15 +232,17 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect(res.body.payment).toBeDefined();
     expect(res.body.payment.receiptNumber).toMatch(/^RRCPT-\d{2}-\d{2}-\d{4}$/);
     expect(res.body.payment.amountPaid).toBe(12);
-    expect(res.body.payment.notes).toContain('Repacking');
+    expect(res.body.payment.deliveryId).toMatch(/^del-mrg-/);
 
     const invoiceDto = await buildMergeShiftingInvoiceDto(facilityId, res.body.movement.id, 'usr-merge-memo-admin');
-    expect(invoiceDto.hamaliReceiptNumber).toBe(res.body.payment.receiptNumber);
-    expect(renderMergeShiftingInvoiceTemplate(invoiceDto)).toContain(`Cash Memo: #${res.body.payment.receiptNumber}`);
+    expect(invoiceDto.hamaliReceiptNumber).toBeNull();
+    expect(renderMergeShiftingInvoiceTemplate(invoiceDto)).not.toContain('Cash Memo:');
 
     const receiptHtml = await rentService.renderReceipt(facilityId, res.body.payment.receiptNumber, 'usr-merge-memo-admin');
-    expect(receiptHtml).toContain('CASH MEMO / REPACKING RECEIPT');
-    expect(receiptHtml).toContain('Total Repacking Bill');
+    expect(receiptHtml).not.toContain('CASH MEMO / REPACKING RECEIPT');
+    expect(receiptHtml).not.toContain('Total Repacking Bill');
+    expect(receiptHtml).toContain('Settlement Details:');
+    expect(receiptHtml).not.toContain('Outward Delivery Details:');
     expect(receiptHtml).toContain('₹12.00');
   });
 });

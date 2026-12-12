@@ -9,7 +9,7 @@ import {
   type OperationalBagType,
   type RepackGrnInput,
 } from '@cold-storage/contracts';
-import { computeRepackCharges, resolveSortingHybridPrefill, validateRepackOperation } from '../components/grnSorting.helper';
+import { resolveSortingHybridPrefill, validateRepackOperation } from '../components/grnSorting.helper';
 
 export function useGrnSortingStep2Form(
   grn: Grn,
@@ -39,7 +39,6 @@ export function useGrnSortingStep2Form(
   );
   const [remarks, setRemarks] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [isCustomerAgreed, setIsCustomerAgreed] = useState<boolean>(true);
   const [physicalRepackConfirmed, setPhysicalRepackConfirmed] = useState<boolean>(false);
   const idempotencyKeyRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -48,7 +47,6 @@ export function useGrnSortingStep2Form(
   );
 
   const centralizedHamaliRate = resolveCommodityHamaliRate(commodity, grn.hamaliRate);
-  const laborRate = String(centralizedHamaliRate);
 
   const totalRepacked = resolveRepackedBagCount({
     bagType: repackBagType,
@@ -57,12 +55,6 @@ export function useGrnSortingStep2Form(
     quantity: repackQuantity,
   });
 
-  const { parsedLaborRate, sortingLaborCharge, totalServiceCharge } = computeRepackCharges(
-    isCustomerAgreed,
-    laborRate,
-    totalRepacked,
-  );
-
   const isHybrid = repackBagType === 'Hybrid';
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -70,9 +62,6 @@ export function useGrnSortingStep2Form(
     setValidationError(null);
     if (!physicalRepackConfirmed) {
       return setValidationError('Please confirm actual physical repacking / rebagging before executing.');
-    }
-    if (commodity?.isHamaliApplicable && centralizedHamaliRate <= 0) {
-      return setValidationError('Applicable commodity Hamali rate is missing in centralized Commodity settings.');
     }
 
     const smallVal = isHybrid ? null : (typeof repackSmall === 'number' ? repackSmall : null);
@@ -96,8 +85,7 @@ export function useGrnSortingStep2Form(
 
     await onExecuteRepack({
       grnId: grn.id,
-      isCustomerAgreed,
-      hamaliGenerationMode: isCustomerAgreed ? 'GENERATE' : 'DEFER',
+      isCustomerAgreed: false,
       resultingBagType: repackBagType,
       destinationChamber: destinationChamber.trim(),
       partyMark: partyMark.trim() || undefined,
@@ -109,9 +97,9 @@ export function useGrnSortingStep2Form(
       repackMonthlyBagPrice: isHybrid ? monthlyNum : undefined,
       referenceWeight: referenceWeight.trim() ? Number(referenceWeight) : undefined,
       remarks: remarks.trim(),
-      sortingLaborRatePerBag: isCustomerAgreed ? parsedLaborRate : 0,
-      totalSortingLaborCharge: isCustomerAgreed ? sortingLaborCharge : 0,
-      totalServiceCharge: isCustomerAgreed ? totalServiceCharge : 0,
+      sortingLaborRatePerBag: 0,
+      totalSortingLaborCharge: 0,
+      totalServiceCharge: 0,
       idempotencyKey: idempotencyKeyRef.current,
     });
   };
@@ -122,7 +110,7 @@ export function useGrnSortingStep2Form(
     repackSeasonalBagPrice, setRepackSeasonalBagPrice, repackMonthlyBagPrice, setRepackMonthlyBagPrice,
     destinationChamber, setDestinationChamber, partyMark, setPartyMark,
     referenceWeight, setReferenceWeight, remarks, setRemarks, validationError,
-    isCustomerAgreed, setIsCustomerAgreed, physicalRepackConfirmed, setPhysicalRepackConfirmed,
-    centralizedHamaliRate, laborRate, parsedLaborRate, sortingLaborCharge, totalServiceCharge, handleSubmit,
+    physicalRepackConfirmed, setPhysicalRepackConfirmed,
+    centralizedHamaliRate, handleSubmit,
   };
 }

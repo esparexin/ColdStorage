@@ -14,7 +14,7 @@ import { assertRentAllowedForOutward } from '../../common/rent-gate.service.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
 import { isTransientError, toChallanEntity } from '../delivery.mappers.js';
 import { getDeliverySummary } from '../queries/delivery.queries.js';
-import { resolveFirstSeasonOutwardShare } from './delivery-hamali.helper.js';
+import { legacyHamaliRate, resolveFirstSeasonOutwardShare } from './delivery-hamali.helper.js';
 import { validateDeliveryDate } from './delivery-validation.helper.js';
 import { resolveDeliveryPlan } from './delivery-plan.helper.js';
 import { resolveDeliveryConflict, checkPreTransactionReplay, resolveIdempotentDeliveryTx } from './delivery-idempotency.helper.js';
@@ -90,6 +90,10 @@ async function executeDeliveryTransaction(
 
       const deliveryDate = validateDeliveryDate(input.date, grn.date);
       const billedPeriods = toExcludedPeriodKeys(await rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session));
+      // Use the same rate for legacy bundled pricing and the release snapshot.
+      if (!grn.activeMovementId && grn.hamaliRate == null && grn.hamaliAmount == null) {
+        grn.hamaliRate = await legacyHamaliRate(grn.commodityId, session);
+      }
       const plan = await resolveDeliveryPlan({
         facilityId, grn, input, deliveryDate, session, billedPeriods,
       });
@@ -105,7 +109,7 @@ async function executeDeliveryTransaction(
           );
         }
       }
-      // Internal first-season Hamali share joins the delivery rent charge (R1/R2).
+      // Only a validated physical release may add a charge outside the agreed rate.
       const { share: hamaliShare } = await resolveFirstSeasonOutwardShare({
         facilityId, grn, withdrawnTotal, expectedRentCharge, hamaliIncludedInExpectedRent, hamaliAlreadySettled, session,
       });

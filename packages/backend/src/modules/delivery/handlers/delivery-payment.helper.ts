@@ -1,11 +1,9 @@
 import type mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { resolveTotalRentObligation, type PaymentMode, type RentType } from '@cold-storage/contracts';
-import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { rentRepository } from '../../rent/rent.repository.js';
 import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
 import { counterService } from '../../common/counter.service.js';
-import { computeFirstSeasonHamali } from '../../common/hamali-resolution.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
 
 export interface RecordDeliveryInlinePaymentParams {
@@ -108,26 +106,20 @@ export async function resolveEffectiveDeliveryObligation(
   },
   session: mongoose.ClientSession,
 ): Promise<number> {
-  const [commodity, extensions, outwardInfo] = await Promise.all([
-    CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
+  const [extensions, outwardInfo] = await Promise.all([
     rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
     rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session),
   ]);
 
-  const hamali = computeFirstSeasonHamali(
-    grn.bags,
-    commodity,
-    grn.hamaliRate,
-    grn.hamaliAmount,
-  );
 
   return resolveTotalRentObligation({
     rentType: grn.rentType as RentType,
     rentAmount: grn.rentAmount,
-    outwardRentCharges: outwardInfo.total,
+    outwardRentCharges: outwardInfo.total, outwardHamali: outwardInfo.outwardHamali, settlementHamali: outwardInfo.settlementHamali,
     transferCharges: outwardInfo.transferTotal,
     repackCharges: outwardInfo.repackTotal,
     extensionAmounts: extensions.map((e) => e.finalAmount),
-    hamaliShare: hamali,
+    sortCharges: outwardInfo.sortTotal,
+    mergeCharges: outwardInfo.mergeTotal,
   });
 }

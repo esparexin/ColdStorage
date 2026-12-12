@@ -1,3 +1,4 @@
+import { seedOrganizationSettings } from './helpers/rent-fixtures.js';
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
@@ -33,6 +34,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
 
   beforeEach(async () => {
     await resetStockCollections();
+    await seedOrganizationSettings();
     await Promise.all([
       CommodityRateModel.deleteMany({}),
       mongoose.connection.collection('rentpayments').deleteMany({}),
@@ -135,7 +137,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     expect(outUpdated.delivery.rentCharge).toBe(1210);
   });
 
-  it('adds zero duplicate Inward Hamali on Sorting without Repacking and skips Hamali when pre-generated bill is unpaid', async () => {
+  it('keeps sorting rent-only and charges at release despite a stale transfer GENERATE input', async () => {
     const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });
     const sorted = await internalMovementService.sortGrn(facilityId, {
       grnId: grn.id, confirmedBags: 4, confirmedBagType: 'S/B', confirmedSmallBags: 2, confirmedBigBags: 2,
@@ -145,7 +147,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const rpkChallans = await DeliveryChallanModel.find({ facilityId, grnId: grn.id, id: /^del-rpk-/ }).lean().exec();
     expect(rpkChallans).toHaveLength(0);
 
-    // Unpaid pre-generated Hamali bill (Transfer + Repack GENERATE) must not be charged again on outward delivery
+    // A stale GENERATE payload must leave the full charge for the physical release.
     const target = await seedSbGrn({ date: '2026-04-02', rentType: 'Monthly', bags: 2, smallBags: 2, bigBags: 0 });
     const buyerId = `${customerId}-buyer`;
     await CustomerModel.create({ id: buyerId, name: 'Buyer Farmer', facilityIds: [facilityId], isActive: true });
@@ -157,6 +159,68 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const outAfterUnpaid = await createDeliveryWithRetry(facilityId, {
       grnId: target.id, date: new Date('2026-04-20'), smallBags: 2, bigBags: 0, bagCategory: 'S/B',
     }, userId);
-    expect(outAfterUnpaid.delivery.rentCharge).toBe(30); // 2 * (40 - 25) = 30 net only, zero duplicate Hamali
+    expect(outAfterUnpaid.delivery).toMatchObject({ rentCharge: 80, billedHamaliAmount: 50, billedNetRentAmount: 30 });
+  });
+
+  it('charges only the 20 released bags at ₹5 and replays the Gate Pass without collecting twice', async () => {
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 5 } });
+    await CommodityRateModel.updateOne({ id: 'cr-mirchi-s' }, { $set: { smallRate: 100 } });
+    const { grn } = await createGrn(facilityId, {
+      grnNumber: 'RELEASE-338', date: new Date('2026-04-01'), customerId, commodityId,
+      chamber: 'CH-1', bags: 100, bagType: 'S', smallBags: 100, bigBags: 0,
+      rentType: 'Seasonal', rentAmount: 0, bagPrice: 100, smallBagPrice: 100,
+    }, userId);
+    const release = {
+      grnId: grn.id, date: new Date('2026-05-01'), smallBags: 20, bigBags: 0,
+      paymentAmount: 2000, paymentMode: 'Cash' as const, idempotencyKey: 'release-338-20',
+    };
+    const first = await createDeliveryWithRetry(facilityId, release, userId);
+    expect(first.delivery).toMatchObject({ billedNetRentAmount: 1900, billedHamaliAmount: 100, rentCharge: 2000 });
+    const retry = await createDeliveryWithRetry(facilityId, release, userId);
+    expect(retry.delivery.id).toBe(first.delivery.id);
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({
+      remainingBags: 80, totalPaid: 2000, totalDue: 2000, remainingBalance: 0,
+    });
+    for (const bags of [30, 50]) {
+      const { delivery } = await createDeliveryWithRetry(facilityId, {
+        grnId: grn.id, date: new Date('2026-06-01'), smallBags: bags, bigBags: 0,
+      }, userId);
+      expect(delivery.billedHamaliAmount).toBe(bags * 5);
+    }
+    const bills = await DeliveryChallanModel.find({ grnId: grn.id }).lean();
+    expect(bills).toHaveLength(3);
+    expect(bills.reduce((sum, doc) => sum + (doc.billedHamaliAmount ?? 0), 0)).toBe(500);
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({ totalDue: 10000, remainingBags: 0 });
+  });
+
+  it.each([0, 20, 50])('preserves historical billed Hamali with ₹%i already collected', async (paid) => {
+    const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal' });
+    const historical = {
+      id: 'del-srt-legacy', facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+      challanNumber: 'CHL-legacy', date: new Date('2026-04-05'), issuedBy: userId,
+      customerId, customerName: 'Rao Farmer', commodityId, commodityName: 'Mirchi',
+      chamber: 'CH-1', smallBags: 1, bigBags: 1, rentCharge: 50, billScope: 'MOVEMENT_SETTLEMENT',
+      billedNetRentAmount: 0, billedHamaliAmount: 50, billedHamaliRate: 25, billedHamaliBags: 2,
+    };
+    await DeliveryChallanModel.create(historical);
+    if (paid) await mongoose.connection.collection('rentpayments').insertOne({
+      id: 'legacy-payment', facilityId, grnId: grn.id, deliveryId: historical.id, amountPaid: paid,
+      paymentDate: new Date('2026-04-06'), paymentMode: 'Cash', receiptNumber: 'RCPT-legacy',
+    });
+    const collect = () => rentService.recordPayment(facilityId, {
+      grnId: grn.id, deliveryId: historical.id, amountPaid: 50 - paid,
+      paymentDate: new Date('2026-04-10'), paymentMode: 'Cash',
+    }, userId);
+    if (paid < 50) await expect(collect()).rejects.toThrow(/exceeds remaining rent balance/);
+    const { delivery } = await createDeliveryWithRetry(facilityId, {
+      grnId: grn.id, date: new Date('2026-04-10'), smallBags: 1, bigBags: 1,
+    }, userId);
+    expect(delivery).toMatchObject({ billedHamaliAmount: 0, billedNetRentAmount: 310, rentCharge: 310 });
+    expect(await DeliveryChallanModel.findOne({ id: historical.id }).lean()).toMatchObject(historical);
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({
+      totalPaid: paid, totalDue: 360, remainingBalance: 360 - paid,
+    });
+    if (paid < 50) await collect();
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({ totalPaid: 50, remainingBalance: 310 });
   });
 });

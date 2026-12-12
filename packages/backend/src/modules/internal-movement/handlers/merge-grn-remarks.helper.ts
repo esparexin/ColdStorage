@@ -12,7 +12,6 @@ export interface BuildMergeTargetUpdatesParams {
   repackHamaliCharge: number; repackHamaliBags: number; repackHamaliRate: number;
   lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
   repackFallbackRates?: { smallRate: number; bigRate: number } | null;
-  oldBagsBillAmount?: number;
   movementId?: string;
   finalCarriedRent: number; totalSourcePendingRent: number; sourceSummaries: string[]; mergeInvoiceNumber: string;
   targetGrn: {
@@ -32,7 +31,7 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
     newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig,
     repackVariance, repackHamaliCharge, repackHamaliBags, repackHamaliRate,
-    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, oldBagsBillAmount = 0, movementId, finalCarriedRent,
+    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, movementId, finalCarriedRent,
     totalSourcePendingRent,
     sourceSummaries,
     mergeInvoiceNumber,
@@ -90,10 +89,7 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
   if (hasExplicitRepackCounts) {
     targetUpdateFields.hamaliAmount = 0;
     if (movementId) targetUpdateFields.activeMovementId = movementId;
-    if (repackHamaliRate > 0) targetUpdateFields.activeHamaliRate = repackHamaliRate;
-    if (lockTargetHamaliRate != null && targetGrn.hamaliRate == null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
-  } else if (oldBagsBillAmount > 0) {
-    targetUpdateFields.hamaliAmount = 0;
+    targetUpdateFields.activeHamaliRate = repackHamaliRate;
     if (lockTargetHamaliRate != null && targetGrn.hamaliRate == null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
   } else if (lockTargetHamaliAmount != null && targetGrn.hamaliAmount == null) {
     targetUpdateFields.hamaliAmount = lockTargetHamaliAmount;
@@ -155,7 +151,7 @@ export function formatMergeSourceAuditNote(params: FormatMergeSourceAuditNotePar
   const compCleared = isHybrid
     ? `${ledgerBalance.total} bags cleared (Hybrid -${ledgerBalance.total})`
     : `${ledgerBalance.total} bags cleared (Small -${ledgerBalance.smallBags}, Big -${ledgerBalance.bigBags}, BagType: ${resolvedBagType})`;
-  return `[MERGED into GRN ${targetGrnNumber} on ${moveDateStr}: ${compCleared}. Financial record preserved: Rent Obligation ₹${rentResolution.effectiveRentAmount}, Paid ₹${rentResolution.totalPaid}, Pending ₹${rentResolution.rentBal.remainingBalance} (Status: ${rentResolution.rentBal.paymentStatus}). Customer: ${customerName}. Reason: ${remarks.trim()}]`;
+  return `[MERGED into GRN ${targetGrnNumber} on ${moveDateStr}: ${compCleared}. Financial record preserved: Rent Obligation ₹${Math.max(rentResolution.effectiveRentAmount, rentResolution.totalPaid)}, Paid ₹${rentResolution.totalPaid}, Pending ₹${rentResolution.rentBal.remainingBalance} (Status: ${rentResolution.rentBal.paymentStatus}). Customer: ${customerName}. Reason: ${remarks.trim()}]`;
 }
 
 export interface FormatMergeSourceSummaryParams {

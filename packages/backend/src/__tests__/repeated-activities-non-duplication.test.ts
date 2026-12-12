@@ -90,15 +90,15 @@ describe('PR 4 (Q-05): Repeated activities non-duplication & del-rpk- exclusion'
     const mrgChallan = challans.find((c) => c.id.startsWith('del-mrg-'));
 
     expect(trfChallans).toHaveLength(2);
-    expect(trfChallans[0].rentCharge).toBe(5400);
+    expect(trfChallans[0].rentCharge).toBe(5000);
     expect(trfChallans[1]).toMatchObject({ rentCharge: 0, gpNumber: null });
     expect(srtChallan).toMatchObject({ rentCharge: 0, gpNumber: null });
     expect(mrgChallan).toMatchObject({ rentCharge: 0, gpNumber: null });
     expect(await RentPaymentModel.countDocuments({ grnId: srcId })).toBe(0);
 
     const summary = await rentService.getRentSummary(facilityId, srcId);
-    expect(summary.totalDue).toBe(5400);
-    expect(summary.remainingBalance).toBe(5400);
+    expect(summary.totalDue).toBe(5000);
+    expect(summary.remainingBalance).toBe(5000);
   });
 
   it('bills only incremental Monthly cycle delta after partial payment on prior del-trf- challan', async () => {
@@ -109,31 +109,31 @@ describe('PR 4 (Q-05): Repeated activities non-duplication & del-rpk- exclusion'
     });
     await GrnModel.updateOne({ id: grnId }, { $set: { hamaliRate: 4, hamaliAmount: 40 } }).exec();
 
-    // Cycle 1 by 2026-04-20 -> 10 * 30 inclusive = 300 (260 net + 40 hamali)
+    // Cycle 1 by 2026-04-20 -> 10 × ₹26 net storage
     await internalMovementService.transferOwnership(facilityId, {
       grnId, newCustomerId: customerB, movementDate: new Date('2026-04-20'),
       confirmedSmallBags: 10, confirmedBigBags: 0, paymentDecision: 'AGREED_PENDING', remarks: 'Month 1 transfer',
     }, userId);
     const firstBill = await DeliveryChallanModel.findOne({ facilityId, grnId, id: /^del-trf-/ }).lean().exec();
-    expect(firstBill?.rentCharge).toBe(300);
+    expect(firstBill?.rentCharge).toBe(260);
 
     await rentService.recordPayment(facilityId, {
       grnId, deliveryId: firstBill!.id, amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2026-04-25'),
     }, userId);
 
-    // Cycle 2 by 2026-05-20 -> controller monthly 10 * (10 - 4 hamali) = 60 incremental net => total 360, delta = 60
+    // Cycle 2 by 2026-05-20 -> controller monthly 10 * (10 - 4 hamali) = 60 incremental net => total 320, delta = 60
     await internalMovementService.transferOwnership(facilityId, {
       grnId, newCustomerId: customerC, movementDate: new Date('2026-05-20'),
       confirmedSmallBags: 10, confirmedBigBags: 0, paymentDecision: 'AGREED_PENDING', remarks: 'Month 2 transfer',
     }, userId);
 
     const trfBills = await DeliveryChallanModel.find({ facilityId, grnId, id: /^del-trf-/ }).sort({ createdAt: 1 }).lean().exec();
-    expect(trfBills.map((b) => b.rentCharge)).toEqual([300, 60]);
+    expect(trfBills.map((b) => b.rentCharge)).toEqual([260, 60]);
 
     const summary = await rentService.getRentSummary(facilityId, grnId);
-    expect(summary.totalDue).toBe(360);
+    expect(summary.totalDue).toBe(320);
     expect(summary.totalPaid).toBe(100);
-    expect(summary.remainingBalance).toBe(260);
+    expect(summary.remainingBalance).toBe(220);
   });
 
   it('excludes unpaid standalone del-rpk- from del-mrg- so Repack charges are not double-counted', async () => {
@@ -164,10 +164,10 @@ describe('PR 4 (Q-05): Repeated activities non-duplication & del-rpk- exclusion'
     }, userId);
 
     const mrgBill = await DeliveryChallanModel.findOne({ facilityId, grnId: srcGrn.id, id: /^del-mrg-/ }).lean().exec();
-    expect(mrgBill?.rentCharge).toBe(540); // 500 rent + 40 hamali only, NOT 790 (540 + 250)
+    expect(mrgBill?.rentCharge).toBe(500);
 
     const summary = await rentService.getRentSummary(facilityId, srcGrn.id);
-    expect(summary.totalDue).toBe(790); // 540 (storage+hamali) + 250 (repack), NOT 1040
-    expect(summary.remainingBalance).toBe(790);
+    expect(summary.totalDue).toBe(750);
+    expect(summary.remainingBalance).toBe(750);
   });
 });

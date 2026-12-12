@@ -81,7 +81,7 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
     hamaliRate: hamaliCharge,
     hasBilledStoragePeriod: totalRent > 0,
   });
-  const totalObligation = billing.totalAmount;
+  const totalObligation = p.assessedRent ?? billing.netStorageRent;
   const totalPaid = p.totalPaid ?? 0;
   const balance = p.outstandingBalance !== undefined ? p.outstandingBalance : Math.max(0, totalObligation - totalPaid);
   const inwardDateStr = currentGrn.date ? new Date(currentGrn.date).toISOString().slice(0, 10) : '—';
@@ -101,7 +101,7 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
 
   return {
     isHybrid, smallBags, bigBags, resolvedRates, excludePeriodKeys, livePeriodLabel,
-    totalRent, totalObligation, balance, inwardDateStr, bagPrice, seasonalBagPrice, monthlyBagPrice,
+    totalRent: totalObligation, totalObligation, balance, inwardDateStr, bagPrice, seasonalBagPrice, monthlyBagPrice,
   };
 }
 
@@ -150,7 +150,7 @@ export function computeTransferTabRentState(params: {
     rentAmount: rentCalc.netStorageRent,
     outwardRentCharges: rentSummary?.outwardRentCharges ?? 0,
     extensionAmounts: rentSummary?.extensions?.map((e) => e.finalAmount),
-    hamaliShare: rentCalc.hamaliAmount,
+    hamaliShare: 0,
     remainingBags: currentGrn.closingBags ?? currentGrn.bags,
     totalBags: currentGrn.bags,
   });
@@ -160,8 +160,8 @@ export function computeTransferTabRentState(params: {
   return {
     effectiveHamaliRate,
     currentCommodityHamaliRate,
-    assessedRent: rentCalc.totalRent,
-    hamaliAmount: rentCalc.hamaliAmount,
+    assessedRent: rentCalc.netStorageRent,
+    hamaliAmount: 0,
     totalPaid,
     pendingAmount,
     effectiveDue,

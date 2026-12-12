@@ -129,7 +129,7 @@ describe('Merge into Existing GRN - Active Subscription Continuity E2E', () => {
     expect(updatedTarget?.bigBags).toBe(10);
 
     // Verification 3: Only applicable Hamali is collected for repacking (30 bags @ ₹25/bag = ₹750)
-    expect(mergeRes.body.movement.hamaliCharge).toBe(750);
+    expect(mergeRes.body.movement.hamaliCharge).toBe(0);
     expect(mergeRes.body.movement.hamaliBags).toBe(30);
     expect(mergeRes.body.movement.hamaliRate).toBe(25);
 
@@ -142,8 +142,8 @@ describe('Merge into Existing GRN - Active Subscription Continuity E2E', () => {
     const targetSummaryAfter = await rentService.getRentSummary(facilityId, targetGrnId);
     expect(targetSummaryAfter.rentAmount).toBe(3800);
     expect(targetSummaryAfter.remainingBags).toBe(30);
-    expect(targetSummaryAfter.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-old-') && b.rentCharge === 200)).toBe(true);
-    expect(targetSummaryAfter.deliveryBills?.some((b) => b.deliveryId.startsWith('del-rpk-') && !b.deliveryId.startsWith('del-rpk-old-') && b.rentCharge === 750)).toBe(true);
+    expect(targetSummaryAfter.deliveryBills?.some((b) => b.billScope === 'PRIOR_STOCK' && b.rentCharge === 0)).toBe(true);
+    expect(targetSummaryAfter.deliveryBills?.some((b) => b.billScope === 'REPACK_NEW_BAGS')).toBe(false);
 
     // 5. Subsequent Outward Delivery: Deliver 10 repacked bags (6 small, 4 big) on 2026-11-01
     const { delivery } = await deliveryService.createDelivery(

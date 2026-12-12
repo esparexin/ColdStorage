@@ -11,18 +11,7 @@ import { DeliveryChallanModel } from '../../database/models/delivery-challan.mod
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
 
-/**
- * Hamali internal-only SSOT (Multi-Season Hamali Accounting).
- *
- * - Commodity-level `isHamaliApplicable` + `hamaliRate` is the master config,
- *   read live at calculation time.
- * - Inward Hamali is a one-time physical handling labor charge assessed on inward intake.
- * - Multi-season lifecycle: Hamali is charged once at intake. Passive monthly extensions
- *   and seasonal renewals never add new hamali charges, and the original unpaid
- *   inward hamali obligation is preserved across seasons until collected.
- * - Price Controller `CommodityRate.hamaliRate` is never consumed.
- * - One-time charge: `calculateHamaliAmount(bags, rate)` without rent months.
- */
+/** Intake snapshots identify the inclusive rate component, never a payable debt. */
 
 export type HamaliCommodityConfig = CommodityHamaliConfig;
 export { resolveEffectiveHamaliRate };
@@ -130,7 +119,7 @@ export async function resolveActiveLifecycleOutwardHamaliState(params: {
   let hasImmediateBill = false;
 
   for (const c of challans) {
-    if (c.billScope === 'REPACK_NEW_BAGS') {
+    if ((c.billScope === 'REPACK_NEW_BAGS' || c.billScope === 'MOVEMENT_SETTLEMENT') && (c.billedHamaliAmount ?? 0) > 0) {
       hasImmediateBill = true;
       totalBilledHamaliBags += c.billedHamaliBags ?? (c.smallBags + c.bigBags);
       if ((c.billedHamaliRate ?? 0) > 0) billedHamaliRate = Number(c.billedHamaliRate);
@@ -141,7 +130,7 @@ export async function resolveActiveLifecycleOutwardHamaliState(params: {
 
   const generationMode = movementDoc?.hamaliGenerationMode ?? (hasImmediateBill ? 'GENERATE' : null);
   return {
-    hasLifecycleContext: true, generationMode, billedHamaliAlreadySettled: hasImmediateBill && generationMode === 'GENERATE',
+    hasLifecycleContext: true, generationMode, billedHamaliAlreadySettled: hasImmediateBill,
     billedHamaliRate, totalBilledHamaliBags, alreadyCreditedOutwardBags, repackMovementDate: movementDoc?.movementDate ?? null,
   };
 }
@@ -163,9 +152,7 @@ export async function resolveOutwardLifecycleContext(params: {
     : emptyState;
   let hamaliRateOverride: number | null;
   if (activeMovementId) {
-    hamaliRateOverride = (grnDoc?.activeHamaliRate ?? outwardState.billedHamaliRate) > 0
-      ? Number(grnDoc?.activeHamaliRate ?? outwardState.billedHamaliRate)
-      : (typeof grnDoc?.hamaliRate === 'number' ? grnDoc.hamaliRate : null);
+    hamaliRateOverride = grnDoc?.activeHamaliRate ?? (outwardState.billedHamaliRate || grnDoc?.hamaliRate || 0);
   } else {
     hamaliRateOverride = grnDoc?.hamaliAmount === 0 ? 0 : (typeof grnDoc?.hamaliRate === 'number' ? grnDoc.hamaliRate : null);
     if ((hamaliRateOverride ?? 0) > 0 && grnDoc?.facilityId && typeof DeliveryChallanModel?.find === 'function') {

@@ -128,12 +128,12 @@ describe('PR B3: Delivery reconciliation parity and partial Repacking receipts',
     const repackDoc = await DeliveryChallanModel.findOne({ facilityId, grnId, id: /^del-rpk-/ }).lean().exec();
     expect(repackDoc).toBeDefined();
 
-    // General GRN payment for Season 1 obligation (4000) must NOT settle the separate del-rpk- (500).
+    // General GRN payment for Season 1 obligation (3000) must NOT settle the separate del-rpk- (500).
     await rentService.recordPayment(
       facilityId,
       {
         grnId,
-        amountPaid: 4000,
+        amountPaid: 3000,
         paymentMode: 'Cash',
         paymentDate: new Date('2026-05-15'),
       },

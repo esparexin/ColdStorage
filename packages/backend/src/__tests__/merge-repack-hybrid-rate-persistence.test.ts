@@ -89,6 +89,6 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
       });
     expect(janDelivRes.status).toBe(201);
     // 2025 Season net (135 * 110 = 14850) + Jan 2026 net (135 * 25 = 3375) = 18225
-    expect(janDelivRes.body.delivery?.rentCharge).toBe(18225);
+    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 19575, billedHamaliAmount: 1350, billedNetRentAmount: 18225 });
   });
 });

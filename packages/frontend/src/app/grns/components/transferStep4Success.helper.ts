@@ -41,7 +41,7 @@ export interface TransferSuccessFinancials {
   paymentStatus: string | null;
   /** Persisted Net Storage Rent (`grn.rentAmount`), if recorded. */
   netStorageRent: number | null;
-  /** Persisted Inward Hamali (`grn.hamaliAmount`), if recorded. */
+  /** Historical Hamali billed on the transfer, independent of the intake snapshot. */
   inwardHamali: number | null;
 }
 
@@ -74,7 +74,7 @@ export function resolveTransferSuccessFinancials(
     remainingBalance: finiteNonNegative(snapshot?.remainingBalance),
     paymentStatus: typeof snapshot?.paymentStatus === 'string' && snapshot.paymentStatus ? snapshot.paymentStatus : null,
     netStorageRent: finiteNonNegative(grn?.rentAmount),
-    inwardHamali: finiteNonNegative(grn?.hamaliAmount),
+    inwardHamali: finiteNonNegative(snapshot?.hamaliAmount),
   };
 }
 

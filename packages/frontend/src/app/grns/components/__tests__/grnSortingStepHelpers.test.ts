@@ -54,11 +54,11 @@ describe('grnSorting.helper - step computation helpers', () => {
   });
 
   describe('computeRepackCharges', () => {
-    it('computes sorting labor and total service charge when customer agrees', () => {
+    it('retains the rate but ignores legacy charge selection', () => {
       expect(computeRepackCharges(true, '5', 100)).toEqual({
         parsedLaborRate: 5,
-        sortingLaborCharge: 500,
-        totalServiceCharge: 500,
+        sortingLaborCharge: 0,
+        totalServiceCharge: 0,
       });
     });
 

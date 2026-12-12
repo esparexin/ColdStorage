@@ -23,8 +23,9 @@ export interface ComputeDualSectionRentParams {
 
 export async function computeDualSectionRent(
   params: ComputeDualSectionRentParams,
-): Promise<{ expectedRentCharge: number; unclassifiedRent: number; confirmedRent: number; hamaliIncludedInExpectedRent: boolean }> {
+): Promise<{ expectedRentCharge: number; unclassifiedRent: number; confirmedRent: number; hamaliAlreadySettled?: boolean; hamaliIncludedInExpectedRent: boolean }> {
   const { grn, deliveryDate, input, session, excludePeriodKeys } = params;
+  let hamaliAlreadySettled: boolean | undefined;
   let unclassifiedRent = 0;
   let confirmedRent = 0;
   let unclassifiedHamaliIncluded = false;
@@ -51,6 +52,7 @@ export async function computeDualSectionRent(
         monthlyBagPrice: u.monthlyBagPrice,
         excludePeriodKeys,
       });
+      hamaliAlreadySettled = res.hamaliAlreadySettled;
       unclassifiedRent = res.expectedRentCharge;
       unclassifiedHamaliIncluded = res.hamaliIncludedInExpectedRent;
     }
@@ -77,6 +79,7 @@ export async function computeDualSectionRent(
         monthlyBagPrice: c.monthlyBagPrice,
         excludePeriodKeys,
       });
+      hamaliAlreadySettled = res.hamaliAlreadySettled;
       confirmedRent = res.expectedRentCharge;
       confirmedHamaliIncluded = res.hamaliIncludedInExpectedRent;
     }
@@ -88,6 +91,6 @@ export async function computeDualSectionRent(
     expectedRentCharge,
     unclassifiedRent,
     confirmedRent,
-    hamaliIncludedInExpectedRent,
+    hamaliIncludedInExpectedRent, hamaliAlreadySettled,
   };
 }

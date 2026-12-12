@@ -24,9 +24,7 @@ import { toPaymentEntity } from './rent.repository.js';
  * obligation plus finalized January/February extensions). With no extensions
  * the total due equals Grn.rentAmount exactly.
  *
- * Internal Hamali feeds the first-season total due only: callers pass the
- * precomputed `hamaliShare` (0 once a SEASON renewal is finalized). Hamali is
- * never stored on transaction records and never exposed in this DTO.
+ * Outward Hamali is already inside issued challan totals. Intake metadata is never a charge.
  *
  * If differential rates exist but bag quantities are unverified/unconfirmed,
  * historical rent calculation is marked PENDING_VERIFICATION rather than fabricating a bill.
@@ -91,6 +89,7 @@ export function buildRentSummary(
   transferCharges = 0,
   sortCharges = 0,
   mergeCharges = 0,
+  outwardHamali = 0, settlementHamali = 0,
 ): RentSummaryDto {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType as RentType,
@@ -100,7 +99,7 @@ export function buildRentSummary(
   const { baseRent, total: totalDue } = splitRentObligation({
     rentType: effectiveRentType,
     rentAmount: grn.rentAmount,
-    outwardRentCharges,
+    outwardRentCharges, outwardHamali, settlementHamali,
     transferCharges,
     sortCharges,
     mergeCharges,
@@ -130,7 +129,7 @@ export function buildRentSummary(
   const isCompositionUnverified =
     baseRent === 0 && totalDue === 0 && payments.length === 0 && (!storedVerified || !canCalc.canCalculate);
   const isLegacyUnverifiedHamali =
-    grn.hamaliRate == null && grn.hamaliAmount == null && hamaliShare > 0 && payments.length === 0;
+    grn.hamaliRate == null && grn.hamaliAmount == null && (rateFallback?.hamaliRate ?? hamaliShare) > 0 && payments.length === 0;
   const isPendingVerification = isCompositionUnverified || isLegacyUnverifiedHamali;
   const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
   const effectiveTotalDue = totalPaid > totalDue ? totalPaid : totalDue;

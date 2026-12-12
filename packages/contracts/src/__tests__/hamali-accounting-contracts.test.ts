@@ -93,7 +93,7 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
       expect(result.netStorageRent).toBe(18500);
     });
 
-    it('does not deduct hamali from pure Monthly rent', () => {
+    it('derives storage for each bundled monthly period and a single release charge', () => {
       const result = calculateNetRentAmount(
         {
           rentType: 'Monthly',
@@ -104,10 +104,10 @@ describe('Option A Path 2 - Shared Contracts Hamali Accounting SSOT', () => {
         25,
       );
 
-      // Monthly is pure storage rent: 10 * 30 * 2 = 600, hamali = 0
+      // Two storage periods at ₹5 per bag and one potential ₹25 release per bag.
       expect(result.grossRent).toBe(600);
-      expect(result.netStorageRent).toBe(600);
-      expect(result.hamaliAmount).toBe(0);
+      expect(result.netStorageRent).toBe(100);
+      expect(result.hamaliAmount).toBe(250);
     });
   });
 

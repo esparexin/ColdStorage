@@ -8,7 +8,6 @@ import {
   resolveCompletedMergePeriods,
   resolveEffectiveGrnRentType,
   resolvePeriodEffectiveRate,
-  resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
   toExcludedPeriodKeys,
   type BagType,
@@ -75,7 +74,6 @@ export async function finalizeTargetCompletedMergePeriods(
     const { completedPeriods } = resolveCompletedMergePeriods({
       inwardDate: targetGrn.date, movementDate: moveDate, billedExtensionKeys: billedKeys,
     });
-    const firstEligibleKey = resolveSeasonalElapsedPeriods(targetGrn.date, moveDate)[0]?.key;
     const originSeason = seasonYearForInwardDate(targetGrn.date);
     const legacySingle = isTargetHybrid
       ? null
@@ -105,7 +103,6 @@ export async function finalizeTargetCompletedMergePeriods(
         continue;
       }
 
-      const isFirstEligible = firstEligibleKey != null && p.key === firstEligibleKey;
       const overrideRate =
         p.period === 'SEASON'
           ? (input.targetSeasonalBagPrice ?? input.targetBagPrice ?? null)
@@ -121,7 +118,7 @@ export async function finalizeTargetCompletedMergePeriods(
             snapshotDate: extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod),
             legacySingleRate: legacySingle,
             fallbackPair: grnFallbackPair,
-            deductHamali: !isFirstEligible,
+            deductHamali: true,
           });
       if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) continue;
 

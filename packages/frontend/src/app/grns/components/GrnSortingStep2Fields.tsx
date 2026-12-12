@@ -14,8 +14,6 @@ interface GrnSortingStep2FieldsProps {
   onPartyMarkChange: (v: string) => void;
   referenceWeight: string;
   onReferenceWeightChange: (v: string) => void;
-  isCustomerAgreed: boolean;
-  laborRate: string;
   remarks: string;
   onRemarksChange: (v: string) => void;
 }
@@ -25,7 +23,6 @@ export function GrnSortingStep2Fields({
   destinationChamber, onDestinationChamberChange,
   partyMark, onPartyMarkChange,
   referenceWeight, onReferenceWeightChange,
-  isCustomerAgreed, laborRate,
   remarks, onRemarksChange,
 }: GrnSortingStep2FieldsProps) {
   return (
@@ -83,17 +80,6 @@ export function GrnSortingStep2Fields({
           />
         </div>
 
-        <div className={styles.fieldGroup}>
-          <Input
-            id="repack-labor-rate"
-            label="Commodity Hamali Labor Rate (₹/bag)"
-            type="text"
-            readOnly
-            tabIndex={-1}
-            value={isCustomerAgreed ? `₹${laborRate}/bag (Centralized)` : '₹0 (Deferred)'}
-            aria-label="Commodity Hamali Labor Rate (Read-Only)"
-          />
-        </div>
       </div>
 
       <div className={styles.fieldGroup}>
