@@ -68,7 +68,14 @@ export function MergeSourceGrnCard({
         inwardDate={source.date}
         bags={sourceBags}
         leadingIcon={<Package size={14} aria-hidden="true" />}
-        rightBadges={<><Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge><Badge variant={billing.lotBadgeVariant}>{billing.lotBadgeLabel}</Badge></>}
+        rightBadges={
+          <>
+            <Badge variant="neutral">{formatGrnSeasonLabel(source.date)}</Badge>
+            {billing.lotClassification === 'TYPE_2_VERIFIED' && (
+              <Badge variant={billing.lotBadgeVariant}>{billing.lotBadgeLabel}</Badge>
+            )}
+          </>
+        }
         bordered
         isCardExpanded={isCardExpanded}
         onToggleExpand={() => setIsCardExpanded((prev) => !prev)}
