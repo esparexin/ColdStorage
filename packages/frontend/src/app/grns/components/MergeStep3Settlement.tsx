@@ -70,7 +70,11 @@ export function MergeStep3Settlement({
                 inwardDate={source.date}
                 bags={source.closingBags ?? source.bags}
                 bordered
-                rightBadges={<Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>}
+                rightBadges={
+                  billing.rentState !== 'GENERATED_UNPAID' && (
+                    <Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>
+                  )
+                }
               />
 
               <OutwardRentBreakdown {...preview} />
