@@ -19,7 +19,10 @@ if [ ! -f "$TARGET" ]; then
   fail "seasonal-periods.ts is missing!"
 fi
 
-# If unlock confirmation key is provided, bypass check
+# The older seasonal authorization cannot override the physical Outward freeze.
+(cd "$ROOT" && node scripts/governance-pr-outward-lock.cjs)
+
+# If unlock confirmation key is provided, bypass the seasonal statement check only
 if [ "${UNLOCK_SEASONAL_HAMALI_KEY:-}" = "CONFIRM_UNLOCK_HAMALI_2026" ]; then
   echo "[PASS] Seasonal Hamali Lock temporarily bypassed via authorized confirmation key."
   exit 0

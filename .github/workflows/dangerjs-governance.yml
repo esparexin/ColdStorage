@@ -28,6 +28,20 @@ jobs:
           node-version: 20
           cache: 'npm'
 
+      - name: Check Physical Outward freeze against trusted base policy
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          policy=scripts/governance-pr-outward-lock.cjs
+          if git cat-file -e "$BASE_SHA:$policy" 2>/dev/null; then
+            git show "$BASE_SHA:$policy" > "$RUNNER_TEMP/outward-lock.cjs"
+            node "$RUNNER_TEMP/outward-lock.cjs" "$BASE_SHA" "$HEAD_SHA"
+          else
+            node "$policy" "$BASE_SHA" "$HEAD_SHA"
+          fi
+
       # Resolve danger from the lockfile, never from the registry at run time.
       # `npx --yes danger` downloaded whatever was published latest and executed
       # it in a job holding pull-requests: write.

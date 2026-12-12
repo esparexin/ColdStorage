@@ -44,3 +44,18 @@ Inward Hamali is a strictly one-time gate intake charge (same per-bag rate acros
 
 1. **Outward Billing Logics**: Outward delivery handlers, rent plan derivations, challan numbering, gate pass assignments, settlement reconciliation, `resolveDeliveryPlan`, `resolveFirstSeasonOutwardShare`, and outward seasonal breakdown integration remain locked under Section 2.
 2. **UI & Breakdown Presentation**: The canonical outward delivery wizard, bag selection, rent breakdown modal, and receipt generation are preserved verbatim under Section 2.
+
+## 4. Physical Outward rent breakdown freeze
+
+Do not change Physical Outward through the UI, API, shared rates or period logic, ledger,
+database schema, migrations, stored records, print templates or indirect dependencies.
+Preserve every period, bag category, historical rate, partial and final release, one-time
+Hamali, receipt and total. This freeze concerns code and data changes. Normal authorized
+Gate Pass operations continue. Do not run manual corrections or backfills under this task.
+
+Before editing shared helpers, check all Outward callers. If the work would affect
+Physical Outward, stop and report the impact. A previous confirmation code, a PR
+description or a routine approval cannot lift this freeze. Any exception needs a separate
+explicit owner decision and reviewed governance change before the application change.
+The automatic path list in `scripts/governance-pr-outward-lock.cjs` is a minimum.
+Review indirect dependencies even when the path check passes.

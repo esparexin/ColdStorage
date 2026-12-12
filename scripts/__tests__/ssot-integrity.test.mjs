@@ -25,6 +25,7 @@ function copyGovernanceFixture() {
     'dangerfile.ts',
     'scripts/governance-pr-declarations.cjs',
     'scripts/governance-pr-checks.cjs',
+    'scripts/governance-pr-outward-lock.cjs',
     'scripts/hygiene-audit.sh',
     'scripts/check-line-budget.sh',
     'scripts/line-budget-baseline.json',

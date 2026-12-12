@@ -7,6 +7,8 @@ const {
   validatePrDeclarations,
 } = require('./governance-pr-declarations.cjs');
 
+const { lockedOutwardFiles } = require('./governance-pr-outward-lock.cjs');
+
 const AUTHORIZED_OWNER_LOGINS = ['esparexin'];
 const SOLE_REPO_OWNER_LOGINS = ['esparexin'];
 
@@ -136,6 +138,9 @@ function evaluatePrGovernance(ctx) {
   const createdFiles = Array.isArray(git.createdFiles) ? git.createdFiles : [];
   const deletedFiles = Array.isArray(git.deletedFiles) ? git.deletedFiles : [];
   const allChangedFiles = [...modifiedFiles, ...createdFiles, ...deletedFiles];
+  for (const file of lockedOutwardFiles(allChangedFiles)) {
+    failures.push(`Physical Outward rent breakdown is locked: \`${file}\`. Separate owner action required.`);
+  }
   const nonDeletedChangedFiles = [...modifiedFiles, ...createdFiles];
 
   if (Number(pr.additions || 0) + Number(pr.deletions || 0) > 500) {
