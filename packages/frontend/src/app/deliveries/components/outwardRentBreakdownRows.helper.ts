@@ -136,7 +136,6 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
           excludePeriodKeys,
           hamaliRate,
           isRatesInclusiveOfHamali,
-          hamaliAlreadySettled: params.storageOnly,
         })
       : null;
 
@@ -178,11 +177,10 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   } else {
     const { rows: periodRows, derivedTotal } = buildNonSeasonalPeriodRows({
       isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths,
-      totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, resolved, storageOnly: params.storageOnly,
+      totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, resolved,
     });
     const billing = resolveInclusiveBillingBreakdown({
       grossRentTotal: derivedTotal,
-      inwardHamaliAlreadySettled: params.storageOnly,
       bags: totalWithdrawing,
       hamaliRate,
       hasBilledStoragePeriod: derivedTotal > 0,
@@ -196,12 +194,12 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   }
 
   if (params.storageOnly) {
-    // Stored agreements can differ from today's rates. Never invent a balancing fee or discount.
-    const itemized = Number(rows.reduce((sum, row) => sum + row.amount, 0).toFixed(2));
-    const storageRows = itemized === totalRent ? rows : [
-      { id: 'agreed-storage', title: 'Storage rent', periodMeta: '', details: 'Agreed storage rent', amount: totalRent },
-      ...rows.filter(row => row.id === 'live-subscription-info'),
-    ];
+    const storageRows = rows.filter((row) => row.id !== 'hamali-charges');
+    const adjustment = Number((totalRent - storageRows.reduce((sum, row) => sum + row.amount, 0)).toFixed(2));
+    if (adjustment) storageRows.push({
+      id: 'storage-adjustment', title: 'Storage rent adjustment', periodMeta: '',
+      details: 'Agreed storage rent', amount: adjustment,
+    });
     return { storageRent: totalRent, netStorageRent: totalRent, totalAmount: totalRent,
       hamaliAmount: 0, additionalHamaliAmount: 0, rows: storageRows };
   }

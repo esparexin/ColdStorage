@@ -3,9 +3,7 @@
 import React from 'react';
 import { resolveEffectiveGrnRentType, resolveMovementBillingClassification, type Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
-import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
-import type { BagConfirmationValue } from './bagConfirmation.helper';
+import { OutwardRentBreakdown, type OutwardRentBreakdownProps } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import type { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import lotStyles from './MergeLotCard.module.css';
@@ -13,17 +11,13 @@ import lotStyles from './MergeLotCard.module.css';
 export interface MergeTargetSettlementCardProps {
   targetGrn: Grn;
   targetCalc: ReturnType<typeof calculateMergeSourceRentSummary>;
-  targetConfirmation?: BagConfirmationValue;
-  targetSeasonalRates: { small: number; big: number };
-  targetMonthlyRates: { small: number; big: number };
-  commodityHamaliRate: number;
+  preview: OutwardRentBreakdownProps;
   movementDate: string;
   targetSummary?: { totalPaid?: number };
 }
 
 export function MergeTargetSettlementCard({
-  targetGrn, targetCalc, targetConfirmation, targetSeasonalRates,
-  targetMonthlyRates, commodityHamaliRate, movementDate, targetSummary,
+  targetGrn, targetCalc, preview, movementDate, targetSummary,
 }: MergeTargetSettlementCardProps) {
   const effectiveRentType = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
@@ -53,49 +47,7 @@ export function MergeTargetSettlementCard({
       />
 
       {hasTargetDues ? (
-        <OutwardRentBreakdown
-          storageOnly
-          hideHeader
-          rentType={targetGrn.rentType}
-          inwardDate={targetGrn.date}
-          deliveryDate={movementDate}
-          smallBags={targetCalc.smallBags}
-          bigBags={targetCalc.bigBags}
-          bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
-          bagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                ? targetConfirmation.bagPrice
-                : targetGrn.bagPrice
-              : undefined
-          }
-          seasonalBagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.seasonalBagPrice === 'number' && targetConfirmation.seasonalBagPrice > 0
-                ? targetConfirmation.seasonalBagPrice
-                : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                  ? targetConfirmation.bagPrice
-                  : targetGrn.bagPrice ?? targetGrn.smallBagPrice ?? (targetSeasonalRates.small > 0 ? targetSeasonalRates.small : undefined)
-              : undefined
-          }
-          monthlyBagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.monthlyBagPrice === 'number' && targetConfirmation.monthlyBagPrice > 0
-                ? targetConfirmation.monthlyBagPrice
-                : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                  ? targetConfirmation.bagPrice
-                  : targetGrn.bagPrice ?? (targetMonthlyRates.small > 0 ? targetMonthlyRates.small : undefined)
-              : undefined
-          }
-          seasonalRates={targetSeasonalRates}
-          monthlyRates={targetMonthlyRates}
-          totalRent={targetCalc.netStorageRent}
-          hamaliRate={targetCalc.hamaliRate}
-          currentCommodityHamaliRate={commodityHamaliRate}
-          excludePeriodKeys={targetCalc.excludePeriodKeys}
-          grnNumber={targetGrn.grnNumber}
-          livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
-        />
+        <OutwardRentBreakdown {...preview} />
       ) : (
         <div className={lotStyles.footerNoteBox}>
           <div className={lotStyles.footerNoteRow}>

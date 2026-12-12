@@ -1,5 +1,7 @@
 import {
   calculateRentAmount,
+  calculateHamaliAmount,
+  resolveInclusiveNetStorageRent,
   isEligibleCurrentLiveSubscriptionGrn,
   isHybridBagCategory,
   resolveEffectiveHamaliRate,
@@ -117,7 +119,7 @@ export function calculateMergeSourceRentSummary(params: {
       excludePeriodKeys,
       hamaliRate: effectiveHamaliRate,
       // Select storage rates from the first period. This preview never settles a handling charge.
-      hamaliAlreadySettled: true,
+      hamaliAlreadySettled: !isTransfer,
     });
   }
 
@@ -141,7 +143,7 @@ export function calculateMergeSourceRentSummary(params: {
     totalRent = calculatedRent;
   } else if (storedRent > 0) {
     // A single-period GRN can store the agreed inclusive quote. It is not a second rent floor.
-    const matchesQuote = calculatedRent > 0 && storedRent > calculatedRent &&
+    const matchesQuote = !isTransfer && calculatedRent > 0 && storedRent > calculatedRent &&
       source.rentType === 'Seasonal' && completedPeriods.length === 1 &&
       completedPeriods[0].period === 'SEASON' && storedRent === calculateRentAmount({
         rentType: source.rentType, bags: sourceBags, bagType: isHybrid ? 'Hybrid' : 'S/B',
@@ -151,6 +153,14 @@ export function calculateMergeSourceRentSummary(params: {
     totalRent = matchesQuote ? calculatedRent : Math.max(storedRent, calculatedRent);
   } else {
     totalRent = calculatedRent > 0 ? calculatedRent : (historicalObligation > 0 ? historicalObligation : 0);
+  }
+
+  // Transfer shares this helper but retains its existing inclusive assessment.
+  let netStorageRent = totalRent;
+  if (isTransfer && calculatedRent > 0 && (resetRentState || hasManualRateOverride || storedRent <= calculatedRent)) {
+    const share = typeof source.hamaliAmount === 'number' && source.hamaliAmount >= 0
+      ? source.hamaliAmount : calculateHamaliAmount(source.bags, effectiveHamaliRate);
+    netStorageRent = resolveInclusiveNetStorageRent(totalRent, share, true);
   }
 
   let bagCountLabel = `${sourceBags} Bags`;
@@ -168,10 +178,10 @@ export function calculateMergeSourceRentSummary(params: {
     bigBags,
     totalBags: sourceBags,
     totalRent,
-    netStorageRent: totalRent,
+    netStorageRent,
     hamaliRate: effectiveHamaliRate,
     hamaliAmount: 0,
-    totalAmountToPay: totalRent,
+    totalAmountToPay: netStorageRent,
     isConfirmed,
     bagCountLabel,
     excludePeriodKeys,
