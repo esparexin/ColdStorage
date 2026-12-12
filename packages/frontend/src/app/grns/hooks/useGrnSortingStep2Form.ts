@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import {
-  resolveCommodityHamaliRate,
   resolveEffectiveGrnRentType,
   resolveRepackedBagCount,
   toOperationalBagType,
@@ -46,7 +45,6 @@ export function useGrnSortingStep2Form(
       : `rpk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   );
 
-  const centralizedHamaliRate = resolveCommodityHamaliRate(commodity, grn.hamaliRate);
 
   const totalRepacked = resolveRepackedBagCount({
     bagType: repackBagType,
@@ -111,6 +109,6 @@ export function useGrnSortingStep2Form(
     destinationChamber, setDestinationChamber, partyMark, setPartyMark,
     referenceWeight, setReferenceWeight, remarks, setRemarks, validationError,
     physicalRepackConfirmed, setPhysicalRepackConfirmed,
-    centralizedHamaliRate, handleSubmit,
+    handleSubmit,
   };
 }

@@ -123,8 +123,6 @@ export function calculateMergeSourceRentSummary(params: {
   const { historicalObligation } = deriveMergeRentAssessment({
     source,
     summary,
-    repackMode: false,
-    commodityHamaliRate: effectiveHamaliRate,
     calculatedRent,
   });
 
