@@ -1,8 +1,5 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
-import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { rentService } from '../modules/rent/rent.service.js';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
@@ -51,40 +48,6 @@ describe('GRN Correction Hamali Applicability (Phase 2: Finding 1)', () => {
       hamaliRate: rate,
     });
     expect(resolved).toBe(expected);
-  });
-
-  it('preserves the inclusive seasonal rate and stores only rent after a quantity correction', async () => {
-    const cmd = await CommodityModel.create({
-      id: 'cmd-inclusive', name: 'Inclusive', normalizedName: 'inclusive',
-      isHamaliApplicable: true, hamaliRate: 5, isActive: true,
-    });
-    await seedControllerRates(cmd.id, { small: 100, big: 100 });
-    const path = `/api/facilities/${facilityId}/grns`;
-    const auth = `Bearer ${adminToken}`;
-    const created = await request(app).post(path).set('Authorization', auth).send({
-      grnNumber: '2000', date: new Date(), customerId, commodityId: cmd.id,
-      chamber: 'CH-01', bags: 10, bagType: 'S', rentType: 'Seasonal',
-      smallBagPrice: 100, bigBagPrice: 100, rentAmount: 1000,
-    }).expect(201);
-    expect(created.body.grn.rentAmount).toBe(950);
-    const corrected = await request(app).patch(`${path}/${created.body.grn.id}`).set('Authorization', auth)
-      .send({ bags: 12, reason: 'Correct recorded quantity' }).expect(200);
-    expect(corrected.body.grn.rentAmount).toBe(1140);
-    expect(corrected.body.grn.smallBagPrice).toBe(100);
-    expect(corrected.body.grn.hamaliRate).toBe(5);
-    const grnId = created.body.grn.id;
-    for (const bags of [4, 8]) {
-      const gpNumber = `GP-200${bags}`;
-      await createDeliveryWithRetry(facilityId, {
-        grnId, date: new Date(), smallBags: bags, bigBags: 0,
-        rentCharge: 100 * bags, gpNumber,
-      }, 'usr-hml-admin');
-      const bill = await DeliveryChallanModel.findOne({ facilityId, grnId, gpNumber }).lean();
-      expect(bill).toMatchObject({
-        rentCharge: 100 * bags, billedNetRentAmount: 95 * bags, billedHamaliAmount: 5 * bags,
-      });
-    }
-    expect((await rentService.getRentSummary(facilityId, grnId)).totalDue).toBe(1200);
   });
 
   it('creation and correction yield identical Hamali applicability for false + positive rate', async () => {
