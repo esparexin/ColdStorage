@@ -9,6 +9,17 @@ import {
 } from '../monthly-boundary-pricing.js';
 
 describe('repack-two-bill contracts SSOT', () => {
+  it.each(['Seasonal', 'Seasonal_3M'] as const)('keeps net %s rent through repeated repacks', (rentType) => {
+    const base = { rentType, resultingBagType: 'S' as const, hamaliRate: 5,
+      newSmallBags: 100, newBigBags: 0, newTotalBags: 100, previousBagsForDerive: 100 };
+    const first = computeRepackedProspectiveRent({ ...base, bagPrice: 100 });
+    expect(first).toBe(9500);
+    const second = computeRepackedProspectiveRent({ ...base, previousRentAmount: first });
+    expect(second).toBe(9500);
+    expect(computeRepackedProspectiveRent({ ...base, previousRentAmount: second,
+      newTotalBags: 80, newSmallBags: 80 })).toBe(7600);
+  });
+
   it('issues no charge on live-season prior stock', () => {
     const bill = computeRepackPriorStockBill({
       inwardDate: '2026-04-01',

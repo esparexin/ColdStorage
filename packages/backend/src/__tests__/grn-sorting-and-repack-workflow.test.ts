@@ -123,8 +123,9 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(updated?.bagType).toBe('S/B');
   });
 
-  it('completes full workflow: sorting confirms, repacking edits composition, issues del-rpk- bill, and recalculates prospective rent', async () => {
-    const grnId = await createTestGrn('GRN-26-27-0104', 3000);
+  it('preserves stored seasonal rent when repacking 100 bags without a new bill', async () => {
+    const storedRent = 3000;
+    const grnId = await createTestGrn('GRN-26-27-0104', storedRent);
 
     // Step 1: Sorting confirms lot (active season debt excluded from Step 1)
     const sortRes = await request(app)
@@ -159,7 +160,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
       });
     expect(failZeroRes.status).toBe(400);
 
-    // Step 2: Repacking into S/B (60 small + 40 big = 100 bags) issues actionable del-rpk- bill
+    // Step 2: Repacking into S/B (60 small + 40 big = 100 bags) keeps the same bag count
     const repackRes = await request(app).post(`/api/facilities/${facilityId}/internal-movements/repack`).set('Authorization', `Bearer ${adminToken}`).send({
       grnId, resultingBagType: 'S/B', destinationChamber: 'CH-09', repackedSmallBags: 60, repackedBigBags: 40,
       referenceWeight: 5000, remarks: 'Sorted and repacked for cold room storage',
@@ -178,7 +179,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);
     expect(rentSummary.deliveryBills?.some((b) => b.billScope === 'REPACK_NEW_BAGS')).toBe(false);
 
-    // 100 × (30 - 4) = 2600 storage rent.
+    // The existing 100 bags carry ₹30 each in storage rent. Repacking must preserve it.
     const grn = await GrnModel.findOne({ id: grnId }).lean().exec();
     expect(grn?.chamber).toBe('CH-09');
     expect(grn?.bagType).toBe('S/B');
@@ -186,7 +187,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(grn?.smallBags).toBe(60);
     expect(grn?.bigBags).toBe(40);
     expect(grn?.totalBagsWeight).toBe(5000);
-    expect(grn?.rentAmount).toBe(2600);
+    expect(grn?.rentAmount).toBe(storedRent);
 
     // Verify Internal Movement history record
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
