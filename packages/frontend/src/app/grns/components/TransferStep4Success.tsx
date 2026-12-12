@@ -5,7 +5,7 @@ import { CheckCircle2, Printer } from 'lucide-react';
 import type { Grn, InternalMovementRecord, RentPayment } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
-import { useGrnRepackBills } from './useGrnRepackBills';
+import { oldBagsBillStatus, useGrnRepackBills } from './useGrnRepackBills';
 import {
   buildTransferSettlementRows,
   formatTransferStockSummary,
@@ -91,7 +91,7 @@ export function TransferStep4Success({ facilityId, grn, movement, payment, onDon
             className={styles.detailValue}
             style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}
           >
-            ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
+            ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBillStatus(oldBagsBill)})
           </span>
         </div>
       )}

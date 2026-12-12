@@ -5,7 +5,7 @@ import { CheckCircle, Printer } from 'lucide-react';
 import { isRepackLaborBillId, type Grn, type InternalMovementRecord, type RentPayment, type RentSummaryDto } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
-import { findRepackBillPair } from '../components/useGrnRepackBills';
+import { oldBagsBillStatus, findRepackBillPair } from '../components/useGrnRepackBills';
 import styles from './page.module.css';
 
 interface MergeSuccessCardProps {
@@ -64,7 +64,7 @@ export function MergeSuccessCard({
           <div>
             <span>Target Old-Bags Bill{oldBagsBill.challanNumber ? ` (#${oldBagsBill.challanNumber})` : ''}: </span>
             <strong style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
-              ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
+              ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBillStatus(oldBagsBill)})
             </strong>
           </div>
         )}

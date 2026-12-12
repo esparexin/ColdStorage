@@ -235,6 +235,7 @@ export type DeliveryRentStatusQuery = z.infer<typeof deliveryRentStatusQuerySche
 const upperTrim = (val: unknown) => (typeof val === 'string' ? val.trim().toUpperCase() : val);
 
 export const deliveryQuerySchema = z.object({
+  billScope: z.literal('OUTWARD').optional(),
   grnId: z.string().optional(),
   customerId: z.string().optional(),
   status: deliveryStatusSchema.optional(),

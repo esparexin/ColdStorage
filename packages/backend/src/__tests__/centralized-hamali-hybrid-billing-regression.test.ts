@@ -9,6 +9,7 @@ import { FacilityModel } from '../database/models/facility.model.js';
 import { createGrn } from '../modules/grn/handlers/create-grn.handler.js';
 import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
+import { listDeliveries } from '../modules/delivery/queries/delivery.queries.js';
 import { rentService } from '../modules/rent/rent.service.js';
 import { connectToTestDatabase, disconnectTestDatabase, resetStockCollections } from './helpers/stock-reset.js';
 
@@ -216,6 +217,9 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
       grnId: grn.id, date: new Date('2026-04-10'), smallBags: 1, bigBags: 1,
     }, userId);
     expect(delivery).toMatchObject({ billedHamaliAmount: 0, billedNetRentAmount: 310, rentCharge: 310 });
+    const outward = await listDeliveries(facilityId, { billScope: 'OUTWARD', page: 1, limit: 1, grnId: grn.id });
+    expect(outward.total).toBe(1);
+    expect(outward.items[0].id).toBe(delivery.id);
     expect(await DeliveryChallanModel.findOne({ id: historical.id }).lean()).toMatchObject(historical);
     expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({
       totalPaid: paid, totalDue: 360, remainingBalance: 360 - paid,

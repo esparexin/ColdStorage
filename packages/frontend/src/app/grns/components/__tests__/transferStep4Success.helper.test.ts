@@ -3,6 +3,7 @@ import type { RentSummaryDto } from '@cold-storage/contracts';
 import {
   buildTransferSettlementRows,
   findRepackBillPair,
+  oldBagsBillStatus,
   formatTransferStockSummary,
   resolveAuthoritativeTransferChallan,
   resolveTransferDocumentUrl,
@@ -221,4 +222,10 @@ describe('transferStep4Success.helper', () => {
         .toBeNull();
     });
   });
+});
+
+it('distinguishes a zero settlement from a paid bill', () => {
+  expect(oldBagsBillStatus({ rentCharge: 0, rentRemainingBalance: 0 })).toBe('Settled');
+  expect(oldBagsBillStatus({ rentCharge: 100, rentRemainingBalance: 0 })).toBe('Paid');
+  expect(oldBagsBillStatus({ rentCharge: 100, rentRemainingBalance: 100 })).toBe('Unpaid');
 });

@@ -5,7 +5,7 @@ import { CheckCircle2, Printer } from 'lucide-react';
 import type { RepackGrnResult } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
-import { useGrnRepackBills } from './useGrnRepackBills';
+import { oldBagsBillStatus, useGrnRepackBills } from './useGrnRepackBills';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingStep2SuccessProps {
@@ -54,7 +54,7 @@ export function GrnSortingStep2Success({
         <div className={styles.billDetailRow}>
           <span>Old-Bags Bill{oldBagsBill.challanNumber ? ` (#${oldBagsBill.challanNumber})` : ''}:</span>
           <strong style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
-            ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
+            ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBillStatus(oldBagsBill)})
           </strong>
         </div>
       )}

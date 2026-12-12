@@ -155,3 +155,8 @@ export function formatTransferStockSummary(
   const type = resultingBagType || grnBagType || 'S/B';
   return `${totalBags.toLocaleString('en-IN')} bags (${type})`;
 }
+
+export function oldBagsBillStatus(bill: Pick<DeliveryBillItem, 'rentCharge' | 'rentRemainingBalance'>) {
+  if (bill.rentCharge === 0) return 'Settled';
+  return bill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid';
+}

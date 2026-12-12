@@ -5,7 +5,7 @@ import type { DeliveryChallan, Grn } from '@cold-storage/contracts';
 import { Badge, DataTable, type DataTableColumn } from '@/components/ui';
 import { requestApiJson } from '@/lib/api-response';
 import { formatDisplayDate } from '@/lib/date-format';
-import { formatOutwardCompositionText } from './grnOutwardDetails.helper';
+import { formatOutwardCompositionText, isGrnOutwardDelivery } from './grnOutwardDetails.helper';
 import styles from './GrnMergedDetailsTable.module.css';
 
 export interface GrnOutwardDetailsTableProps {
@@ -76,7 +76,7 @@ export function GrnOutwardDetailsTable({ currentGrn }: GrnOutwardDetailsTablePro
     )
       .then((data) => {
         if (active && Array.isArray(data.deliveries)) {
-          setDeliveries(data.deliveries);
+          setDeliveries(data.deliveries.filter(isGrnOutwardDelivery));
         }
       })
       .catch(() => {
