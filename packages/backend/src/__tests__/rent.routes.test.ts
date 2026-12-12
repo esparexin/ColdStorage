@@ -83,6 +83,16 @@ describe('Suite 3: Rent HTTP API & RBAC Routes — rent.routes.test.ts', () => {
     expect(res.body.summary).not.toHaveProperty('customerMobile');
   });
 
+  it('replays a consolidated UPI payment and rejects changed references', async () => {
+    const body = { grnId: scenario.grnId, amountPaid: 5000, paymentMode: 'UPI',
+      paymentDate: new Date().toISOString(), idempotencyKey: 'upi-1' };
+    const submit = (notes: string) => request(app).post(`/api/facilities/${FACILITY_ID}/rent/collect`)
+      .set('Authorization', `Bearer ${operatorToken}`).send({ ...body, notes });
+    const first = await submit('UPI Ref: 123').expect(201);
+    expect((await submit('UPI Ref: 123').expect(201)).body.payment).toEqual(first.body.payment);
+    await submit('UPI Ref: 456').expect(409);
+  });
+
   // 2. GET grn/:identifier returns rent summary using canonical lookup
   it('GET /api/facilities/:facilityId/rent/grn/:identifier returns rent summary using canonical lookup', async () => {
     // Record initial payment

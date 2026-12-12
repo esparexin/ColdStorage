@@ -3,6 +3,10 @@ import { sendInternalError } from '../utils/http-error.js';
 
 export function handleRentPaymentError(res: Response, err: unknown, operation: string): void {
   const message = err instanceof Error ? err.message : 'Rent payment collection failed';
+  if (message.startsWith('PAYMENT_KEY_CONFLICT:')) {
+    res.status(409).json({ error: message });
+    return;
+  }
   const status = message.includes('not found')
     ? 404
     : message.includes('exceeds remaining') ||

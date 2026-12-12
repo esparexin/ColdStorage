@@ -232,6 +232,7 @@ export class RentRepository {
       challanNumber?: string | null;
       gpNumber?: string | null;
       receiptNumber: string;
+      requestHash?: string;
       amountPaid: number;
       paymentMode: 'Cash' | 'UPI';
       paymentDate: Date;

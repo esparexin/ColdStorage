@@ -15,7 +15,7 @@ import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { rentRepository, toPaymentEntity } from '../rent.repository.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
-import { loadPaymentObligationAndDelivery } from '../record-payment.helper.js';
+import { findPaymentReplay, loadPaymentObligationAndDelivery, paymentIdentity } from '../record-payment.helper.js';
 
 export { toPaymentEntity } from '../rent.repository.js';
 
@@ -25,14 +25,13 @@ export async function executeRecordPayment(
   userId: string,
   getRentSummary: (facilityId: string, grnId: string) => Promise<RentSummaryDto>,
 ): Promise<RecordRentPaymentResult> {
-  const {
-    createdPaymentDoc,
-    lockedGrn,
-    computedRemainingBalance,
-    computedPaymentStatus,
-    targetedDeliveryDoc,
-  } = await runInTransaction(
+  const identity = paymentIdentity(facilityId, userId, input);
+  const result = await runInTransaction(
     async (session) => {
+              if (identity) {
+                const replay = await findPaymentReplay(facilityId, identity, session);
+                if (replay) return { replay };
+              }
               // 1. Acquire exclusive write-lock on the canonical GRN inside transaction
               const grn = await GrnModel.findOneAndUpdate(
                 { id: toEqId(input.grnId), facilityId: toEqId(facilityId) },
@@ -79,10 +78,11 @@ export async function executeRecordPayment(
               );
 
               // 6. Insert RentPayment document inside the session
-              const paymentId = `rp-${randomUUID()}`;
+              const paymentId = identity?.id ?? `rp-${randomUUID()}`;
               const paymentDoc: RentPaymentDoc = await rentRepository.createPayment(
                 {
                   id: paymentId,
+                  requestHash: identity?.requestHash,
                   facilityId,
                   grnId: grn.id,
                   grnNumber: grn.grnNumber,
@@ -124,7 +124,24 @@ export async function executeRecordPayment(
               };
     },
     { retry: true },
-  );
+  ).catch(async (err: unknown) => {
+    // Concurrent reuse across GRNs may hit the unique index instead of the GRN lock.
+    if (identity && (err as { code?: number })?.code === 11000) {
+      const replay = await findPaymentReplay(facilityId, identity);
+      if (replay) return { replay };
+    }
+    throw err;
+  });
+  if (result.replay) {
+    return { payment: toPaymentEntity(result.replay), summary: await getRentSummary(facilityId, input.grnId) };
+  }
+  const {
+    createdPaymentDoc,
+    lockedGrn,
+    computedRemainingBalance,
+    computedPaymentStatus,
+    targetedDeliveryDoc,
+  } = result;
 
   const paymentEntity = toPaymentEntity(createdPaymentDoc);
 

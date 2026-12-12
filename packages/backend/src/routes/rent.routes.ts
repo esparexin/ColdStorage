@@ -42,7 +42,13 @@ rentRouter.post('/facilities/:facilityId/rent/collect', requirePermission('rent:
     });
     return;
   }
-  const input = parseOr400(recordRentPaymentInputSchema, req.body, res);
+  const key = req.get('Idempotency-Key');
+  if (key !== undefined && req.body?.idempotencyKey !== undefined && key !== req.body.idempotencyKey) {
+    res.status(400).json({ error: 'Conflicting payment request keys' });
+    return;
+  }
+  const payload = key === undefined ? req.body : { ...req.body, idempotencyKey: key };
+  const input = parseOr400(recordRentPaymentInputSchema, payload, res);
   if (!input) return;
   try {
     res.status(201).json(await rentService.recordPayment(facilityId, input, req.user!.userId));
