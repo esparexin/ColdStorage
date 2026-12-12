@@ -1,3 +1,4 @@
+import { resolveOperationDate } from '../../../lib/date-format';
 import type { BagType, Grn, LoanStatus, RentType } from '@cold-storage/contracts';
 import { requestWithAuth } from '../../../lib/api-client';
 import { parseApiResponse, requestApiJson } from '../../../lib/api-response';
@@ -169,8 +170,7 @@ export async function handleCreateGrnSubmit(params: {
   params.setModalError(null);
   params.setFieldErrors({});
   try {
-    const todayStr = new Date().toISOString().split('T')[0];
-    const inwardDate = params.createDate === todayStr ? new Date() : new Date(`${params.createDate}T00:00:00`);
+    const inwardDate = resolveOperationDate(params.createDate, new Date(`${params.createDate}T00:00:00`));
     const payload = buildCreateGrnPayload({
       facilityId: params.facilityId, inwardDate, grnNumber: params.createGrnNumber.trim(),
       customerId: params.createCustomerId, commodityId: params.createCommodityId,

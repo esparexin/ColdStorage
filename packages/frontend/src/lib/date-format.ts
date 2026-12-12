@@ -50,3 +50,8 @@ export function formatDisplayDate(
     year: yearFormat,
   });
 }
+
+/** Today’s date-only input represents the current operation, not midnight before intake. */
+export function resolveOperationDate(value: string, fallback: Date, now = new Date()): Date {
+  return value === now.toISOString().slice(0, 10) ? now : fallback;
+}
