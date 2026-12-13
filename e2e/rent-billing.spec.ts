@@ -219,6 +219,9 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
       });
     });
 
+    await page.route('**/grns/grn-0101/deliveries', (route) =>
+      route.fulfill({ json: { deliveries: [] } }));
+
     await page.route(/\/api\/facilities\/[^/]+\/rent\/collect/, async (route) => {
       const payload = JSON.parse(route.request().postData() || '{}');
       const finalPayment = {
