@@ -16,32 +16,37 @@ const paths = [
   /^(?:packages\/[^/]+\/src\/.*__tests__\/|e2e\/).*(?:outward|delivery|gate-?pass|seasonal-periods|hamali)/i,
 ];
 
-// EX-08. Only the reviewed GRN schema transition, never a path-wide exclusion.
-const grnModel = 'packages/backend/src/database/models/grn.model.ts';
-const grnBefore = 'e2db7499a0a286b4546b75eb4b8ffc573ac14cd1';
-const grnAfter = '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d';
+// Only reviewed file transitions qualify. Remove each entry when its base changes.
+const approvedTransitions = new Map([
+  ['packages/backend/src/database/models/grn.model.ts', // EX-08
+    ['e2db7499a0a286b4546b75eb4b8ffc573ac14cd1', '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d']],
+  ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', // EX-09
+    ['0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '7817ab1a275e3d86d36b24bb854cfb14ec65a171']],
+]);
 
-function isApprovedGrnEdit(file, revisions) {
-  if (file !== grnModel || !revisions?.base || Date.now() >= Date.parse('2026-12-22T00:00:00Z')) return false;
+function isApprovedTransition(file, revisions) {
+  const pair = approvedTransitions.get(file);
+  if (!pair || !revisions?.base || Date.now() >= Date.parse('2026-12-22T00:00:00Z')) return false;
+  const [before, after] = pair;
 
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const atRevision = (ref) => /^100644 blob ([a-f0-9]{40})\t/.exec(git('ls-tree', '--full-tree', ref, '--', file))?.[1];
   try {
-    if (atRevision(revisions.base) !== grnBefore) return false;
-    if (revisions.head) return atRevision(revisions.head) === grnAfter;
+    if (atRevision(revisions.base) !== before) return false;
+    if (revisions.head) return atRevision(revisions.head) === after;
     if (!revisions.index) return false;
 
     // Locally require the exact candidate to be staged, with no further worktree edits.
     git('diff', '--quiet', '--', file);
     const staged = /^100644 ([a-f0-9]{40}) 0\t/.exec(git('ls-files', '--stage', '--', file))?.[1];
-    return staged === grnAfter;
+    return staged === after;
   } catch {
     return false;
   }
 }
 
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedGrnEdit(file, revisions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions));
 }
 
 module.exports = { lockedOutwardFiles };
