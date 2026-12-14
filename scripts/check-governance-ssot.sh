@@ -204,7 +204,7 @@ fi
 if [ -s "$ROOT/scripts/governance-pr-checks.cjs" ]; then
   for pr_guard in \
     "AUTHORIZED_OWNER_LOGINS = ['esparexin']" \
-    "lockedOutwardFiles(allChangedFiles, revisions)" \
+    "lockedOutwardFiles(allChangedFiles)" \
     "LOCKED_DELIVERY_HAMALI_MATCHERS" \
     "CRITICAL_NON_DELETABLE_GOVERNANCE" \
     "FINANCIAL_BILLING_MATCHERS" \
