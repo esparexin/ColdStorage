@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
+import { useMemo, useState } from 'react';
+import { isOutwardDeliveryBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import {
   calculateConsolidatedGrandTotal,
   filterUnsettledDeliveries,
@@ -16,44 +16,39 @@ export function useCollectPaymentScope(
   account: RentSummaryDto,
   initialDelivery?: DeliveryChallan | null,
 ) {
-  const { deliveries } = useGrnDeliveries(selectedFacilityId, account.grnId);
+  const { deliveries, loading, error } = useGrnDeliveries(selectedFacilityId, account.grnId);
   const unsettledDeliveries = useMemo(() => filterUnsettledDeliveries(deliveries), [deliveries]);
-  const consolidatedGrandTotal = useMemo(
-    () => calculateConsolidatedGrandTotal(unsettledDeliveries),
+  const consolidatedDeliveries = useMemo(
+    () => unsettledDeliveries.filter((delivery) => isOutwardDeliveryBillId(delivery.id)),
     [unsettledDeliveries],
   );
+  const consolidatedGrandTotal = calculateConsolidatedGrandTotal(consolidatedDeliveries);
+  const canConsolidate = consolidatedDeliveries.length > 1;
 
-  const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>(initialDelivery?.id ?? '');
-  const [userSelected, setUserSelected] = useState<boolean>(Boolean(initialDelivery));
-
-  useEffect(() => {
-    if (!userSelected && !initialDelivery && unsettledDeliveries.length === 1) {
-      setSelectedDeliveryId(unsettledDeliveries[0].id);
-    }
-  }, [unsettledDeliveries, userSelected, initialDelivery]);
+  const [selection, selectDelivery] = useState(initialDelivery?.id ?? '');
+  const selectedDeliveryId = selection || (canConsolidate ? '' : unsettledDeliveries[0]?.id ?? '');
 
   const activeDelivery = resolveActiveCollectDelivery(
     unsettledDeliveries,
     selectedDeliveryId,
-    initialDelivery,
+    loading ? initialDelivery : null,
   );
-  const isConsolidated = !activeDelivery && unsettledDeliveries.length > 1;
+  const isConsolidated = !selectedDeliveryId && canConsolidate;
   const notice = getRentCollectionNotice(account);
   const header = formatCollectModalHeader({
     account,
     activeDelivery,
     isConsolidated,
-    unsettledCount: unsettledDeliveries.length,
+    unsettledCount: consolidatedDeliveries.length,
   });
-
-  const selectDelivery = (id: string) => {
-    setUserSelected(true);
-    setSelectedDeliveryId(id);
-  };
 
   return {
     unsettledDeliveries,
+    consolidatedDeliveries,
     consolidatedGrandTotal,
+    canConsolidate,
+    loading,
+    error,
     selectedDeliveryId,
     selectDelivery,
     activeDelivery,

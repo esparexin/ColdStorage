@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
-import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
+import type { DeliveryChallan } from '@cold-storage/contracts';
 import { Select } from '@/components/ui';
 import styles from '../page.module.css';
 
 interface CollectPaymentScopeFieldsProps {
-  account: RentSummaryDto;
   unsettledDeliveries: DeliveryChallan[];
+  consolidatedCount: number;
+  canConsolidate: boolean;
   consolidatedGrandTotal: number;
   selectedDeliveryId: string;
   onSelectDelivery: (deliveryId: string) => void;
@@ -15,13 +16,15 @@ interface CollectPaymentScopeFieldsProps {
   targetRemainingBalance: number;
   pendingAfterPayment: number;
   collectAmount: number | '';
+  readOnly: boolean;
   setCollectAmount: (value: number | '') => void;
   collectError: string | null;
 }
 
 export function CollectPaymentScopeFields({
-  account,
   unsettledDeliveries,
+  consolidatedCount,
+  canConsolidate,
   consolidatedGrandTotal,
   selectedDeliveryId,
   onSelectDelivery,
@@ -29,6 +32,7 @@ export function CollectPaymentScopeFields({
   targetRemainingBalance,
   pendingAfterPayment,
   collectAmount,
+  readOnly,
   setCollectAmount,
   collectError,
 }: CollectPaymentScopeFieldsProps) {
@@ -41,11 +45,11 @@ export function CollectPaymentScopeFields({
           value={selectedDeliveryId}
           onChange={(e) => onSelectDelivery(e.target.value)}
         >
-          <option value="">
-            {unsettledDeliveries.length > 1
-              ? `Consolidated Settlement: Settle All ${unsettledDeliveries.length} Pending Bills (₹${consolidatedGrandTotal.toLocaleString('en-IN')})`
-              : `Consolidated GRN Balance (₹${account.remainingBalance.toLocaleString('en-IN')})`}
-          </option>
+          {canConsolidate && (
+            <option value="">
+              Consolidated Settlement: Settle All {consolidatedCount} Pending Bills (₹{consolidatedGrandTotal.toLocaleString('en-IN')})
+            </option>
+          )}
           {unsettledDeliveries.map((d) => (
             <option key={d.id} value={d.id}>
               Single Bill: {d.challanNumber}
@@ -76,7 +80,7 @@ export function CollectPaymentScopeFields({
           <label htmlFor="collect-amount" className={styles.fieldLabel}>
             Payment Amount (₹) *
           </label>
-          {targetRemainingBalance > 0 && (
+          {!readOnly && targetRemainingBalance > 0 && (
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
               Pending After Payment: ₹{pendingAfterPayment.toLocaleString('en-IN')}
             </span>
@@ -90,6 +94,7 @@ export function CollectPaymentScopeFields({
           step="0.01"
           required
           disabled={targetRemainingBalance === 0}
+          readOnly={readOnly}
           className={styles.fieldInput}
           placeholder={
             targetRemainingBalance === 0 ? 'No outstanding dues' : 'Enter amount received'
