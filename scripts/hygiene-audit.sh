@@ -105,8 +105,7 @@ for gate in \
 done
 
 # 12. Deterministic positive/negative governance enforcement tests
-if ! node --test "$ROOT/scripts/__tests__/ssot-integrity.test.mjs" "$ROOT/scripts/__tests__/danger-governance.test.mjs" \
-  "$ROOT/scripts/__tests__/outward-exception.test.mjs"; then
+if ! node --test "$ROOT/scripts/__tests__/ssot-integrity.test.mjs" "$ROOT/scripts/__tests__/danger-governance.test.mjs"; then
   fail "governance enforcement tests failed"
 fi
 

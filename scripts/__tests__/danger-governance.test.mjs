@@ -225,6 +225,9 @@ test('Physical Outward freeze survives sole-owner mode, old unlock code and revi
     'packages/contracts/src/monthly-boundary-pricing.ts',
     'packages/contracts/src/seasonal-periods.ts',
     'packages/backend/src/__tests__/delivery-outward-rent.test.ts',
+    'packages/backend/src/__tests__/phase2e1-repack-hamali-parity.test.ts',
+    'packages/backend/src/__tests__/pr-b3-delivery-reconciliation-and-receipts.test.ts',
+    'packages/backend/src/__tests__/merge-live-subscription-hamali-cash-memo.test.ts',
     'packages/backend/src/database/migrations/change.ts',
   ];
   for (const file of paths) {
