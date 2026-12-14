@@ -57,5 +57,5 @@ test('EX-08 permits only the two-field GRN model transition before expiry', () =
 
 test('EX-09 permits only the reviewed Hybrid calculation before expiry', () => {
   checkTransition('packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts',
-    '0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '594f2d0d182c5991060a6d4e2795f305dd9eac88');
+    '0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '4821fc8582b10e04bc29387420ec59e2228b1cd4');
 });

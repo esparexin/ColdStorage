@@ -21,7 +21,7 @@ const approvedTransitions = new Map([
   ['packages/backend/src/database/models/grn.model.ts', // EX-08
     ['e2db7499a0a286b4546b75eb4b8ffc573ac14cd1', '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d']],
   ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', // EX-09
-    ['0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '594f2d0d182c5991060a6d4e2795f305dd9eac88']],
+    ['0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '4821fc8582b10e04bc29387420ec59e2228b1cd4']],
 ]);
 
 function isApprovedTransition(file, revisions) {
