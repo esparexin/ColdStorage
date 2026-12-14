@@ -24,7 +24,7 @@ const approvedTestBlobs = new Map([
   ['packages/backend/src/__tests__/pr-b3-delivery-reconciliation-and-receipts.test.ts',
     ['8c07baf14a01227f9c596a4680499f6ec661fe8d', '016488f5255d86d06b6ebdb0f74781b0d983b718']],
   ['packages/backend/src/__tests__/merge-live-subscription-hamali-cash-memo.test.ts',
-    ['0d87b721c6cbd97cd153b0e2b6d2dea1f744afaf', '17775b366aa9aa2a721cd828179286b1a17d8cea']],
+    ['0d87b721c6cbd97cd153b0e2b6d2dea1f744afaf', 'd621c1a125bff884664bede825e3c47fbcb626cc']],
 ]);
 
 function isApprovedOutwardTestEdit(file, revisions) {
