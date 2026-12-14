@@ -16,8 +16,32 @@ const paths = [
   /^(?:packages\/[^/]+\/src\/.*__tests__\/|e2e\/).*(?:outward|delivery|gate-?pass|seasonal-periods|hamali)/i,
 ];
 
-function lockedOutwardFiles(files) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)));
+// EX-08. Only the reviewed GRN schema transition, never a path-wide exclusion.
+const grnModel = 'packages/backend/src/database/models/grn.model.ts';
+const grnBefore = 'e2db7499a0a286b4546b75eb4b8ffc573ac14cd1';
+const grnAfter = '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d';
+
+function isApprovedGrnEdit(file, revisions) {
+  if (file !== grnModel || !revisions?.base || Date.now() >= Date.parse('2026-12-22T00:00:00Z')) return false;
+
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const atRevision = (ref) => /^100644 blob ([a-f0-9]{40})\t/.exec(git('ls-tree', '--full-tree', ref, '--', file))?.[1];
+  try {
+    if (atRevision(revisions.base) !== grnBefore) return false;
+    if (revisions.head) return atRevision(revisions.head) === grnAfter;
+    if (!revisions.index) return false;
+
+    // Locally require the exact candidate to be staged, with no further worktree edits.
+    git('diff', '--quiet', '--', file);
+    const staged = /^100644 ([a-f0-9]{40}) 0\t/.exec(git('ls-files', '--stage', '--', file))?.[1];
+    return staged === grnAfter;
+  } catch {
+    return false;
+  }
+}
+
+function lockedOutwardFiles(files, revisions) {
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedGrnEdit(file, revisions));
 }
 
 module.exports = { lockedOutwardFiles };
@@ -30,7 +54,8 @@ if (require.main === module) {
   const files = base && head ? diff(base + '...' + head) : [
     ...diff('--cached', 'HEAD'), ...diff(), ...git('ls-files', '--others', '--exclude-standard', '-z'),
   ];
-  const blocked = lockedOutwardFiles([...new Set(files)]);
+  const revisions = base && head ? { base, head } : { base: 'HEAD', index: true };
+  const blocked = lockedOutwardFiles([...new Set(files)], revisions);
   if (blocked.length) {
     console.error('Physical Outward rent breakdown is locked. Stop and obtain a separate owner decision.');
     for (const file of blocked) console.error(JSON.stringify(file));
