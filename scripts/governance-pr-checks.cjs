@@ -138,7 +138,8 @@ function evaluatePrGovernance(ctx) {
   const createdFiles = Array.isArray(git.createdFiles) ? git.createdFiles : [];
   const deletedFiles = Array.isArray(git.deletedFiles) ? git.deletedFiles : [];
   const allChangedFiles = [...modifiedFiles, ...createdFiles, ...deletedFiles];
-  for (const file of lockedOutwardFiles(allChangedFiles)) {
+  const revisions = pr.baseSha && pr.headSha ? { base: pr.baseSha, head: pr.headSha } : undefined;
+  for (const file of lockedOutwardFiles(allChangedFiles, revisions)) {
     failures.push(`Physical Outward rent breakdown is locked: \`${file}\`. Separate owner action required.`);
   }
   const nonDeletedChangedFiles = [...modifiedFiles, ...createdFiles];

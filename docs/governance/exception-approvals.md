@@ -8,3 +8,4 @@
 | EX-04 | `audit/*` branch backend-only rule; this work uses `feat/*` | Governance | Full-stack scope required frontend changes | Permanent | Keep `audit/*` for backend-only work |
 | EX-05 | Node 20 pinned (8 workflows + .nvmrc) | Platform | Engines `>=20`, CI green; `npm audit --audit-level=high` has postcss high/critical requiring breaking Next bump | 2027-01-31 | Bump to 22 with Next upgrade |
 | EX-06 | `security-audits.yml` warns (not fails) on `npm audit` | Security | Failing on high would turn CI red today; secret-scan now fails reliably via `git ls-files` | 2027-01-31 | Fail on high after vuln remediation |
+| EX-08 | Only the exact GRN model transition in [Scope A](scope-a-grn-proposal.md) | @esparexin | Persist confirmed Hybrid renewals and completed-period boundary. No Outward edits. | 2026-12-22 00:00 UTC | Retire immediately after the approved transition or at expiry. |
