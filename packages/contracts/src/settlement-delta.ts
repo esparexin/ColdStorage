@@ -1,4 +1,4 @@
-import { isMovementSettlementBillId } from './challan-kind.js';
+import { isMergeBillId, isMovementSettlementBillId, isOutwardDeliveryBillId, isTransferBillId } from './challan-kind.js';
 
 export interface IncrementalSettlementChallan {
   id?: string | null;
@@ -89,4 +89,27 @@ export function computeIncrementalSettlementBillAmount(input: IncrementalSettlem
   const nonMovementPaid = Math.max(0, Number((totalPaid - directAbsorbed - unlinkedAbsorbed).toFixed(2)));
   const alreadyCovered = movementBilled + nonMovementPaid;
   return Math.max(0, Number((obligation - alreadyCovered).toFixed(2)));
+}
+
+/**
+ * After an internal movement the remaining stock's subscription is prospective.
+ * Even a zero settlement is an issued record. Never infer another payable bill
+ * from the difference between stored rent and the issued charges.
+ */
+export function resolveSettlementBillingBasis(
+  bills: ReadonlyArray<{ deliveryId: string; rentCharge: number; movementId?: string | null }>,
+  storedRent: number,
+) {
+  const movements = bills.filter(bill => isMovementSettlementBillId(bill.deliveryId));
+  const hasLinkedMovement = movements.some(bill => bill.movementId);
+  // Legacy mixed ledgers may contain independent historical storage obligations.
+  // An unlinked movement on such a ledger does not prove those charges are prospective.
+  if (hasLinkedMovement || (movements.length > 0 && movements.length === bills.length)) {
+    const issuedLimit = Number(bills.reduce((sum, bill) => sum + bill.rentCharge, 0).toFixed(2));
+    return { issuedLimit, remainingInwardRent: 0 };
+  }
+  const covered = bills
+    .filter(b => isOutwardDeliveryBillId(b.deliveryId) || isTransferBillId(b.deliveryId) || isMergeBillId(b.deliveryId))
+    .reduce((sum, bill) => sum + bill.rentCharge, 0);
+  return { issuedLimit: null, remainingInwardRent: Math.max(0, Number((storedRent - covered).toFixed(2))) };
 }

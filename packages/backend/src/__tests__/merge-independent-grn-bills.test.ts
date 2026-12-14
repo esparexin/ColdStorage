@@ -71,6 +71,9 @@ describe('Independent merge rent bills', () => {
       .send({ grnId: targetGrnId, deliveryId: target.id, amountPaid, paymentMode: 'Cash' });
     const balance = async (grnId: string) => (await rentService.getRentSummary(facilityId, grnId))
       .deliveryBills?.[0]?.rentRemainingBalance;
+    const consolidated = (amountPaid: number) => request(app).post(`${api}/rent/collect`).set('Authorization', auth)
+      .send({ grnId: targetGrnId, amountPaid, paymentMode: 'Cash' });
+    expect((await consolidated(101)).status).toBe(400);
     expect((await collect(40)).status).toBe(201);
     expect(await balance(targetGrnId)).toBe(60);
     expect((await collect(61)).status).toBe(400);
@@ -82,6 +85,7 @@ describe('Independent merge rent bills', () => {
     expect(receipt.status).toBe(200);
     expect(receipt.text).toContain(target.challanNumber);
     expect(await balance(targetGrnId)).toBe(0);
+    expect((await consolidated(1)).status).toBe(400);
     expect(await balance(source)).toBe(460);
   });
 

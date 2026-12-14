@@ -56,7 +56,7 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     await seedControllerRates(commodity.id, { small: 25, big: 30 }, { small: 25, big: 30 });
   });
 
-  it('generates a Cash Memo for Hamali charges only without creating or altering rent charges', async () => {
+  it('preserves the live subscription and rejects collection against a zero issued bill', async () => {
     const commodity = (await CommodityModel.findOne({ id: 'cmd-memo-chilli' }).lean().exec())!;
     const targetInwardDate = new Date('2026-04-10');
     const moveDate = new Date('2026-06-15');
@@ -89,16 +89,16 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.payment).toBeUndefined();
-
     const targetDoc = await GrnModel.findOne({ id: targetGrnId }).lean().exec();
     expect(targetDoc?.rentAmount).toBe(3000);
     expect(targetDoc?.bags).toBe(150);
     expect(targetDoc?.hamaliAmount).toBe(600);
-
     const summaryAfterMerge = await rentService.getRentSummary(facilityId, targetGrnId);
     expect(summaryAfterMerge.totalDue).toBe(3000);
-    expect(summaryAfterMerge.deliveryBills?.some((b) => b.billScope === 'REPACK_NEW_BAGS')).toBe(false);
-
+    expect(summaryAfterMerge.remainingBalance).toBe(2400);
+    expect(summaryAfterMerge.deliveryBills).toEqual([
+      expect.objectContaining({ billScope: 'PRIOR_STOCK', rentCharge: 0, rentRemainingBalance: 0 }),
+    ]);
     const invoiceDto = await buildMergeShiftingInvoiceDto(facilityId, res.body.movement.id, 'usr-merge-memo-admin');
     expect(invoiceDto.hamaliReceiptNumber).toBeNull();
     expect(invoiceDto.repackHamaliCharge).toBe(0);
@@ -109,9 +109,10 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
       .set('Authorization', `Bearer ${adminToken}`).send({
     grnId: targetGrnId, amountPaid: 300, paymentMode: 'Cash', paymentDate: moveDate, notes: 'Partial storage rent',
       });
-    expect(payRes.status).toBe(201);
-    expect(payRes.body.payment.receiptNumber).toMatch(/^RRCPT-\d{2}-\d{2}-\d{4}$/);
-    expect(payRes.body.payment.amountPaid).toBe(300);
+    expect(payRes.status).toBe(400);
+    expect(payRes.body.error).toContain('exceeds remaining rent balance of ₹0');
+    expect(payRes.body.payment).toBeUndefined();
+    expect(await RentPaymentModel.countDocuments({ facilityId, grnId: targetGrnId })).toBe(1);
   });
 
   it('defers Hamali on the January 2026 merge target', async () => {

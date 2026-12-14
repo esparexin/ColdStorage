@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { calculateHamaliAmount, isOutwardDeliveryBillId, type RecordRentPaymentInput } from '@cold-storage/contracts';
+import { calculateHamaliAmount, isMovementSettlementBillId, isOutwardDeliveryBillId, resolveSettlementBillingBasis, type RecordRentPaymentInput } from '@cold-storage/contracts';
 import type { ClientSession } from 'mongoose';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import type { GrnDoc } from '../../database/models/grn.model.js';
@@ -65,6 +65,7 @@ export async function resolveLockedGrnObligationForPayment(
   facilityId: string,
   grn: GrnDoc,
   session: ClientSession,
+  deliveryId?: string | null,
 ): Promise<{ totalDue: number; totalPaidBefore: number; remainingBalance: number; held: Map<string, number> }> {
   const totalPaidBefore = await rentRepository.getTotalPaidForGrn(facilityId, grn.id, session);
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
@@ -82,7 +83,15 @@ export async function resolveLockedGrnObligationForPayment(
     },
     session,
   );
-  const balanceBefore = computeRentBalance(totalDue, totalPaidBefore);
+  // Only restrict collection. Closing stock and historical ledger totals still use the full obligation.
+  let collectible = totalDue;
+  if (!deliveryId || isMovementSettlementBillId(deliveryId)) {
+    const grouped = await rentRepository.findIssuedChallansByGrnIdsGrouped(facilityId, [grn.id], session);
+    const bills = (grouped.get(grn.id) ?? []).map(c => ({ deliveryId: c.id, movementId: c.movementId, rentCharge: c.rentCharge ?? 0 }));
+    const { issuedLimit } = resolveSettlementBillingBasis(bills, grn.rentAmount);
+    if (issuedLimit !== null) collectible = Math.min(totalDue, issuedLimit);
+  }
+  const balanceBefore = computeRentBalance(collectible, totalPaidBefore);
   const held = outwardInfo.settlementHamali || outwardInfo.repackTotal
     ? await heldHistoricalAmounts(facilityId, grn.id, session) : new Map<string, number>();
   const deferred = [...held.values()].reduce((sum, amount) => sum + amount, 0);
@@ -105,7 +114,7 @@ export async function loadPaymentObligationAndDelivery(
   deliveryRemaining: number | null;
 }> {
   const { totalDue, totalPaidBefore, remainingBalance, held } =
-    await resolveLockedGrnObligationForPayment(facilityId, grn, session);
+    await resolveLockedGrnObligationForPayment(facilityId, grn, session, deliveryId);
   if (!deliveryId && !consolidatedPayment) {
     return { totalDue, totalPaidBefore, remainingBalance, targetedDeliveryDoc: null, deliveryRemaining: null };
   }
