@@ -217,6 +217,9 @@ test.describe('PR 2 — Field-by-Field Validation Audit & Form Invariants', () =
     await page.route(/\/api\/facilities\/[^/]+\/rent\/summaries/, async (r) =>
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summaries: [MOCK_RENT_SUMMARY_OPEN] }) }));
 
+    await page.route('**/grns/grn-0101/deliveries', (route) =>
+      route.fulfill({ json: { deliveries: [] } }));
+
     await page.route(/\/api\/facilities\/[^/]+\/rent\/collect/, async (r) =>
       r.fulfill({
         status: 201,

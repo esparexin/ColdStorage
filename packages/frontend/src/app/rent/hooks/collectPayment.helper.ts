@@ -91,10 +91,7 @@ export function resolveTargetRemainingBalance(
   if (delivery) {
     return delivery.rentRemainingBalance ?? delivery.rentCharge ?? 0;
   }
-  if (consolidatedTotal != null && consolidatedTotal > 0) {
-    return Math.min(consolidatedTotal, accountRemainingBalance);
-  }
-  return accountRemainingBalance;
+  return consolidatedTotal ?? accountRemainingBalance;
 }
 
 /**
@@ -103,6 +100,7 @@ export function resolveTargetRemainingBalance(
 export function buildCollectPaymentPayload(params: {
   grnId: string;
   delivery?: DeliveryChallan | null;
+  isConsolidated?: boolean;
   amountPaid: number | '';
   paymentMode: PaymentMode;
   paymentDate: string;
@@ -122,6 +120,7 @@ export function buildCollectPaymentPayload(params: {
     grnId: params.grnId,
     deliveryId: params.delivery?.id ?? undefined,
     challanNumber: params.delivery?.challanNumber ?? undefined,
+    ...(params.isConsolidated ? { isConsolidated: true } : {}),
     amountPaid: params.amountPaid,
     paymentMode: params.paymentMode,
     paymentDate: new Date(params.paymentDate),
@@ -134,7 +133,7 @@ export function buildCollectPaymentPayload(params: {
  */
 export function filterUnsettledDeliveries(deliveries: DeliveryChallan[]): DeliveryChallan[] {
   return deliveries.filter(
-    (d) => d.status !== 'REVERSED' && (d.rentRemainingBalance ?? d.rentCharge ?? 0) > 0,
+    (d) => d.status === 'ISSUED' && (d.rentRemainingBalance ?? d.rentCharge ?? 0) > 0,
   );
 }
 

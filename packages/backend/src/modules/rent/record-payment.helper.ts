@@ -1,24 +1,27 @@
 import { createHash } from 'node:crypto';
-import type { RecordRentPaymentInput } from '@cold-storage/contracts';
+import { calculateHamaliAmount, isMovementSettlementBillId, isOutwardDeliveryBillId, resolveSettlementBillingBasis, type RecordRentPaymentInput } from '@cold-storage/contracts';
 import type { ClientSession } from 'mongoose';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import type { GrnDoc } from '../../database/models/grn.model.js';
 import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/rent-payment.model.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
-import { calculateHamaliAmount, isMovementSettlementBillId, resolveSettlementBillingBasis } from '@cold-storage/contracts';
+import { reconcileDeliveriesWithPayments, resolveCreditedChallansForPayment } from '../delivery/handlers/delivery-settlement-reconciliation.helper.js';
 import { readLedgerNetDelivered } from '../inventory/ledger-balance.js';
 import { computeRentBalance } from '../common/rent-balance.js';
 import { rentExtensionRepository } from './rent-extension.repository.js';
 import { rentRepository } from './rent.repository.js';
 
 // The existing unique payment id makes the key atomic across GRNs in a facility.
-export function paymentIdentity(facilityId: string, userId: string, input: RecordRentPaymentInput) {
+export function paymentIdentity(
+  facilityId: string, userId: string, input: RecordRentPaymentInput & { isConsolidated?: boolean },
+) {
   if (!input.idempotencyKey) return null;
   const hash = (fields: unknown[]) => createHash('sha256').update(JSON.stringify(fields)).digest('hex');
   return {
     id: 'rp-' + hash([facilityId, input.idempotencyKey]),
     requestHash: hash([userId, input.grnId, input.deliveryId, input.challanNumber,
-      input.amountPaid, input.paymentMode, input.paymentDate, input.notes?.trim() || null]),
+      input.amountPaid, input.paymentMode, input.paymentDate, input.notes?.trim() || null,
+      ...(input.isConsolidated ? [true] : [])]),
   };
 }
 
@@ -102,6 +105,7 @@ export async function loadPaymentObligationAndDelivery(
   grn: GrnDoc,
   deliveryId: string | null | undefined,
   session: ClientSession,
+  consolidatedPayment?: Pick<RecordRentPaymentInput, 'amountPaid' | 'paymentDate'> & { id: string },
 ): Promise<{
   totalDue: number;
   totalPaidBefore: number;
@@ -111,16 +115,46 @@ export async function loadPaymentObligationAndDelivery(
 }> {
   const { totalDue, totalPaidBefore, remainingBalance, held } =
     await resolveLockedGrnObligationForPayment(facilityId, grn, session, deliveryId);
-  if (!deliveryId) {
+  if (!deliveryId && !consolidatedPayment) {
     return { totalDue, totalPaidBefore, remainingBalance, targetedDeliveryDoc: null, deliveryRemaining: null };
   }
-  const targetedDeliveryDoc = await DeliveryChallanModel.findOne(
+  const targetedDeliveryDoc = deliveryId ? await DeliveryChallanModel.findOne(
     { id: toEqId(deliveryId), facilityId: toEqId(facilityId), grnId: grn.id, status: 'ISSUED' },
     null,
     { session },
-  );
-  if (!targetedDeliveryDoc) {
+  ) : null;
+  if (deliveryId && !targetedDeliveryDoc) {
     throw new Error(`Delivery challan '${deliveryId}' not found for GRN '${grn.grnNumber}'`);
+  }
+  if (consolidatedPayment || (targetedDeliveryDoc && isOutwardDeliveryBillId(targetedDeliveryDoc.id))) {
+    const challans = (await rentRepository.findIssuedChallansByGrnIdsGrouped(facilityId, [grn.id], session)).get(grn.id) ?? [];
+    const payments = await rentRepository.findPaymentsByGrnId(facilityId, grn.id, session);
+    const options = { priorNonChallanObligation: grn.rentAmount };
+    const reconciliation = reconcileDeliveriesWithPayments(challans, payments, options);
+
+    if (consolidatedPayment) {
+      const pending = challans.filter(({ id }) =>
+        isOutwardDeliveryBillId(id) && (reconciliation.get(id)?.rentRemainingBalance ?? 0) > 0,
+      );
+      const expected = pending.reduce((sum, { id }) => sum + (reconciliation.get(id)?.rentRemainingBalance ?? 0), 0);
+      if (pending.length < 2 || consolidatedPayment.amountPaid !== Number(expected.toFixed(2))) {
+        throw new Error('Validation failed');
+      }
+      const paymentsAfter = [...payments, { ...consolidatedPayment, createdAt: new Date() }];
+      const credited = resolveCreditedChallansForPayment(consolidatedPayment.id, challans, paymentsAfter, options);
+      const settled = reconcileDeliveriesWithPayments(challans, paymentsAfter, options);
+      if (credited.length !== pending.length || !pending.every(({ id }) =>
+        settled.get(id)?.rentRemainingBalance === 0 &&
+        credited.some((bill) => bill.id === id && bill.amountCredited === reconciliation.get(id)?.rentRemainingBalance),
+      )) {
+        throw new Error('Validation failed');
+      }
+    }
+    const deliveryRemaining = deliveryId ? reconciliation.get(deliveryId)?.rentRemainingBalance ?? null : null;
+    return { totalDue, totalPaidBefore, remainingBalance, targetedDeliveryDoc, deliveryRemaining };
+  }
+  if (!targetedDeliveryDoc) {
+    return { totalDue, totalPaidBefore, remainingBalance, targetedDeliveryDoc: null, deliveryRemaining: null };
   }
   const deliveryPaidDocs = await RentPaymentModel.find(
     { facilityId, deliveryId: targetedDeliveryDoc.id },

@@ -5,6 +5,7 @@ import { DeliveryChallanModel } from '../database/models/delivery-challan.model.
 import { FacilityModel } from '../database/models/facility.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
+import { RentPaymentModel } from '../database/models/rent-payment.model.js';
 import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
 import { createGrn } from '../modules/grn/handlers/create-grn.handler.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
@@ -169,7 +170,12 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     await createDeliveryWithRetry(facilityId, { grnId: rep.id, date: new Date('2026-07-01'), smallBags: 4, bigBags: 0 }, userId);
     const outward = await DeliveryChallanModel.findOne({ grnId: rep.id, billScope: 'OUTWARD' }).lean();
     expect(outward).toMatchObject({ billedNetRentAmount: 300, billedHamaliAmount: 100, rentCharge: 400 });
-    await rentService.recordPayment(facilityId, { grnId: rep.id, deliveryId: outward!.id, amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2026-07-01') }, userId);
+    // Preserve a historical partial payment while new Outward collections require full settlement.
+    await RentPaymentModel.create({
+      id: 'rp-p2e1-historical-outward', facilityId, grnId: rep.id, grnNumber: rep.grnNumber,
+      deliveryId: outward!.id, receiptNumber: 'RRCPT-26-27-0100',
+      amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2026-07-01'), createdBy: userId,
+    });
     await internalMovementService.sortGrn(facilityId, { grnId: rep.id, confirmedBagType: 'S/B', confirmedBags: 6, confirmedSmallBags: 1, confirmedBigBags: 5, paymentMode: 'Cash', paymentDecision: 'AGREED_PENDING' }, userId);
     await internalMovementService.repackGrn(facilityId, { grnId: rep.id, resultingBagType: 'S/B', destinationChamber: 'CH-03', repackedSmallBags: 2, repackedBigBags: 4, isCustomerAgreed: false, hamaliGenerationMode: 'DEFER', sortingLaborRatePerBag: 0, remarks: 'Repack #2' }, userId);
     const sumAfter = await rentService.getRentSummary(facilityId, rep.id);
