@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { RentPaymentModel } from '../database/models/rent-payment.model.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
 import * as rentReceiptTemplateModule from '../modules/documents/templates/rent-receipt.template.js';
 import { rentService } from '../modules/rent/rent.service.js';
@@ -128,17 +129,18 @@ describe('PR B3: Delivery reconciliation parity and partial Repacking receipts',
     const repackDoc = await DeliveryChallanModel.findOne({ facilityId, grnId, id: /^del-rpk-/ }).lean().exec();
     expect(repackDoc).toBeDefined();
 
-    // General GRN payment for Season 1 obligation (3000) must NOT settle the separate del-rpk- (500).
-    await rentService.recordPayment(
-      facilityId,
-      {
-        grnId,
-        amountPaid: 3000,
-        paymentMode: 'Cash',
-        paymentDate: new Date('2026-05-15'),
-      },
-      'usr-prb3-admin',
-    );
+    const payment = {
+      grnId, amountPaid: 3000, paymentMode: 'Cash' as const, paymentDate: new Date('2026-05-15'),
+    };
+    await expect(rentService.recordPayment(facilityId, payment, 'usr-prb3-admin'))
+      .rejects.toThrow('exceeds remaining rent balance of ₹500');
+    expect(await RentPaymentModel.countDocuments({ facilityId, grnId })).toBe(0);
+
+    // An already-recorded payment for the prior subscription stays off the separate repack bill.
+    await RentPaymentModel.create({
+      ...payment, id: 'rp-prb3-prior-subscription', facilityId, grnNumber: 'GRN-B3-1',
+      receiptNumber: 'RRCPT-26-27-0100', createdBy: 'usr-prb3-admin',
+    });
 
     const byId = await deliveryService.getDeliveryById(facilityId, repackDoc!.id);
     const listForGrn = await deliveryService.listDeliveriesForGrn(facilityId, grnId);
