@@ -3,11 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-test('EX-08 permits only the two-field GRN model transition before expiry', () => {
-  const file = 'packages/backend/src/database/models/grn.model.ts';
+function checkTransition(file, base, expected) {
   const locked = 'packages/backend/src/modules/delivery/handlers/create-delivery.handler.ts';
-  const base = 'e2db7499a0a286b4546b75eb4b8ffc573ac14cd1';
-  const expected = '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d';
   const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
   const module = { exports: {} };
   let now = Date.parse('2026-12-14T00:00:00Z');
@@ -51,4 +48,14 @@ test('EX-08 permits only the two-field GRN model transition before expiry', () =
   mode = '100644';
   now = Date.parse('2026-12-22T00:00:00Z');
   assert.deepEqual(module.exports.lockedOutwardFiles([file], revisions), [file]);
+}
+
+test('EX-08 permits only the two-field GRN model transition before expiry', () => {
+  checkTransition('packages/backend/src/database/models/grn.model.ts',
+    'e2db7499a0a286b4546b75eb4b8ffc573ac14cd1', '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d');
+});
+
+test('EX-09 permits only the reviewed Hybrid calculation before expiry', () => {
+  checkTransition('packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts',
+    '0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '7817ab1a275e3d86d36b24bb854cfb14ec65a171');
 });
