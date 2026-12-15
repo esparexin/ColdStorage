@@ -91,11 +91,16 @@ const approvedTransitions = new Map([
     ['e988fd040ca2d87c4958104ff083e76a5b9d9995', '9210f0a3552026e2c432ce2d4bdbe25213d4ae80']],
   ['packages/frontend/src/app/deliveries/components/__tests__/DeliveryStandardSbFields.unclassified.test.ts',
     ['7ec73994c67c2838e968192d2595d5705a4933a9', '8287c30f02e8225de157f26eefe952b9413f5125']],
+  ['packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.module.css', // EX-12
+    ['6dba5275a1310202d765afdadc2725583eb1f413', 'f37f854ccde918891a0067ff208a106a256adaa7']],
 ]);
 
 function isApprovedTransition(file, revisions) {
   const pair = approvedTransitions.get(file);
   if (!pair || !revisions?.base || Date.now() >= Date.parse('2026-12-22T00:00:00Z')) return false;
+  // Main still uses the four-column layout until the EX-11 consumer changes.
+  if (file === 'packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.module.css' &&
+      !isApprovedTransition('packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx', revisions)) return false;
   const [before, after] = pair;
 
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
