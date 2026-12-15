@@ -118,7 +118,6 @@ export async function computeMergeSourceEffectiveRent(params: {
         quantity: isHybrid ? (params.sourceQuantity ?? sourceGrn.bags) : undefined,
         deliveryDate: movementDate, session, excludePeriodKeys: excludedKeys,
         bagCategory: params.sourceBagCategory, bagPrice: params.sourceBagPrice,
-        seasonalBagPrice: params.sourceSeasonalBagPrice, monthlyBagPrice: params.sourceMonthlyBagPrice,
         hamaliShare: params.sourceHamaliShare ?? 0,
       });
 

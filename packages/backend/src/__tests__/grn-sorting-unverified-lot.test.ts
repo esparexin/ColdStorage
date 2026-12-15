@@ -130,7 +130,7 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     expect(history?.netDeliveredBags).toBe(0);
   });
 
-  it('allows unverified S/B lot to confirm as Hybrid with rates without crashing GrnModel validation', async () => {
+  it('allows unverified S/B lot to confirm as Hybrid without storing submitted prices', async () => {
     const grnId = await createUnverifiedGrn('GRN-26-27-0202H');
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
@@ -148,8 +148,8 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     expect(updated?.bagType).toBe('Hybrid');
     expect(updated?.smallBags).toBe(0);
     expect(updated?.bigBags).toBe(0);
-    expect(updated?.smallBagPrice).toBe(48);
-    expect(updated?.bigBagPrice).toBe(8);
+    expect(updated?.smallBagPrice).toBeNull();
+    expect(updated?.bigBagPrice).toBeNull();
     expect(updated?.isCompositionVerified).toBe(true);
     expect(updated?.isSorted).toBe(true);
   });
@@ -186,24 +186,24 @@ describe('GRN Sorting - Unverified Lot Manual Confirmation', () => {
     expect(await DeliveryChallanModel.countDocuments({ grnId, id: /^del-rpk-(?!old-)/ })).toBe(0);
   });
 
-  it('rejects Hybrid confirmation/repack without rates, resolves CommodityRate fallback, and ignores stale Hamali controls (#338)', async () => {
+  it('rejects Hybrid repacking without final price even with CommodityRates, and ignores stale Hamali controls (#338)', async () => {
     const grn1 = await createUnverifiedGrn('GRN-26-27-0204R');
     const missingSort = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/sort`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ grnId: grn1, confirmedBagType: 'Hybrid', confirmedBags: 100 });
-    expect(missingSort.status).toBe(400);
+    expect(missingSort.status).toBe(200);
 
     await seedControllerRates(commodityId, { small: 125, big: 205 }, { small: 30, big: 40 });
     await GrnModel.updateOne({ id: grn1 }, { $set: { smallBagPrice: 125, bigBagPrice: 205 } }).exec();
-    const resolvedSort = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId: grn1, confirmedBagType: 'Hybrid', confirmedBags: 100 });
-    expect(resolvedSort.status).toBe(200);
+    const missingPrice = await request(app)
+      .post("/api/facilities/" + facilityId + "/internal-movements/repack")
+      .set('Authorization', "Bearer " + adminToken)
+      .send({ grnId: grn1, destinationChamber: 'CH-01', resultingBagType: 'Hybrid', repackedQuantity: 90, remarks: 'Missing price' });
+    expect(missingPrice.status).toBe(400);
     const hybDoc = await GrnModel.findOne({ id: grn1 }).lean().exec();
     expect(hybDoc?.smallBagPrice).toBe(125);
-    expect(hybDoc?.bigBagPrice).toBe(30); // Monthly controller rate resolved, stale S/B 205 cleared
+    expect(hybDoc?.bigBagPrice).toBe(205);
 
     const grn2 = await createUnverifiedGrn('GRN-26-27-0205H');
     await request(app)

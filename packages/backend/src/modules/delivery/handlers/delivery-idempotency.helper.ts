@@ -13,8 +13,6 @@ export function fingerprintDeliveryInput(input: CreateDeliveryDTO): string {
     bigBags: input.bigBags ?? 0,
     bagCategory: input.bagCategory ?? null,
     bagPrice: input.bagPrice ?? null,
-    seasonalBagPrice: input.seasonalBagPrice ?? null,
-    monthlyBagPrice: input.monthlyBagPrice ?? null,
     vehicleNumber: input.vehicleNumber ?? null,
     driverName: input.driverName ?? null,
   });

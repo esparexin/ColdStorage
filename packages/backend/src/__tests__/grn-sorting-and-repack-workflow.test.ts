@@ -224,7 +224,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
 
     const repackRes = await request(app).post(`/api/facilities/${facilityId}/internal-movements/repack`).set('Authorization', `Bearer ${adminToken}`).send({
       grnId, resultingBagType: 'Hybrid', destinationChamber: 'CH-05', repackedQuantity: 90,
-      repackSeasonalBagPrice: 35, repackMonthlyBagPrice: 6, remarks: 'Sorted damaged bags and rebagged into 90 Hybrid bags',
+      repackBagPrice: 35, remarks: 'Sorted damaged bags and rebagged into 90 Hybrid bags',
     });
 
     expect(repackRes.status, JSON.stringify(repackRes.body)).toBe(200);
@@ -237,7 +237,8 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(updated?.bags).toBe(90);
     expect(updated?.smallBags).toBe(0);
     expect(updated?.bigBags).toBe(0);
-    expect(updated?.smallBagPrice).toBe(35);
-    expect(updated?.bigBagPrice).toBe(6);
+    expect(updated?.bagPrice).toBe(35);
+    expect(updated?.smallBagPrice).toBeNull();
+    expect(updated?.bigBagPrice).toBeNull();
   });
 });

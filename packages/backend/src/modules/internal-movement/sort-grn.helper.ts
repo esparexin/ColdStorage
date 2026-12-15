@@ -45,6 +45,7 @@ export async function settleSortHistoricalDue(params: {
   session: mongoose.ClientSession;
 }): Promise<SortHistoricalDueResult> {
   const { facilityId, grn, balTotal, balSmall, balBig, input, userId, session } = params;
+  if (input.confirmedBagType === 'Hybrid') return { billedAmount: 0 };
   const now = new Date();
 
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);
@@ -56,9 +57,8 @@ export async function settleSortHistoricalDue(params: {
     grn.hamaliAmount = hamaliShare;
   }
 
-  const isHybrid = input.confirmedBagType === 'Hybrid';
-  const confSmall = isHybrid ? balTotal : (input.confirmedSmallBags ?? grn.smallBags ?? balSmall);
-  const confBig = isHybrid ? 0 : (input.confirmedBigBags ?? grn.bigBags ?? balBig);
+  const confSmall = input.confirmedSmallBags ?? grn.smallBags ?? balSmall;
+  const confBig = input.confirmedBigBags ?? grn.bigBags ?? balBig;
 
   await finalizeCompletedExtensions({
     facilityId,
@@ -72,18 +72,15 @@ export async function settleSortHistoricalDue(params: {
       bags: grn.bags,
       rentAmount: grn.rentAmount,
       rentMonths: grn.rentMonths,
-      bagPrice: input.bagPrice ?? grn.bagPrice,
-      smallBagPrice: input.seasonalBagPrice ?? grn.smallBagPrice,
-      bigBagPrice: input.monthlyBagPrice ?? grn.bigBagPrice,
+      bagPrice: grn.bagPrice,
+      smallBagPrice: grn.smallBagPrice,
+      bigBagPrice: grn.bigBagPrice,
     },
     confSmall,
     confBig,
     totalBags: balTotal,
-    isHybrid,
+    isHybrid: false,
     effectiveBagType: input.confirmedBagType,
-    hybridSeasonalOverride: input.seasonalBagPrice,
-    hybridMonthlyOverride: input.monthlyBagPrice,
-    hybridFlatOverride: input.bagPrice,
     movementDate: now,
     billedKeys: toExcludedPeriodKeys(existingExtensions),
     existing: existingExtensions.map((e) => ({ seasonYear: e.seasonYear, period: e.period })),
@@ -119,17 +116,12 @@ export async function settleSortHistoricalDue(params: {
         : await computeMovementHistoricalNetRent({
             grn: {
               id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType,
-              commodityId: grn.commodityId, bagType: isHybrid ? 'Hybrid' : grn.bagType,
+              commodityId: grn.commodityId, bagType: grn.bagType,
               smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
               bagPrice: grn.bagPrice, hamaliRate: grn.hamaliRate,
             },
-            bagType: isHybrid ? 'Hybrid' : grn.bagType,
-            bagCategory: isHybrid ? 'Hybrid' : undefined,
-            bagPrice: isHybrid ? (input.bagPrice ?? grn.bagPrice) : undefined,
-            seasonalBagPrice: isHybrid ? (input.seasonalBagPrice ?? grn.smallBagPrice) : undefined,
-            monthlyBagPrice: isHybrid ? (input.monthlyBagPrice ?? grn.bigBagPrice) : undefined,
+            bagType: grn.bagType,
             withdrawal: { smallBags: confSmall, bigBags: confBig },
-            quantity: isHybrid ? balTotal : undefined,
             deliveryDate: now,
             session,
             excludePeriodKeys: sortingExcludedKeys,

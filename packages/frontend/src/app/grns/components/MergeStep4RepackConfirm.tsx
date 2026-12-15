@@ -22,8 +22,7 @@ interface MergeStep4RepackConfirmProps {
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
   repackBig: number | ''; onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
-  repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
-  repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
+  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   totalConsolidatedBags?: number;
   actualRepackedBags: number;
@@ -40,8 +39,8 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
     partyMark, onPartyMarkChange, storageMark,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
-    repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
-    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
+    repackQuantity, onRepackQuantityChange, repackBagPrice, onRepackBagPriceChange,
+
     totalSourceBags, referenceWeight, onReferenceWeightChange,
     actualRepackedBags, movementDate, onMovementDateChange, targetGrn,
     reason, onReasonChange, remarks, onRemarksChange, selectedSourcesCount,
@@ -77,10 +76,8 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           onRepackBigChange={onRepackBigChange}
           repackQuantity={repackQuantity}
           onRepackQuantityChange={onRepackQuantityChange}
-          repackSeasonalBagPrice={repackSeasonalBagPrice}
-          onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
-          repackMonthlyBagPrice={repackMonthlyBagPrice}
-          onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+          repackBagPrice={repackBagPrice}
+          onRepackBagPriceChange={onRepackBagPriceChange}
           totalSourceBags={totalSourceBags}
           totalConsolidatedBags={totalConsolidatedBags}
           referenceWeight={referenceWeight}

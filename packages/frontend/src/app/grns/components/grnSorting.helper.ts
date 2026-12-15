@@ -1,16 +1,11 @@
 import {
   calculateRepackHamaliSummary,
-  deriveHybridRateVisibility,
-  HYBRID_RATE_REQUIRED_MESSAGE,
-  isHybridBagCategory,
   toOperationalBagType,
   validateRepackingInputs,
   type BagType,
-  type Commodity,
   type Grn,
   type OperationalBagType,
 } from '@cold-storage/contracts';
-import { resolveInitialHybridTransferRates } from './transferRentRates.helper';
 
 export interface SortConfirmationFields {
   confirmedBagType: OperationalBagType;
@@ -25,12 +20,6 @@ export interface SortConfirmationFields {
   paymentNotes?: string;
 }
 
-export interface SortHybridRateContext {
-  rentType?: Grn['rentType'];
-  inwardDate?: Date | string;
-  requireHybridRates?: boolean;
-}
-
 export { clampBagAllocation, clampBagAllocation as clampSortBagAllocation } from '@cold-storage/contracts';
 
 export function validateSortConfirmation(
@@ -38,7 +27,6 @@ export function validateSortConfirmation(
   existingBagType: BagType,
   availableBags: number,
   isCompositionVerified?: boolean,
-  rateContext?: SortHybridRateContext,
 ): string | null {
   if (!fields.confirmedBagType) {
     return 'Please confirm the bag type.';
@@ -62,16 +50,6 @@ export function validateSortConfirmation(
     if (!Number.isInteger(tot) || tot <= 0) return 'Confirmed bags must be a positive whole number.';
     if (tot !== availableBags) return `Confirmed bags (${tot}) must match available stock (${availableBags}).`;
   }
-  if (isHybrid && rateContext?.requireHybridRates) {
-    const rateErr = validateApplicableHybridRates({
-      rentType: rateContext.rentType ?? 'Seasonal',
-      inwardDate: rateContext.inwardDate,
-      seasonalRate: fields.seasonalBagPrice,
-      monthlyRate: fields.monthlyBagPrice,
-      bagPrice: fields.bagPrice,
-    });
-    if (rateErr) return rateErr;
-  }
   if (fields.totalBagsWeight !== undefined && fields.totalBagsWeight !== null) {
     if (isNaN(fields.totalBagsWeight) || fields.totalBagsWeight <= 0) {
       return 'Total weight must be a positive number if provided.';
@@ -87,8 +65,6 @@ export interface RepackFields {
   repackedBigBags?: number | null;
   repackedQuantity?: number | null;
   repackBagPrice?: number | null;
-  repackSeasonalBagPrice?: number | null;
-  repackMonthlyBagPrice?: number | null;
   rentType?: Grn['rentType'];
   inwardDate?: Date | string;
   requireHybridRates?: boolean;
@@ -108,24 +84,12 @@ export function validateRepackOperation(
     smallBags: fields.repackedSmallBags ?? null,
     bigBags: fields.repackedBigBags ?? null,
     quantity: fields.repackedQuantity ?? null,
-    bagPrice: fields.repackBagPrice ?? fields.repackSeasonalBagPrice ?? fields.repackMonthlyBagPrice ?? null,
-    seasonalBagPrice: fields.repackSeasonalBagPrice ?? null,
-    monthlyBagPrice: fields.repackMonthlyBagPrice ?? null,
+    bagPrice: fields.repackBagPrice,
     destinationChamber: fields.destinationChamber ?? null,
     requireChamberWhenRepacking: true,
     requireHybridRates: fields.requireHybridRates ?? false,
   });
   if (repackError) return repackError;
-  if (fields.resultingBagType === 'Hybrid' && fields.requireHybridRates) {
-    const rateErr = validateApplicableHybridRates({
-      rentType: fields.rentType ?? 'Seasonal',
-      inwardDate: fields.inwardDate,
-      seasonalRate: fields.repackSeasonalBagPrice,
-      monthlyRate: fields.repackMonthlyBagPrice,
-      bagPrice: fields.repackBagPrice,
-    });
-    if (rateErr) return rateErr;
-  }
   if (!fields.remarks || fields.remarks.trim().length < 3) {
     return 'Remarks (minimum 3 characters) are required for the repacking audit record.';
   }
@@ -177,27 +141,4 @@ export function computeRepackCharges(
     sortingLaborCharge: summary.hamaliCharge,
     totalServiceCharge: summary.hamaliCharge,
   };
-}
-
-/** Pre-fills Hybrid rates strictly from historical Hybrid GRN fields or active CommodityRates. */
-export function resolveSortingHybridPrefill(grn: Grn, commodity?: Commodity | null) {
-  const wasHybrid = isHybridBagCategory(grn.bagType);
-  return resolveInitialHybridTransferRates(
-    {
-      bagType: 'Hybrid', rentType: grn.rentType, bagPrice: wasHybrid ? grn.bagPrice : null,
-      smallBagPrice: wasHybrid ? grn.smallBagPrice : null, bigBagPrice: wasHybrid ? grn.bigBagPrice : null,
-    },
-    commodity,
-  );
-}
-
-/** Checks that visible period-specific Hybrid rates are positive. */
-export function validateApplicableHybridRates(params: {
-  rentType: Grn['rentType']; inwardDate?: Date | string; seasonalRate?: number | null; monthlyRate?: number | null; bagPrice?: number | null;
-}): string | null {
-  const vis = deriveHybridRateVisibility({ rentType: params.rentType, inwardDate: params.inwardDate ?? new Date(), deliveryDate: new Date() });
-  const effS = (params.seasonalRate && params.seasonalRate > 0 ? params.seasonalRate : null) ?? (params.bagPrice && params.bagPrice > 0 ? params.bagPrice : null);
-  const effM = (params.monthlyRate && params.monthlyRate > 0 ? params.monthlyRate : null) ?? (params.bagPrice && params.bagPrice > 0 ? params.bagPrice : null);
-  if ((vis.showSeasonalRate && !effS) || (vis.showMonthlyRate && !effM)) return HYBRID_RATE_REQUIRED_MESSAGE;
-  return !vis.showSeasonalRate && !vis.showMonthlyRate && !effS && !effM ? HYBRID_RATE_REQUIRED_MESSAGE : null;
 }

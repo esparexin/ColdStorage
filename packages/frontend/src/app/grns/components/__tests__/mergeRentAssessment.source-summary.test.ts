@@ -4,7 +4,7 @@ import { computeTransferRentAssessment } from '../transferRentAssessment.helper'
 import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 
 describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
-  it('uses storage-only rates throughout a Hybrid merge preview', () => {
+  it('keeps only stored obligations in a Hybrid merge preview', () => {
     const source = makeSourceGrn({
       id: 'grn-source-0008',
       grnNumber: '0008',
@@ -36,9 +36,9 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.totalBags).toBe(100);
     expect(result.bagCountLabel).toBe('100 Bags');
     expect(result.hamaliAmount).toBe(0);
-    expect(result.netStorageRent).toBe(16500);
+    expect(result.netStorageRent).toBe(source.rentAmount);
     expect(result.totalRent).toBe(result.netStorageRent);
-    expect(result.totalAmountToPay).toBe(16500);
+    expect(result.totalAmountToPay).toBe(source.rentAmount);
   });
 
   it('computes S/B source GRN with split counts and formats breakdown label', () => {
@@ -144,7 +144,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     });
 
     expect(result.hamaliAmount).toBe(0);
-    expect(result.totalAmountToPay).toBe(60 * 45);
+    expect(result.totalAmountToPay).toBe(source.rentAmount);
   });
 
   it('keeps active subscription storage rent at ₹0 without charging Hamali for live target GRN', () => {

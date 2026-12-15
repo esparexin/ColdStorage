@@ -40,7 +40,7 @@ export async function computeDualSectionRent(
 
     if (qty > 0) {
       const res = await computeExpectedDeliveryRent({
-        grn,
+        grn, unclassifiedDispatch: isHybrid,
         withdrawal: { smallBags: s, bigBags: b },
         quantity: isHybrid ? qty : undefined,
         deliveryDate,
@@ -48,8 +48,6 @@ export async function computeDualSectionRent(
         bagType: u.bagType,
         bagCategory: isHybrid ? 'Hybrid' : 'S/B',
         bagPrice: u.bagPrice,
-        seasonalBagPrice: u.seasonalBagPrice,
-        monthlyBagPrice: u.monthlyBagPrice,
         excludePeriodKeys,
       });
       hamaliAlreadySettled = res.hamaliAlreadySettled;
@@ -75,8 +73,6 @@ export async function computeDualSectionRent(
         bagType: c.bagType,
         bagCategory: isHybrid ? 'Hybrid' : 'S/B',
         bagPrice: c.bagPrice,
-        seasonalBagPrice: c.seasonalBagPrice,
-        monthlyBagPrice: c.monthlyBagPrice,
         excludePeriodKeys,
       });
       hamaliAlreadySettled = res.hamaliAlreadySettled;

@@ -33,7 +33,7 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
     });
   });
 
-  it('calculates Monthly rent correctly for Hybrid bag type with explicit monthly rate', async () => {
+  it('calculates Monthly rent correctly for Hybrid bag type without repeating the price', async () => {
     const deliveryDate = new Date();
     const inwardDate = new Date(deliveryDate.getFullYear(), deliveryDate.getMonth() - 2, deliveryDate.getDate() - 1);
 
@@ -59,13 +59,13 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
         smallBags: 30,
         bigBags: 20,
         bagCategory: 'Hybrid',
-        monthlyBagPrice: 15,
+        bagPrice: 15,
       },
       USER_ID,
     );
 
-    // 50 bags × ₹15/bag/mo × 3 cycles = ₹2,250
-    expect(del.delivery.rentCharge).toBe(2250);
+    expect(del.delivery.bagPrice).toBe(15);
+    expect(del.delivery.rentCharge).toBe(750);
     expect(del.summary.remainingDeliveryBalance).toBe(50);
   });
 

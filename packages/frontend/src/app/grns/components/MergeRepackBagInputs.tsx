@@ -7,7 +7,6 @@ import lotStyles from './MergeLotCard.module.css';
 
 interface MergeRepackBagInputsProps {
   idPrefix?: string;
-  preserveAgreement?: boolean;
   repackBagType: OperationalBagType;
   onRepackBagTypeChange: (type: OperationalBagType) => void;
   repackSmall: number | '';
@@ -16,10 +15,8 @@ interface MergeRepackBagInputsProps {
   onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | '';
   onRepackQuantityChange: (val: number | '') => void;
-  repackSeasonalBagPrice: number | '';
-  onRepackSeasonalBagPriceChange: (val: number | '') => void;
-  repackMonthlyBagPrice: number | '';
-  onRepackMonthlyBagPriceChange: (val: number | '') => void;
+  repackBagPrice: number | '';
+  onRepackBagPriceChange: (val: number | '') => void;
   targetSmallRate: number;
   targetBigRate: number;
   targetGrnRentType: RentType;
@@ -37,9 +34,9 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
     repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange,
-    repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
-    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
-    targetSmallRate, targetBigRate, targetGrnRentType, submitting,
+    repackBagPrice, onRepackBagPriceChange,
+
+    targetSmallRate, targetBigRate, submitting,
   } = props;
 
   return (
@@ -49,7 +46,7 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
         label="Bag Type"
         value={toOperationalBagType(repackBagType)}
         onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
-        disabled={submitting || props.preserveAgreement}
+        disabled={submitting}
       >
         <option value="S/B">S/B (Small &amp; Big)</option>
         <option value="Hybrid">Hybrid</option>
@@ -67,16 +64,9 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
       ) : (
         <>
           <Input id={`${idPrefix}-hybrid-quantity-step4`} label="Repacked Hybrid Bags *" type="number" min={1} placeholder="e.g. 35" value={repackQuantity} onChange={(e) => onRepackQuantityChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
-          {!props.preserveAgreement && <div className={lotStyles.flexRowGap2}>
-            {targetGrnRentType !== 'Monthly' && (
-              <div className={lotStyles.flex1}>
-                <Input id={`${idPrefix}-seasonal-rate-step4`} label="Seasonal Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackSeasonalBagPrice} onChange={(e) => onRepackSeasonalBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
-              </div>
-            )}
-            <div className={lotStyles.flex1}>
-              <Input id={`${idPrefix}-monthly-rate-step4`} label="Monthly Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackMonthlyBagPrice} onChange={(e) => onRepackMonthlyBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
-            </div>
-          </div>}
+          <Input id={idPrefix + '-hybrid-price'} label="Hybrid Price (₹/bag) *" type="number" min={0.01} step="0.01"
+            value={repackBagPrice} onChange={(e) => onRepackBagPriceChange(parseNumOrEmpty(e.target.value, true))}
+            disabled={submitting} required />
         </>
       )}
     </>

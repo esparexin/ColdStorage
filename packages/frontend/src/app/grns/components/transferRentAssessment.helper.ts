@@ -58,8 +58,6 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
     bigBags,
     quantity: isHybrid ? smallBags : undefined,
     manualBagPrice: typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : undefined,
-    seasonalBagPrice: typeof p.sourceSeasonalBagPrice === 'number' && p.sourceSeasonalBagPrice > 0 ? p.sourceSeasonalBagPrice : undefined,
-    monthlyBagPrice: typeof p.sourceMonthlyBagPrice === 'number' && p.sourceMonthlyBagPrice > 0 ? p.sourceMonthlyBagPrice : undefined,
     inwardDate: currentGrn.date,
     deliveryDate: movementDate,
     smallBagPrice: currentGrn.smallBagPrice ?? resolvedRates.seasonalRates.small,

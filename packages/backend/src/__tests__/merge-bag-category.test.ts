@@ -113,7 +113,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(res.body.movement.bigBagsMoved).toBe(20);
   });
 
-  it('confirms Hybrid with quantity and rate, updating the rent obligation according to outward SSOT', async () => {
+  it('preserves stored rent and ignores a submitted price without repacking', async () => {
     const { target, source } = await seedPair();
     const plain = await postMerge({
       targetGrnId: target, sourceGrnIds: [source], movementDate: new Date(),
@@ -121,7 +121,6 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     });
     expect(plain.status).toBe(200);
 
-    // Seed Feb 2026 source merging into Mar 2026 target so Feb (1 completed period) accrues Hybrid rent while live Season 2026 continues on target
     const { target: target2, source: source2 } = await seedPair({
       targetBagType: 'Hybrid',
       sourceDate: new Date('2026-02-10'),
@@ -135,11 +134,10 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(hybrid.status).toBe(200);
     expect(hybrid.body.movement.smallBagsMoved + hybrid.body.movement.bigBagsMoved).toBe(50);
     expect(hybrid.body.movement.sourceBagCategory).toBe('Hybrid');
-    // Hybrid rate (50 * 99.99 = 4999.50) updates source rent as separate bill; target keeps strictly its own (2000)
     expect(hybrid.body.movement.financialSnapshot.rentAmount).toBe(2000);
     expect(hybrid.body.targetGrn.rentAmount).toBe(2000);
     const closedSource = await GrnModel.findOne({ id: source2 }).lean().exec();
-    expect(closedSource?.rentAmount).toBe(4999.5);
+    expect(closedSource?.rentAmount).toBe(1000);
   });
 
   it('rejects retired Small-only category with guidance toward the split', async () => {
@@ -164,7 +162,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(res.body.movement.sourceBagCategory).toBe('Mixed');
   });
 
-  it('rejects Hybrid quantity mismatch and missing rates', async () => {
+  it('rejects Hybrid quantity mismatch and incompatible bag families', async () => {
     const { target, source } = await seedPair();
     const mismatch = await postMerge({
       targetGrnId: target, sourceGrnIds: [source], movementDate: new Date(),
@@ -179,7 +177,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
       remarks: 'Hybrid missing rate', sourceBagCategory: 'Hybrid', sourceQuantity: 50,
     });
     expect(noRate.status).toBe(400);
-    expect(noRate.body.error).toContain('per-bag rate');
+    expect(noRate.body.error).toContain('Cannot merge Hybrid and S/B');
   });
 
   it('revalidates at execution: post-assessment delivery shrinks the moved total', async () => {
@@ -226,10 +224,9 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
       });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    // 40 bags * 120 = 4800 rent obligation assessed under Hybrid SSOT
-    expect(res.body.grn.rentAmount).toBe(4800);
+    expect(res.body.grn.rentAmount).toBe(1000);
     const updated = await GrnModel.findOne({ id: source }).lean().exec();
-    expect(updated?.rentAmount).toBe(4800);
+    expect(updated?.rentAmount).toBe(1000);
     expect(updated?.customerId).toBe(customerB);
   });
 

@@ -61,7 +61,6 @@ export async function closeSourceGrnOnMerge(
     { id: sourceGrn.id },
     {
       $set: {
-        ...(rentResolution.manual?.completedRentThrough && { completedRentThrough: rentResolution.manual.completedRentThrough }),
         status: 'CLOSED', remarks: updatedSourceRemarks,
         mergedIntoGrnId: targetGrnId, mergedIntoGrnNumber: targetGrnNumber,
         bagType: resolvedBagType,
@@ -127,7 +126,6 @@ export async function validateProspectiveMergeMove(params: {
     sourceBagCategory: input.sourceBagCategory ?? null, sourceQuantity: input.sourceQuantity ?? null,
     sourceBagPrice: input.sourceBagPrice ?? null, sourceSeasonalBagPrice: input.sourceSeasonalBagPrice ?? null,
     sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null, repackBagPrice: input.repackBagPrice ?? null,
-    repackSeasonalBagPrice: input.repackSeasonalBagPrice ?? null, repackMonthlyBagPrice: input.repackMonthlyBagPrice ?? null,
     totalMovedBags: prospectiveBags, defaultSmallMoved: poolDefaultSmall, defaultBigMoved: poolDefaultBig,
     movementDate: moveDate, isRepackSelected: input.isRepackSelected, sourceConfirmations: input.sourceConfirmations,
     targetConfirmation: { smallBags: input.targetSmallBags, bigBags: input.targetBigBags, bagType: input.targetBagType, bagCategory: input.targetBagCategory, quantity: input.targetQuantity, bagPrice: input.targetBagPrice, seasonalBagPrice: input.targetSeasonalBagPrice, monthlyBagPrice: input.targetMonthlyBagPrice, currentBags: targetBal.total, currentSmallBags: targetBal.smallBags, currentBigBags: targetBal.bigBags },

@@ -14,7 +14,6 @@ export * from './financial-year.js';
 export * from './grn-rent.js';
 export * from './grn-correction.js';
 export * from './grn.js';
-export * from './hybrid-subscription.js';
 export * from './grn-acknowledgement.js';
 export * from './inventory.js';
 export * from './delivery.js';

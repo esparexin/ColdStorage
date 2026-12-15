@@ -1,4 +1,4 @@
-import { hasHybridAgreement } from '@cold-storage/contracts';
+import { isHybridBagCategory } from '@cold-storage/contracts';
 import { useState } from 'react';
 import type {
   Grn,
@@ -16,7 +16,7 @@ export function useGrnSortingWorkflow(
   onSuccess: (updatedGrn: Grn) => void,
 ) {
   const [currentGrn, setCurrentGrn] = useState<Grn>(grn);
-  const [activeStep, setActiveStep] = useState<1 | 2>(grn.isSorted || hasHybridAgreement(grn) ? 2 : 1);
+  const [activeStep, setActiveStep] = useState<1 | 2>(grn.isSorted || isHybridBagCategory(grn.bagType) ? 2 : 1);
   const [sortingResult, setSortingResult] = useState<SortGrnResult | null>(
     grn.isSorted ? { grn, billedAmount: 0, isSortingComplete: true } : null,
   );
@@ -25,8 +25,13 @@ export function useGrnSortingWorkflow(
   const [apiError, setApiError] = useState<string | null>(null);
 
   const handleConfirmAndBill = async (input: SortGrnInput) => {
-    setSubmitting(true);
     setApiError(null);
+    if (input.confirmedBagType === 'Hybrid') {
+      setCurrentGrn({ ...currentGrn, bagType: 'Hybrid', totalBagsWeight: input.totalBagsWeight ?? currentGrn.totalBagsWeight });
+      setActiveStep(2);
+      return;
+    }
+    setSubmitting(true);
     try {
       const data = await requestApiJson<SortGrnResult>(
         `/api/facilities/${encodeURIComponent(facilityId)}/internal-movements/sort`,

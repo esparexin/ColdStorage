@@ -85,8 +85,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
         isRepackSelected: true,
         sourceBagCategory: 'Hybrid',
         repackedBagCount: 135,
-        repackSeasonalBagPrice: 120,
-        repackMonthlyBagPrice: 35,
+        repackBagPrice: 120,
         sourceConfirmations: {
           [sourceGrnId]: {
             category: 'S/B',
@@ -99,12 +98,12 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
 
-    // 1. Repack outcome on Target (Balaji): 135 Hybrid @ ₹110 net (120 - 10 immediate hamali), variance 0
+    // 1. Repack outcome on Target (Balaji): 135 Hybrid @ ₹120 (no internal Rent or Hamali), variance 0
     expect(res.body.targetGrn.bagType).toBe('Hybrid');
     expect(res.body.targetGrn.bags).toBe(135);
     expect(res.body.targetGrn.bagPrice).toBe(120);
-    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([120, 35]);
-    expect(res.body.targetGrn.rentAmount).toBe(135 * 110);
+    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([null, null]);
+    expect(res.body.targetGrn.rentAmount).toBe(0);
     expect(res.body.movement.repackVariance).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(135);
     expect(res.body.movement.hamaliCharge).toBe(0);
@@ -186,8 +185,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
         isRepackSelected: true,
         sourceBagCategory: 'Hybrid',
         repackedBagCount: 135,
-        repackSeasonalBagPrice: 120,
-        repackMonthlyBagPrice: 35,
+        repackBagPrice: 120,
       });
 
     expect(res.status).toBe(200);
@@ -195,8 +193,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(targetExtensions).toHaveLength(0);
     expect(res.body.targetGrn.bags).toBe(135);
     expect(res.body.targetGrn.bagPrice).toBe(120);
-    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([120, 35]);
-    expect(res.body.targetGrn.rentAmount).toBe(135 * 110);
+    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([null, null]);
+    expect(res.body.targetGrn.rentAmount).toBe(0);
     expect(res.body.movement.hamaliCharge).toBe(0);
   });
 

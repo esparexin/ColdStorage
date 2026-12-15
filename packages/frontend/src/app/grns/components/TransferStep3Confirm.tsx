@@ -25,8 +25,7 @@ interface TransferStep3ConfirmProps {
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
   repackBig: number | ''; onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
-  repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
-  repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
+  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
   referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   movementDate: string; onMovementDateChange: (val: string) => void;
   assessedRent: number; totalPaid: number; effectiveDue: number; decision: TransferPaymentDecision;
@@ -42,7 +41,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
     sourceBagCategory, destinationChamber, onDestinationChamberChange, partyMark, onPartyMarkChange,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange, repackQuantity, onRepackQuantityChange,
-    repackSeasonalBagPrice, onRepackSeasonalBagPriceChange, repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
+    repackBagPrice, onRepackBagPriceChange,
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
     assessedRent, totalPaid, effectiveDue, decision,
     onDecisionChange, reason, onReasonChange, remarks, onRemarksChange, submitting, onBack,
@@ -69,8 +68,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
         repackMode={repackMode} onRepackModeChange={onRepackModeChange} repackBagType={repackBagType} onRepackBagTypeChange={onRepackBagTypeChange}
         repackSmall={repackSmall} onRepackSmallChange={onRepackSmallChange} repackBig={repackBig} onRepackBigChange={onRepackBigChange}
         repackQuantity={repackQuantity} onRepackQuantityChange={onRepackQuantityChange}
-        repackSeasonalBagPrice={repackSeasonalBagPrice} onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
-        repackMonthlyBagPrice={repackMonthlyBagPrice} onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+        repackBagPrice={repackBagPrice} onRepackBagPriceChange={onRepackBagPriceChange}
         referenceWeight={referenceWeight} onReferenceWeightChange={onReferenceWeightChange}
         movementDate={movementDate} onMovementDateChange={onMovementDateChange}
         targetSmallRate={effectiveRates.small} targetBigRate={effectiveRates.big}

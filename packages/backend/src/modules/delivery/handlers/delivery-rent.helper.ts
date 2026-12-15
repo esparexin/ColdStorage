@@ -29,12 +29,11 @@ export interface ComputeDeliveryRentParams {
   };
   withdrawal: BagComposition;
   quantity?: number | null;
+  unclassifiedDispatch?: boolean;
   deliveryDate: Date;
   session: mongoose.ClientSession;
   bagType?: string | null; bagCategory?: string | null;
   bagPrice?: number | null;
-  seasonalBagPrice?: number | null;
-  monthlyBagPrice?: number | null;
   /** Elapsed-period keys already billed via finalized extensions; skipped to prevent double-count. */
   excludePeriodKeys?: string[] | null;
   isRatesInclusiveOfHamali?: boolean;
@@ -44,7 +43,7 @@ export interface ComputeDeliveryRentParams {
  * Calculates the expected rent charge for outward delivery.
  * For Seasonal rent, computes multi-period elapsed seasons and extensions:
  * - March-December: Full season rate
- * - January & February: Monthly rate from Commodity Rate Table (or manual monthlyBagPrice for Hybrid)
+ * - January & February: Monthly rate from Commodity Rate Table
  * - March 1 renewals: Full renewal rate (Option A Standard Seasonal Rule)
  *
  * Rate hierarchy (D2): GRN agreed rates win outright; else the active
@@ -78,8 +77,7 @@ export async function computeExpectedDeliveryRent(
   if (isHybrid) {
     const hybrid = await computeHybridDeliveryRent({
       grn, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, outwardState: lifecycleCtx.outwardState,
-      bagCategory: params.bagCategory, bagPrice: params.bagPrice, seasonalBagPrice: params.seasonalBagPrice,
-      monthlyBagPrice: params.monthlyBagPrice, excludePeriodKeys: params.excludePeriodKeys, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session,
+      bagPrice: params.bagPrice, unclassifiedDispatch: params.unclassifiedDispatch, session,
     });
     return { ...hybrid, hamaliAlreadySettled };
   }

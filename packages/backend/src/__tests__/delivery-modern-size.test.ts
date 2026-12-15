@@ -183,7 +183,7 @@ describe('Hybrid Bag Outward Delivery Flow', () => {
     expect(balance.total).toBe(50);
   });
 
-  it('correctly calculates and persists Hybrid outward delivery with separate seasonal and monthly rates', async () => {
+  it('correctly calculates and persists Hybrid outward delivery with one price across years', async () => {
     // Multi-year seasonal storage (2024-07-10 to 2026-10-15)
     // 3 seasons (2024, 2025, 2026) + 4 monthly extensions (Jan 2025, Feb 2025, Jan 2026, Feb 2026)
     const { grn } = await grnService.createGrn(
@@ -213,26 +213,23 @@ describe('Hybrid Bag Outward Delivery Flow', () => {
         date: new Date('2026-10-10'),
         quantity: 20,
         bagCategory: 'Hybrid',
-        seasonalBagPrice: 100,
-        monthlyBagPrice: 10,
+        bagPrice: 100,
       },
       USER_ID,
     );
 
-    // 20 bags:
-    // 3 seasons × (20 bags × ₹100) = ₹6,000
-    // 4 extensions × (20 bags × ₹10) = ₹800
-    // Total = ₹6,800
-    expect(result.delivery.rentCharge).toBe(6800);
+    expect(result.delivery.rentCharge).toBe(2000);
     expect(result.delivery.bagCategory).toBe('Hybrid');
-    expect(result.delivery.seasonalBagPrice).toBe(100);
-    expect(result.delivery.monthlyBagPrice).toBe(10);
+    expect(result.delivery.bagPrice).toBe(100);
+    expect(result.delivery.seasonalBagPrice ?? null).toBeNull();
+    expect(result.delivery.monthlyBagPrice ?? null).toBeNull();
     expect(result.delivery.totalBags).toBe(20);
 
     const challanDoc = await DeliveryChallanModel.findOne({ id: result.delivery.id }).lean();
     expect(challanDoc?.bagCategory).toBe('Hybrid');
-    expect(challanDoc?.seasonalBagPrice).toBe(100);
-    expect(challanDoc?.monthlyBagPrice).toBe(10);
+    expect(challanDoc?.bagPrice).toBe(100);
+    expect(challanDoc?.seasonalBagPrice ?? null).toBeNull();
+    expect(challanDoc?.monthlyBagPrice ?? null).toBeNull();
   });
 });
 

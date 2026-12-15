@@ -25,8 +25,6 @@ export interface ResolveMergeTargetRentAmountParams {
   fallbackRates?: { smallRate: number; bigRate: number } | null;
   finalCarriedRent: number;
   repackBagPrice?: number | null;
-  repackSeasonalBagPrice?: number | null;
-  repackMonthlyBagPrice?: number | null;
   hamaliRate?: number | null;
   hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
   priorActiveDeliveredRent?: number | null;
@@ -35,7 +33,7 @@ export interface ResolveMergeTargetRentAmountParams {
 export function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): number {
   const {
     isRepackSelected, actualMovedBags, resultingBagType, newSmall, newBig, targetGrn,
-    effectiveTargetRentType, fallbackRates, finalCarriedRent, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+    effectiveTargetRentType, fallbackRates, finalCarriedRent, repackBagPrice,
     hamaliRate, hamaliGenerationMode, priorActiveDeliveredRent,
   } = params;
   if (!isRepackSelected) {
@@ -53,8 +51,6 @@ export function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmoun
     bigBagPrice: targetGrn.bigBagPrice,
     fallbackRates,
     repackBagPrice,
-    repackSeasonalBagPrice,
-    repackMonthlyBagPrice,
     hamaliRate,
     hamaliGenerationMode,
     priorActiveDeliveredRent,

@@ -38,8 +38,8 @@ describe('buildDeliveryPayload', () => {
     expect(payload.smallBags).toBe(20);
     expect(payload.bigBags).toBe(30);
     expect(payload.quantity).toBe(50);
-    expect(payload.seasonalBagPrice).toBeUndefined();
-    expect(payload.monthlyBagPrice).toBeUndefined();
+    expect(payload).not.toHaveProperty('seasonalBagPrice');
+    expect(payload).not.toHaveProperty('monthlyBagPrice');
   });
 
   it('builds Hybrid payload with bagType Hybrid, quantity, and rates', () => {
@@ -49,8 +49,7 @@ describe('buildDeliveryPayload', () => {
       quantity: 50,
       smallBags: 0,
       bigBags: 0,
-      seasonalBagPrice: 12.5,
-      monthlyBagPrice: 2.5,
+      bagPrice: 12.5,
     });
 
     expect(payload.bagType).toBe('Hybrid');
@@ -58,8 +57,9 @@ describe('buildDeliveryPayload', () => {
     expect(payload.quantity).toBe(50);
     expect(payload.smallBags).toBe(0);
     expect(payload.bigBags).toBe(0);
-    expect(payload.seasonalBagPrice).toBe(12.5);
-    expect(payload.monthlyBagPrice).toBe(2.5);
+    expect(payload.bagPrice).toBe(12.5);
+    expect(payload).not.toHaveProperty('seasonalBagPrice');
+    expect(payload).not.toHaveProperty('monthlyBagPrice');
   });
 
   it('normalizes vehicle registration in payload', () => {

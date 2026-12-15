@@ -141,24 +141,16 @@ describe('deliveries extracted helpers characterization parity', () => {
       bigBags: 0,
       bagType: 'Hybrid',
       bagCategory: 'Hybrid',
-      monthlyBagPrice: 20,
+      bagPrice: 20,
       seasonalRates: { small: 0, big: 0 },
       monthlyRates: { small: 20, big: 20 },
       rentMonths: 2,
-      totalRent: 400,
+      totalRent: 200,
     });
-    expect(monthlyHybrid.rows).toHaveLength(2);
-    expect(monthlyHybrid.rows[0]).toMatchObject({
-      title: 'Mar 2026',
-      periodMeta: '',
-      amount: 200,
-    });
+    expect(monthlyHybrid.rows).toHaveLength(1);
+    expect(monthlyHybrid.rows[0]).toMatchObject({ title: 'Hybrid', periodMeta: '', amount: 200 });
     expect(monthlyHybrid.rows[0].details).toContain('20');
-    expect(monthlyHybrid.rows[1]).toMatchObject({
-      title: 'Apr 2026',
-      periodMeta: '',
-      amount: 200,
-    });
+    expect(monthlyHybrid.totalAmount).toBe(200);
   });
 
   it('derives form validity, validates errors, and builds Hybrid submit payloads consistently', () => {
@@ -171,9 +163,7 @@ describe('deliveries extracted helpers characterization parity', () => {
       grnSummary: summary,
       createDate: '2026-06-15',
       bagCategory: 'Hybrid',
-      manualBagPrice: '',
-      seasonalBagPrice: 110,
-      monthlyBagPrice: 25,
+      manualBagPrice: 110,
       withdrawal,
       createVehicleNumber: 'UP32AA1111',
       createGpNumber: 'GP-0010',
@@ -195,9 +185,7 @@ describe('deliveries extracted helpers characterization parity', () => {
       createGrnId: grn.id,
       createDate: '2026-06-15',
       derived,
-      manualBagPrice: '',
-      seasonalBagPrice: 110,
-      monthlyBagPrice: 25,
+      manualBagPrice: 110,
       createVehicleNumber: 'UP32AA1111',
       createGpNumber: 'GP-0010',
       createDriverName: 'Ramesh',
@@ -209,9 +197,7 @@ describe('deliveries extracted helpers characterization parity', () => {
       createDate: '2026-06-15',
       bagCategory: 'Hybrid',
       derived,
-      manualBagPrice: '',
-      seasonalBagPrice: 110,
-      monthlyBagPrice: 25,
+      manualBagPrice: 110,
       createVehicleNumber: 'UP32AA1111',
       createDriverName: 'Ramesh',
       createWeight: '',
@@ -224,7 +210,7 @@ describe('deliveries extracted helpers characterization parity', () => {
       quantity: 10,
       smallBags: 0,
       bigBags: 0,
-      seasonalBagPrice: 110,
+      bagPrice: 110,
     });
   });
 });

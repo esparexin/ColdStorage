@@ -51,7 +51,7 @@ describe('Contracts: BagType Hybrid SSOT Integration', () => {
       bagPrice: 10,
       rentMonths: 3,
     });
-    expect(monthlyRent).toBe(1500);
+    expect(monthlyRent).toBe(500);
   });
 
   it('preserves Hybrid when merging two Hybrid lots, transitions to S+B when mixed with S or B', () => {

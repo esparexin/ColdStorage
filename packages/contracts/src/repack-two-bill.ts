@@ -90,8 +90,6 @@ export interface ComputeRepackedProspectiveRentInput {
   bigBagPrice?: number | null;
   fallbackRates?: { smallRate: number; bigRate: number } | null;
   repackBagPrice?: number | null;
-  repackSeasonalBagPrice?: number | null;
-  repackMonthlyBagPrice?: number | null;
   hamaliRate?: number | null;
   hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
   priorActiveDeliveredRent?: number | null;
@@ -116,9 +114,6 @@ export function computeRepackedProspectiveRent(
     smallBagPrice,
     bigBagPrice,
     fallbackRates,
-    repackBagPrice,
-    repackSeasonalBagPrice,
-    repackMonthlyBagPrice,
     hamaliRate,
     priorActiveDeliveredRent = 0,
   } = params;
@@ -126,10 +121,8 @@ export function computeRepackedProspectiveRent(
   if (newTotalBags <= 0) return Number(Math.max(0, Number(priorActiveDeliveredRent ?? 0)).toFixed(2));
 
   const isHybrid = resultingBagType === 'Hybrid' || isHybridBagCategory(resultingBagType);
-  const hybridRate = rentType === 'Monthly'
-    ? (repackMonthlyBagPrice ?? repackBagPrice ?? repackSeasonalBagPrice ?? bagPrice)
-    : (repackSeasonalBagPrice ?? repackBagPrice ?? repackMonthlyBagPrice ?? bagPrice);
-  const fallbackHybridRate = hybridRate ?? null;
+  // A Hybrid price becomes payable on release, never as prospective subscription rent.
+  if (isHybrid) return Number(Math.max(0, priorActiveDeliveredRent ?? 0).toFixed(2));
 
   const resolvedSmall = smallBagPrice ?? fallbackRates?.smallRate ?? null;
   const resolvedBig = bigBagPrice ?? fallbackRates?.bigRate ?? null;
@@ -156,7 +149,7 @@ export function computeRepackedProspectiveRent(
 
   const deductPerBagForSeasonal = rentType !== 'Monthly' && typeof hamaliRate === 'number' && hamaliRate > 0;
   const deductOneTimeMonthly = rentType === 'Monthly' && typeof hamaliRate === 'number' && hamaliRate > 0;
-  const configuredFlat = isHybrid ? fallbackHybridRate : bagPrice;
+  const configuredFlat = bagPrice;
   const effFlat = configuredFlat == null
     ? derivedBagPrice ?? undefined
     : deductPerBagForSeasonal ? deriveNetStorageRate(configuredFlat, hamaliRate) : configuredFlat;

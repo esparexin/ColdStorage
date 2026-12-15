@@ -82,13 +82,7 @@ export function IssueDeliveryFormFields({
               monthlyRates={form.monthlyCommodityRates}
               bagCategory={form.bagCategory}
               manualBagPrice={form.manualBagPrice}
-              onManualBagPriceChange={form.setManualBagPrice}
-              seasonalBagPrice={form.seasonalBagPrice}
-              monthlyBagPrice={form.monthlyBagPrice}
-              onSeasonalBagPriceChange={form.setSeasonalBagPrice}
-              onMonthlyBagPriceChange={form.setMonthlyBagPrice}
-              showSeasonalRate={form.rateVisibility.showSeasonalRate}
-              showMonthlyRate={form.rateVisibility.showMonthlyRate}
+              onManualBagPriceChange={form.priceFromStock ? undefined : form.setManualBagPrice}
               outwardRent={form.outwardRent}
               withdrawal={form.withdrawal}
               onQuantityChange={form.setWithdrawalQuantity}

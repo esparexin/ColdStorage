@@ -12,25 +12,18 @@ import { resolveTransferRates } from './transferRentRates.helper';
 
 // Feed storage rates to the unchanged breakdown. No handling amount or deduction belongs in Merge.
 function storagePreview(
-  grn: Grn, confirmation: BagConfirmationValue | undefined, commodity: Commodity | undefined,
+  grn: Grn, commodity: Commodity | undefined,
   calc: ReturnType<typeof calculateMergeSourceRentSummary>, movementDate: string,
 ) {
   const { seasonalRates, monthlyRates } = resolveTransferRates(grn, commodity);
   const net = (price: number) => deriveNetStorageRate(price, calc.hamaliRate);
   const rates = (pair: typeof seasonalRates) => ({ small: net(pair.small), big: net(pair.big) });
-  const manual = confirmation?.bagPrice || grn.bagPrice;
-  const hybridRate = (price?: number | '') => {
-    const agreed = price || manual;
-    return calc.isHybrid && agreed ? net(agreed) : undefined;
-  };
   return {
     storageOnly: true, hideHeader: true, rentType: grn.rentType,
     inwardDate: grn.date, deliveryDate: movementDate, grnNumber: grn.grnNumber,
     smallBags: calc.smallBags, bigBags: calc.bigBags,
     bagType: calc.isHybrid ? 'Hybrid' as const : 'S/B' as const,
     seasonalRates: rates(seasonalRates), monthlyRates: rates(monthlyRates),
-    seasonalBagPrice: hybridRate(confirmation?.seasonalBagPrice),
-    monthlyBagPrice: hybridRate(confirmation?.monthlyBagPrice),
     totalRent: calc.netStorageRent, excludePeriodKeys: calc.excludePeriodKeys,
     livePeriodLabel: deriveLivePeriodLabel(movementDate, calc.excludePeriodKeys),
   };
@@ -53,7 +46,7 @@ export function deriveStep3TargetContext(params: {
     source: targetGrn, confirmation: targetConfirmation, movementDate, commodityHamaliRate,
     summary: targetSummary, commodity: targetCommodity, isTargetGrn: true,
   });
-  const preview = storagePreview(targetGrn, targetConfirmation, targetCommodity, targetCalc, movementDate);
+  const preview = storagePreview(targetGrn, targetCommodity, targetCalc, movementDate);
   return { targetSeason, targetSummary, preview, targetCalc };
 }
 
@@ -75,6 +68,6 @@ export function deriveStep3SourceContext(params: {
   });
   const paid = summary?.totalPaid ?? 0;
   const isSettled = rentCalc.totalAmountToPay === 0 || (paid >= rentCalc.totalAmountToPay && rentCalc.totalAmountToPay > 0);
-  const preview = storagePreview(source, conf, commodity, rentCalc, movementDate);
+  const preview = storagePreview(source, commodity, rentCalc, movementDate);
   return { preview, rentCalc, isSettled };
 }

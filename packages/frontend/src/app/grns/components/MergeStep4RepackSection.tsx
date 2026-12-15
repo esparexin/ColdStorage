@@ -17,8 +17,7 @@ export interface MergeStep4RepackSectionProps {
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
   repackBig: number | ''; onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
-  repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
-  repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
+  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   actualRepackedBags: number;
   movementDate: string; onMovementDateChange?: (val: string) => void; targetSmallRate: number; targetBigRate: number; submitting: boolean;
@@ -33,8 +32,8 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     destinationChamber, onDestinationChamberChange, partyMark, onPartyMarkChange, storageMark,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
-    repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
-    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
+    repackQuantity, onRepackQuantityChange, repackBagPrice, onRepackBagPriceChange,
+
     referenceWeight, onReferenceWeightChange,
     movementDate, onMovementDateChange, targetSmallRate,
     targetBigRate, submitting, targetGrnRentType, totalConsolidatedBags, targetGrnNumber, hasMixedBagFamilies,
@@ -60,10 +59,8 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         onRepackBigChange={onRepackBigChange}
         repackQuantity={repackQuantity}
         onRepackQuantityChange={onRepackQuantityChange}
-        repackSeasonalBagPrice={repackSeasonalBagPrice}
-        onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
-        repackMonthlyBagPrice={repackMonthlyBagPrice}
-        onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+        repackBagPrice={repackBagPrice}
+        onRepackBagPriceChange={onRepackBagPriceChange}
         targetSmallRate={targetSmallRate}
         targetBigRate={targetBigRate}
         targetGrnRentType={targetGrnRentType}

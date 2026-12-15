@@ -67,9 +67,6 @@ export function GrnSortingStep1Confirm({
             availableBags={form.availableBags} isAlreadyVerified={form.isAlreadyVerified} isHybrid={form.isHybrid}
             confirmedBagType={form.confirmedBagType} onBagTypeChange={form.setConfirmedBagType}
             confirmedSmallBags={form.confirmedSmallBags} confirmedBigBags={form.confirmedBigBags} onBagChange={form.handleBagChange}
-            seasonalBagPrice={form.seasonalBagPrice} onSeasonalBagPriceChange={form.setSeasonalBagPrice}
-            monthlyBagPrice={form.monthlyBagPrice} onMonthlyBagPriceChange={form.setMonthlyBagPrice}
-            showSeasonalRate={form.showSeasonalRate} showMonthlyRate={form.showMonthlyRate}
             totalWeight={form.totalWeight} onTotalWeightChange={form.setTotalWeight}
           />
 
@@ -90,7 +87,6 @@ export function GrnSortingStep1Confirm({
               grn={grn} commodity={commodity} rentSummary={form.rentSummary} confirmedBagType={form.confirmedBagType}
               smallBags={form.isHybrid ? form.availableBags : (form.parsedSmall ?? 0)}
               bigBags={form.isHybrid ? 0 : (form.parsedBig ?? 0)}
-              hybridSeasonalRate={form.parsedSeasonalPrice} hybridMonthlyRate={form.parsedMonthlyPrice}
             />
           )}
 

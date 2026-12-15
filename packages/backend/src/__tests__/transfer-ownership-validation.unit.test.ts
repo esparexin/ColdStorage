@@ -134,7 +134,7 @@ describe('Transfer Ownership Validation (Unit)', () => {
           '1001',
           true,
         ),
-      ).toThrow('Confirmed Hybrid lots require a per-bag rate');
+      ).not.toThrow();
 
       expect(() =>
         validateTransferBagConfirmation(

@@ -14,12 +14,6 @@ interface GrnSortingStep1BagFieldsProps {
   confirmedSmallBags: string;
   confirmedBigBags: string;
   onBagChange: (isSmall: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => void;
-  seasonalBagPrice: string;
-  onSeasonalBagPriceChange: (v: string) => void;
-  monthlyBagPrice: string;
-  onMonthlyBagPriceChange: (v: string) => void;
-  showSeasonalRate?: boolean;
-  showMonthlyRate?: boolean;
   totalWeight: string;
   onTotalWeightChange: (v: string) => void;
 }
@@ -27,8 +21,7 @@ interface GrnSortingStep1BagFieldsProps {
 export function GrnSortingStep1BagFields({
   availableBags, isAlreadyVerified, isHybrid, confirmedBagType, onBagTypeChange,
   confirmedSmallBags, confirmedBigBags, onBagChange,
-  seasonalBagPrice, onSeasonalBagPriceChange, monthlyBagPrice, onMonthlyBagPriceChange,
-  showSeasonalRate = true, showMonthlyRate = true, totalWeight, onTotalWeightChange,
+  totalWeight, onTotalWeightChange,
 }: GrnSortingStep1BagFieldsProps) {
   return (
     <div className={styles.formGrid}>
@@ -51,20 +44,6 @@ export function GrnSortingStep1BagFields({
           <div className={styles.fieldGroup}>
             <Input id="confirmed-hybrid-bags" label="Hybrid Bags *" type="number" value={availableBags} readOnly aria-label="Hybrid Bags (read-only)" title="Confirmed Hybrid quantity matches total available stock" />
           </div>
-          {!isAlreadyVerified && (
-            <>
-              {showSeasonalRate && (
-                <div className={styles.fieldGroup}>
-                  <Input id="confirmed-hybrid-seasonal-rate" label="Seasonal Rate (₹/bag) *" type="number" min={0.5} step="0.5" value={seasonalBagPrice} onChange={(e) => onSeasonalBagPriceChange(e.target.value)} placeholder="From commodity / historical" required />
-                </div>
-              )}
-              {showMonthlyRate && (
-                <div className={styles.fieldGroup}>
-                  <Input id="confirmed-hybrid-monthly-rate" label="Monthly Rate (₹/bag) *" type="number" min={0.5} step="0.5" value={monthlyBagPrice} onChange={(e) => onMonthlyBagPriceChange(e.target.value)} placeholder="From commodity / historical" required />
-                </div>
-              )}
-            </>
-          )}
         </>
       ) : (
         <>

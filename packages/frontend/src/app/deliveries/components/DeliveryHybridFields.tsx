@@ -8,14 +8,8 @@ export interface DeliveryHybridFieldsProps {
   withdrawal: GrnWithdrawal;
   bagsError?: string;
   onQuantityChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  showSeasonalRate?: boolean;
-  showMonthlyRate?: boolean;
-  seasonalBagPrice?: number | '';
-  monthlyBagPrice?: number | '';
   manualBagPrice?: number | '';
   onRateInput: (fn?: (v: number | '') => void) => (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onSeasonalBagPriceChange?: (value: number | '') => void;
-  onMonthlyBagPriceChange?: (value: number | '') => void;
   onManualBagPriceChange?: (value: number | '') => void;
   fieldErrors: Record<string, string>;
   remainingStock: number;
@@ -27,7 +21,7 @@ function HybridRateField(props: {
   label: string;
   value?: number | '';
   error?: string;
-  onChange: React.ChangeEventHandler<HTMLInputElement>;
+  onChange?: React.ChangeEventHandler<HTMLInputElement>;
 }) {
   const { id, errorId, label, value, error, onChange } = props;
   return (
@@ -39,7 +33,7 @@ function HybridRateField(props: {
         id={id} type="number" inputMode="decimal" min={0} placeholder="0.00"
         className={`${pageStyles.fieldInput} ${error ? styles.inputError : ''}`}
         value={value ?? ''} aria-label={label} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
-        onChange={onChange}
+        readOnly={!onChange} onChange={onChange}
       />
       {error && <span id={errorId} className={styles.fieldErrorText} role="alert">{error}</span>}
     </div>
@@ -47,15 +41,14 @@ function HybridRateField(props: {
 }
 
 export function DeliveryHybridFields({
-  availableTotal, withdrawal, bagsError, onQuantityChange, showSeasonalRate, showMonthlyRate,
-  seasonalBagPrice, monthlyBagPrice, manualBagPrice, onRateInput,
-  onSeasonalBagPriceChange, onMonthlyBagPriceChange, onManualBagPriceChange,
+  availableTotal, withdrawal, bagsError, onQuantityChange,
+  manualBagPrice, onRateInput,
+  onManualBagPriceChange,
   fieldErrors, remainingStock,
 }: DeliveryHybridFieldsProps) {
-  const gridClass = showSeasonalRate && showMonthlyRate ? styles.hybridGrid4 : styles.hybridGrid3;
 
   return (
-    <div className={gridClass}>
+    <div className={styles.hybridGrid3}>
       <div className={pageStyles.fieldGroup}>
         <div className={styles.labelRow}>
           <label htmlFor="delivery-hybrid-quantity-bags" className={styles.labelTitle}>Hybrid Bags</label>
@@ -73,26 +66,10 @@ export function DeliveryHybridFields({
         )}
       </div>
 
-      {showSeasonalRate && (
-        <HybridRateField
-          id="delivery-seasonal-rate" errorId="delivery-seasonal-rate-error" label="Seasonal Rate (₹/bag)"
-          value={seasonalBagPrice} error={fieldErrors.seasonalBagPrice} onChange={onRateInput(onSeasonalBagPriceChange)}
-        />
-      )}
-
-      {showMonthlyRate && (
-        <HybridRateField
-          id="delivery-monthly-rate" errorId="delivery-monthly-rate-error" label="Monthly Rate (₹/bag)"
-          value={monthlyBagPrice} error={fieldErrors.monthlyBagPrice} onChange={onRateInput(onMonthlyBagPriceChange)}
-        />
-      )}
-
-      {!showSeasonalRate && !showMonthlyRate && (
-        <HybridRateField
+      <HybridRateField
           id="delivery-bag-price" errorId="delivery-bag-price-error" label="Each Bag Price (₹)"
-          value={manualBagPrice} error={fieldErrors.bagPrice} onChange={onRateInput(onManualBagPriceChange)}
-        />
-      )}
+          value={manualBagPrice} error={fieldErrors.bagPrice} onChange={onManualBagPriceChange && onRateInput(onManualBagPriceChange)}
+      />
 
       <div className={pageStyles.fieldGroup}>
         <div className={styles.labelRow}>

@@ -1,6 +1,6 @@
 'use client';
 
-import { hasHybridAgreement } from '@cold-storage/contracts';
+import { isHybridBagCategory } from '@cold-storage/contracts';
 import React, { useMemo } from 'react';
 import { resolveEffectiveGrnRentType, type Commodity, type Grn, type RepackGrnInput } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
@@ -22,7 +22,7 @@ interface GrnSortingStep2RepackProps {
 export function GrnSortingStep2Repack({
   grn, commodity, submitting, onExecuteRepack, onBack,
 }: GrnSortingStep2RepackProps) {
-  const manual = hasHybridAgreement(grn);
+  const manual = isHybridBagCategory(grn.bagType);
   const form = useGrnSortingStep2Form(grn, commodity, onExecuteRepack);
   const resolvedRates = useMemo(() => resolveTransferRates(grn, commodity), [grn, commodity]);
   const activeRates = grn.rentType === 'Monthly' ? resolvedRates.monthlyRates : resolvedRates.seasonalRates;
@@ -38,7 +38,6 @@ export function GrnSortingStep2Repack({
 
       <RepackingHamaliSection
         idPrefix="sorting-repack"
-        preserveAgreement={manual}
         repackMode={true}
         repackBagType={form.repackBagType}
         onRepackBagTypeChange={form.setRepackBagType}
@@ -48,10 +47,8 @@ export function GrnSortingStep2Repack({
         onRepackBigChange={form.setRepackBig}
         repackQuantity={form.repackQuantity}
         onRepackQuantityChange={form.setRepackQuantity}
-        repackSeasonalBagPrice={form.repackSeasonalBagPrice}
-        onRepackSeasonalBagPriceChange={form.setRepackSeasonalBagPrice}
-        repackMonthlyBagPrice={form.repackMonthlyBagPrice}
-        onRepackMonthlyBagPriceChange={form.setRepackMonthlyBagPrice}
+        repackBagPrice={form.repackBagPrice}
+        onRepackBagPriceChange={form.setRepackBagPrice}
         targetSmallRate={activeRates.small}
         targetBigRate={activeRates.big}
         targetGrnRentType={resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date })}

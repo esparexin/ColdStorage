@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
-import type { CreateDeliveryInput, DeliveryChallan } from '@cold-storage/contracts';
+import { resolveHybridPrice, type CreateDeliveryInput, type DeliveryChallan } from '@cold-storage/contracts';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
@@ -22,6 +22,8 @@ export interface PersistOutwardChallanParams {
     commodityName: string;
     chamber: string;
     bagType: string;
+    bagPrice?: number | null;
+    activeMovementId?: string | null;
     bags: number;
     rentType: string;
     date: Date;
@@ -57,6 +59,10 @@ export async function persistOutwardChallanAndLedger(
     available, hasUnclassifiedGenesis, rentBalanceTotalPaid, idemKey, userId, session,
   } = params;
 
+  const dispatch = input.unclassifiedDispatch ?? input.confirmedDispatch ?? input;
+  const bagPrice = isHybrid
+    ? resolveHybridPrice(input.unclassifiedDispatch ? null : grn, dispatch.bagPrice).price
+    : input.bagPrice;
   const marks = input.marks?.trim() || grn.marks || null;
   const outwardSnapshot = await buildOutwardChallanSnapshot({ grn, withdrawnTotal, deliveryRentCharge, session });
   const challanDocs = await DeliveryChallanModel.create(
@@ -65,15 +71,14 @@ export async function persistOutwardChallanAndLedger(
         id: deliveryId, facilityId, challanNumber, date: deliveryDate,
         grnId: grn.id, grnNumber: grn.grnNumber, customerId: grn.customerId, customerName: grn.customerName,
         commodityId: grn.commodityId, commodityName: grn.commodityName, chamber: grn.chamber,
-        bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: input.bagPrice ?? null,
-        seasonalBagPrice: input.seasonalBagPrice ?? null, monthlyBagPrice: input.monthlyBagPrice ?? null,
+        bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: bagPrice ?? null,
         smallBags: finalSmall, bigBags: finalBig, marks, gpNumber,
         vehicleNumber: input.vehicleNumber?.trim().toUpperCase() || null, driverName: input.driverName?.trim() || null,
         weight: input.weight ?? null, remarks: input.remarks?.trim() || null,
         rentCharge: deliveryRentCharge, status: 'ISSUED', issuedBy: userId,
         idempotencyKey: idemKey ?? null,
         unclassifiedDispatch: input.unclassifiedDispatch ?? null,
-        confirmedDispatch: input.confirmedDispatch ?? null,
+        confirmedDispatch: isHybrid && input.confirmedDispatch ? { ...input.confirmedDispatch, bagPrice } : input.confirmedDispatch ?? null,
         ...outwardSnapshot,
       },
     ],

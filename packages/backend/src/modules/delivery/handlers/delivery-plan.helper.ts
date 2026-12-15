@@ -182,8 +182,6 @@ export async function resolveDeliveryPlan(params: {
     bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType),
     bagCategory: input.bagCategory,
     bagPrice: input.bagPrice,
-    seasonalBagPrice: input.seasonalBagPrice,
-    monthlyBagPrice: input.monthlyBagPrice,
   });
 
   return {

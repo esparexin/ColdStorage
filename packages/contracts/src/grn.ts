@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { hybridRenewalsSchema } from './hybrid-subscription.js';
 import {
   bagCompositionConsistent,
   isHybridBagCategory,
@@ -127,8 +126,8 @@ export const createGrnSchema = z
       path: ['smallBags'],
     },
   )
-  .refine(data => !isHybridBagCategory(data.bagType) || data.bagPrice != null, {
-    message: 'Hybrid rate is required', path: ['bagPrice'],
+  .refine(data => !isHybridBagCategory(data.bagType) || data.bagPrice == null, {
+    message: 'Enter the Hybrid price at physical repacking or outward', path: ['bagPrice'],
   })
   .refine(
     (data) => {
@@ -145,7 +144,6 @@ export const createGrnSchema = z
 export type CreateGrnInput = z.infer<typeof createGrnSchema>;
 
 export const grnSchema = z.object({
-  hybridRenewals: hybridRenewalsSchema.optional(),
   completedRentThrough: z.date().optional(),
   id: z.string().min(1),
   facilityId: z.string().min(1),

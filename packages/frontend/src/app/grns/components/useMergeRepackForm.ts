@@ -17,8 +17,6 @@ export function useMergeRepackForm(
   const [repackBig, setRepackBig] = useState<number | ''>('');
   const [repackQuantity, setRepackQuantity] = useState<number | ''>('');
   const [referenceWeight, setReferenceWeight] = useState<number | ''>('');
-  const [repackSeasonalBagPrice, setRepackSeasonalBagPrice] = useState<number | ''>('');
-  const [repackMonthlyBagPrice, setRepackMonthlyBagPrice] = useState<number | ''>('');
   const [repackBagPrice, setRepackBagPrice] = useState<number | ''>('');
 
   const applyDerivedRepackDefaults = (derived: BagConfirmationValue) => {
@@ -26,9 +24,7 @@ export function useMergeRepackForm(
     setRepackQuantity('');
     setRepackSmall('');
     setRepackBig('');
-    setRepackSeasonalBagPrice(derived.seasonalBagPrice);
-    setRepackMonthlyBagPrice(derived.monthlyBagPrice);
-    setRepackBagPrice(derived.bagPrice);
+    setRepackBagPrice('');
   };
 
   return {
@@ -48,11 +44,7 @@ export function useMergeRepackForm(
     setRepackQuantity,
     referenceWeight,
     setReferenceWeight,
-    repackSeasonalBagPrice,
-    setRepackSeasonalBagPrice,
-    repackMonthlyBagPrice,
-    setRepackMonthlyBagPrice,
-    repackBagPrice,
+    repackBagPrice, setRepackBagPrice,
     applyDerivedRepackDefaults,
   };
 }

@@ -38,8 +38,6 @@ export const mergeGrnInputSchema = z.object({
   repackedBigBags: z.number().int().min(0).nullish(),
   repackedBagCount: z.number().int().min(0).max(100000).nullish(),
   repackBagPrice: bagPriceSchema.nullish(),
-  repackSeasonalBagPrice: bagPriceSchema.nullish(),
-  repackMonthlyBagPrice: bagPriceSchema.nullish(),
   hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullish(),
   // Target bag type / category confirmation when target composition is unverified:
   targetBagType: bagTypeSchema.nullish(),
@@ -109,8 +107,6 @@ export const transferOwnershipInputSchema = z.object({
   repackedBigBags: z.number().int().min(0).max(100000).nullish(),
   repackedQuantity: z.number().int().min(1).max(100000).nullish(),
   repackBagPrice: bagPriceSchema.nullish(),
-  repackSeasonalBagPrice: bagPriceSchema.nullish(),
-  repackMonthlyBagPrice: bagPriceSchema.nullish(),
   hamaliGenerationMode: z.enum(['GENERATE', 'DEFER']).nullish(),
   referenceWeight: z.number().positive('Total weight must be positive').max(1000000).nullish(),
   /** Idempotency key for safe retries. Same key returns the existing transfer result. */
@@ -184,7 +180,7 @@ export const internalMovementRecordSchema = z.object({
 export type InternalMovementRecord = z.infer<typeof internalMovementRecordSchema>;
 
 export const HYBRID_RATE_REQUIRED_MESSAGE =
-  'Confirmed Hybrid lots require a per-bag rate (Each Bag Price, or Seasonal/Monthly rates).';
+  'Repacked Hybrid stock requires a final per-bag rate.';
 
 export interface HybridRateInputs {
   bagPrice?: number | null | '';
@@ -192,13 +188,8 @@ export interface HybridRateInputs {
   monthlyBagPrice?: number | null | '';
 }
 
-/** Pure helper to check if at least one positive Hybrid rate is configured. */
-export function hasPositiveHybridRate(rates: HybridRateInputs): boolean {
-  return (
-    (typeof rates.bagPrice === 'number' && rates.bagPrice > 0) ||
-    (typeof rates.seasonalBagPrice === 'number' && rates.seasonalBagPrice > 0) ||
-    (typeof rates.monthlyBagPrice === 'number' && rates.monthlyBagPrice > 0)
-  );
+export function hasPositiveHybridRate({ bagPrice }: HybridRateInputs): boolean {
+  return typeof bagPrice === 'number' && bagPrice > 0;
 }
 
 /** Pure helper to validate confirmed Hybrid quantity against available/moved stock. */

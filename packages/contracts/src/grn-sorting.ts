@@ -75,8 +75,6 @@ export const repackGrnInputSchema = z.object({
   repackedBigBags: z.number().int().min(0).nullish(),
   repackedQuantity: z.number().int().min(0).nullish(),
   repackBagPrice: bagPriceSchema.nullish(),
-  repackSeasonalBagPrice: bagPriceSchema.nullish(),
-  repackMonthlyBagPrice: bagPriceSchema.nullish(),
   referenceWeight: z.number().positive('Reference weight must be greater than zero').nullish(),
   remarks: z.string().trim().min(3, 'Remarks must be at least 3 characters').max(500),
   sortingLaborRatePerBag: z.number().min(0).nullish(),

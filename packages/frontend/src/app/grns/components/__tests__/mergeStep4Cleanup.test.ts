@@ -16,8 +16,6 @@ describe('Merge Step 4 Cleanup & Chamber Validation', () => {
     repackBig: '' as const,
     repackQuantity: '' as const,
     repackBagPrice: '' as const,
-    repackSeasonalBagPrice: '' as const,
-    repackMonthlyBagPrice: '' as const,
   };
 
   it('allows operator-entered destination chamber', () => {

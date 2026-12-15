@@ -25,10 +25,8 @@ export interface TransferStep4RepackSectionProps {
   onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | '';
   onRepackQuantityChange: (val: number | '') => void;
-  repackSeasonalBagPrice: number | '';
-  onRepackSeasonalBagPriceChange: (val: number | '') => void;
-  repackMonthlyBagPrice: number | '';
-  onRepackMonthlyBagPriceChange: (val: number | '') => void;
+  repackBagPrice: number | '';
+  onRepackBagPriceChange: (val: number | '') => void;
   referenceWeight: number | '';
   onReferenceWeightChange: (val: number | '') => void;
   movementDate: string;
@@ -47,8 +45,8 @@ export function TransferStep4RepackSection(props: TransferStep4RepackSectionProp
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange,
-    repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
-    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
+    repackBagPrice, onRepackBagPriceChange,
+
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
     targetSmallRate, targetBigRate, targetGrnRentType,
     remainingBags, submitting,
@@ -75,10 +73,8 @@ export function TransferStep4RepackSection(props: TransferStep4RepackSectionProp
         onRepackBigChange={onRepackBigChange}
         repackQuantity={repackQuantity}
         onRepackQuantityChange={onRepackQuantityChange}
-        repackSeasonalBagPrice={repackSeasonalBagPrice}
-        onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
-        repackMonthlyBagPrice={repackMonthlyBagPrice}
-        onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+        repackBagPrice={repackBagPrice}
+        onRepackBagPriceChange={onRepackBagPriceChange}
         targetSmallRate={targetSmallRate}
         targetBigRate={targetBigRate}
         targetGrnRentType={targetGrnRentType}

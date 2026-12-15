@@ -50,7 +50,7 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
     await seedControllerRates(commodityId, { small: 100, big: 150 }, { small: 30, big: 40 });
   });
 
-  it('persists smallBagPrice & bigBagPrice after Merge+Repack so Jan 2027 Outward reads bigBagPrice without overrides', async () => {
+  it('uses only the final stored price across calendar boundaries', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId: customerBalaji, customerName: 'Balaji', commodityId, commodityName: 'Chilli',
       chamber: 'CH-01', bags: 50, smallBags: 20, bigBags: 30, bagType: 'S/B', rentType: 'Seasonal', rentAmount: 6500,
@@ -69,16 +69,16 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
         targetGrnId, sourceGrnIds: [sourceGrnId], movementDate: new Date('2025-12-03'),
         remarks: 'Persist Seasonal & Monthly Hybrid rates on Merge+Repack',
         destinationChamber: 'CH-01', isRepackSelected: true, sourceBagCategory: 'Hybrid',
-        repackedBagCount: 135, repackSeasonalBagPrice: 120, repackMonthlyBagPrice: 35,
+        repackedBagCount: 135, repackBagPrice: 120,
       });
     expect(mergeRes.status).toBe(200);
     expect(mergeRes.body.targetGrn.bagPrice).toBe(120);
-    expect(mergeRes.body.targetGrn.smallBagPrice).toBe(120);
-    expect(mergeRes.body.targetGrn.bigBagPrice).toBe(35);
+    expect(mergeRes.body.targetGrn.smallBagPrice).toBeNull();
+    expect(mergeRes.body.targetGrn.bigBagPrice).toBeNull();
 
     const persisted = await GrnModel.findOne({ id: targetGrnId }).lean().exec();
-    expect(persisted?.smallBagPrice).toBe(120);
-    expect(persisted?.bigBagPrice).toBe(35);
+    expect(persisted?.smallBagPrice).toBeNull();
+    expect(persisted?.bigBagPrice).toBeNull();
 
     const janDelivRes = await request(app)
       .post(`/api/facilities/${facilityId}/deliveries`)
@@ -88,7 +88,6 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
         date: new Date('2026-01-15'), remarks: 'Jan 2026 outward via persisted Hybrid rates',
       });
     expect(janDelivRes.status).toBe(201);
-    // 2025 Season net (135 * 110 = 14850) + Jan 2026 net (135 * 25 = 3375) = 18225
-    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 19575, billedHamaliAmount: 1350, billedNetRentAmount: 18225 });
+    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 16200, billedHamaliAmount: 1350, billedNetRentAmount: 14850 });
   });
 });

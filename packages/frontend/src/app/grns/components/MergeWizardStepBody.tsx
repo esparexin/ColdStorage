@@ -120,10 +120,8 @@ export function MergeWizardStepBody({
       onRepackBigChange={merge.setRepackBig}
       repackQuantity={merge.repackQuantity}
       onRepackQuantityChange={merge.setRepackQuantity}
-      repackSeasonalBagPrice={merge.repackSeasonalBagPrice}
-      onRepackSeasonalBagPriceChange={merge.setRepackSeasonalBagPrice}
-      repackMonthlyBagPrice={merge.repackMonthlyBagPrice}
-      onRepackMonthlyBagPriceChange={merge.setRepackMonthlyBagPrice}
+      repackBagPrice={merge.repackBagPrice}
+      onRepackBagPriceChange={merge.setRepackBagPrice}
       totalSourceBags={merge.totalSourceBags}
       totalConsolidatedBags={merge.targetCurrentRemaining + merge.totalSourceBags}
       referenceWeight={merge.referenceWeight}

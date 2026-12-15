@@ -1,19 +1,33 @@
 import { z } from 'zod';
 import { type BagType, isHybridBagCategory, canCalculateAuthoritativeRent } from './bags.js';
 import type { RentType } from './grn-rent.js';
-import { calculateHamaliAmount } from './hamali.js';
+import { calculateHamaliAmount, deriveNetStorageRate, validateSubscriptionRateAboveHamali } from './hamali.js';
 
-/**
- * Bag Price & Rental Calculation SSOT.
- * Seasonal = Bags × Seasonal Rate (whole-season total, never ×10).
- * Monthly = Bags × Monthly Rate × months. S+B keeps small/big split.
- */
+/** Monthly S/B uses elapsed months. Hybrid uses the final price once. */
 export const bagPriceSchema = z
   .number({ invalid_type_error: 'Bag price must be a number' })
   .positive('Bag price must be greater than zero')
   .max(100000, 'Bag price cannot exceed ₹100,000');
 
 export type BagPrice = z.infer<typeof bagPriceSchema>;
+type HybridStock = { activeMovementId?: string | null; bagType?: string | null; bagPrice?: number | null };
+
+export function resolveHybridPrice(stock?: HybridStock | null, entered?: number | null) {
+  const fromStock = Boolean(stock?.activeMovementId && isHybridBagCategory(stock.bagType));
+  return { fromStock, price: fromStock ? stock?.bagPrice : entered };
+}
+
+export function hybridPriceError(price: unknown, hamaliRate?: number | null) {
+  const result = bagPriceSchema.multipleOf(0.01).safeParse(price);
+  if (!result.success) return 'Please enter a valid price per bag';
+  return validateSubscriptionRateAboveHamali(result.data, hamaliRate, 'Hybrid price');
+}
+
+export function hybridReleaseAmount(bags: number, price: number, settledHamali?: number | null) {
+  const rate = settledHamali ? deriveNetStorageRate(price, settledHamali) : price;
+  return Number((bags * rate).toFixed(2));
+}
+
 export interface CanonicalBagRate { small: number; big: number; }
 
 /** Canonical reference rates for Small and Big bags under Seasonal and Monthly rent types. */
@@ -52,7 +66,7 @@ export function calculateRentAmount(input: RentalCalculationInput): number {
   if (input.bagType === 'Hybrid' || isHybridBagCategory(input.bagCategory)) {
     const hybridRate = input.bagPrice ?? 0;
     if (typeof hybridRate === 'number' && hybridRate > 0) {
-      return Number((input.bags * hybridRate * months).toFixed(2));
+      return hybridReleaseAmount(input.bags, hybridRate);
     }
     return Number((input.rentAmount ?? 0).toFixed(2));
   }

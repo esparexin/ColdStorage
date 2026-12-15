@@ -58,7 +58,7 @@ export function TransferStep2Dues(props: TransferStep2DuesProps) {
   );
   const rates = effectiveRentType === 'Monthly' ? monthlyRates : seasonalRates;
   const defaultHybridRates = useMemo(
-    () => resolveInitialHybridTransferRates({ ...currentGrn, bagType: 'Hybrid' }, commodity),
+    () => resolveInitialHybridTransferRates(currentGrn),
     [currentGrn, commodity],
   );
 

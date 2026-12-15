@@ -1,4 +1,4 @@
-import { hasHybridAgreement, type SortGrnInput, type SortGrnResult } from '@cold-storage/contracts';
+import { type SortGrnInput, type SortGrnResult } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
@@ -25,7 +25,6 @@ export async function executeSortGrn(
       if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
       if (grn.status === 'CLOSED') throw new Error(`Cannot perform sorting on CLOSED GRN '${grn.grnNumber}'`);
       if (grn.loanStatus === 'TAKEN') throw new Error(`Cannot perform sorting: Active loan hold against GRN '${grn.grnNumber}'`);
-      if (hasHybridAgreement(grn)) throw new Error('Submit Sorting & Repacking together for a manual Hybrid GRN');
       if (grn.isSorted) {
         return {
           resultGrn: toGrnEntity(grn.toObject()),
