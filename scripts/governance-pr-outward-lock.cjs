@@ -18,8 +18,8 @@ const paths = [
 
 // Only reviewed file transitions qualify. Remove each entry when its base changes.
 const approvedTransitions = new Map([
-  ['packages/backend/src/database/models/grn.model.ts', // EX-08
-    ['e2db7499a0a286b4546b75eb4b8ffc573ac14cd1', '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d']],
+  ['packages/backend/src/database/models/grn.model.ts', // EX-10
+    ['6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d', '82413fb69f945e5a1fa22e4790a45c7704c5918b']],
   ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', // EX-09
     ['0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '4821fc8582b10e04bc29387420ec59e2228b1cd4']],
 ]);

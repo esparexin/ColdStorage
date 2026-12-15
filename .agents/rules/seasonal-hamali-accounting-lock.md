@@ -10,15 +10,18 @@
 Inward Hamali is a strictly one-time gate intake charge (same per-bag rate across Small, Big, and Hybrid) that applies **only once per bag lifecycle** and is never multiplied by months, seasons, or renewals.
 
 1. **All Configured Rates Are Hamali-Inclusive**:
-   - All configured `Seasonal`, `Seasonal_3M`, `Monthly`, and manual `Hybrid` subscription rates are Hamali-inclusive and must satisfy `subscriptionRate > applicableHamaliRate` via `validateSubscriptionRateAboveHamali`.
+   - All configured `Seasonal`, `Seasonal_3M` and `Monthly` subscription rates and manual `Hybrid` prices are Hamali-inclusive and must satisfy `subscriptionRate > applicableHamaliRate` via `validateSubscriptionRateAboveHamali`.
 2. **First Eligible Subscription (`isFirstEligible`)**:
    - The first eligible subscription in a bag lifecycle (`Monthly`, `Seasonal`, or `Seasonal_3M`) uses the complete agreed inclusive rate (Rent + one-time Hamali).
 3. **Subsequent Subscriptions (Net Storage Rate Only)**:
    - All subsequent subscriptions (subsequent `SEASON` renewals, `JANUARY`/`FEBRUARY` renewals, subsequent `Monthly` cycles, and `Seasonal_3M` extra months) use `deriveNetStorageRate` (`inclusiveRate - boundaryHamaliRate`), incurring `₹0` additional Hamali.
    - Already-generated Hamali must never be generated again regardless of payment status; physical Repacking (`GENERATE` / `DEFER`) starts a new bag lifecycle while preserving non-repacked Sorting, Merge, and Ownership Transfer exclusions.
 4. **Hybrid & Breakdown Presentation**:
-   - Hybrid billing uses applicable agreed/manual Hybrid rates without falling back to Small/Big commodity rates.
-   - Outward breakdowns display individual monthly subscription rows (`Jan <year>`, `Feb <year>`) and never append redundant customer-facing footer summary rows alongside itemized inclusive rows.
+   - For Hybrid only, the operator enters one final inclusive price. The subscription cycle calculations in points 2 and 3 do not multiply or renew this price. Preserve one-time Hamali and existing settlement exclusions.
+   - Without repacking, use that price only for the current Physical Outward and retain it on the bill. Never infer or change the remaining stock’s bag type or price.
+   - With repacking, bind the entered price to the resulting Hybrid stock. Subsequent Outwards of that stock use its price. Apply the same rule to Sorting & Repacking, Merge into Existing GRN and Ownership Transfer. A move alone cannot set a new price.
+   - Use `packages/contracts` for selection, validation and calculation in both clients and server. No separate confirmation, renewal, prior Outward or Small/Big fallback. Preserve non-Hybrid subscription breakdowns.
+   - For subscription-based pricing, Outward breakdowns display individual monthly subscription rows (`Jan <year>`, `Feb <year>`) and never append redundant customer-facing footer summary rows alongside itemized inclusive rows.
 
 ---
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-function checkTransition(file, base, expected) {
+function checkTransition(file, base, expected, retiredBase) {
   const locked = 'packages/backend/src/modules/delivery/handlers/create-delivery.handler.ts';
   const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
   const module = { exports: {} };
@@ -35,6 +35,14 @@ function checkTransition(file, base, expected) {
     'packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx'];
   assert.deepEqual(module.exports.lockedOutwardFiles(other, revisions), other);
   assert.deepEqual(module.exports.lockedOutwardFiles([file], { base: 'base' }), [file]);
+  if (retiredBase) {
+    before = retiredBase;
+    after = base;
+    assert.deepEqual(module.exports.lockedOutwardFiles([file], revisions), [file]);
+    assert.deepEqual(module.exports.lockedOutwardFiles([file], local), [file]);
+    before = base;
+    after = expected;
+  }
   unstaged = true;
   assert.deepEqual(module.exports.lockedOutwardFiles([file], local), [file]);
   after = 'a'.repeat(40);
@@ -50,9 +58,10 @@ function checkTransition(file, base, expected) {
   assert.deepEqual(module.exports.lockedOutwardFiles([file], revisions), [file]);
 }
 
-test('EX-08 permits only the two-field GRN model transition before expiry', () => {
+test('EX-10 permits only removal of the GRN Hybrid renewal field before expiry', () => {
   checkTransition('packages/backend/src/database/models/grn.model.ts',
-    'e2db7499a0a286b4546b75eb4b8ffc573ac14cd1', '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d');
+    '6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d', '82413fb69f945e5a1fa22e4790a45c7704c5918b',
+    'e2db7499a0a286b4546b75eb4b8ffc573ac14cd1');
 });
 
 test('EX-09 permits only the reviewed Hybrid calculation before expiry', () => {
