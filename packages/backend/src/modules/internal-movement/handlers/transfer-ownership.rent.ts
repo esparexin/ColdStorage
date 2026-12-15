@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { prepareHybridMovement } from '../hybrid-movement.helper.js';
+import { totalRentDue } from '@cold-storage/contracts';
 import type { RentPayment, RentType, TransferOwnershipInput } from '@cold-storage/contracts';
 import {
   resolveEffectiveGrnRentType,
@@ -41,6 +43,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   rentBal: RentBalance;
   incrementalBillAmount: number;
   isActiveSeasonalRepack: boolean;
+  manual?: { completedRentThrough?: Date };
 }> {
   const { facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack = false, movementDate, input, userId, session } = params;
 
@@ -52,6 +55,14 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   const transferHamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, transferCommodity);
   const intakeSnapshot = computeFirstSeasonHamali(grn.bags, transferCommodity, grn.hamaliRate, grn.hamaliAmount);
   const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
+  const manual = await prepareHybridMovement(facilityId, grn, movementDate, bal.total, session);
+  if (manual) {
+    const issued = await resolveMovementObligation(facilityId, { id: grn.id, rentAmount: 0, rentType: grn.rentType }, session);
+    const totalDue = totalRentDue(issued, [manual.bill.amount]);
+    return { effectiveObligation: 0, transferHamaliShare: 0, transferHamaliRate, transferCommodity,
+      totalDue, totalPaid, rentBal: computeRentBalance(totalDue, totalPaid), incrementalBillAmount: manual.bill.amount,
+      isActiveSeasonalRepack: false, manual };
+  }
   const effectiveOldRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,
   });

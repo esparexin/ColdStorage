@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { asyncRouter } from '../utils/async-handler.js';
 import {
-  correctGrnSchema,
+  correctGrnSchema, confirmHybridRateSchema,
   createGrnSchema,
   grnQuerySchema,
   updateGrnLoanStatusSchema,
@@ -9,6 +9,7 @@ import {
 import { authenticate, requirePasswordChanged } from '../middleware/auth.middleware.js';
 import { requireFacilityScope } from '../middleware/facility.middleware.js';
 import { requirePermission } from '../middleware/rbac.middleware.js';
+import { confirmHybridRate } from '../modules/grn/handlers/confirm-hybrid-rate.handler.js';
 import { grnService } from '../modules/grn/grn.service.js';
 import { sendServiceError } from '../utils/http-error.js';
 import { getParamId } from '../utils/params.js';
@@ -147,5 +148,22 @@ grnRouter.patch('/facilities/:facilityId/grns/:grnId/loan-status', requirePermis
     res.status(200).json({ grn });
   } catch (err: unknown) {
     sendServiceError(res, err, 'Updating GRN loan status failed');
+  }
+});
+
+grnRouter.post('/facilities/:facilityId/grns/:grnId/hybrid-renewals', requirePermission('grn:create'), facilityScope, async (req: Request, res: Response): Promise<void> => {
+  const facilityId = getParamId(req.params.facilityId);
+  const grnId = getParamId(req.params.grnId);
+  if (!(await ensureGrnInFacility(facilityId, grnId, res))) return;
+  const parsed = confirmHybridRateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter a valid Hybrid renewal date and rate' });
+    return;
+  }
+  try {
+    await confirmHybridRate(facilityId, grnId, parsed.data, req.user!.userId);
+    res.status(200).json({ grn: await grnService.getGrnById(grnId) });
+  } catch (err: unknown) {
+    sendServiceError(res, err, 'Hybrid renewal failed');
   }
 });

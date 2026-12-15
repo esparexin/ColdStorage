@@ -63,7 +63,7 @@ export function GrnPageModals(props: GrnPageModalsProps) {
         <GrnDetailModal
           grn={selectedGrn}
           allGrns={allGrns}
-          onClose={props.onCloseDetail}
+          onClose={props.onCloseDetail} onRenewed={canManageLoan ? props.onGrnCorrected : undefined}
           canPrint={canPrint}
           canCorrect={canCorrect}
           canCreateChallan={canCreateChallan}

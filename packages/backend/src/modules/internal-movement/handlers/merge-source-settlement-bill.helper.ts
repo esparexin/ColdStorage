@@ -51,7 +51,7 @@ export async function createMergeSourceSettlementBill(
       ? rentResolution.incrementalBillAmount
       : Math.max(rentResolution.sourceTotalDue, rentResolution.effectiveRentAmount);
 
-  if (smallBags + bigBags <= 0 || billAmount < 0) return null;
+  if (smallBags + bigBags <= 0 || billAmount < 0 || (rentResolution.manual && !billAmount)) return null;
   const created = await insertInternalMovementChallanBill({
     idPrefix: 'del-mrg',
     facilityId,

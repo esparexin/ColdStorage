@@ -1,3 +1,4 @@
+import { hasHybridAgreement } from '@cold-storage/contracts';
 import { useState } from 'react';
 import type {
   Grn,
@@ -15,7 +16,7 @@ export function useGrnSortingWorkflow(
   onSuccess: (updatedGrn: Grn) => void,
 ) {
   const [currentGrn, setCurrentGrn] = useState<Grn>(grn);
-  const [activeStep, setActiveStep] = useState<1 | 2>(grn.isSorted ? 2 : 1);
+  const [activeStep, setActiveStep] = useState<1 | 2>(grn.isSorted || hasHybridAgreement(grn) ? 2 : 1);
   const [sortingResult, setSortingResult] = useState<SortGrnResult | null>(
     grn.isSorted ? { grn, billedAmount: 0, isSortingComplete: true } : null,
   );

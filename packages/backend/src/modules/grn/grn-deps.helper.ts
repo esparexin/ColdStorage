@@ -1,6 +1,6 @@
 import {
   calculateHamaliAmount, calculateNetRentAmount,
-  isBagCompositionVerified,
+  isBagCompositionVerified, isHybridBagCategory, validateHybridAgreement,
   normalizeBagComposition,
   rentMonthsForType,
   type BagType,
@@ -80,7 +80,13 @@ export async function prepareCreateGrnValues(
 
   const { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags } = input;
   const hasSubmittedRates = smallBagPrice != null || bigBagPrice != null || bagPrice != null || (rentAmount != null && rentAmount > 0);
-  if (requireRates || hasSubmittedRates) {
+  const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
+  const manual = isHybridBagCategory(bagType) && (requireRates || hasSubmittedRates);
+  if (manual) {
+    const error = validateHybridAgreement(bagPrice, hamaliRate);
+    if (error) throw new Error(error);
+    if (smallBagPrice != null || bigBagPrice != null) throw new Error('Hybrid requires a single manual rate');
+  } else if (requireRates || hasSubmittedRates) {
     await commodityRateService.validateSubmittedRates(
       input.commodityId, input.rentType,
       { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags, rentMonths: input.rentMonths },
@@ -114,12 +120,14 @@ export async function prepareCreateGrnValues(
 
   const smallBagWeight = input.smallBagWeight ?? null, bigBagWeight = input.bigBagWeight ?? null;
   const rentMonths = rentMonthsForType(input.rentType) ?? (input.rentMonths ?? null);
-  const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
   const hamaliAmount = calculateHamaliAmount(input.bags, hamaliRate);
   const agreed = calculateNetRentAmount({
     rentType: input.rentType, bags, bagType: effectiveBagType, smallBags, bigBags,
     smallBagPrice, bigBagPrice, bagPrice, rentMonths,
   }, hamaliRate);
+  if (manual && rentAmount && rentAmount !== agreed.grossRent && rentAmount !== agreed.netStorageRent) {
+    throw new Error('Hybrid amount does not match the manual rate');
+  }
   // An explicit storage balance or pay-at-release zero must not be split again.
   const finalRentAmount = rentAmount && rentAmount === agreed.grossRent
     ? agreed.netStorageRent : (rentAmount ?? 0);
