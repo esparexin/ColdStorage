@@ -8,5 +8,10 @@
 | EX-04 | `audit/*` branch backend-only rule; this work uses `feat/*` | Governance | Full-stack scope required frontend changes | Permanent | Keep `audit/*` for backend-only work |
 | EX-05 | Node 20 pinned (8 workflows + .nvmrc) | Platform | Engines `>=20`, CI green; `npm audit --audit-level=high` has postcss high/critical requiring breaking Next bump | 2027-01-31 | Bump to 22 with Next upgrade |
 | EX-06 | `security-audits.yml` warns (not fails) on `npm audit` | Security | Failing on high would turn CI red today; secret-scan now fails reliably via `git ls-files` | 2027-01-31 | Fail on high after vuln remediation |
-| EX-08 | Only the exact GRN model transition in [Scope A](scope-a-grn-proposal.md) | @esparexin | Persist confirmed Hybrid renewals and completed-period boundary. No Outward edits. | 2026-12-22 00:00 UTC | Retire immediately after the approved transition or at expiry. |
+| EX-08 | **RETIRED** — [Scope A GRN model transition](scope-a-grn-proposal.md) | @esparexin | The approved transition added `hybridRenewals` and `completedRentThrough`. | Consumed | Superseded by EX-10. No remaining permission. |
 | EX-09 | `packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts` only, `0249482ee243c9d24bffdfdfccf9ee309f7c8c69` → `4821fc8582b10e04bc29387420ec59e2228b1cd4` | @esparexin | Confirmed Hybrid net rent by period and one applicable release Hamali. Use the shared agreement check and modules/common reader. No other delivery changes. | 2026-12-22 00:00 UTC | Retire after this transition or expiry. |
+| EX-10 | Only remove `hybridRenewals` from `packages/backend/src/database/models/grn.model.ts` | @esparexin | Remove the obsolete renewal field while preserving `completedRentThrough` and every other field. | 2026-12-22 00:00 UTC | Retire after the exact model transition or at expiry. |
+
+The EX-10 check in `scripts/governance-pr-outward-lock.cjs` permits only model blob `6dfa54cb88a6a18de369f5e6b6f717bfe4f9e11d` → `82413fb69f945e5a1fa22e4790a45c7704c5918b`. This removes the `hybridRenewalsSchema` import, `GrnDoc.hybridRenewals` and its Mongoose field.
+
+The Hybrid pricing rule in §1.4 of `seasonal-hamali-accounting-lock.md` defines business behavior. EX-10 grants no permission for shared pricing, internal movements, Outward UI/API, tests or data changes. Other protected changes remain subject to §4.
