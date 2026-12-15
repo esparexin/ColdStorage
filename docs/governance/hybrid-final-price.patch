@@ -1,0 +1,2012 @@
+# EX-11 — Own final price selection, validation and one inclusive charge. Keep S/B month factors.
+diff --git a/packages/contracts/src/pricing.ts b/packages/contracts/src/pricing.ts
+index 9836d6b914714539ec4d58b4fc48beeea70e7514..cb4fceeefcbc0458835158342d8ab85a824e8a34 100644
+--- a/packages/contracts/src/pricing.ts
++++ b/packages/contracts/src/pricing.ts
+@@ -1,19 +1,33 @@
+ import { z } from 'zod';
+ import { type BagType, isHybridBagCategory, canCalculateAuthoritativeRent } from './bags.js';
+ import type { RentType } from './grn-rent.js';
+-import { calculateHamaliAmount } from './hamali.js';
+-
+-/**
+- * Bag Price & Rental Calculation SSOT.
+- * Seasonal = Bags × Seasonal Rate (whole-season total, never ×10).
+- * Monthly = Bags × Monthly Rate × months. S+B keeps small/big split.
+- */
++import { calculateHamaliAmount, deriveNetStorageRate, validateSubscriptionRateAboveHamali } from './hamali.js';
++
++/** Monthly S/B uses elapsed months. Hybrid uses the final price once. */
+ export const bagPriceSchema = z
+   .number({ invalid_type_error: 'Bag price must be a number' })
+   .positive('Bag price must be greater than zero')
+   .max(100000, 'Bag price cannot exceed ₹100,000');
+
+ export type BagPrice = z.infer<typeof bagPriceSchema>;
++type HybridStock = { activeMovementId?: string | null; bagType?: string | null; bagPrice?: number | null };
++
++export function resolveHybridPrice(stock?: HybridStock | null, entered?: number | null) {
++  const fromStock = Boolean(stock?.activeMovementId && isHybridBagCategory(stock.bagType));
++  return { fromStock, price: fromStock ? stock?.bagPrice : entered };
++}
++
++export function hybridPriceError(price: unknown, hamaliRate?: number | null) {
++  const result = bagPriceSchema.multipleOf(0.01).safeParse(price);
++  if (!result.success) return 'Please enter a valid price per bag';
++  return validateSubscriptionRateAboveHamali(result.data, hamaliRate, 'Hybrid price');
++}
++
++export function hybridReleaseAmount(bags: number, price: number, settledHamali?: number | null) {
++  const rate = settledHamali ? deriveNetStorageRate(price, settledHamali) : price;
++  return Number((bags * rate).toFixed(2));
++}
++
+ export interface CanonicalBagRate { small: number; big: number; }
+
+ /** Canonical reference rates for Small and Big bags under Seasonal and Monthly rent types. */
+@@ -52,7 +66,7 @@
+   if (input.bagType === 'Hybrid' || isHybridBagCategory(input.bagCategory)) {
+     const hybridRate = input.bagPrice ?? 0;
+     if (typeof hybridRate === 'number' && hybridRate > 0) {
+-      return Number((input.bags * hybridRate * months).toFixed(2));
++      return hybridReleaseAmount(input.bags, hybridRate);
+     }
+     return Number((input.rentAmount ?? 0).toFixed(2));
+   }
+# EX-11 — Retire top-level period overrides in the create command. Keep historical read schemas.
+diff --git a/packages/contracts/src/delivery.ts b/packages/contracts/src/delivery.ts
+index 10cca2725d4ccebe4fd2b332d406bcba1b5b689d..8a04f975610ba3fb91faedc6fab99ba742b77573 100644
+--- a/packages/contracts/src/delivery.ts
++++ b/packages/contracts/src/delivery.ts
+@@ -95,8 +95,6 @@
+     bagType: bagTypeSchema.nullish(),
+     bagCategory: outwardBagCategorySchema.nullish(),
+     bagPrice: bagPriceSchema.nullish(),
+-    seasonalBagPrice: bagPriceSchema.nullish(),
+-    monthlyBagPrice: bagPriceSchema.nullish(),
+     rentCharge: z.number().min(0).nullish(),
+     paymentAmount: z.number().min(0, 'Payment amount cannot be negative').nullish(),
+     paymentMode: paymentModeSchema.nullish(),
+# EX-11 — Replace recurring Hybrid calculation with shared final price. Preserve dated Hamali and settled credit handling.
+diff --git a/packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts b/packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts
+index 4821fc8582b10e04bc29387420ec59e2228b1cd4..4213f4606648f1cd53818831593e2f0d3a120abc 100644
+--- a/packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts
+@@ -1,15 +1,8 @@
+ import { readHybridHamali } from '../../common/hybrid-hamali.helper.js';
+ import type mongoose from 'mongoose';
+ import {
+-  hasHybridAgreement, hybridSubscriptions, type Grn,
+-  calculate3MAdditionalMonths,
+-  calculateBoundaryMonthlySubscription,
+-  calculateOutwardSeasonalBreakdown,
+-  calculateRentAmount,
+-  deriveNetStorageRate,
++  hybridPriceError, hybridReleaseAmount, resolveHybridPrice, type Grn,
+   resolveCompletedMonthlyPreRepackCycles,
+-  resolveSeasonalElapsedPeriods,
+-  validateSubscriptionRateAboveHamali,
+   type RentType,
+ } from '@cold-storage/contracts';
+ import {
+@@ -18,135 +11,52 @@
+ } from '../../common/hamali-resolution.js';
+
+ export interface ComputeHybridDeliveryRentParams {
+-  grn: Partial<Pick<Grn, 'facilityId' | 'hamaliRate' | 'activeHamaliRate' | 'activeMovementId' | 'hybridRenewals' | 'completedRentThrough'>> & {
++  grn: Partial<Pick<Grn, 'facilityId' | 'hamaliRate' | 'activeHamaliRate' | 'activeMovementId'>> & {
+     date: Date;
+     rentType: RentType;
+     commodityId: string;
++    hamaliAmount?: number | null;
+     bagType?: string | null;
+     bagPrice?: number | null;
+     smallBagPrice?: number | null;
+     bigBagPrice?: number | null;
+   };
+   withdrawnTotal: number;
++  unclassifiedDispatch?: boolean;
+   deliveryDate: Date;
+   isSeasonalEval: boolean;
+   effectiveHamaliRate: number | null;
+   outwardState?: ActiveLifecycleOutwardHamaliState;
+-  bagCategory?: string | null;
+   bagPrice?: number | null;
+-  seasonalBagPrice?: number | null;
+-  monthlyBagPrice?: number | null;
+-  excludePeriodKeys?: string[] | null;
+-  isRatesInclusiveOfHamali?: boolean;
+   session: mongoose.ClientSession;
+ }
+
+ export async function computeHybridDeliveryRent(
+   params: ComputeHybridDeliveryRentParams,
+ ): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number }; hamaliIncludedInExpectedRent: boolean }> {
+-  const { grn, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, outwardState } = params;
+-  const isInclusive = params.isRatesInclusiveOfHamali ?? true;
+-  const isGrnHybrid = grn.bagType === 'Hybrid';
+-  // Only a persisted manual Hybrid agreement uses dated subscription pricing.
+-  // Legacy dispatches with no inward agreement retain their existing handling.
+-  if (grn.facilityId && hasHybridAgreement(grn)) {
+-    const settled = Boolean(outwardState?.billedHamaliAlreadySettled);
+-    const releaseRate = settled ? 0 : await readHybridHamali(grn.commodityId, deliveryDate, params.session);
+-    const price = hybridSubscriptions(grn, deliveryDate, params.excludePeriodKeys ?? [])
+-      .outward(withdrawnTotal, releaseRate);
+-    // Downstream share and challan snapshot both read this transaction-local lean
+-    // GRN. Keep the original agreement in storage and do not write the GRN here.
+-    if (!settled) {
+-      if (grn.activeMovementId) grn.activeHamaliRate = releaseRate;
+-      else grn.hamaliRate = releaseRate;
+-    }
+-    return price;
++  const { grn, withdrawnTotal, deliveryDate, outwardState } = params;
++  const { price } = resolveHybridPrice(params.unclassifiedDispatch ? null : grn, params.bagPrice);
++  if (price == null) throw new Error('Hybrid price is required');
++  const settled = Boolean(outwardState?.billedHamaliAlreadySettled);
++  let hamali = outwardState?.billedHamaliRate || params.effectiveHamaliRate || 0;
++  if (!settled && grn.facilityId && (grn.activeMovementId || grn.hamaliAmount !== 0)) {
++    hamali = await readHybridHamali(grn.commodityId, deliveryDate, params.session);
++    // Only the transaction-local GRN feeds the downstream share and bill snapshot.
++    if (grn.activeMovementId) grn.activeHamaliRate = hamali;
++    else grn.hamaliRate = hamali;
+   }
+-  const sRate = params.seasonalBagPrice
+-    ?? params.bagPrice
+-    ?? (grn.rentType !== 'Monthly' ? grn.bagPrice : undefined)
+-    ?? (isGrnHybrid ? grn.smallBagPrice : undefined)
+-    ?? 0;
+-  const mRate = params.monthlyBagPrice
+-    ?? params.bagPrice
+-    ?? (grn.rentType === 'Monthly' ? grn.bagPrice : undefined)
+-    ?? (isGrnHybrid ? grn.bigBagPrice : undefined)
+-    ?? 0;
++  const error = hybridPriceError(price, hamali);
++  if (error) throw new Error(error);
+
+-  const settled = Boolean(outwardState?.billedHamaliAlreadySettled);
+-  const hRate = outwardState?.billedHamaliRate && outwardState.billedHamaliRate > 0
+-    ? outwardState.billedHamaliRate
+-    : (effectiveHamaliRate ?? 0);
+-
+-  if (grn.rentType === 'Seasonal_3M') {
+-    if (sRate <= 0) throw new Error('Hybrid seasonal rate (seasonalBagPrice or bagPrice) is required');
+-    const sErr = validateSubscriptionRateAboveHamali(sRate, hRate, 'Hybrid seasonal rate');
+-    if (sErr) throw new Error(sErr);
+-    const extraMonths = calculate3MAdditionalMonths(grn.date, deliveryDate);
+-    if (extraMonths > 0) {
+-      if (mRate <= 0) throw new Error('Hybrid monthly rate (monthlyBagPrice or bagPrice) is required');
+-      const mErr = validateSubscriptionRateAboveHamali(mRate, hRate, 'Hybrid monthly rate');
+-      if (mErr) throw new Error(mErr);
+-    }
+-    const baseRate = settled && isInclusive && hRate > 0 ? deriveNetStorageRate(sRate, hRate) : sRate;
+-    const baseRent = calculateRentAmount({ rentType: 'Seasonal_3M', bags: withdrawnTotal, bagCategory: params.bagCategory, bagPrice: baseRate, rentMonths: 1 });
+-    const extraRent = extraMonths > 0
+-      ? calculateBoundaryMonthlySubscription({
+-          inwardDate: grn.date, deliveryDate, bagCategory: params.bagCategory,
+-          smallBags: 0, bigBags: 0, totalBags: withdrawnTotal,
+-          cycle0Rates: { small: mRate, big: mRate, single: mRate }, startCycleIndex: 3,
+-          hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive,
+-        }).totalRent
+-      : 0;
+-    const total = Number((baseRent + extraRent).toFixed(2));
+-    return { expectedRentCharge: total, effectiveRates: { small: baseRate, big: baseRate }, hamaliIncludedInExpectedRent: isInclusive && total > 0 };
+-  }
+-
+-  if (isSeasonalEval) {
+-    const elapsed = resolveSeasonalElapsedPeriods(grn.date, deliveryDate)
+-      .filter((p) => !params.excludePeriodKeys?.includes(p.key));
+-    const needsSeason = elapsed.some((p) => p.period === 'SEASON');
+-    const needsMonthly = elapsed.some((p) => p.period !== 'SEASON');
+-    if (needsSeason && sRate <= 0) throw new Error('Hybrid seasonal rate (seasonalBagPrice or bagPrice) is required');
+-    if (needsMonthly && mRate <= 0) throw new Error('Hybrid monthly rate (monthlyBagPrice or bagPrice) is required');
+-    if (needsSeason) {
+-      const sErr = validateSubscriptionRateAboveHamali(sRate, hRate, 'Hybrid seasonal rate');
+-      if (sErr) throw new Error(sErr);
+-    }
+-    if (needsMonthly) {
+-      const mErr = validateSubscriptionRateAboveHamali(mRate, hRate, 'Hybrid monthly rate');
+-      if (mErr) throw new Error(mErr);
+-    }
+-    const breakdown = calculateOutwardSeasonalBreakdown({
+-      inwardDate: grn.date, deliveryDate, smallBags: withdrawnTotal, bigBags: 0,
+-      seasonalRates: { small: sRate, big: sRate }, monthlyRates: { small: mRate, big: mRate },
+-      excludePeriodKeys: params.excludePeriodKeys ?? undefined,
+-      hamaliRate: hRate, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali,
+-      hamaliAlreadySettled: settled,
+-    });
+-    return { expectedRentCharge: breakdown.totalRent, effectiveRates: { small: sRate, big: sRate }, hamaliIncludedInExpectedRent: (breakdown.includedHamaliAmount ?? 0) > 0 };
+-  }
+-
+-  if (mRate <= 0) throw new Error('Hybrid monthly rate (monthlyBagPrice or bagPrice) is required');
+-  const mErr = validateSubscriptionRateAboveHamali(mRate, hRate, 'Hybrid monthly rate');
+-  if (mErr) throw new Error(mErr);
+-  const monthlyStartIdx = resolveCompletedMonthlyPreRepackCycles(
+-    grn.date,
+-    outwardState?.repackMovementDate,
+-    deliveryDate,
+-  );
+-  const grossRent = calculateBoundaryMonthlySubscription({
+-    inwardDate: grn.date, deliveryDate, bagCategory: params.bagCategory,
+-    smallBags: 0, bigBags: 0, totalBags: withdrawnTotal,
+-    cycle0Rates: { small: mRate, big: mRate, single: mRate },
+-    startCycleIndex: monthlyStartIdx, firstEligibleCycleIndex: monthlyStartIdx,
+-    hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive,
+-    hamaliAlreadySettled: monthlyStartIdx > 0
+-      ? settled
+-      : settled && outwardState?.generationMode !== 'GENERATE',
+-  }).totalRent;
+-  const expectedRentCharge = monthlyStartIdx === 0 && outwardState
+-    ? deductImmediateRepackMonthlyCredit({ grossRent, withdrawnTotal, outwardState, effectiveHamaliRate: hRate })
++  const immediate = grn.rentType === 'Monthly' && !params.isSeasonalEval &&
++    outwardState?.generationMode === 'GENERATE' &&
++    resolveCompletedMonthlyPreRepackCycles(grn.date, outwardState.repackMovementDate, deliveryDate) === 0;
++  const grossRent = hybridReleaseAmount(withdrawnTotal, price, settled && !immediate ? hamali : 0);
++  const expectedRentCharge = immediate && outwardState
++    ? deductImmediateRepackMonthlyCredit({ grossRent, withdrawnTotal, outwardState, effectiveHamaliRate: hamali })
+     : grossRent;
+-  return { expectedRentCharge, effectiveRates: { small: mRate, big: mRate }, hamaliIncludedInExpectedRent: isInclusive && expectedRentCharge > 0 };
++  return {
++    expectedRentCharge, effectiveRates: { small: price, big: price },
++    hamaliIncludedInExpectedRent: !settled,
++  };
+ }
+# EX-11 — Pass only the final price to Hybrid calculation. Leave non-Hybrid evaluation unchanged.
+diff --git a/packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts b/packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts
+index 652b5da51054cda6b6350d08b2406c5abca48932..17d909a73ac508b8d16ff20e23527ff983510597 100644
+--- a/packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts
+@@ -29,12 +29,11 @@
+   };
+   withdrawal: BagComposition;
+   quantity?: number | null;
++  unclassifiedDispatch?: boolean;
+   deliveryDate: Date;
+   session: mongoose.ClientSession;
+   bagType?: string | null; bagCategory?: string | null;
+   bagPrice?: number | null;
+-  seasonalBagPrice?: number | null;
+-  monthlyBagPrice?: number | null;
+   /** Elapsed-period keys already billed via finalized extensions; skipped to prevent double-count. */
+   excludePeriodKeys?: string[] | null;
+   isRatesInclusiveOfHamali?: boolean;
+@@ -44,7 +43,7 @@
+  * Calculates the expected rent charge for outward delivery.
+  * For Seasonal rent, computes multi-period elapsed seasons and extensions:
+  * - March-December: Full season rate
+- * - January & February: Monthly rate from Commodity Rate Table (or manual monthlyBagPrice for Hybrid)
++ * - January & February: Monthly rate from Commodity Rate Table
+  * - March 1 renewals: Full renewal rate (Option A Standard Seasonal Rule)
+  *
+  * Rate hierarchy (D2): GRN agreed rates win outright; else the active
+@@ -78,8 +77,7 @@
+   if (isHybrid) {
+     const hybrid = await computeHybridDeliveryRent({
+       grn, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, outwardState: lifecycleCtx.outwardState,
+-      bagCategory: params.bagCategory, bagPrice: params.bagPrice, seasonalBagPrice: params.seasonalBagPrice,
+-      monthlyBagPrice: params.monthlyBagPrice, excludePeriodKeys: params.excludePeriodKeys, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session,
++      bagPrice: params.bagPrice, unclassifiedDispatch: params.unclassifiedDispatch, session,
+     });
+     return { ...hybrid, hamaliAlreadySettled };
+   }
+# EX-11 — Remove obsolete period inputs from single-lot pricing.
+diff --git a/packages/backend/src/modules/delivery/handlers/delivery-plan.helper.ts b/packages/backend/src/modules/delivery/handlers/delivery-plan.helper.ts
+index b21eaa6214b53b215c0fddd33a29acad92c25180..9a3df0146ed34f9161c0688b8bc92ad69a04ee65 100644
+--- a/packages/backend/src/modules/delivery/handlers/delivery-plan.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/delivery-plan.helper.ts
+@@ -182,8 +182,6 @@
+     bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType),
+     bagCategory: input.bagCategory,
+     bagPrice: input.bagPrice,
+-    seasonalBagPrice: input.seasonalBagPrice,
+-    monthlyBagPrice: input.monthlyBagPrice,
+   });
+
+   return {
+# EX-11 — Keep unclassified dispatch independent of the confirmed repacked pool.
+diff --git a/packages/backend/src/modules/delivery/handlers/dual-section-rent.helper.ts b/packages/backend/src/modules/delivery/handlers/dual-section-rent.helper.ts
+index a58218cfb2c2108bbd1fdb02ab7563018e84a00c..a0ee5e6cedabcb322442d1b39c7ca5dcca709728 100644
+--- a/packages/backend/src/modules/delivery/handlers/dual-section-rent.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/dual-section-rent.helper.ts
+@@ -40,7 +40,7 @@
+
+     if (qty > 0) {
+       const res = await computeExpectedDeliveryRent({
+-        grn,
++        grn, unclassifiedDispatch: isHybrid,
+         withdrawal: { smallBags: s, bigBags: b },
+         quantity: isHybrid ? qty : undefined,
+         deliveryDate,
+@@ -48,8 +48,6 @@
+         bagType: u.bagType,
+         bagCategory: isHybrid ? 'Hybrid' : 'S/B',
+         bagPrice: u.bagPrice,
+-        seasonalBagPrice: u.seasonalBagPrice,
+-        monthlyBagPrice: u.monthlyBagPrice,
+         excludePeriodKeys,
+       });
+       hamaliAlreadySettled = res.hamaliAlreadySettled;
+@@ -75,8 +73,6 @@
+         bagType: c.bagType,
+         bagCategory: isHybrid ? 'Hybrid' : 'S/B',
+         bagPrice: c.bagPrice,
+-        seasonalBagPrice: c.seasonalBagPrice,
+-        monthlyBagPrice: c.monthlyBagPrice,
+         excludePeriodKeys,
+       });
+       hamaliAlreadySettled = res.hamaliAlreadySettled;
+# EX-11 — Snapshot the effective release price, including the selected dispatch section. No stock pricing writes.
+diff --git a/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts b/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts
+index bbb74761a2b60cfc38d321af97705f23337323a3..768403140243947f91c2db51820d67ac45bb8daa 100644
+--- a/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts
+@@ -1,6 +1,6 @@
+ import { randomUUID } from 'node:crypto';
+ import type mongoose from 'mongoose';
+-import type { CreateDeliveryInput, DeliveryChallan } from '@cold-storage/contracts';
++import { resolveHybridPrice, type CreateDeliveryInput, type DeliveryChallan } from '@cold-storage/contracts';
+ import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
+ import { GrnModel } from '../../../database/models/grn.model.js';
+ import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
+@@ -22,6 +22,8 @@
+     commodityName: string;
+     chamber: string;
+     bagType: string;
++    bagPrice?: number | null;
++    activeMovementId?: string | null;
+     bags: number;
+     rentType: string;
+     date: Date;
+@@ -57,6 +59,10 @@
+     available, hasUnclassifiedGenesis, rentBalanceTotalPaid, idemKey, userId, session,
+   } = params;
+
++  const dispatch = input.unclassifiedDispatch ?? input.confirmedDispatch ?? input;
++  const bagPrice = isHybrid
++    ? resolveHybridPrice(input.unclassifiedDispatch ? null : grn, dispatch.bagPrice).price
++    : input.bagPrice;
+   const marks = input.marks?.trim() || grn.marks || null;
+   const outwardSnapshot = await buildOutwardChallanSnapshot({ grn, withdrawnTotal, deliveryRentCharge, session });
+   const challanDocs = await DeliveryChallanModel.create(
+@@ -65,15 +71,14 @@
+         id: deliveryId, facilityId, challanNumber, date: deliveryDate,
+         grnId: grn.id, grnNumber: grn.grnNumber, customerId: grn.customerId, customerName: grn.customerName,
+         commodityId: grn.commodityId, commodityName: grn.commodityName, chamber: grn.chamber,
+-        bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: input.bagPrice ?? null,
+-        seasonalBagPrice: input.seasonalBagPrice ?? null, monthlyBagPrice: input.monthlyBagPrice ?? null,
++        bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: bagPrice ?? null,
+         smallBags: finalSmall, bigBags: finalBig, marks, gpNumber,
+         vehicleNumber: input.vehicleNumber?.trim().toUpperCase() || null, driverName: input.driverName?.trim() || null,
+         weight: input.weight ?? null, remarks: input.remarks?.trim() || null,
+         rentCharge: deliveryRentCharge, status: 'ISSUED', issuedBy: userId,
+         idempotencyKey: idemKey ?? null,
+         unclassifiedDispatch: input.unclassifiedDispatch ?? null,
+-        confirmedDispatch: input.confirmedDispatch ?? null,
++        confirmedDispatch: isHybrid && input.confirmedDispatch ? { ...input.confirmedDispatch, bagPrice } : input.confirmedDispatch ?? null,
+         ...outwardSnapshot,
+       },
+     ],
+# EX-11 — Remove obsolete fields from command fingerprint only. Keep replay checks.
+diff --git a/packages/backend/src/modules/delivery/handlers/delivery-idempotency.helper.ts b/packages/backend/src/modules/delivery/handlers/delivery-idempotency.helper.ts
+index f9d2770df600243b31b830b7cede078b1e46615a..e5b95bb0ac753ec2928812f4a38ebed6cfbb7ec4 100644
+--- a/packages/backend/src/modules/delivery/handlers/delivery-idempotency.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/delivery-idempotency.helper.ts
+@@ -13,8 +13,6 @@
+     bigBags: input.bigBags ?? 0,
+     bagCategory: input.bagCategory ?? null,
+     bagPrice: input.bagPrice ?? null,
+-    seasonalBagPrice: input.seasonalBagPrice ?? null,
+-    monthlyBagPrice: input.monthlyBagPrice ?? null,
+     vehicleNumber: input.vehicleNumber ?? null,
+     driverName: input.driverName ?? null,
+   });
+# EX-11 — Validate successful create result using existing schemas. Map Hybrid operator errors to 400.
+diff --git a/packages/backend/src/routes/delivery.routes.ts b/packages/backend/src/routes/delivery.routes.ts
+index c7210d0702b46dc2224259a3bfb58ec8ce5e59f2..cdb4b1ed5932ce4c59c51157f37023f619f82920 100644
+--- a/packages/backend/src/routes/delivery.routes.ts
++++ b/packages/backend/src/routes/delivery.routes.ts
+@@ -1,6 +1,6 @@
+ import type { Request, Response } from 'express';
+ import { asyncRouter } from '../utils/async-handler.js';
+-import { createDeliverySchema, deliveryQuerySchema } from '@cold-storage/contracts';
++import { createDeliverySchema, deliveryChallanSchema, deliverySummarySchema, deliveryQuerySchema } from '@cold-storage/contracts';
+ import { authenticate, requirePasswordChanged } from '../middleware/auth.middleware.js';
+ import { requireFacilityScope } from '../middleware/facility.middleware.js';
+ import { requirePermission } from '../middleware/rbac.middleware.js';
+@@ -49,7 +49,10 @@
+         parseResult.data,
+         req.user!.userId,
+       );
+-      res.status(201).json({ delivery, summary });
++      res.status(201).json({
++        delivery: deliveryChallanSchema.parse(delivery),
++        summary: deliverySummarySchema.parse(summary),
++      });
+     } catch (err: unknown) {
+       if (err instanceof ConcurrencyConflictError) {
+         res.status(409).json({ error: err.message, code: err.code });
+@@ -72,6 +75,8 @@
+               message.includes('future') ||
+               message.includes('Financial Year') ||
+               message.includes('mismatch') ||
++              message.startsWith('Hybrid price') ||
++              message === 'Please enter a valid price per bag' ||
+               message.includes('rentCharge')
+             ? 400
+             : null;
+# EX-11 — Use the shared release amount for Hybrid preview and show a single per-bag formula.
+diff --git a/packages/frontend/src/app/deliveries/hooks/deliveryRent.helper.ts b/packages/frontend/src/app/deliveries/hooks/deliveryRent.helper.ts
+index 07ebbed8e1b05973a80b17672470c1207aade142..4670920586f7d160f475431118a892352c4c4fd4 100644
+--- a/packages/frontend/src/app/deliveries/hooks/deliveryRent.helper.ts
++++ b/packages/frontend/src/app/deliveries/hooks/deliveryRent.helper.ts
+@@ -2,7 +2,7 @@
+   calculate3MAdditionalMonths,
+   calculateMonthlyElapsedCycles,
+   calculateOutwardSeasonalBreakdown,
+-  calculateRentAmount,
++  calculateRentAmount, hybridReleaseAmount,
+   deriveNetStorageRate,
+   isHybridBagCategory,
+   resolveOutwardRates,
+@@ -22,8 +22,6 @@
+   bigBags?: number;
+   quantity?: number;
+   manualBagPrice?: number | null;
+-  seasonalBagPrice?: number | null;
+-  monthlyBagPrice?: number | null;
+   rentMonths?: number | null;
+   inwardDate?: Date | string | null;
+   deliveryDate?: Date | string | null;
+@@ -69,7 +67,7 @@
+     rentType,
+     inwardDate: params.inwardDate,
+     deliveryDate: params.deliveryDate,
+-    hasSeasonalRates: typeof params.smallBagPrice === 'number' || typeof params.seasonalBagPrice === 'number',
++    hasSeasonalRates: typeof params.smallBagPrice === 'number',
+   });
+
+   const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagCategory);
+@@ -80,48 +78,8 @@
+
+   if (isHybrid) {
+     const qty = params.quantity ?? (smallBags + bigBags);
+-    const sRate = params.seasonalBagPrice ?? params.manualBagPrice ?? (rentType !== 'Monthly' ? params.bagPrice : undefined) ?? 0;
+-    const mRate = params.monthlyBagPrice ?? params.manualBagPrice ?? (rentType === 'Monthly' ? params.bagPrice : undefined) ?? 0;
+-    if (qty <= 0) return 0;
+-
+-    if (rentType === 'Seasonal_3M' && params.inwardDate && params.deliveryDate) {
+-      const extraMonths = calculate3MAdditionalMonths(params.inwardDate, params.deliveryDate);
+-      const baseRate = hamaliSettled && isInclusive && hRate > 0 ? deriveNetStorageRate(sRate, hRate) : sRate;
+-      const baseRent = calculateRentAmount({ rentType: 'Seasonal_3M', bags: qty, bagCategory, bagPrice: baseRate, rentMonths: 1 });
+-      const extraRent = extraMonths > 0
+-        ? computeFrontendBoundaryMonthlyRent({
+-            inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: extraMonths,
+-            bagCategory, smallBags: 0, bigBags: 0, totalBags: qty,
+-            cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate,
+-            monthlyRateDoc: null, startCycleIndex: 3, hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive,
+-          })
+-        : 0;
+-      return Number((baseRent + extraRent).toFixed(2));
+-    }
+-
+-    if (isSeasonalEval && params.inwardDate && params.deliveryDate) {
+-      const breakdown = calculateOutwardSeasonalBreakdown({
+-        inwardDate: params.inwardDate, deliveryDate: params.deliveryDate,
+-        smallBags: qty, bigBags: 0, seasonalRates: { small: sRate, big: sRate }, monthlyRates: { small: mRate, big: mRate },
+-        excludePeriodKeys: params.excludePeriodKeys, hamaliRate: hRate,
+-        isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, hamaliAlreadySettled: hamaliSettled,
+-      });
+-      return breakdown.totalRent;
+-    }
+-
+-    const months = resolveOutwardBillableMonths({ rentType, inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: params.rentMonths });
+-    if (rentType === 'Monthly') {
+-      const mStart = params.monthlyStartCycleIndex ?? 0;
+-      return computeFrontendBoundaryMonthlyRent({
+-        inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: months,
+-        bagCategory, smallBags: 0, bigBags: 0, totalBags: qty,
+-        cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate, monthlyRateDoc: null,
+-        startCycleIndex: mStart, firstEligibleCycleIndex: mStart,
+-        hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive, hamaliAlreadySettled: hamaliSettled,
+-      });
+-    }
+-    const flatRate = hamaliSettled && isInclusive && hRate > 0 ? deriveNetStorageRate(sRate, hRate) : sRate;
+-    return calculateRentAmount({ rentType, bags: qty, bagCategory, bagPrice: flatRate, rentMonths: months });
++    const price = params.manualBagPrice;
++    return price && price > 0 ? hybridReleaseAmount(qty, price, hamaliSettled ? hRate : 0) : 0;
+   }
+
+   const { small: smallRate, big: bigRate } = resolveOutwardRates(rentType, {
+@@ -211,7 +169,7 @@
+       : `${months ?? 1} mo`;
+   if (category === 'Hybrid' || isHybridBagCategory(category)) {
+     const totalQty = smallQty + bigQty;
+-    return `${totalQty} Hybrid bags × ₹${smallRate}/bag × ${term}`;
++    return `${totalQty} Hybrid bags × ₹${smallRate}/bag`;
+   }
+   if (category === 'Small' || category === 'S') {
+     return `${smallQty} bags × ₹${smallRate}/bag × ${term}`;
+# EX-11 — Share validation and use a single inclusive price in preview and submission.
+diff --git a/packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts b/packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts
+index 042f0d754ea0ff29d1799b39c5da9cb89ae88d60..bcc4f95543e5975ee582256c8cd25609018a43f2 100644
+--- a/packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts
++++ b/packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts
+@@ -1,13 +1,12 @@
+ import {
+   calculateHamaliAmount,
+-  deriveHybridRateVisibility,
++  hybridPriceError,
+   isHybridBagCategory,
+   isUnclassifiedCombinedPool,
+   resolveCompletedMonthlyPreRepackCycles,
+   resolveEffectiveHamaliRate,
+   resolveSeasonalElapsedPeriods,
+   shouldEvaluateSeasonalBreakdown,
+-  validateSubscriptionRateAboveHamali,
+   type CommodityRate,
+   type Grn,
+   type GrnInventorySummary,
+@@ -25,8 +24,6 @@
+   createDate: string;
+   bagCategory: OutwardBagCategory;
+   manualBagPrice: number | '';
+-  seasonalBagPrice: number | '';
+-  monthlyBagPrice: number | '';
+   withdrawal: GrnWithdrawal;
+   createVehicleNumber: string;
+   createGpNumber: string;
+@@ -41,7 +38,7 @@
+   deliveryBills?: RentDeliveryBill[];
+ }) {
+   const {
+-    selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
++    selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice,
+     withdrawal, createVehicleNumber, createGpNumber, createDriverName, submitting, hamaliRate,
+     seasonalCommodityRates, monthlyCommodityRates, commodityRateDocs, currentCommodityHamaliRate, excludePeriodKeys, deliveryBills,
+   } = params;
+@@ -68,13 +65,6 @@
+     deliveryDate: deliveryDateVal,
+     hasSeasonalRates,
+   });
+-  const rateVisibility = deriveHybridRateVisibility({
+-    rentType: selectedGrn?.rentType ?? 'Seasonal',
+-    inwardDate: selectedGrn?.date,
+-    deliveryDate: deliveryDateVal,
+-    hasSeasonalRates,
+-  });
+-
+   const isMonthlyTransitioned = selectedGrn?.rentType === 'Monthly' && isSeasonalTransitioned;
+   const isSeasonalScope = selectedGrn?.rentType === 'Seasonal' || selectedGrn?.rentType === 'Seasonal_3M' || isSeasonalTransitioned;
+   const activeMovId = selectedGrn?.activeMovementId ?? null;
+@@ -87,15 +77,14 @@
+   const monthlyStartCycleIndex = selectedGrn?.rentType === 'Monthly' && !isMonthlyTransitioned && activeMovId
+     ? resolveCompletedMonthlyPreRepackCycles(selectedGrn.date, repackDate, deliveryDateVal)
+     : 0;
+-  const activeHamali = activeMovId && selectedGrn?.activeHamaliRate != null
++  const storedHamali = activeMovId && selectedGrn?.activeHamaliRate != null
+     ? Number(selectedGrn!.activeHamaliRate)
+     : !activeMovId && selectedGrn?.hamaliAmount === 0
+       ? 0
+       : resolveEffectiveHamaliRate(selectedGrn?.hamaliRate, hamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate } : null);
+-  const useSingleHybridInput = isHybrid && !rateVisibility.showSeasonalRate && !rateVisibility.showMonthlyRate;
+-  const effManualHybrid = useSingleHybridInput && typeof manualBagPrice === 'number' ? manualBagPrice : undefined;
+-  const effSeasonalHybrid = isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined;
+-  const effMonthlyHybrid = isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined;
++  const activeHamali = isHybrid && !hasImmediateRepackHamali && (activeMovId || selectedGrn?.hamaliAmount !== 0)
++    ? currentCommodityHamaliRate ?? storedHamali : storedHamali;
++  const effManualHybrid = isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined;
+
+   const rawOutwardRent = computeOutwardRentCharge({
+     rentType: selectedGrn?.rentType ?? 'Seasonal',
+@@ -104,8 +93,6 @@
+     bigBags: isHybrid ? 0 : bigBags,
+     quantity: isHybrid ? hybridQty : undefined,
+     manualBagPrice: effManualHybrid,
+-    seasonalBagPrice: effSeasonalHybrid,
+-    monthlyBagPrice: effMonthlyHybrid,
+     rentMonths: billableRentMonths,
+     inwardDate: selectedGrn?.date,
+     deliveryDate: deliveryDateVal,
+@@ -155,11 +142,7 @@
+     isUnsegregatedLot ||
+     (smallBags <= (grnSummary?.availableSmallBags ?? withdrawal.availableSmall) &&
+       bigBags <= (grnSummary?.availableBigBags ?? withdrawal.availableBig));
+-  const hasValidPrice =
+-    !isHybrid ||
+-    ((!rateVisibility.showSeasonalRate || (typeof seasonalBagPrice === 'number' && seasonalBagPrice > 0 && !validateSubscriptionRateAboveHamali(seasonalBagPrice, activeHamali))) &&
+-      (!rateVisibility.showMonthlyRate || (typeof monthlyBagPrice === 'number' && monthlyBagPrice > 0 && !validateSubscriptionRateAboveHamali(monthlyBagPrice, activeHamali))) &&
+-      (rateVisibility.showSeasonalRate || rateVisibility.showMonthlyRate || (typeof manualBagPrice === 'number' && manualBagPrice > 0 && !validateSubscriptionRateAboveHamali(manualBagPrice, activeHamali))));
++  const hasValidPrice = !isHybrid || !hybridPriceError(effManualHybrid, activeHamali);
+   const isFormValid = Boolean(
+     selectedGrn && createDate.trim() && createVehicleNumber.trim() && createGpNumber.trim() && createDriverName.trim() &&
+       !isLoanHoldActive && !submitting && totalWithdrawingBags > 0 && totalWithdrawingBags <= availableStock &&
+@@ -171,19 +154,19 @@
+       ? resolveSeasonalElapsedPeriods(selectedGrn.date, deliveryDateVal)
+       : [];
+   const firstEligibleKey = elapsedForSettledCheck[0]?.key;
+-  const isRatesInclusiveOfHamali = !firstEligibleKey || !excludePeriodKeys.includes(firstEligibleKey);
++  const isRatesInclusiveOfHamali = isHybrid || !firstEligibleKey || !excludePeriodKeys.includes(firstEligibleKey);
+   const inwardHamaliAlreadySettled = hasImmediateRepackHamali;
+
+   return {
+     isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty,
+-    totalWithdrawingBags, rateVisibility, outwardRent, isRatesInclusiveOfHamali, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
++    totalWithdrawingBags, outwardRent, isRatesInclusiveOfHamali, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
+   };
+ }
+
+ export function runDeliveryFormValidation(params: {
+   selectedGrn: Grn | null; grnSummary: GrnInventorySummary | null; withdrawal: GrnWithdrawal;
+   createGrnId: string; createDate: string; derived: ReturnType<typeof deriveCreateDeliveryFormState>;
+-  manualBagPrice: number | ''; seasonalBagPrice: number | ''; monthlyBagPrice: number | '';
++  manualBagPrice: number | '';
+   createVehicleNumber: string; createGpNumber: string; createDriverName: string;
+ }) {
+   const { selectedGrn, grnSummary, withdrawal, derived } = params;
+@@ -201,10 +184,6 @@
+     availableSmall: isCombinedPool ? totalAvail : (grnSummary?.availableSmallBags ?? validationStock.availableSmall),
+     availableBig: isCombinedPool ? totalAvail : (grnSummary?.availableBigBags ?? validationStock.availableBig),
+     availableTotal: totalAvail, isCombinedPool, isHybrid: derived.isHybrid, bagPrice: params.manualBagPrice,
+-    seasonalBagPrice: typeof params.seasonalBagPrice === 'number' ? params.seasonalBagPrice : undefined,
+-    monthlyBagPrice: typeof params.monthlyBagPrice === 'number' ? params.monthlyBagPrice : undefined,
+-    showSeasonalRate: derived.isHybrid && derived.rateVisibility.showSeasonalRate,
+-    showMonthlyRate: derived.isHybrid && derived.rateVisibility.showMonthlyRate,
+     hamaliRate: derived.activeHamaliRate,
+     createVehicleNumber: params.createVehicleNumber, createGpNumber: params.createGpNumber, createDriverName: params.createDriverName,
+     isLoanHoldActive: derived.isLoanHoldActive, selectedGrnNumber: selectedGrn?.grnNumber, selectedGrnDate: selectedGrn?.date,
+@@ -214,20 +193,17 @@
+ export function buildDeliverySubmitInputs(params: {
+   createGrnId: string; createDate: string; bagCategory: OutwardBagCategory;
+   derived: ReturnType<typeof deriveCreateDeliveryFormState>;
+-  manualBagPrice: number | ''; seasonalBagPrice: number | ''; monthlyBagPrice: number | '';
++  manualBagPrice: number | '';
+   createVehicleNumber: string; createDriverName: string; createWeight: number | '';
+   createGpNumber: string; createRemarks: string; idempotencyKey: string;
+ }) {
+-  const { derived, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice } = params;
+-  const useManual = derived.isHybrid && !derived.rateVisibility.showSeasonalRate && !derived.rateVisibility.showMonthlyRate;
++  const { derived, bagCategory, manualBagPrice } = params;
+   return {
+     grnId: params.createGrnId, createDate: params.createDate,
+     smallBags: derived.isHybrid ? 0 : derived.smallBags, bigBags: derived.isHybrid ? 0 : derived.bigBags,
+     quantity: derived.isHybrid ? derived.hybridQty : undefined,
+     bagCategory, bagType: derived.isHybrid ? ('Hybrid' as const) : ('S/B' as const),
+-    bagPrice: useManual && typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
+-    seasonalBagPrice: derived.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined,
+-    monthlyBagPrice: derived.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined,
++    bagPrice: derived.isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
+     rentCharge: derived.outwardRent, createVehicleNumber: params.createVehicleNumber,
+     createDriverName: params.createDriverName, createWeight: params.createWeight,
+     createGpNumber: params.createGpNumber, createRemarks: params.createRemarks, idempotencyKey: params.idempotencyKey,
+# EX-11 — Validate one Hybrid price against applicable Hamali via contracts.
+diff --git a/packages/frontend/src/app/deliveries/hooks/deliveryFormValidation.helper.ts b/packages/frontend/src/app/deliveries/hooks/deliveryFormValidation.helper.ts
+index e0b221a3671e242918d7c4d57bfe9b433d44c8f0..f940be81eb474f448845f66f4ae573eb285cedd8 100644
+--- a/packages/frontend/src/app/deliveries/hooks/deliveryFormValidation.helper.ts
++++ b/packages/frontend/src/app/deliveries/hooks/deliveryFormValidation.helper.ts
+@@ -1,5 +1,5 @@
+ import { resolveOperationDate } from '../../../lib/date-format';
+-import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, validateSubscriptionRateAboveHamali } from '@cold-storage/contracts';
++import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, hybridPriceError } from '@cold-storage/contracts';
+
+ export interface ValidateDeliveryFormInput {
+   createGrnId: string;
+@@ -13,10 +13,6 @@
+   isCombinedPool?: boolean;
+   isHybrid?: boolean;
+   bagPrice?: number | '';
+-  seasonalBagPrice?: number | '';
+-  monthlyBagPrice?: number | '';
+-  showSeasonalRate?: boolean;
+-  showMonthlyRate?: boolean;
+   hamaliRate?: number | null;
+   createVehicleNumber: string;
+   createGpNumber?: string;
+@@ -72,30 +68,8 @@
+
+   const isHybrid = Boolean(input.isHybrid);
+   if (isHybrid) {
+-    const requiresDualRates = Boolean(input.showSeasonalRate || input.showMonthlyRate);
+-    if (requiresDualRates) {
+-      if (input.showSeasonalRate) {
+-        if (typeof input.seasonalBagPrice !== 'number' || input.seasonalBagPrice <= 0) {
+-          errors.seasonalBagPrice = 'Please enter a valid seasonal rate per bag';
+-        } else {
+-          const err = validateSubscriptionRateAboveHamali(input.seasonalBagPrice, input.hamaliRate, 'Seasonal rate');
+-          if (err) errors.seasonalBagPrice = err;
+-        }
+-      }
+-      if (input.showMonthlyRate) {
+-        if (typeof input.monthlyBagPrice !== 'number' || input.monthlyBagPrice <= 0) {
+-          errors.monthlyBagPrice = 'Please enter a valid monthly rate per bag';
+-        } else {
+-          const err = validateSubscriptionRateAboveHamali(input.monthlyBagPrice, input.hamaliRate, 'Monthly rate');
+-          if (err) errors.monthlyBagPrice = err;
+-        }
+-      }
+-    } else if (typeof input.bagPrice !== 'number' || input.bagPrice <= 0) {
+-      errors.bagPrice = 'Please enter a valid price per bag';
+-    } else {
+-      const err = validateSubscriptionRateAboveHamali(input.bagPrice, input.hamaliRate, 'Hybrid rate');
+-      if (err) errors.bagPrice = err;
+-    }
++    const error = hybridPriceError(input.bagPrice, input.hamaliRate);
++    if (error) errors.bagPrice = error;
+   } else {
+     if (input.smallBags < 0 || !Number.isInteger(input.smallBags)) {
+       errors.smallBags = 'Small bags must be a non-negative whole number';
+# EX-11 — Send one operator price in single-lot commands, preserving S/B and section payloads.
+diff --git a/packages/frontend/src/app/deliveries/hooks/deliveryPayload.helper.ts b/packages/frontend/src/app/deliveries/hooks/deliveryPayload.helper.ts
+index a4055dcfdb34410b924229253789f517af5ad63f..6c566e004f8c789b05c0f8406d19825aadc79a8a 100644
+--- a/packages/frontend/src/app/deliveries/hooks/deliveryPayload.helper.ts
++++ b/packages/frontend/src/app/deliveries/hooks/deliveryPayload.helper.ts
+@@ -16,8 +16,6 @@
+   quantity?: number;
+   bagType?: BagType;
+   bagCategory?: OutwardBagCategory;
+-  seasonalBagPrice?: number;
+-  monthlyBagPrice?: number;
+   bagPrice?: number;
+   rentCharge?: number;
+   paymentAmount?: number;
+@@ -58,12 +56,6 @@
+     payload.bagCategory = input.bagCategory;
+   }
+   if (isHybrid) {
+-    if (typeof input.seasonalBagPrice === 'number' && input.seasonalBagPrice > 0) {
+-      payload.seasonalBagPrice = input.seasonalBagPrice;
+-    }
+-    if (typeof input.monthlyBagPrice === 'number' && input.monthlyBagPrice > 0) {
+-      payload.monthlyBagPrice = input.monthlyBagPrice;
+-    }
+     if (typeof input.bagPrice === 'number' && input.bagPrice > 0) {
+       payload.bagPrice = input.bagPrice;
+     }
+# EX-11 — Remove unused period price overrides and setters from the delivery loader.
+diff --git a/packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts b/packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts
+index 5132c34c233c84d793a251d0e61c0ce895ad5ffe..077ba0cedbc6495bee33eb485745d79d88233421 100644
+--- a/packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts
++++ b/packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts
+@@ -48,16 +48,12 @@
+   monthlyCommodityRates: { small: number; big: number } | null;
+   seasonalRateDoc?: CommodityRate | null;
+   monthlyRateDoc?: CommodityRate | null;
+-  seasonalBagPriceOverride?: number | '';
+-  monthlyBagPriceOverride?: number | '';
+ }
+
+ export async function loadGrnDeliveryContext(params: {
+   facilityId: string;
+   targetId: string;
+   matched?: Grn;
+-  isHybridGrn?: boolean;
+-  grnPrice?: number | '';
+   refreshRentGate: (facilityId: string, grnId: string) => Promise<unknown>;
+ }): Promise<LoadedGrnDeliveryContext> {
+   const { facilityId, targetId, matched, refreshRentGate } = params;
+@@ -94,8 +90,6 @@
+   let monthlyCommodityRates: { small: number; big: number } | null = null;
+   let seasonalRateDoc: CommodityRate | null = null;
+   let monthlyRateDoc: CommodityRate | null = null;
+-  let seasonalBagPriceOverride: number | '' | undefined;
+-  let monthlyBagPriceOverride: number | '' | undefined;
+
+   if (rateRes?.ok) {
+     const rData = (await rateRes.json()) as {
+@@ -134,8 +128,6 @@
+     monthlyCommodityRates,
+     seasonalRateDoc,
+     monthlyRateDoc,
+-    seasonalBagPriceOverride,
+-    monthlyBagPriceOverride,
+   };
+ }
+
+@@ -162,8 +154,6 @@
+     setSeasonalCommodityRates: (v: { small: number; big: number } | null) => void;
+     setMonthlyCommodityRates: (v: { small: number; big: number } | null) => void;
+     setCommodityRateDocs?: (v: { seasonal: CommodityRate | null; monthly: CommodityRate | null }) => void;
+-    setSeasonalBagPrice: (v: number | '') => void;
+-    setMonthlyBagPrice: (v: number | '') => void;
+   },
+ ): void {
+   if (ctx.summary) setters.setGrnSummary(ctx.summary);
+@@ -173,6 +163,4 @@
+   if (ctx.seasonalCommodityRates) setters.setSeasonalCommodityRates(ctx.seasonalCommodityRates);
+   if (ctx.monthlyCommodityRates) setters.setMonthlyCommodityRates(ctx.monthlyCommodityRates);
+   setters.setCommodityRateDocs?.({ seasonal: ctx.seasonalRateDoc ?? null, monthly: ctx.monthlyRateDoc ?? null });
+-  if (ctx.seasonalBagPriceOverride !== undefined) setters.setSeasonalBagPrice(ctx.seasonalBagPriceOverride);
+-  if (ctx.monthlyBagPriceOverride !== undefined) setters.setMonthlyBagPrice(ctx.monthlyBagPriceOverride);
+ }
+# EX-11 — Reset transaction price on selection and use stock-bound price only for repacked Hybrid.
+diff --git a/packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts b/packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts
+index bbb17c67b91f9e5a154522552f8319d7faeebfd8..77a2c5013093f3e86b3028282daf8a3d2ef27c7c 100644
+--- a/packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts
++++ b/packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import {
+-  isHybridBagCategory, toExcludedPeriodKeys,
++  resolveHybridPrice, isHybridBagCategory, toExcludedPeriodKeys,
+   type CommodityRate, type DeliveryChallan, type DeliverySummary, type Grn, type GrnInventorySummary, type OutwardBagCategory,
+ } from '@cold-storage/contracts';
+ import { useRentGate } from '@/hooks/useRentGate';
+@@ -18,7 +18,7 @@
+   const [availableGrns, setAvailableGrns] = useState<Grn[]>([]); const [loadingGrns, setLoadingGrns] = useState(false); const [grnsError, setGrnsError] = useState<string | null>(null);
+   const [createGrnId, setCreateGrnId] = useState(''); const [grnSummary, setGrnSummary] = useState<GrnInventorySummary | null>(null); const [loadingGrnSummary, setLoadingGrnSummary] = useState(false);
+   const [createDate, setCreateDate] = useState(() => new Date().toISOString().split('T')[0]); const [bagCategory, setBagCategory] = useState<OutwardBagCategory>('S/B');
+-  const [manualBagPrice, setManualBagPrice] = useState<number | ''>(''); const [seasonalBagPrice, setSeasonalBagPrice] = useState<number | ''>(''); const [monthlyBagPrice, setMonthlyBagPrice] = useState<number | ''>('');
++  const [enteredPrice, setManualBagPrice] = useState<number | ''>('');
+   const [withdrawal, setWithdrawal] = useState<GrnWithdrawal>(EMPTY_WITHDRAWAL);
+   const [createVehicleNumber, setCreateVehicleNumber] = useState(''); const [createDriverName, setCreateDriverName] = useState('');
+   const [createWeight, setCreateWeight] = useState<number | ''>(''); const [createGpNumber, setCreateGpNumber] = useState('');
+@@ -67,16 +67,13 @@
+     if (matched && matched.status === 'CLOSED') { setModalError(`Consignment '${matched.grnNumber}' is CLOSED. Select an open surviving consignment.`); return; }
+     setLoadingGrnSummary(true);
+     const isHybridGrn = matched?.bagType === 'Hybrid' || isHybridBagCategory(matched?.bagType);
+-    const grnPrice = matched?.bagPrice ?? '';
+     setBagCategory(isHybridGrn ? 'Hybrid' : 'S/B');
+-    setManualBagPrice(isHybridGrn ? grnPrice : '');
+-    setSeasonalBagPrice(isHybridGrn ? (matched?.smallBagPrice ?? (matched?.rentType !== 'Monthly' ? grnPrice : '')) : '');
+-    setMonthlyBagPrice(isHybridGrn ? (matched?.bigBagPrice ?? (matched?.rentType === 'Monthly' ? grnPrice : '')) : '');
++    setManualBagPrice('');
+     if (typeof matched?.hamaliRate === 'number') setHamaliRate(matched.hamaliRate);
+
+     try {
+-      const ctx = await loadGrnDeliveryContext({ facilityId, targetId, matched, isHybridGrn, grnPrice, refreshRentGate: rentGate.refreshRentGate });
+-      applyLoadedGrnContext(ctx, { setGrnSummary, setWithdrawal, setHamaliRate, setCurrentCommodityHamaliRate, setSeasonalCommodityRates, setMonthlyCommodityRates, setCommodityRateDocs, setSeasonalBagPrice, setMonthlyBagPrice });
++      const ctx = await loadGrnDeliveryContext({ facilityId, targetId, matched, refreshRentGate: rentGate.refreshRentGate });
++      applyLoadedGrnContext(ctx, { setGrnSummary, setWithdrawal, setHamaliRate, setCurrentCommodityHamaliRate, setSeasonalCommodityRates, setMonthlyCommodityRates, setCommodityRateDocs });
+     } catch { setModalError('Failed to load GRN stock summary'); }
+     finally { setLoadingGrnSummary(false); }
+   }, [facilityId, rentGate, availableGrns]);
+@@ -90,23 +87,25 @@
+   }, [initialGrnId, availableGrns, createGrnId, handleSelectGrn]);
+
+   const selectedGrn = availableGrns.find((g) => g.id === createGrnId) || null;
++  const { fromStock: priceFromStock, price } = resolveHybridPrice(selectedGrn, enteredPrice === '' ? undefined : enteredPrice);
++  const manualBagPrice: number | '' = price ?? '';
+   const excludePeriodKeys = useMemo(() => toExcludedPeriodKeys(rentGate.rentSummary?.extensions ?? []), [rentGate.rentSummary?.extensions]);
+   const derived = deriveCreateDeliveryFormState({
+-    selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
++    selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice,
+     withdrawal, createVehicleNumber, createGpNumber, createDriverName, submitting, hamaliRate,
+     seasonalCommodityRates, monthlyCommodityRates, commodityRateDocs, currentCommodityHamaliRate, excludePeriodKeys, deliveryBills: rentGate.rentSummary?.deliveryBills,
+   });
+
+   const handleBagCategoryChange = (cat: OutwardBagCategory) => {
+     setBagCategory(cat); setWithdrawal((prev) => clearWithdrawalCounts(prev));
+-    clearFieldError('bags'); clearFieldError('smallBags'); clearFieldError('bigBags'); clearFieldError('bagPrice'); clearFieldError('seasonalBagPrice'); clearFieldError('monthlyBagPrice');
+-    if (!isHybridBagCategory(cat)) { setManualBagPrice(''); setSeasonalBagPrice(''); setMonthlyBagPrice(''); }
++    clearFieldError('bags'); clearFieldError('smallBags'); clearFieldError('bigBags'); clearFieldError('bagPrice');
++    if (!isHybridBagCategory(cat)) { setManualBagPrice(''); }
+   };
+
+   const validateForm = (): boolean => {
+     const validation = runDeliveryFormValidation({
+       selectedGrn, grnSummary, withdrawal, createGrnId, createDate, derived,
+-      manualBagPrice, seasonalBagPrice, monthlyBagPrice, createVehicleNumber, createGpNumber, createDriverName,
++      manualBagPrice, createVehicleNumber, createGpNumber, createDriverName,
+     });
+     if (!validation.isValid) { setFieldErrors(validation.errors); setModalError(validation.modalError); return false; }
+     setFieldErrors({}); setModalError(null);
+@@ -119,7 +118,7 @@
+     setSubmitting(true); setModalError(null); setFieldErrors({});
+     try {
+       const responseData = await submitDeliveryRequest(facilityId, buildDeliveryPayload(buildDeliverySubmitInputs({
+-        createGrnId, createDate, bagCategory, derived, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
++        createGrnId, createDate, bagCategory, derived, manualBagPrice,
+         createVehicleNumber, createDriverName, createWeight, createGpNumber, createRemarks, idempotencyKey,
+       })));
+       setIdempotencyKey(createDeliveryIdempotencyKey());
+@@ -131,10 +130,8 @@
+   return {
+     availableGrns, loadingGrns, grnsError, createGrnId, grnSummary, loadingGrnSummary, createDate, bagCategory, outwardRent: derived.outwardRent, isRatesInclusiveOfHamali: derived.isRatesInclusiveOfHamali, inwardHamaliAlreadySettled: derived.inwardHamaliAlreadySettled, withdrawal,
+     setCreateDate: (v: string) => { setCreateDate(v); clearFieldError('date'); }, setBagCategory: handleBagCategoryChange,
+-    manualBagPrice, seasonalBagPrice, monthlyBagPrice, rateVisibility: derived.rateVisibility,
++    manualBagPrice, priceFromStock,
+     setManualBagPrice: (v: number | '') => { setManualBagPrice(v); clearFieldError('bagPrice'); },
+-    setSeasonalBagPrice: (v: number | '') => { setSeasonalBagPrice(v); clearFieldError('seasonalBagPrice'); },
+-    setMonthlyBagPrice: (v: number | '') => { setMonthlyBagPrice(v); clearFieldError('monthlyBagPrice'); },
+     setWithdrawalSmallBags: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, smallBags: val })); clearFieldError('bags'); clearFieldError('smallBags'); },
+     setWithdrawalBigBags: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, bigBags: val })); clearFieldError('bags'); clearFieldError('bigBags'); },
+     setWithdrawalQuantity: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, quantity: val })); clearFieldError('bags'); },
+# EX-11 — Do not request a price on a stock-bound release.
+diff --git a/packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx b/packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx
+index f099bfb084297f27ef4d454ede169b24e0530081..44a2f2c06d8e4056eaf0991619186c1870b1d080 100644
+--- a/packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx
++++ b/packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx
+@@ -82,13 +82,7 @@
+               monthlyRates={form.monthlyCommodityRates}
+               bagCategory={form.bagCategory}
+               manualBagPrice={form.manualBagPrice}
+-              onManualBagPriceChange={form.setManualBagPrice}
+-              seasonalBagPrice={form.seasonalBagPrice}
+-              monthlyBagPrice={form.monthlyBagPrice}
+-              onSeasonalBagPriceChange={form.setSeasonalBagPrice}
+-              onMonthlyBagPriceChange={form.setMonthlyBagPrice}
+-              showSeasonalRate={form.rateVisibility.showSeasonalRate}
+-              showMonthlyRate={form.rateVisibility.showMonthlyRate}
++              onManualBagPriceChange={form.priceFromStock ? undefined : form.setManualBagPrice}
+               outwardRent={form.outwardRent}
+               withdrawal={form.withdrawal}
+               onQuantityChange={form.setWithdrawalQuantity}
+# EX-11 — Remove split-rate props and prevent GRN fallback in live Hybrid breakdown.
+diff --git a/packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx b/packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx
+index fead8e042ed90fe4c39dc4338450e7e0ebfb82aa..a3ca73d3f4bbfe27142977f03c0342aa72fcfe6c 100644
+--- a/packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx
++++ b/packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx
+@@ -28,12 +28,6 @@
+   bagPrice?: number | null;
+   manualBagPrice?: number | '';
+   onManualBagPriceChange?: (value: number | '') => void;
+-  seasonalBagPrice?: number | '';
+-  monthlyBagPrice?: number | '';
+-  onSeasonalBagPriceChange?: (value: number | '') => void;
+-  onMonthlyBagPriceChange?: (value: number | '') => void;
+-  showSeasonalRate?: boolean;
+-  showMonthlyRate?: boolean;
+   inwardDate?: Date | string | null;
+   deliveryDate?: Date | string | null;
+   seasonalRates?: { small: number; big: number } | null;
+@@ -50,8 +44,7 @@
+
+ export function DeliveryBagCompositionFields({
+   summary, bagType, isCompositionVerified, rentType, rentMonths, smallBagPrice, bigBagPrice, bagPrice,
+-  manualBagPrice, onManualBagPriceChange, seasonalBagPrice, monthlyBagPrice,
+-  onSeasonalBagPriceChange, onMonthlyBagPriceChange, showSeasonalRate, showMonthlyRate,
++  manualBagPrice, onManualBagPriceChange,
+   inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
+   onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0,
+   hamaliRate, currentCommodityHamaliRate, fieldErrors = {}, rentSummary,
+@@ -82,14 +75,8 @@
+           withdrawal={withdrawal}
+           bagsError={bagsError}
+           onQuantityChange={(e) => applyClampedTotalInput(e.target.value, state.availableTotal, onQuantityChange)}
+-          showSeasonalRate={showSeasonalRate}
+-          showMonthlyRate={showMonthlyRate}
+-          seasonalBagPrice={seasonalBagPrice}
+-          monthlyBagPrice={monthlyBagPrice}
+           manualBagPrice={manualBagPrice}
+           onRateInput={handleRateInput}
+-          onSeasonalBagPriceChange={onSeasonalBagPriceChange}
+-          onMonthlyBagPriceChange={onMonthlyBagPriceChange}
+           onManualBagPriceChange={onManualBagPriceChange}
+           fieldErrors={fieldErrors}
+           remainingStock={state.remainingStock}
+@@ -131,9 +118,7 @@
+         bigBags={state.isHybrid ? 0 : state.bigQty}
+         bagType={state.isHybrid ? 'Hybrid' : bagType}
+         bagCategory={bagCategory}
+-        bagPrice={state.isHybrid && !showSeasonalRate && !showMonthlyRate ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
+-        seasonalBagPrice={state.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined}
+-        monthlyBagPrice={state.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined}
++        bagPrice={state.isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined}
+         seasonalRates={state.effectiveSeasonalRates}
+         monthlyRates={state.effectiveMonthlyRates}
+         rentMonths={rentMonths}
+# EX-11 — One editable price for a transaction or read-only stock price. Keep accessible quantity and balance controls.
+diff --git a/packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx b/packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx
+index 88a6a0107a0420d268c62ae1682b74f0d9c18d91..8386f4f16150182c3b416bc4b896f0ea1596cd37 100644
+--- a/packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx
++++ b/packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx
+@@ -8,14 +8,8 @@
+   withdrawal: GrnWithdrawal;
+   bagsError?: string;
+   onQuantityChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+-  showSeasonalRate?: boolean;
+-  showMonthlyRate?: boolean;
+-  seasonalBagPrice?: number | '';
+-  monthlyBagPrice?: number | '';
+   manualBagPrice?: number | '';
+   onRateInput: (fn?: (v: number | '') => void) => (e: React.ChangeEvent<HTMLInputElement>) => void;
+-  onSeasonalBagPriceChange?: (value: number | '') => void;
+-  onMonthlyBagPriceChange?: (value: number | '') => void;
+   onManualBagPriceChange?: (value: number | '') => void;
+   fieldErrors: Record<string, string>;
+   remainingStock: number;
+@@ -27,7 +21,7 @@
+   label: string;
+   value?: number | '';
+   error?: string;
+-  onChange: React.ChangeEventHandler<HTMLInputElement>;
++  onChange?: React.ChangeEventHandler<HTMLInputElement>;
+ }) {
+   const { id, errorId, label, value, error, onChange } = props;
+   return (
+@@ -39,7 +33,7 @@
+         id={id} type="number" inputMode="decimal" min={0} placeholder="0.00"
+         className={`${pageStyles.fieldInput} ${error ? styles.inputError : ''}`}
+         value={value ?? ''} aria-label={label} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
+-        onChange={onChange}
++        readOnly={!onChange} onChange={onChange}
+       />
+       {error && <span id={errorId} className={styles.fieldErrorText} role="alert">{error}</span>}
+     </div>
+@@ -47,15 +41,14 @@
+ }
+
+ export function DeliveryHybridFields({
+-  availableTotal, withdrawal, bagsError, onQuantityChange, showSeasonalRate, showMonthlyRate,
+-  seasonalBagPrice, monthlyBagPrice, manualBagPrice, onRateInput,
+-  onSeasonalBagPriceChange, onMonthlyBagPriceChange, onManualBagPriceChange,
++  availableTotal, withdrawal, bagsError, onQuantityChange,
++  manualBagPrice, onRateInput,
++  onManualBagPriceChange,
+   fieldErrors, remainingStock,
+ }: DeliveryHybridFieldsProps) {
+-  const gridClass = showSeasonalRate && showMonthlyRate ? styles.hybridGrid4 : styles.hybridGrid3;
+
+   return (
+-    <div className={gridClass}>
++    <div className={styles.hybridGrid3}>
+       <div className={pageStyles.fieldGroup}>
+         <div className={styles.labelRow}>
+           <label htmlFor="delivery-hybrid-quantity-bags" className={styles.labelTitle}>Hybrid Bags</label>
+@@ -73,26 +66,10 @@
+         )}
+       </div>
+
+-      {showSeasonalRate && (
+-        <HybridRateField
+-          id="delivery-seasonal-rate" errorId="delivery-seasonal-rate-error" label="Seasonal Rate (₹/bag)"
+-          value={seasonalBagPrice} error={fieldErrors.seasonalBagPrice} onChange={onRateInput(onSeasonalBagPriceChange)}
+-        />
+-      )}
+-
+-      {showMonthlyRate && (
+-        <HybridRateField
+-          id="delivery-monthly-rate" errorId="delivery-monthly-rate-error" label="Monthly Rate (₹/bag)"
+-          value={monthlyBagPrice} error={fieldErrors.monthlyBagPrice} onChange={onRateInput(onMonthlyBagPriceChange)}
+-        />
+-      )}
+-
+-      {!showSeasonalRate && !showMonthlyRate && (
+-        <HybridRateField
++      <HybridRateField
+           id="delivery-bag-price" errorId="delivery-bag-price-error" label="Each Bag Price (₹)"
+-          value={manualBagPrice} error={fieldErrors.bagPrice} onChange={onRateInput(onManualBagPriceChange)}
+-        />
+-      )}
++          value={manualBagPrice} error={fieldErrors.bagPrice} onChange={onManualBagPriceChange && onRateInput(onManualBagPriceChange)}
++      />
+
+       <div className={pageStyles.fieldGroup}>
+         <div className={styles.labelRow}>
+# EX-11 — Project the authoritative Hybrid total once, without regenerating period rows or an extra Hamali charge.
+diff --git a/packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts b/packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts
+index 1e9f8c72a9f2802809cb8e7a8ef31d0f25a5551b..9d8eaf25b5ea11744b9e93bb264e529c5ac0d3d0 100644
+--- a/packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts
++++ b/packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts
+@@ -107,6 +107,19 @@
+   const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagCategory);
+   const totalWithdrawing = smallBags + bigBags;
+
++  if (isHybrid && (bagPrice != null || (seasonalBagPrice == null && monthlyBagPrice == null))) {
++    const billing = resolveInclusiveBillingBreakdown({
++      grossRentTotal: totalRent, bags: totalWithdrawing, hamaliRate: params.storageOnly ? 0 : hamaliRate,
++      hasBilledStoragePeriod: totalRent > 0, isRatesInclusiveOfHamali: true,
++    });
++    return {
++      storageRent: totalRent, netStorageRent: billing.netStorageRent, totalAmount: totalRent,
++      hamaliAmount: billing.inwardHamaliAmount, additionalHamaliAmount: 0,
++      rows: [{ id: 'hybrid', title: 'Hybrid', periodMeta: '', amount: totalRent,
++        details: bagPrice == null ? String(totalWithdrawing) + ' bags' : String(totalWithdrawing) + ' bags × ₹' + bagPrice }],
++    };
++  }
++
+   const discriminatedPricing: DiscriminatedOutwardPricing = isHybrid
+     ? {
+         isHybrid: true,
+# EX-11 — Assert 50 × 15 once across three cycles and retain the bill price.
+diff --git a/packages/backend/src/__tests__/delivery-hybrid-rent-cycles.test.ts b/packages/backend/src/__tests__/delivery-hybrid-rent-cycles.test.ts
+index 7833fd9645344513644058bf3988065995720116..b06bcee7d07d1aa8b72117d341d89b5489aa1de4 100644
+--- a/packages/backend/src/__tests__/delivery-hybrid-rent-cycles.test.ts
++++ b/packages/backend/src/__tests__/delivery-hybrid-rent-cycles.test.ts
+@@ -33,7 +33,7 @@
+     });
+   });
+
+-  it('calculates Monthly rent correctly for Hybrid bag type with explicit monthly rate', async () => {
++  it('calculates Monthly rent correctly for Hybrid bag type without repeating the price', async () => {
+     const deliveryDate = new Date();
+     const inwardDate = new Date(deliveryDate.getFullYear(), deliveryDate.getMonth() - 2, deliveryDate.getDate() - 1);
+
+@@ -59,13 +59,13 @@
+         smallBags: 30,
+         bigBags: 20,
+         bagCategory: 'Hybrid',
+-        monthlyBagPrice: 15,
++        bagPrice: 15,
+       },
+       USER_ID,
+     );
+
+-    // 50 bags × ₹15/bag/mo × 3 cycles = ₹2,250
+-    expect(del.delivery.rentCharge).toBe(2250);
++    expect(del.delivery.bagPrice).toBe(15);
++    expect(del.delivery.rentCharge).toBe(750);
+     expect(del.summary.remainingDeliveryBalance).toBe(50);
+   });
+
+# EX-11 — Assert the January to March boundary does not multiply Hybrid price.
+diff --git a/packages/backend/src/__tests__/delivery-pre-season-transition.test.ts b/packages/backend/src/__tests__/delivery-pre-season-transition.test.ts
+index 5fee82bfc3baf177f2c4f1a0f036b38697ebbc12..2cc12a51edc5893c098b0eb057faf53ba5032254 100644
+--- a/packages/backend/src/__tests__/delivery-pre-season-transition.test.ts
++++ b/packages/backend/src/__tests__/delivery-pre-season-transition.test.ts
+@@ -114,7 +114,7 @@
+     }
+   });
+
+-  it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb (2mo) + Mar-Dec Seasonal (₹950)', async () => {
++  it('GRN 0005 Hybrid: uses one price across the Jan to March transition', async () => {
+     const session = await mongoose.startSession();
+     try {
+       const res = await computeExpectedDeliveryRent({
+@@ -129,16 +129,12 @@
+         bagType: 'Hybrid',
+         bagCategory: 'Hybrid',
+         quantity: 5,
+-        seasonalBagPrice: 100,
+-        monthlyBagPrice: 45,
++        bagPrice: 100,
+         deliveryDate: new Date('2026-11-02T00:00:00Z'),
+         session,
+       });
+
+-      // Jan-Feb = 5 bags * 45 * 2 = 450
+-      // Mar-Dec = 5 bags * 100 = 500
+-      // Total = 950 (NOT 5 * 45 * 11 = 2,475; requires explicit Hybrid rates with zero S/B fallback)
+-      expect(res.expectedRentCharge).toBe(950);
++      expect(res.expectedRentCharge).toBe(500);
+       expect(res.effectiveRates).toEqual({ small: 100, big: 100 });
+     } finally {
+       await session.endSession();
+# EX-11 — Keep rejection, payment and receipt checks tied to independent ₹225 and ₹250 releases.
+diff --git a/packages/backend/src/__tests__/centralized-hamali-hybrid-billing-regression.test.ts b/packages/backend/src/__tests__/centralized-hamali-hybrid-billing-regression.test.ts
+index c742ad3cdc5c19560c75d4bdf64a4b5330e718a1..e746646febedbdf1de377d5e394ff76e14b6cc8d 100644
+--- a/packages/backend/src/__tests__/centralized-hamali-hybrid-billing-regression.test.ts
++++ b/packages/backend/src/__tests__/centralized-hamali-hybrid-billing-regression.test.ts
+@@ -103,11 +103,11 @@
+     expect(summary.totalDue).toBe(350);
+   });
+
+-  it('prices Multiple renewals Hybrid (₹225/₹100, Hamali ₹25) at ₹1,075, rejects <= Hamali, and avoids S/B fallback', async () => {
++  it('charges each Hybrid price once, rejects <= Hamali and avoids S/B fallback', async () => {
+     seq += 1;
+     const { grn } = await createGrn(facilityId, {
+       grnNumber: `H-${seq}`, date: new Date('2024-01-02'), customerId, commodityId,
+-      chamber: 'CH-1', bags: 2, bagType: 'Hybrid', rentType: 'Seasonal', rentAmount: 0,
++      chamber: 'CH-1', bags: 2, rentType: 'Seasonal', rentAmount: 0,
+     }, userId, { requireRates: false });
+
+     await expect(
+@@ -116,26 +116,28 @@
+
+     await expect(
+       createDeliveryWithRetry(facilityId, {
+-        grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 25,
++        grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 25,
+       }, userId),
+     ).rejects.toThrow(/must exceed the Hamali rate/);
+
+     const out = await createDeliveryWithRetry(facilityId, {
+-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 100,
+-    }, userId);
+-    expect(out.delivery.rentCharge).toBe(1075);
++      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 225,
++    }, userId);
++    expect(out.delivery.rentCharge).toBe(225);
+
+     const paid = await rentService.recordPayment(facilityId, {
+-      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 1075, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
++      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 225, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
+     }, userId);
+     const hybridReceipt = await rentService.renderReceipt(facilityId, paid.payment.receiptNumber, userId);
+-    expect(hybridReceipt).toContain('₹1075.00');
++    expect(hybridReceipt).toContain('₹225.00');
+
+     // Changing valid agreed/manual Hybrid rate immediately produces matching backend obligation
+     const outUpdated = await createDeliveryWithRetry(facilityId, {
+-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 250, monthlyBagPrice: 110,
+-    }, userId);
+-    expect(outUpdated.delivery.rentCharge).toBe(1210);
++      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 250,
++    }, userId);
++    expect(outUpdated.delivery.rentCharge).toBe(250);
++    expect(outUpdated.delivery.bagPrice).toBe(250);
++    expect(out.delivery.bagPrice).toBe(225);
+   });
+
+   it('keeps sorting rent-only and charges at release despite a stale transfer GENERATE input', async () => {
+# EX-11 — Retain missing-price and no-commodity-query checks for all profiles.
+diff --git a/packages/backend/src/modules/delivery/handlers/__tests__/delivery-handlers-extraction.parity.test.ts b/packages/backend/src/modules/delivery/handlers/__tests__/delivery-handlers-extraction.parity.test.ts
+index c43dc5c29e5a5ae5c713fb7a9cf63af11810f099..2a8dca7d170b10d82e66898b01c4608d8994c355 100644
+--- a/packages/backend/src/modules/delivery/handlers/__tests__/delivery-handlers-extraction.parity.test.ts
++++ b/packages/backend/src/modules/delivery/handlers/__tests__/delivery-handlers-extraction.parity.test.ts
+@@ -87,10 +87,9 @@
+           deliveryDate: new Date('2026-10-15T00:00:00Z'),
+           isSeasonalEval: false,
+           effectiveHamaliRate: 20,
+-          bagCategory: 'Small',
+           session: fakeSession,
+         }),
+-      ).rejects.toThrow('Hybrid seasonal rate (seasonalBagPrice or bagPrice) is required');
++      ).rejects.toThrow('Hybrid price is required');
+
+       const res = await computeHybridDeliveryRent({
+         grn: { id: 'grn-1', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Seasonal_3M', commodityId: 'com-1' } as never,
+@@ -98,26 +97,23 @@
+         deliveryDate: new Date('2026-10-15T00:00:00Z'),
+         isSeasonalEval: false,
+         effectiveHamaliRate: 20,
+-        bagCategory: 'Hybrid',
+-        seasonalBagPrice: 120,
+-        monthlyBagPrice: 25,
++        bagPrice: 120,
+         session: fakeSession,
+       });
+
+       expect(mocks.rateFindOne).not.toHaveBeenCalled();
+       expect(res.effectiveRates).toEqual({ small: 120, big: 120 });
+-      expect(res.expectedRentCharge).toBe(1300);
+-    });
+-
+-    it('uses Seasonal evaluation breakdown or Monthly cycles without extra DB queries when rates provided', async () => {
++      expect(res.expectedRentCharge).toBe(1200);
++    });
++
++    it('uses a single Hybrid price without querying S/B rates', async () => {
+       const monthly = await computeHybridDeliveryRent({
+         grn: { id: 'grn-2', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Monthly', commodityId: 'com-1' } as never,
+         withdrawnTotal: 4,
+         deliveryDate: new Date('2026-06-20T00:00:00Z'),
+         isSeasonalEval: false,
+         effectiveHamaliRate: null,
+-        bagCategory: 'Small',
+-        monthlyBagPrice: 30,
++        bagPrice: 30,
+         session: fakeSession,
+       });
+
+@@ -130,9 +126,7 @@
+         deliveryDate: new Date('2026-05-01T00:00:00Z'),
+         isSeasonalEval: true,
+         effectiveHamaliRate: 15,
+-        seasonalBagPrice: 115,
+-        monthlyBagPrice: 25,
+-        isRatesInclusiveOfHamali: true,
++        bagPrice: 115,
+         session: fakeSession,
+       });
+       expect(seasonal.effectiveRates).toEqual({ small: 115, big: 115 });
+# EX-11 — Verify persisted multi-year outward snapshot has only the final price.
+diff --git a/packages/backend/src/__tests__/delivery-modern-size.test.ts b/packages/backend/src/__tests__/delivery-modern-size.test.ts
+index b17283db5e3b5fc9e316ba02abe2cf6a2df761a4..14832dbb0b4930c3d6ea315d2d28c551d611e4ab 100644
+--- a/packages/backend/src/__tests__/delivery-modern-size.test.ts
++++ b/packages/backend/src/__tests__/delivery-modern-size.test.ts
+@@ -183,7 +183,7 @@
+     expect(balance.total).toBe(50);
+   });
+
+-  it('correctly calculates and persists Hybrid outward delivery with separate seasonal and monthly rates', async () => {
++  it('correctly calculates and persists Hybrid outward delivery with one price across years', async () => {
+     // Multi-year seasonal storage (2024-07-10 to 2026-10-15)
+     // 3 seasons (2024, 2025, 2026) + 4 monthly extensions (Jan 2025, Feb 2025, Jan 2026, Feb 2026)
+     const { grn } = await grnService.createGrn(
+@@ -213,26 +213,23 @@
+         date: new Date('2026-10-10'),
+         quantity: 20,
+         bagCategory: 'Hybrid',
+-        seasonalBagPrice: 100,
+-        monthlyBagPrice: 10,
+-      },
+-      USER_ID,
+-    );
+-
+-    // 20 bags:
+-    // 3 seasons × (20 bags × ₹100) = ₹6,000
+-    // 4 extensions × (20 bags × ₹10) = ₹800
+-    // Total = ₹6,800
+-    expect(result.delivery.rentCharge).toBe(6800);
++        bagPrice: 100,
++      },
++      USER_ID,
++    );
++
++    expect(result.delivery.rentCharge).toBe(2000);
+     expect(result.delivery.bagCategory).toBe('Hybrid');
+-    expect(result.delivery.seasonalBagPrice).toBe(100);
+-    expect(result.delivery.monthlyBagPrice).toBe(10);
++    expect(result.delivery.bagPrice).toBe(100);
++    expect(result.delivery.seasonalBagPrice ?? null).toBeNull();
++    expect(result.delivery.monthlyBagPrice ?? null).toBeNull();
+     expect(result.delivery.totalBags).toBe(20);
+
+     const challanDoc = await DeliveryChallanModel.findOne({ id: result.delivery.id }).lean();
+     expect(challanDoc?.bagCategory).toBe('Hybrid');
+-    expect(challanDoc?.seasonalBagPrice).toBe(100);
+-    expect(challanDoc?.monthlyBagPrice).toBe(10);
++    expect(challanDoc?.bagPrice).toBe(100);
++    expect(challanDoc?.seasonalBagPrice ?? null).toBeNull();
++    expect(challanDoc?.monthlyBagPrice ?? null).toBeNull();
+   });
+ });
+
+# EX-11 — Assert no extra-month multiplier for 3M.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.3m.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.3m.test.ts
+index d7507811db0ab4942f01bf84ac85dc1916157378..1f2e90422a93dfa0eb1a9328c48f1d438abc0cf8 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.3m.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.3m.test.ts
+@@ -44,26 +44,23 @@
+       rentType: 'Seasonal_3M',
+       bagCategory: 'Hybrid',
+       quantity: 20,
+-      seasonalBagPrice: 50,
+-      monthlyBagPrice: 60,
++      manualBagPrice: 50,
+       inwardDate: new Date(2026, 2, 10),
+       deliveryDate: new Date(2026, 4, 20),
+     });
+     expect(rent).toBe(1000);
+   });
+
+-  it('charges 3M Hybrid extended with manual monthly extra (backend parity)', () => {
++  it('charges 3M Hybrid extended without monthly additions (backend parity)', () => {
+     const rent = computeOutwardRentCharge({
+       rentType: 'Seasonal_3M',
+       bagCategory: 'Hybrid',
+       quantity: 20,
+-      seasonalBagPrice: 100,
+-      monthlyBagPrice: 10,
++      manualBagPrice: 100,
+       inwardDate: new Date(2026, 2, 10),
+       deliveryDate: new Date(2026, 7, 15),
+     });
+-    // base 20*100=2000 + extra 20*10*3=600
+-    expect(rent).toBe(2600);
++    expect(rent).toBe(2000);
+   });
+
+   it('labels 3M formula with 3-mo season total', () => {
+@@ -72,13 +69,12 @@
+     );
+   });
+
+-  it('falls back to seasonal rate for 3M Hybrid when dates are missing', () => {
++  it('uses the entered price for 3M Hybrid when dates are missing', () => {
+     const rent = computeOutwardRentCharge({
+       rentType: 'Seasonal_3M',
+       bagCategory: 'Hybrid',
+       quantity: 10,
+-      seasonalBagPrice: 50,
+-      monthlyBagPrice: 60,
++      manualBagPrice: 50,
+     });
+     expect(rent).toBe(500);
+   });
+# EX-11 — Show inclusive price once with Hamali, including a settled case.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.parity.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.parity.test.ts
+index 94c4921b91d9924aaab6d47e642211c9929762b8..7dd2cc0aa9f3f57908389ced4cc89c5f22ae417d 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.parity.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.parity.test.ts
+@@ -59,18 +59,21 @@
+     expect(breakdown.totalAmount).toBe(12800);
+   });
+
+-  it('calculates Monthly Hybrid storage rent with 1x Hamali on Cycle 1 and net rate on Cycle 2 (10 × (75 + 50) = ₹1,250)', () => {
++  it('includes Hamali once in the final Hybrid price across months', () => {
+     const storageRent = computeOutwardRentCharge({
+       rentType: 'Monthly',
+       bagCategory: 'Hybrid',
+       quantity: 10,
+-      monthlyBagPrice: 75,
++      manualBagPrice: 75,
+       rentMonths: 2,
+       hamaliRate: 25,
+     });
+
+-    // Cycle 1: 10 * 75 = 750; Cycle 2: 10 * (75 - 25) = 500 -> 1,250 total (1,000 Net + 250 Hamali)
+-    expect(storageRent).toBe(1250);
++    expect(storageRent).toBe(750);
++    expect(computeOutwardRentCharge({
++      rentType: 'Monthly', bagCategory: 'Hybrid', quantity: 10, manualBagPrice: 75,
++      rentMonths: 2, hamaliRate: 25, hamaliAlreadySettled: true,
++    })).toBe(500);
+   });
+
+   it('preserves historical zero Hamali without applying retrospective Hamali charges or deductions', () => {
+# EX-11 — Align monthly charge and formula with a single final price.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.helper.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.helper.test.ts
+index 648ed0046f46d83b97294564055fbe7511919ad6..b73f37b11a11a2fb52c8e5c199496d78a94f06a4 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.helper.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRent.helper.test.ts
+@@ -212,11 +212,11 @@
+       expect(rent).toBe(61200);
+     });
+
+-    it('calculates Monthly rent for Hybrid with explicit monthly rate and months', () => {
+-      const rent = computeOutwardRentCharge({
+-        rentType: 'Monthly', bagCategory: 'Hybrid', quantity: 50, monthlyBagPrice: 15, rentMonths: 2,
+-      });
+-      expect(rent).toBe(1500);
++    it('calculates Monthly rent for Hybrid once across months', () => {
++      const rent = computeOutwardRentCharge({
++        rentType: 'Monthly', bagCategory: 'Hybrid', quantity: 50, manualBagPrice: 15, rentMonths: 2,
++      });
++      expect(rent).toBe(750);
+     });
+
+     it('does not silently fall back to monthlySmallBagPrice for Hybrid when Hybrid rate is omitted', () => {
+@@ -228,7 +228,7 @@
+
+     it('formats Monthly formula for Hybrid correctly', () => {
+       const text = formatOutwardRentFormula('Monthly', 'Hybrid', 25, 25, 12, 12, 3);
+-      expect(text).toBe('50 Hybrid bags × ₹12/bag × 3 mo');
++      expect(text).toBe('50 Hybrid bags × ₹12/bag');
+     });
+   });
+ });
+# EX-11 — Keep seasonal boundary parity with the backend.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/grn0005SeasonalTransition.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/grn0005SeasonalTransition.test.ts
+index 03057c125a273df8a4839b8414ed4532778483db..d682ba794dd62b14861a769131afc64479a78171 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/grn0005SeasonalTransition.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/grn0005SeasonalTransition.test.ts
+@@ -96,22 +96,18 @@
+     expect(rows[2].amount).toBe(280);
+   });
+
+-  it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb + Mar-Dec Seasonal', () => {
++  it('GRN 0005 Hybrid: one price covers the outward across the March boundary', () => {
+     const rent = computeOutwardRentCharge({
+       rentType: 'Monthly',
+       bagCategory: 'Hybrid',
+       quantity: 5,
+-      seasonalBagPrice: 100,
+-      monthlyBagPrice: 45,
++      manualBagPrice: 100,
+       inwardDate,
+       deliveryDate,
+       rentMonths: 11,
+       hasSeasonalRates: true,
+     });
+-    // Jan-Feb = 5 * 45 * 2 = 450
+-    // Mar-Dec = 5 * 100 = 500
+-    // Total = 950 (NOT 5 * 45 * 11 = 2,475)
+-    expect(rent).toBe(950);
++    expect(rent).toBe(500);
+   });
+
+   it('preserves agreed GRN Monthly rates over lower controller Monthly rates during Monthly -> Seasonal transition', () => {
+# EX-11 — Assert one price and absence of split fields. Keep nested dispatch coverage.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryPayload.helper.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryPayload.helper.test.ts
+index b5c2d6428dd8339bd086ab0db29ddb23a0cf8662..a9babf4fee4683334bfb6d1c5615f914229c3a4c 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryPayload.helper.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryPayload.helper.test.ts
+@@ -38,8 +38,8 @@
+     expect(payload.smallBags).toBe(20);
+     expect(payload.bigBags).toBe(30);
+     expect(payload.quantity).toBe(50);
+-    expect(payload.seasonalBagPrice).toBeUndefined();
+-    expect(payload.monthlyBagPrice).toBeUndefined();
++    expect(payload).not.toHaveProperty('seasonalBagPrice');
++    expect(payload).not.toHaveProperty('monthlyBagPrice');
+   });
+
+   it('builds Hybrid payload with bagType Hybrid, quantity, and rates', () => {
+@@ -49,8 +49,7 @@
+       quantity: 50,
+       smallBags: 0,
+       bigBags: 0,
+-      seasonalBagPrice: 12.5,
+-      monthlyBagPrice: 2.5,
++      bagPrice: 12.5,
+     });
+
+     expect(payload.bagType).toBe('Hybrid');
+@@ -58,8 +57,9 @@
+     expect(payload.quantity).toBe(50);
+     expect(payload.smallBags).toBe(0);
+     expect(payload.bigBags).toBe(0);
+-    expect(payload.seasonalBagPrice).toBe(12.5);
+-    expect(payload.monthlyBagPrice).toBe(2.5);
++    expect(payload.bagPrice).toBe(12.5);
++    expect(payload).not.toHaveProperty('seasonalBagPrice');
++    expect(payload).not.toHaveProperty('monthlyBagPrice');
+   });
+
+   it('normalizes vehicle registration in payload', () => {
+# EX-11 — Check the single breakdown row, validation and submitted final price together.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/delivery-extraction-parity.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/delivery-extraction-parity.test.ts
+index 46a1941f509da63d8f717a7ac770d5b1fc56ca8b..010e3f7788fac1e6477421e82de0bdc3870f67a4 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/delivery-extraction-parity.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/delivery-extraction-parity.test.ts
+@@ -141,24 +141,16 @@
+       bigBags: 0,
+       bagType: 'Hybrid',
+       bagCategory: 'Hybrid',
+-      monthlyBagPrice: 20,
++      bagPrice: 20,
+       seasonalRates: { small: 0, big: 0 },
+       monthlyRates: { small: 20, big: 20 },
+       rentMonths: 2,
+-      totalRent: 400,
+-    });
+-    expect(monthlyHybrid.rows).toHaveLength(2);
+-    expect(monthlyHybrid.rows[0]).toMatchObject({
+-      title: 'Mar 2026',
+-      periodMeta: '',
+-      amount: 200,
+-    });
++      totalRent: 200,
++    });
++    expect(monthlyHybrid.rows).toHaveLength(1);
++    expect(monthlyHybrid.rows[0]).toMatchObject({ title: 'Hybrid', periodMeta: '', amount: 200 });
+     expect(monthlyHybrid.rows[0].details).toContain('20');
+-    expect(monthlyHybrid.rows[1]).toMatchObject({
+-      title: 'Apr 2026',
+-      periodMeta: '',
+-      amount: 200,
+-    });
++    expect(monthlyHybrid.totalAmount).toBe(200);
+   });
+
+   it('derives form validity, validates errors, and builds Hybrid submit payloads consistently', () => {
+@@ -171,9 +163,7 @@
+       grnSummary: summary,
+       createDate: '2026-06-15',
+       bagCategory: 'Hybrid',
+-      manualBagPrice: '',
+-      seasonalBagPrice: 110,
+-      monthlyBagPrice: 25,
++      manualBagPrice: 110,
+       withdrawal,
+       createVehicleNumber: 'UP32AA1111',
+       createGpNumber: 'GP-0010',
+@@ -195,9 +185,7 @@
+       createGrnId: grn.id,
+       createDate: '2026-06-15',
+       derived,
+-      manualBagPrice: '',
+-      seasonalBagPrice: 110,
+-      monthlyBagPrice: 25,
++      manualBagPrice: 110,
+       createVehicleNumber: 'UP32AA1111',
+       createGpNumber: 'GP-0010',
+       createDriverName: 'Ramesh',
+@@ -209,9 +197,7 @@
+       createDate: '2026-06-15',
+       bagCategory: 'Hybrid',
+       derived,
+-      manualBagPrice: '',
+-      seasonalBagPrice: 110,
+-      monthlyBagPrice: 25,
++      manualBagPrice: 110,
+       createVehicleNumber: 'UP32AA1111',
+       createDriverName: 'Ramesh',
+       createWeight: '',
+@@ -224,7 +210,7 @@
+       quantity: 10,
+       smallBags: 0,
+       bigBags: 0,
+-      seasonalBagPrice: 110,
++      bagPrice: 110,
+     });
+   });
+ });
+# EX-11 — Replace split-rate validation with inclusive price boundary cases and check both quantity paths.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryModernSize.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryModernSize.test.ts
+index f7ebf6bd9f8788fa29811e865479a7c10d1a1a08..47eb95a393fc61d7c3d4d23ff0fbc604b2c6c428 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryModernSize.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryModernSize.test.ts
+@@ -37,7 +37,7 @@
+       expect(rent).toBe(6500);
+     });
+
+-    it('calculates monthly rent for Hybrid taking rentMonths into account', () => {
++    it('calculates monthly rent for Hybrid independently of rentMonths', () => {
+       const rent = computeOutwardRentCharge({
+         rentType: 'Monthly',
+         bagCategory: 'Hybrid',
+@@ -45,7 +45,7 @@
+         manualBagPrice: 20,
+         rentMonths: 3,
+       });
+-      expect(rent).toBe(3000);
++      expect(rent).toBe(1000);
+     });
+
+     it('returns 0 when quantity is 0 or manualBagPrice is not provided', () => {
+@@ -78,10 +78,10 @@
+         50,
+         50,
+       );
+-      expect(formula).toBe('10 Hybrid bags × ₹50/bag × season total');
++      expect(formula).toBe('10 Hybrid bags × ₹50/bag');
+     });
+
+-    it('formats monthly formula with months count', () => {
++    it('formats monthly formula without months count', () => {
+       const formula = formatOutwardRentFormula(
+         'Monthly',
+         'Hybrid',
+@@ -91,7 +91,7 @@
+         15,
+         2,
+       );
+-      expect(formula).toBe('20 Hybrid bags × ₹15/bag × 2 mo');
++      expect(formula).toBe('20 Hybrid bags × ₹15/bag');
+     });
+   });
+
+@@ -129,44 +129,21 @@
+       expect(res.errors.bags).toBe('Cannot deliver 80 bags (only 70 available)');
+     });
+
+-    it('validates seasonal and monthly rates when dual rates are shown', () => {
+-      const res = validateDeliveryForm({
+-        ...baseInput,
+-        bagPrice: undefined,
+-        showSeasonalRate: true,
+-        showMonthlyRate: true,
+-        seasonalBagPrice: 120,
+-        monthlyBagPrice: 15,
+-      });
++    it('accepts one price above Hamali', () => {
++      const res = validateDeliveryForm({ ...baseInput, bagPrice: 26, hamaliRate: 25 });
+       expect(res.isValid).toBe(true);
+       expect(res.errors).toEqual({});
+     });
+
+-    it('requires seasonalBagPrice when showSeasonalRate is true', () => {
+-      const res = validateDeliveryForm({
+-        ...baseInput,
+-        bagPrice: undefined,
+-        showSeasonalRate: true,
+-        seasonalBagPrice: undefined,
+-      });
++    it.each([24, 25])('rejects a price of %i at or below Hamali', (bagPrice) => {
++      const res = validateDeliveryForm({ ...baseInput, bagPrice, hamaliRate: 25 });
+       expect(res.isValid).toBe(false);
+-      expect(res.errors.seasonalBagPrice).toBe('Please enter a valid seasonal rate per bag');
+-    });
+-
+-    it('requires monthlyBagPrice when showMonthlyRate is true', () => {
+-      const res = validateDeliveryForm({
+-        ...baseInput,
+-        bagPrice: undefined,
+-        showMonthlyRate: true,
+-        monthlyBagPrice: undefined,
+-      });
+-      expect(res.isValid).toBe(false);
+-      expect(res.errors.monthlyBagPrice).toBe('Please enter a valid monthly rate per bag');
++      expect(res.errors.bagPrice).toContain('must exceed the Hamali rate');
+     });
+   });
+
+   describe('computeOutwardRentCharge with Hybrid multi-year', () => {
+-    it('applies seasonalBagPrice for seasons and monthlyBagPrice for extension months', () => {
++    it('applies one price to the released quantity across seasons', () => {
+       const rent = computeOutwardRentCharge({
+         rentType: 'Seasonal',
+         bagCategory: 'Hybrid',
+@@ -174,11 +151,9 @@
+         bigBags: 10,
+         inwardDate: '2024-07-10',
+         deliveryDate: '2026-10-10',
+-        seasonalBagPrice: 100,
+-        monthlyBagPrice: 15,
++        manualBagPrice: 100,
+       });
+-      // 20 bags * (3 seasons * 100 + 4 extension months * 15) = 20 * (300 + 60) = 7200
+-      expect(rent).toBe(7200);
++      expect(rent).toBe(2000);
+     });
+
+     it('calculates multi-year rent for canonical Hybrid bagCategory', () => {
+@@ -188,19 +163,18 @@
+         quantity: 20,
+         inwardDate: '2024-07-10',
+         deliveryDate: '2026-10-10',
+-        seasonalBagPrice: 100,
+-        monthlyBagPrice: 15,
++        manualBagPrice: 100,
+       });
+-      expect(rent).toBe(7200);
++      expect(rent).toBe(2000);
+     });
+   });
+
+   describe('canonical Hybrid outward bag category', () => {
+     it('formats Hybrid rent formulas with Hybrid label', () => {
+       expect(formatOutwardRentFormula('Seasonal', 'Hybrid', 10, 0, 50, 50))
+-        .toBe('10 Hybrid bags × ₹50/bag × season total');
++        .toBe('10 Hybrid bags × ₹50/bag');
+       expect(formatOutwardRentFormula('Monthly', 'Hybrid', 20, 0, 15, 15, 2))
+-        .toBe('20 Hybrid bags × ₹15/bag × 2 mo');
++        .toBe('20 Hybrid bags × ₹15/bag');
+     });
+
+     it('validates successfully when isHybrid is true', () => {
+# EX-11 — Prove automatic use of stored repack price while retaining Hamali and S/B checks.
+diff --git a/packages/backend/src/__tests__/monthly-repack-outward-cycles.test.ts b/packages/backend/src/__tests__/monthly-repack-outward-cycles.test.ts
+index a498c055f63c1e7abc403e3d00aac9388af1bb07..60a444d139983e46dd3f69b2a56090cbe1b4cb43 100644
+--- a/packages/backend/src/__tests__/monthly-repack-outward-cycles.test.ts
++++ b/packages/backend/src/__tests__/monthly-repack-outward-cycles.test.ts
+@@ -53,7 +53,7 @@
+       }, userId);
+       await internalMovementService.repackGrn(facilityId, {
+         grnId: grn.id, resultingBagType: resultType, destinationChamber: 'CH-02',
+-        ...(resultType === 'Hybrid' ? { repackedQuantity: 135, repackMonthlyBagPrice: 30, repackBagPrice: 30 } : { repackedSmallBags: 135, repackedBigBags: 0 }),
++        ...(resultType === 'Hybrid' ? { repackedQuantity: 135, repackBagPrice: 30 } : { repackedSmallBags: 135, repackedBigBags: 0 }),
+         isCustomerAgreed: mode === 'GENERATE', hamaliGenerationMode: mode, sortingLaborRatePerBag: mode === 'GENERATE' ? 10 : 0,
+         remarks: `Month 3 repack ${tag}`,
+       }, userId);
+@@ -65,17 +65,19 @@
+     const sbImm = await setupMonthlyRepacked('GENERATE', 'S/B', 'SB-IMM');
+
+     await createDeliveryWithRetry(facilityId, {
+-      grnId: hybImm, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
++      grnId: hybImm, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135,
+     }, userId);
+     const outHybImm = await DeliveryChallanModel.findOne({ grnId: hybImm, billScope: 'OUTWARD' }).lean();
+     expect(outHybImm?.rentCharge).toBe(4050);
++    expect(outHybImm?.bagPrice).toBe(30);
+     expect(outHybImm?.billedHamaliAmount).toBe(1350);
+
+     await createDeliveryWithRetry(facilityId, {
+-      grnId: hybDef, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
++      grnId: hybDef, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135,
+     }, userId);
+     const outHybDef = await DeliveryChallanModel.findOne({ grnId: hybDef, billScope: 'OUTWARD' }).lean();
+     expect(outHybDef?.rentCharge).toBe(4050); // Cycle 2 inclusive 30 * 135 (1350 deferred Hamali + 2700 net)
++    expect(outHybDef?.bagPrice).toBe(30);
+     expect(outHybDef?.billedHamaliAmount).toBe(1350);
+
+     await createDeliveryWithRetry(facilityId, {
+# EX-11 — Use stock price with no operator re-entry and prove July does not duplicate June rent.
+diff --git a/packages/backend/src/__tests__/monthly-repack-outward-cycles.unit.test.ts b/packages/backend/src/__tests__/monthly-repack-outward-cycles.unit.test.ts
+index 0db553030baac6c10bb168285c4920715844e8b4..518560a551b699c8d2192f099bf2e71827bb255e 100644
+--- a/packages/backend/src/__tests__/monthly-repack-outward-cycles.unit.test.ts
++++ b/packages/backend/src/__tests__/monthly-repack-outward-cycles.unit.test.ts
+@@ -9,6 +9,7 @@
+     rentType: 'Monthly' as const,
+     commodityId: 'cmd-1',
+     bagType: 'Hybrid',
++    activeMovementId: 'repack',
+     bagPrice: 30,
+     bigBagPrice: 30,
+     smallBagPrice: 30,
+@@ -37,8 +38,6 @@
+       isSeasonalEval: false,
+       effectiveHamaliRate: 10,
+       outwardState: immediateState,
+-      bagCategory: 'Hybrid',
+-      monthlyBagPrice: 30,
+       session,
+     });
+     expect(immRes.expectedRentCharge).toBe(2700); // June net 20 * 135; Apr & May excluded
+@@ -50,8 +49,6 @@
+       isSeasonalEval: false,
+       effectiveHamaliRate: 10,
+       outwardState: deferredState,
+-      bagCategory: 'Hybrid',
+-      monthlyBagPrice: 30,
+       session,
+     });
+     expect(defRes.expectedRentCharge).toBe(4050); // June inclusive 30 * 135 (1350 deferred Hamali + 2700 net)
+@@ -64,11 +61,9 @@
+       isSeasonalEval: false,
+       effectiveHamaliRate: 10,
+       outwardState: immediateState,
+-      bagCategory: 'Hybrid',
+-      monthlyBagPrice: 30,
+       session,
+     });
+-    expect(julyImmRes.expectedRentCharge).toBe(5400); // June (2700) + July (2700)
++    expect(julyImmRes.expectedRentCharge).toBe(2700); // same stock price, one settled Hamali deduction
+   });
+
+   it('preserves cycle 0 when repacked in Month 1 (0 completed cycles)', async () => {
+@@ -88,8 +83,6 @@
+       isSeasonalEval: false,
+       effectiveHamaliRate: 10,
+       outwardState: month1State,
+-      bagCategory: 'Hybrid',
+-      monthlyBagPrice: 30,
+       session,
+     });
+     expect(res.expectedRentCharge).toBe(200); // 10 * 30 - 10 * 10
+# EX-11 — Remove only obsolete empty price keys required by the previous form type. Preserve every S/B assertion.
+diff --git a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRenewalRates.test.ts b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRenewalRates.test.ts
+index e988fd040ca2d87c4958104ff083e76a5b9d9995..9210f0a3552026e2c432ce2d4bdbe25213d4ae80 100644
+--- a/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRenewalRates.test.ts
++++ b/packages/frontend/src/app/deliveries/hooks/__tests__/deliveryRenewalRates.test.ts
+@@ -65,8 +65,6 @@
+       createDate: '2027-06-01',
+       bagCategory: 'S/B',
+       manualBagPrice: '',
+-      seasonalBagPrice: '',
+-      monthlyBagPrice: '',
+       withdrawal: { availableSmall: 10, availableBig: 0, smallBags: 10, bigBags: 0, quantity: '' },
+       createVehicleNumber: 'AP09AB1234',
+       createGpNumber: 'GP-001',
+@@ -122,8 +120,6 @@
+       createDate: '2026-07-05',
+       bagCategory: 'S/B',
+       manualBagPrice: '',
+-      seasonalBagPrice: '',
+-      monthlyBagPrice: '',
+       withdrawal: { availableSmall: 10, availableBig: 5, smallBags: 10, bigBags: 5, quantity: '' },
+       createVehicleNumber: 'AP09AB1234',
+       createGpNumber: 'GP-002',
+# EX-11 — Remove only obsolete empty price keys required by the previous form type. Preserve every S/B assertion.
+diff --git a/packages/frontend/src/app/deliveries/components/__tests__/DeliveryStandardSbFields.unclassified.test.ts b/packages/frontend/src/app/deliveries/components/__tests__/DeliveryStandardSbFields.unclassified.test.ts
+index 7ec73994c67c2838e968192d2595d5705a4933a9..8287c30f02e8225de157f26eefe952b9413f5125 100644
+--- a/packages/frontend/src/app/deliveries/components/__tests__/DeliveryStandardSbFields.unclassified.test.ts
++++ b/packages/frontend/src/app/deliveries/components/__tests__/DeliveryStandardSbFields.unclassified.test.ts
+@@ -74,8 +74,6 @@
+       createDate: '2026-12-05',
+       bagCategory: 'S/B',
+       manualBagPrice: '',
+-      seasonalBagPrice: '',
+-      monthlyBagPrice: '',
+       withdrawal: { availableSmall: 2, availableBig: 2, smallBags: 1, bigBags: 1, quantity: '' },
+       createVehicleNumber: 'AP09AB1234',
+       createGpNumber: 'GP-0001',
+@@ -96,8 +94,6 @@
+       createDate: '2026-12-05',
+       derived: { ...derivedOk, smallBags: 2, bigBags: 1, totalWithdrawingBags: 3 },
+       manualBagPrice: '',
+-      seasonalBagPrice: '',
+-      monthlyBagPrice: '',
+       createVehicleNumber: 'AP09AB1234',
+       createGpNumber: 'GP-0001',
+       createDriverName: 'Ramesh',
+@@ -133,8 +129,6 @@
+       createDate: '2026-12-05',
+       bagCategory: 'S/B',
+       manualBagPrice: '',
+-      seasonalBagPrice: '',
+-      monthlyBagPrice: '',
+       withdrawal: { availableSmall: 2, availableBig: 0, smallBags: 1, bigBags: 1, quantity: '' },
+       createVehicleNumber: 'AP09AB1234',
+       createGpNumber: 'GP-0001',
+# Indirect review only — Verify final price across four elapsed months and independent releases, with no S/B fallback.
+diff --git a/packages/contracts/src/__tests__/pricing.hybrid.contracts.test.ts b/packages/contracts/src/__tests__/pricing.hybrid.contracts.test.ts
+index cc5dd2584c741919ca6d0ab0a6186118b3986688..e64e8b6c6ca375e3cda60636bfba1295e1f54cf8 100644
+--- a/packages/contracts/src/__tests__/pricing.hybrid.contracts.test.ts
++++ b/packages/contracts/src/__tests__/pricing.hybrid.contracts.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest';
+-import { calculateRentAmount, deriveBagPrice } from '../index.js';
++import { calculateRentAmount, deriveBagPrice, resolveHybridPrice, hybridReleaseAmount } from '../index.js';
+
+ describe('Monthly rent calculation across S/B and Hybrid SSOT', () => {
+   it('calculates monthly rent for S/B with verified differential rates', () => {
+@@ -28,7 +28,19 @@
+     const rent = calculateRentAmount({
+       rentType: 'Monthly', bags: 80, bagCategory: 'Hybrid', bagPrice: 12, rentMonths: 4,
+     });
+-    expect(rent).toBe(3840);
++    expect(rent).toBe(960);
++  });
++
++  it('isolates operator prices from stock until physical repacking', () => {
++    const lot = { bagType: 'S/B', bagPrice: 99 };
++    expect(resolveHybridPrice(lot).price).toBeUndefined();
++    expect([30, 35, 28].map(price => hybridReleaseAmount(20, resolveHybridPrice(lot, price).price!)))
++      .toEqual([600, 700, 560]);
++    const repacked = { activeMovementId: 'move', bagType: 'Hybrid', bagPrice: 40 };
++    expect(resolveHybridPrice(repacked, 99).price).toBe(40);
++    expect([20, 30, 40].map(bags => hybridReleaseAmount(bags, resolveHybridPrice(repacked).price!)))
++      .toEqual([800, 1200, 1600]);
++    expect(resolveHybridPrice({ ...repacked, bagPrice: null }, 99).price).toBeNull();
+   });
+
+   it('derives bag rate from smallBagPrice and bigBagPrice when bagPrice is omitted', () => {
+# Indirect review only — Remove the two obsolete period arguments from the transfer call.
+diff --git a/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.rent.ts b/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.rent.ts
+index fb6906c8f5df5ff2e72dea1d4dc7585b2ca57892..66d47f5be751045a1fd9f0363d3da93925110d1f 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.rent.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.rent.ts
+@@ -99,7 +99,7 @@
+     },
+     withdrawal: { smallBags: confSmall, bigBags: confBig }, quantity: isHybrid ? (input.sourceQuantity ?? bal.total) : undefined,
+     deliveryDate: movementDate, session, excludePeriodKeys,
+-    bagCategory: input.sourceBagCategory, bagPrice: input.sourceBagPrice, seasonalBagPrice: input.sourceSeasonalBagPrice, monthlyBagPrice: input.sourceMonthlyBagPrice,
++    bagCategory: input.sourceBagCategory, bagPrice: input.sourceBagPrice,
+     hamaliShare: intakeSnapshot,
+   });
+   const storedRent = grn.rentAmount ?? 0;
+# Indirect review only — Remove obsolete period arguments from the merge rent call.
+diff --git a/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts b/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts
+index 91aafceb1540fafc7c0a4aabfb981b9dacd9386c..2a811646d43bdb9fce5652bc4307ec4546898696 100644
+--- a/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts
++++ b/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts
+@@ -118,7 +118,6 @@
+         quantity: isHybrid ? (params.sourceQuantity ?? sourceGrn.bags) : undefined,
+         deliveryDate: movementDate, session, excludePeriodKeys: excludedKeys,
+         bagCategory: params.sourceBagCategory, bagPrice: params.sourceBagPrice,
+-        seasonalBagPrice: params.sourceSeasonalBagPrice, monthlyBagPrice: params.sourceMonthlyBagPrice,
+         hamaliShare: params.sourceHamaliShare ?? 0,
+       });
+
+# Indirect review only — Remove obsolete period arguments from the sorting rent call.
+diff --git a/packages/backend/src/modules/internal-movement/sort-grn.helper.ts b/packages/backend/src/modules/internal-movement/sort-grn.helper.ts
+index 85883241df3f2b3290be071e5c6a80b1a8459e6a..e1ceac463737cc0741538ef9803d18a5cdbfdc8b 100644
+--- a/packages/backend/src/modules/internal-movement/sort-grn.helper.ts
++++ b/packages/backend/src/modules/internal-movement/sort-grn.helper.ts
+@@ -126,8 +126,6 @@
+             bagType: isHybrid ? 'Hybrid' : grn.bagType,
+             bagCategory: isHybrid ? 'Hybrid' : undefined,
+             bagPrice: isHybrid ? (input.bagPrice ?? grn.bagPrice) : undefined,
+-            seasonalBagPrice: isHybrid ? (input.seasonalBagPrice ?? grn.smallBagPrice) : undefined,
+-            monthlyBagPrice: isHybrid ? (input.monthlyBagPrice ?? grn.bigBagPrice) : undefined,
+             withdrawal: { smallBags: confSmall, bigBags: confBig },
+             quantity: isHybrid ? balTotal : undefined,
+             deliveryDate: now,
+# Indirect review only — Remove split-price arguments and their local variables from the merge preview.
+diff --git a/packages/frontend/src/app/grns/components/mergeRentAssessment.helper.ts b/packages/frontend/src/app/grns/components/mergeRentAssessment.helper.ts
+index 81ec58d9dc227dce36d73b710ddb583b7b2bea0f..168536af945462fffee7524cec3cddcba39c2e66 100644
+--- a/packages/frontend/src/app/grns/components/mergeRentAssessment.helper.ts
++++ b/packages/frontend/src/app/grns/components/mergeRentAssessment.helper.ts
+@@ -89,8 +89,6 @@
+   });
+
+   const manualBagPrice = typeof confirmation?.bagPrice === 'number' && confirmation.bagPrice > 0 ? confirmation.bagPrice : source.bagPrice;
+-  const seasonalBagPrice = typeof confirmation?.seasonalBagPrice === 'number' && confirmation.seasonalBagPrice > 0 ? confirmation.seasonalBagPrice : undefined;
+-  const monthlyBagPrice = typeof confirmation?.monthlyBagPrice === 'number' && confirmation.monthlyBagPrice > 0 ? confirmation.monthlyBagPrice : undefined;
+
+   const { seasonalRates, monthlyRates } = resolveTransferRates(source, commodity);
+   const effectiveHamaliRate = resolveEffectiveHamaliRate(
+@@ -107,8 +105,6 @@
+       bigBags,
+       quantity: isHybrid ? sourceBags : undefined,
+       manualBagPrice: typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
+-      seasonalBagPrice,
+-      monthlyBagPrice,
+       inwardDate: source.date,
+       deliveryDate: movementDate,
+       smallBagPrice: source.smallBagPrice ?? seasonalRates.small,
+# Indirect review only — Remove split-price arguments from transfer preview.
+diff --git a/packages/frontend/src/app/grns/components/transferRentAssessment.helper.ts b/packages/frontend/src/app/grns/components/transferRentAssessment.helper.ts
+index 175cb6e809baa2f67d27bd22f53d6a160ffde873..c59a9afb9c5c56b113b597a807ab54dd0bda328d 100644
+--- a/packages/frontend/src/app/grns/components/transferRentAssessment.helper.ts
++++ b/packages/frontend/src/app/grns/components/transferRentAssessment.helper.ts
+@@ -58,8 +58,6 @@
+     bigBags,
+     quantity: isHybrid ? smallBags : undefined,
+     manualBagPrice: typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : undefined,
+-    seasonalBagPrice: typeof p.sourceSeasonalBagPrice === 'number' && p.sourceSeasonalBagPrice > 0 ? p.sourceSeasonalBagPrice : undefined,
+-    monthlyBagPrice: typeof p.sourceMonthlyBagPrice === 'number' && p.sourceMonthlyBagPrice > 0 ? p.sourceMonthlyBagPrice : undefined,
+     inwardDate: currentGrn.date,
+     deliveryDate: movementDate,
+     smallBagPrice: currentGrn.smallBagPrice ?? resolvedRates.seasonalRates.small,
+# Indirect review only — Regression found a stale three-month multiplier for 50 Hybrid bags at ₹10.
+diff --git a/packages/contracts/src/__tests__/bag-type-hybrid.contracts.test.ts b/packages/contracts/src/__tests__/bag-type-hybrid.contracts.test.ts
+index dffb97ac1e2183a28f8a1672191fe39d0bd9466a..e452677b4c982f16cfbdf28adcc525c3040a8cab 100644
+--- a/packages/contracts/src/__tests__/bag-type-hybrid.contracts.test.ts
++++ b/packages/contracts/src/__tests__/bag-type-hybrid.contracts.test.ts
+@@ -51,7 +51,7 @@
+       bagPrice: 10,
+       rentMonths: 3,
+     });
+-    expect(monthlyRent).toBe(1500);
++    expect(monthlyRent).toBe(500);
+   });
+
+   it('preserves Hybrid when merging two Hybrid lots, transitions to S+B when mixed with S or B', () => {
+# Indirect review only — Hybrid alias only. Check 100 bags at ₹12 once and leave every S/B assertion intact.
+diff --git a/packages/contracts/src/__tests__/sb-pricing-lifecycle.contracts.test.ts b/packages/contracts/src/__tests__/sb-pricing-lifecycle.contracts.test.ts
+index 82601792b4bd244bef9959b9aeff25500341577c..f1b8231a3d4e2f7fa7213e0257a7ca94e3085cbf 100644
+--- a/packages/contracts/src/__tests__/sb-pricing-lifecycle.contracts.test.ts
++++ b/packages/contracts/src/__tests__/sb-pricing-lifecycle.contracts.test.ts
+@@ -153,7 +153,7 @@
+         bagPrice: 12,
+         rentMonths: 3,
+       });
+-      expect(hybridMonthly).toBe(3600);
++      expect(hybridMonthly).toBe(1200);
+     });
+   });
+
+# End of review diff. No application changes are applied by this governance PR.

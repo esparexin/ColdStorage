@@ -32,7 +32,9 @@ function checkTransition(file, base, expected, retiredBase) {
   assert.deepEqual(module.exports.lockedOutwardFiles([file], local), []);
   assert.deepEqual(module.exports.lockedOutwardFiles([file]), [file]);
   const other = ['packages/contracts/src/seasonal-periods.ts', 'packages/backend/src/database/models/rent-payment.model.ts',
-    'packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx'];
+    file === 'packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx'
+      ? 'packages/frontend/src/app/deliveries/components/OutwardRentBreakdown.tsx'
+      : 'packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx'];
   assert.deepEqual(module.exports.lockedOutwardFiles(other, revisions), other);
   assert.deepEqual(module.exports.lockedOutwardFiles([file], { base: 'base' }), [file]);
   if (retiredBase) {
@@ -64,7 +66,18 @@ test('EX-10 permits only removal of the GRN Hybrid renewal field before expiry',
     'e2db7499a0a286b4546b75eb4b8ffc573ac14cd1');
 });
 
-test('EX-09 permits only the reviewed Hybrid calculation before expiry', () => {
-  checkTransition('packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts',
-    '0249482ee243c9d24bffdfdfccf9ee309f7c8c69', '4821fc8582b10e04bc29387420ec59e2228b1cd4');
+test('EX-11 permits only the proposed Hybrid transitions and rejects consumed EX-09', () => {
+  const patch = fs.readFileSync(new URL('../../docs/governance/hybrid-final-price.patch', import.meta.url), 'utf8');
+  const pins = [...patch.matchAll(/^# EX-11 .+\ndiff --git a\/(\S+) b\/\1\nindex ([a-f0-9]{40})\.\.([a-f0-9]{40}) 100644$/gm)];
+  assert.equal(pins.length, 35);
+  assert.equal(new Set(pins.map(match => match[1])).size, pins.length);
+  const guard = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
+  const pinned = [...guard.matchAll(/^  \['(packages\/[^']+)',/gm)].map(match => match[1]);
+  assert.deepEqual(pinned.sort(), ['packages/backend/src/database/models/grn.model.ts', ...pins.map(match => match[1])].sort());
+  const hybrid = 'packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts';
+  assert.ok(pins.some(match => match[1] === hybrid && match[2] === '4821fc8582b10e04bc29387420ec59e2228b1cd4'));
+  for (const [, file, base, expected] of pins) {
+    assert.notEqual(base, expected);
+    checkTransition(file, base, expected, file === hybrid ? '0249482ee243c9d24bffdfdfccf9ee309f7c8c69' : undefined);
+  }
 });
