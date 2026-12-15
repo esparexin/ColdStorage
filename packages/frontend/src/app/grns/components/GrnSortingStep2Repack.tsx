@@ -1,5 +1,6 @@
 'use client';
 
+import { hasHybridAgreement } from '@cold-storage/contracts';
 import React, { useMemo } from 'react';
 import { resolveEffectiveGrnRentType, type Commodity, type Grn, type RepackGrnInput } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
@@ -21,6 +22,7 @@ interface GrnSortingStep2RepackProps {
 export function GrnSortingStep2Repack({
   grn, commodity, submitting, onExecuteRepack, onBack,
 }: GrnSortingStep2RepackProps) {
+  const manual = hasHybridAgreement(grn);
   const form = useGrnSortingStep2Form(grn, commodity, onExecuteRepack);
   const resolvedRates = useMemo(() => resolveTransferRates(grn, commodity), [grn, commodity]);
   const activeRates = grn.rentType === 'Monthly' ? resolvedRates.monthlyRates : resolvedRates.seasonalRates;
@@ -29,13 +31,14 @@ export function GrnSortingStep2Repack({
     <form onSubmit={form.handleSubmit} className={styles.formCard}>
       {form.validationError && <Banner message={form.validationError} id="repack-validation-banner" />}
 
-      <div className={styles.formCardTitle}>Step 2: Repacking &amp; Service Invoicing</div>
+      <div className={styles.formCardTitle}>{manual ? 'Sorting & Repacking' : 'Step 2: Repacking & Service Invoicing'}</div>
       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
         Specify repacked bag counts, target chamber, and marks.
       </p>
 
       <RepackingHamaliSection
         idPrefix="sorting-repack"
+        preserveAgreement={manual}
         repackMode={true}
         repackBagType={form.repackBagType}
         onRepackBagTypeChange={form.setRepackBagType}
@@ -82,7 +85,7 @@ export function GrnSortingStep2Repack({
       </label>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)' }}>
-        <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>
+        {!manual && <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>}
         <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting || !form.physicalRepackConfirmed}>
           Confirm Repacking
         </Button>

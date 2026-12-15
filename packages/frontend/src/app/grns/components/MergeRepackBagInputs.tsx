@@ -7,6 +7,7 @@ import lotStyles from './MergeLotCard.module.css';
 
 interface MergeRepackBagInputsProps {
   idPrefix?: string;
+  preserveAgreement?: boolean;
   repackBagType: OperationalBagType;
   onRepackBagTypeChange: (type: OperationalBagType) => void;
   repackSmall: number | '';
@@ -48,7 +49,7 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
         label="Bag Type"
         value={toOperationalBagType(repackBagType)}
         onChange={(e) => onRepackBagTypeChange(e.target.value as OperationalBagType)}
-        disabled={submitting}
+        disabled={submitting || props.preserveAgreement}
       >
         <option value="S/B">S/B (Small &amp; Big)</option>
         <option value="Hybrid">Hybrid</option>
@@ -66,7 +67,7 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
       ) : (
         <>
           <Input id={`${idPrefix}-hybrid-quantity-step4`} label="Repacked Hybrid Bags *" type="number" min={1} placeholder="e.g. 35" value={repackQuantity} onChange={(e) => onRepackQuantityChange(parseNumOrEmpty(e.target.value))} disabled={submitting} required />
-          <div className={lotStyles.flexRowGap2}>
+          {!props.preserveAgreement && <div className={lotStyles.flexRowGap2}>
             {targetGrnRentType !== 'Monthly' && (
               <div className={lotStyles.flex1}>
                 <Input id={`${idPrefix}-seasonal-rate-step4`} label="Seasonal Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackSeasonalBagPrice} onChange={(e) => onRepackSeasonalBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
@@ -75,7 +76,7 @@ export function MergeRepackBagInputs(props: MergeRepackBagInputsProps) {
             <div className={lotStyles.flex1}>
               <Input id={`${idPrefix}-monthly-rate-step4`} label="Monthly Rate (₹/bag)" type="number" min={0} placeholder="0.00" value={repackMonthlyBagPrice} onChange={(e) => onRepackMonthlyBagPriceChange(parseNumOrEmpty(e.target.value, true))} disabled={submitting} />
             </div>
-          </div>
+          </div>}
         </>
       )}
     </>

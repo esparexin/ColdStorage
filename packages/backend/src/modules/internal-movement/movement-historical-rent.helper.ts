@@ -1,5 +1,5 @@
 import {
-  HYBRID_RATE_REQUIRED_MESSAGE,
+  HYBRID_RATE_REQUIRED_MESSAGE, hasHybridAgreement,
   isHybridBagCategory,
   resolveEffectiveGrnRentType,
   resolveInclusiveNetStorageRent,
@@ -44,6 +44,7 @@ export async function resolveCentralizedHybridRates(params: {
   const { commodityId, grn, asOfDate, explicitBagPrice, explicitSeasonalBagPrice, explicitMonthlyBagPrice } = params;
   const wasHybrid = isHybridBagCategory(grn.bagType);
   const storedFlat = wasHybrid && typeof grn.bagPrice === 'number' && grn.bagPrice > 0 ? grn.bagPrice : null;
+  if (storedFlat != null && hasHybridAgreement(grn)) return { flatRate: storedFlat, seasonalRate: grn.smallBagPrice ?? null, monthlyRate: grn.bigBagPrice ?? null };
   const storedSeasonal = wasHybrid && typeof grn.smallBagPrice === 'number' && grn.smallBagPrice > 0 ? grn.smallBagPrice : null;
   const storedMonthly = wasHybrid && typeof grn.bigBagPrice === 'number' && grn.bigBagPrice > 0 ? grn.bigBagPrice : null;
 

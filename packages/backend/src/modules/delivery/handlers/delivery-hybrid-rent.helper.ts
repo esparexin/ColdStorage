@@ -1,5 +1,7 @@
+import { readHybridHamali } from '../../common/hybrid-hamali.helper.js';
 import type mongoose from 'mongoose';
 import {
+  hasHybridAgreement, hybridSubscriptions, type Grn,
   calculate3MAdditionalMonths,
   calculateBoundaryMonthlySubscription,
   calculateOutwardSeasonalBreakdown,
@@ -16,7 +18,7 @@ import {
 } from '../../common/hamali-resolution.js';
 
 export interface ComputeHybridDeliveryRentParams {
-  grn: {
+  grn: Partial<Pick<Grn, 'facilityId' | 'hamaliRate' | 'activeHamaliRate' | 'activeMovementId' | 'hybridRenewals' | 'completedRentThrough'>> & {
     date: Date;
     rentType: RentType;
     commodityId: string;
@@ -45,6 +47,21 @@ export async function computeHybridDeliveryRent(
   const { grn, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, outwardState } = params;
   const isInclusive = params.isRatesInclusiveOfHamali ?? true;
   const isGrnHybrid = grn.bagType === 'Hybrid';
+  // Only a persisted manual Hybrid agreement uses dated subscription pricing.
+  // Legacy dispatches with no inward agreement retain their existing handling.
+  if (grn.facilityId && hasHybridAgreement(grn)) {
+    const settled = Boolean(outwardState?.billedHamaliAlreadySettled);
+    const releaseRate = settled ? 0 : await readHybridHamali(grn.commodityId, deliveryDate, params.session);
+    const price = hybridSubscriptions(grn, deliveryDate, params.excludePeriodKeys ?? [])
+      .outward(withdrawnTotal, releaseRate);
+    // Downstream share and challan snapshot both read this transaction-local lean
+    // GRN. Keep the original agreement in storage and do not write the GRN here.
+    if (!settled) {
+      if (grn.activeMovementId) grn.activeHamaliRate = releaseRate;
+      else grn.hamaliRate = releaseRate;
+    }
+    return price;
+  }
   const sRate = params.seasonalBagPrice
     ?? params.bagPrice
     ?? (grn.rentType !== 'Monthly' ? grn.bagPrice : undefined)

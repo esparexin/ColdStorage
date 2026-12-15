@@ -13,6 +13,7 @@ import lotStyles from './MergeLotCard.module.css';
 
 export interface RepackingHamaliSectionProps {
   idPrefix?: string;
+  preserveAgreement?: boolean;
   repackMode: boolean;
   onRepackModeChange?: (active: boolean) => void;
   repackBagType: OperationalBagType;
@@ -79,6 +80,7 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
       <div className={lotStyles.repackFieldsCol}>
         {(repackMode || alwaysShowBagInputs) && (
           <MergeRepackBagInputs
+            preserveAgreement={props.preserveAgreement}
             idPrefix={idPrefix}
             repackBagType={repackBagType}
             onRepackBagTypeChange={onRepackBagTypeChange}

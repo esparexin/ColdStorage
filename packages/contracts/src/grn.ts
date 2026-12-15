@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { hybridRenewalsSchema } from './hybrid-subscription.js';
 import {
   bagCompositionConsistent,
+  isHybridBagCategory,
   bagCompositionIssueMessage,
   bagTypeSchema,
   perBagWeightSchema,
@@ -125,6 +127,9 @@ export const createGrnSchema = z
       path: ['smallBags'],
     },
   )
+  .refine(data => !isHybridBagCategory(data.bagType) || data.bagPrice != null, {
+    message: 'Hybrid rate is required', path: ['bagPrice'],
+  })
   .refine(
     (data) => {
       // Future date check with 5 min tolerance
@@ -140,6 +145,8 @@ export const createGrnSchema = z
 export type CreateGrnInput = z.infer<typeof createGrnSchema>;
 
 export const grnSchema = z.object({
+  hybridRenewals: hybridRenewalsSchema.optional(),
+  completedRentThrough: z.date().optional(),
   id: z.string().min(1),
   facilityId: z.string().min(1),
   grnNumber: grnNumberSchema,

@@ -1,3 +1,4 @@
+import { hasHybridAgreement } from '@cold-storage/contracts';
 import { useRef, useState } from 'react';
 import {
   resolveEffectiveGrnRentType,
@@ -27,7 +28,8 @@ export function useGrnSortingStep2Form(
     initialIsHybrid ? 0 : (grn.bigBags ?? 0),
   );
   const [repackQuantity, setRepackQuantity] = useState<number | ''>(originalBags);
-  const initialRates = resolveSortingHybridPrefill(grn, commodity);
+  const manual = hasHybridAgreement(grn);
+  const initialRates = manual ? { seasonalBagPrice: '' as const, monthlyBagPrice: '' as const } : resolveSortingHybridPrefill(grn, commodity);
   const [repackSeasonalBagPrice, setRepackSeasonalBagPrice] = useState<number | ''>(initialRates.seasonalBagPrice);
   const [repackMonthlyBagPrice, setRepackMonthlyBagPrice] = useState<number | ''>(initialRates.monthlyBagPrice);
 
@@ -74,7 +76,7 @@ export function useGrnSortingStep2Form(
       resultingBagType: repackBagType, destinationChamber: destinationChamber.trim(),
       repackedSmallBags: smallVal, repackedBigBags: bigVal, repackedQuantity: qtyVal,
       repackBagPrice: flatRateNum, repackSeasonalBagPrice: seasonalNum, repackMonthlyBagPrice: monthlyNum,
-      rentType: grn.rentType, inwardDate: grn.date, requireHybridRates: true, remarks: remarks.trim(),
+      rentType: grn.rentType, inwardDate: grn.date, requireHybridRates: !manual, remarks: remarks.trim(),
     });
     if (error) {
       setValidationError(error);

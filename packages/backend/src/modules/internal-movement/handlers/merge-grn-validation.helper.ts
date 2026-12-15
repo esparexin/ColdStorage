@@ -1,7 +1,7 @@
 import {
   allocateHybridSplit,
   evaluateMergeBagFamilyCompatibility,
-  hasPositiveHybridRate,
+  hasHybridAgreement, hasPositiveHybridRate,
   isHybridBagCategory,
   resolveStoredCompositionVerified,
   validateHybridQuantityInput,
@@ -20,7 +20,7 @@ export interface TargetConfirmationValidationInput {
 export interface ValidateMergeRepackedParams {
   targetGrn: {
     bagType: BagType; bags: number; smallBags: number; bigBags: number;
-    smallBagPrice?: number | null; bigBagPrice?: number | null; date: Date;
+    bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null; date: Date;
     grnNumber: string; isCompositionVerified?: boolean | null; rentType?: string | null;
   };
   sourceGrns: MergeSourceGrn[];
@@ -62,7 +62,7 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
     if (validateHybridQuantityInput(tConf?.quantity, targetCurrentTotal)) {
       throw new Error(`Target GRN '${targetGrn.grnNumber}': Confirmed Hybrid quantity must match ${targetCurrentTotal} bags`);
     }
-    if (!hasPositiveHybridRate({ bagPrice: tConf?.bagPrice, seasonalBagPrice: tConf?.seasonalBagPrice, monthlyBagPrice: tConf?.monthlyBagPrice })) {
+    if (!hasHybridAgreement(targetGrn) && !hasPositiveHybridRate({ bagPrice: tConf?.bagPrice, seasonalBagPrice: tConf?.seasonalBagPrice, monthlyBagPrice: tConf?.monthlyBagPrice })) {
       throw new Error(`Target GRN '${targetGrn.grnNumber}': Confirmed Hybrid lots require a positive per-bag rate`);
     }
   }
@@ -110,7 +110,7 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
       }
       actualMovedBags = hybridQty;
     }
-    if (!hasPositiveHybridRate({
+    if (!(hasHybridAgreement(targetGrn) && sourceGrns.every(hasHybridAgreement)) && !hasPositiveHybridRate({
       bagPrice: params.repackBagPrice ?? sourceBagPrice,
       seasonalBagPrice: params.repackSeasonalBagPrice ?? sourceSeasonalBagPrice,
       monthlyBagPrice: params.repackMonthlyBagPrice ?? sourceMonthlyBagPrice,

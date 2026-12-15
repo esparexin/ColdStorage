@@ -60,7 +60,7 @@ export function validateTransferBagConfirmation(
   input: TransferOwnershipInput,
   ledgerTotal: number,
   grnNumber: string,
-  isVerified: boolean,
+  isVerified: boolean, hasAgreement = false,
 ): void {
   const category = input.sourceBagType ?? input.sourceBagCategory ?? null;
   const quantity = input.sourceQuantity ?? null;
@@ -75,7 +75,7 @@ export function validateTransferBagConfirmation(
 
   if (hasHybrid) {
     assertQty(quantity, ledgerTotal, grnNumber);
-    if (!hasPositiveHybridRate({
+    if (!hasAgreement && !hasPositiveHybridRate({
       bagPrice: input.sourceBagPrice,
       seasonalBagPrice: input.sourceSeasonalBagPrice,
       monthlyBagPrice: input.sourceMonthlyBagPrice,

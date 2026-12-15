@@ -7,7 +7,9 @@ import {
 
 export interface BuildMergeTargetUpdatesParams {
   destinationChamber: string; resultingBagType: BagType; newBags: number; newSmall: number; newBig: number;
-  newIsCompositionVerified: boolean; newRentAmount: number; moveDate: Date; actualMovedBags: number;
+  newIsCompositionVerified: boolean;
+  preserveAgreement?: boolean;
+  newRentAmount: number; moveDate: Date; actualMovedBags: number;
   totalMovedBags: number; totalMovedSmall: number; totalMovedBig: number; repackVariance: number;
   repackHamaliCharge: number; repackHamaliBags: number; repackHamaliRate: number;
   lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
@@ -62,7 +64,7 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
       ? `. Source pending rent: ₹${totalSourcePendingRent} kept as separate pending bills`
       : '';
   const activeSubNote = '. Active subscription continued for consolidated stock';
-  const inwardHistoryNote = `. Consolidated stock new inward date: ${moveDateStr}`;
+  const inwardHistoryNote = params.preserveAgreement ? '' : `. Consolidated stock new inward date: ${moveDateStr}`;
   const invoiceRef = mergeInvoiceNumber ? ` (#${mergeInvoiceNumber})` : '';
 
   const targetNote = `[MERGE RECEIVED on ${moveDateStr}${invoiceRef}: +${actualMovedBags} bags${repackedNote}${repackHamaliNote}${categoryNote} from ${sourceSummaries.join('; ')}${carriedRentNote}${sourceBillsNote}${activeSubNote}${inwardHistoryNote}. Reason: ${input.remarks.trim()}]`;
@@ -96,7 +98,10 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     if (lockTargetHamaliRate != null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
   }
 
-  if (input.isRepackSelected && isHybrid) {
+  if (params.preserveAgreement) {
+    // Retain the target's original subscription terms.
+    delete targetUpdateFields.activeHamaliRate;
+  } else if (input.isRepackSelected && isHybrid) {
     const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
     const sPrice = input.repackSeasonalBagPrice ?? input.repackBagPrice;
     const mPrice = input.repackMonthlyBagPrice ?? input.repackBagPrice;

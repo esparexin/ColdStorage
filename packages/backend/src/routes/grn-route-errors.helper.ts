@@ -14,6 +14,7 @@ export function handleGrnCreateError(res: Response, err: unknown, grnNumber?: st
   }
   const message = err instanceof Error ? err.message : 'GRN creation failed';
   const isKnownClientError =
+    message.startsWith('Hybrid ') ||
     message.includes('not found') ||
     message.includes('inactive') ||
     message.includes('not registered') ||
