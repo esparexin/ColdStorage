@@ -89,8 +89,6 @@ export function calculateMergeSourceRentSummary(params: {
   });
 
   const manualBagPrice = typeof confirmation?.bagPrice === 'number' && confirmation.bagPrice > 0 ? confirmation.bagPrice : source.bagPrice;
-  const seasonalBagPrice = typeof confirmation?.seasonalBagPrice === 'number' && confirmation.seasonalBagPrice > 0 ? confirmation.seasonalBagPrice : undefined;
-  const monthlyBagPrice = typeof confirmation?.monthlyBagPrice === 'number' && confirmation.monthlyBagPrice > 0 ? confirmation.monthlyBagPrice : undefined;
 
   const { seasonalRates, monthlyRates } = resolveTransferRates(source, commodity);
   const effectiveHamaliRate = resolveEffectiveHamaliRate(
@@ -99,7 +97,7 @@ export function calculateMergeSourceRentSummary(params: {
   );
 
   let calculatedRent = 0;
-  if (isConfirmed && !(isLiveSubTarget && !hasCompletedPeriods)) {
+  if (!isHybrid && isConfirmed && !(isLiveSubTarget && !hasCompletedPeriods)) {
     calculatedRent = computeOutwardRentCharge({
       rentType: source.rentType,
       bagCategory,
@@ -107,8 +105,6 @@ export function calculateMergeSourceRentSummary(params: {
       bigBags,
       quantity: isHybrid ? sourceBags : undefined,
       manualBagPrice: typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
-      seasonalBagPrice,
-      monthlyBagPrice,
       inwardDate: source.date,
       deliveryDate: movementDate,
       smallBagPrice: source.smallBagPrice ?? seasonalRates.small,
@@ -139,6 +135,8 @@ export function calculateMergeSourceRentSummary(params: {
     totalRent = 0;
   } else if (!hasCompletedPeriods) {
     totalRent = isTransfer && storedRent > 0 ? storedRent : 0;
+  } else if (isHybrid) {
+    totalRent = storedRent;
   } else if (resetRentState || hasManualRateOverride) {
     totalRent = calculatedRent;
   } else if (storedRent > 0) {

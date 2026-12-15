@@ -53,7 +53,7 @@ describe('Monthly Repack → Outward Completed Cycle Exclusion (Q-04A)', { timeo
       }, userId);
       await internalMovementService.repackGrn(facilityId, {
         grnId: grn.id, resultingBagType: resultType, destinationChamber: 'CH-02',
-        ...(resultType === 'Hybrid' ? { repackedQuantity: 135, repackMonthlyBagPrice: 30, repackBagPrice: 30 } : { repackedSmallBags: 135, repackedBigBags: 0 }),
+        ...(resultType === 'Hybrid' ? { repackedQuantity: 135, repackBagPrice: 30 } : { repackedSmallBags: 135, repackedBigBags: 0 }),
         isCustomerAgreed: mode === 'GENERATE', hamaliGenerationMode: mode, sortingLaborRatePerBag: mode === 'GENERATE' ? 10 : 0,
         remarks: `Month 3 repack ${tag}`,
       }, userId);
@@ -65,17 +65,19 @@ describe('Monthly Repack → Outward Completed Cycle Exclusion (Q-04A)', { timeo
     const sbImm = await setupMonthlyRepacked('GENERATE', 'S/B', 'SB-IMM');
 
     await createDeliveryWithRetry(facilityId, {
-      grnId: hybImm, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
+      grnId: hybImm, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135,
     }, userId);
     const outHybImm = await DeliveryChallanModel.findOne({ grnId: hybImm, billScope: 'OUTWARD' }).lean();
     expect(outHybImm?.rentCharge).toBe(4050);
+    expect(outHybImm?.bagPrice).toBe(30);
     expect(outHybImm?.billedHamaliAmount).toBe(1350);
 
     await createDeliveryWithRetry(facilityId, {
-      grnId: hybDef, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
+      grnId: hybDef, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135,
     }, userId);
     const outHybDef = await DeliveryChallanModel.findOne({ grnId: hybDef, billScope: 'OUTWARD' }).lean();
     expect(outHybDef?.rentCharge).toBe(4050); // Cycle 2 inclusive 30 * 135 (1350 deferred Hamali + 2700 net)
+    expect(outHybDef?.bagPrice).toBe(30);
     expect(outHybDef?.billedHamaliAmount).toBe(1350);
 
     await createDeliveryWithRetry(facilityId, {

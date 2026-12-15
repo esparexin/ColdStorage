@@ -96,8 +96,6 @@ export async function applyTransferRepackTwoBillUpdates(params: {
     bigBagPrice: grn.bigBagPrice,
     fallbackRates,
     repackBagPrice: input.repackBagPrice,
-    repackSeasonalBagPrice: input.repackSeasonalBagPrice,
-    repackMonthlyBagPrice: input.repackMonthlyBagPrice,
     hamaliRate: newRepackHamaliRate,
     hamaliGenerationMode: hamaliGenerationMode ?? 'GENERATE',
   });

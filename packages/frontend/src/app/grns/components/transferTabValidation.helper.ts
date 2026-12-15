@@ -1,6 +1,4 @@
 import {
-  hasPositiveHybridRate,
-  HYBRID_RATE_REQUIRED_MESSAGE,
   isHybridBagCategory,
   validateHybridQuantityInput,
   validateRepackingInputs,
@@ -42,9 +40,6 @@ export function validateTransferConfirmation(params: TransferConfirmationParams)
     confirmedBigBags,
     sourceBagCategory,
     sourceQuantity,
-    sourceBagPrice,
-    sourceSeasonalBagPrice,
-    sourceMonthlyBagPrice,
   } = params;
 
   if (remainingBags <= 0) {
@@ -58,9 +53,6 @@ export function validateTransferConfirmation(params: TransferConfirmationParams)
     const qty = sourceQuantity !== undefined && sourceQuantity !== null ? sourceQuantity : remainingBags;
     const qtyErr = validateHybridQuantityInput(qty, remainingBags, 'available stock');
     if (qtyErr) return qtyErr;
-    if (!hasPositiveHybridRate({ bagPrice: sourceBagPrice, seasonalBagPrice: sourceSeasonalBagPrice, monthlyBagPrice: sourceMonthlyBagPrice })) {
-      return HYBRID_RATE_REQUIRED_MESSAGE;
-    }
     return null;
   }
 
@@ -87,8 +79,6 @@ export function validateTransferSubmit(
     repackBig: number | '';
     repackQuantity: number | '';
     repackBagPrice?: number | '';
-    repackSeasonalBagPrice?: number | '';
-    repackMonthlyBagPrice?: number | '';
     destinationChamber?: string;
   },
 ): string | null {
@@ -103,8 +93,6 @@ export function validateTransferSubmit(
       bigBags: repack.repackBig,
       quantity: repack.repackQuantity,
       bagPrice: repack.repackBagPrice,
-      seasonalBagPrice: repack.repackSeasonalBagPrice,
-      monthlyBagPrice: repack.repackMonthlyBagPrice,
       destinationChamber: repack.destinationChamber,
       requireChamberWhenRepacking: true,
       requireHybridRates: true,

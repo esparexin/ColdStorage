@@ -19,7 +19,7 @@ export type MergeExecuteHandler = (
   targetMonthlyBagPrice?: number,
   partyMark?: string, storageMark?: string,
   sourceConfirmations?: Record<string, SourceBagConfirmation>,
-  repackBagPrice?: number, repackSeasonalBagPrice?: number, repackMonthlyBagPrice?: number,
+  repackBagPrice?: number,
   idempotencyKey?: string,
 ) => Promise<void>;
 
@@ -30,8 +30,6 @@ export interface MergeExecutionPayloadParams {
   repackBig: number | '';
   repackQuantity: number | '';
   repackBagPrice: number | '';
-  repackSeasonalBagPrice: number | '';
-  repackMonthlyBagPrice: number | '';
   isRepackFilled: boolean;
   isRepackRequired: boolean;
   movedSmall: number;
@@ -43,7 +41,7 @@ export interface MergeExecutionPayloadParams {
 export function buildMergeExecutionPayload(params: MergeExecutionPayloadParams) {
   const {
     repackMode, repackBagType, repackSmall, repackBig, repackQuantity,
-    repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+    repackBagPrice,
     isRepackFilled, isRepackRequired, totalSourceBags, primaryConf,
   } = params;
 
@@ -79,9 +77,7 @@ export function buildMergeExecutionPayload(params: MergeExecutionPayloadParams) 
   const effSeasonalPrice = typeof primaryConf.seasonalBagPrice === 'number' ? primaryConf.seasonalBagPrice : undefined;
   const effMonthlyPrice = typeof primaryConf.monthlyBagPrice === 'number' ? primaryConf.monthlyBagPrice : undefined;
 
-  const effRepackBagPrice = repackMode && typeof repackBagPrice === 'number' ? repackBagPrice : undefined;
-  const effRepackSeasonalPrice = repackMode && typeof repackSeasonalBagPrice === 'number' ? repackSeasonalBagPrice : undefined;
-  const effRepackMonthlyPrice = repackMode && typeof repackMonthlyBagPrice === 'number' ? repackMonthlyBagPrice : undefined;
+  const effRepackBagPrice = repackMode && repackBagType === 'Hybrid' && typeof repackBagPrice === 'number' ? repackBagPrice : undefined;
 
   const effRepackedBagCount =
     repackMode && isRepackFilled
@@ -105,8 +101,6 @@ export function buildMergeExecutionPayload(params: MergeExecutionPayloadParams) 
     effSeasonalPrice,
     effMonthlyPrice,
     effRepackBagPrice,
-    effRepackSeasonalPrice,
-    effRepackMonthlyPrice,
     effRepackedBagCount,
     resolvedCategory,
   };
@@ -193,6 +187,6 @@ export function buildMergeExecuteArgs(params: {
     t.tSmall, t.tBig, t.tCat, t.tQty, t.tPrice, t.tSeasonalPrice, t.tMonthlyPrice,
     partyMark.trim() || undefined, (targetGrn.storageMark || targetGrn.grnNumber || '').trim() || undefined,
     formatSourceConfirmations(sourceConfirmations),
-    p.effRepackBagPrice, p.effRepackSeasonalPrice, p.effRepackMonthlyPrice, idempotencyKey,
+    p.effRepackBagPrice, idempotencyKey,
   ];
 }

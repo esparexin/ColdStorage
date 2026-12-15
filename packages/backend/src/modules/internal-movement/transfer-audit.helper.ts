@@ -1,6 +1,6 @@
 import type mongoose from 'mongoose';
 import {
-  isHybridBagCategory,
+  isHybridBagCategory, hybridRepackTerms,
   type Grn,
   type InternalMovementRecord,
   type RentPayment,
@@ -75,7 +75,7 @@ export function buildTransferGrnUpdateFields(params: {
 }): Record<string, unknown> {
   const {
     newCustomer, finalChamber, resultingBagType, finalBags, finalSmall, finalBig,
-    updatedRemarks, referenceWeight, effectiveObligation, isHybrid, input,
+    updatedRemarks, referenceWeight, effectiveObligation, input,
     existingGrnBags, isExplicitRepack = false, movementId, repackedCommodityHamaliRate, lockInwardHamaliRate, lockInwardHamaliAmount,
     fallbackRates, existingSmallBagPrice, existingBigBagPrice,
   } = params;
@@ -106,13 +106,9 @@ export function buildTransferGrnUpdateFields(params: {
     if (existingSmallBagPrice == null && fallbackRates.smallRate > 0) updateFields.smallBagPrice = fallbackRates.smallRate;
     if (existingBigBagPrice == null && fallbackRates.bigRate > 0) updateFields.bigBagPrice = fallbackRates.bigRate;
   }
-  if (isHybrid || isResHybrid) {
-    const seasonal = isExplicitRepack ? (input.repackSeasonalBagPrice ?? input.repackBagPrice) : input.sourceSeasonalBagPrice;
-    const monthly = isExplicitRepack ? (input.repackMonthlyBagPrice ?? input.repackBagPrice) : input.sourceMonthlyBagPrice;
-    const flat = isExplicitRepack ? (input.repackBagPrice ?? seasonal ?? monthly) : input.sourceBagPrice;
-    if (typeof flat === 'number' && flat > 0) updateFields.bagPrice = flat;
-    if (typeof seasonal === 'number' && seasonal > 0) updateFields.smallBagPrice = seasonal;
-    if (typeof monthly === 'number' && monthly > 0) updateFields.bigBagPrice = monthly;
+  if (isExplicitRepack && isResHybrid) {
+    Object.assign(updateFields, hybridRepackTerms(input.repackBagPrice, repackedCommodityHamaliRate));
+    updateFields.rentAmount = 0;
   }
   return updateFields;
 }

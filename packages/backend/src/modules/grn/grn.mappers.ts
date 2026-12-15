@@ -22,7 +22,6 @@ export function toGrnEntity(doc: {
   bagPrice?: number | null;
   smallBagPrice?: number | null;
   bigBagPrice?: number | null;
-  hybridRenewals?: Grn['hybridRenewals'];
   completedRentThrough?: Grn['completedRentThrough'];
   hamaliRate?: number | null;
   hamaliAmount?: number | null;
@@ -98,7 +97,6 @@ export function toGrnEntity(doc: {
     bagPrice: doc.bagPrice ?? null,
     smallBagPrice: doc.smallBagPrice ?? null,
     bigBagPrice: doc.bigBagPrice ?? null,
-    ...(doc.hybridRenewals && { hybridRenewals: doc.hybridRenewals }),
     ...(doc.completedRentThrough && { completedRentThrough: doc.completedRentThrough }),
     hamaliRate: doc.hamaliRate ?? null,
     hamaliAmount: doc.hamaliAmount ?? null,

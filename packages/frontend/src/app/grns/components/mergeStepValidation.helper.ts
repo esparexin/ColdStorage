@@ -1,5 +1,4 @@
 import {
-  deriveHybridRateVisibility,
   isHybridBagCategory,
   MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE,
   validateRepackingInputs,
@@ -35,7 +34,7 @@ export interface Step3ValidationParams {
 }
 
 export function validateStep3Proceed(params: Step3ValidationParams): string | null {
-  const { selectedSources, sourceConfirmations, targetGrn, targetConfirmation, targetCurrentRemaining, movementDate } = params;
+  const { selectedSources, sourceConfirmations, targetGrn, targetConfirmation, targetCurrentRemaining } = params;
   if (targetGrn && !targetGrn.isCompositionVerified && targetConfirmation && targetCurrentRemaining !== undefined) {
     if (!isHybridBagCategory(targetConfirmation.category)) {
       const tSm = typeof targetConfirmation.smallBags === 'number' ? targetConfirmation.smallBags : 0;
@@ -46,22 +45,6 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
     } else {
       if ((typeof targetConfirmation.quantity === 'number' ? targetConfirmation.quantity : 0) !== targetCurrentRemaining) {
         return `Target GRN '${targetGrn.grnNumber}': Hybrid bags must match ${targetCurrentRemaining} bags.`;
-      }
-      const vis = deriveHybridRateVisibility({
-        rentType: targetGrn.rentType,
-        inwardDate: targetGrn.date,
-        deliveryDate: movementDate,
-      });
-      if (!isHybridBagCategory(targetGrn.bagType)) {
-        if (vis.showSeasonalRate && (typeof targetConfirmation.seasonalBagPrice !== 'number' || targetConfirmation.seasonalBagPrice <= 0)) {
-          return `Target GRN '${targetGrn.grnNumber}': Seasonal Rate is required and must be greater than 0.`;
-        }
-        if (vis.showMonthlyRate && (typeof targetConfirmation.monthlyBagPrice !== 'number' || targetConfirmation.monthlyBagPrice <= 0)) {
-          return `Target GRN '${targetGrn.grnNumber}': Monthly Rate is required and must be greater than 0.`;
-        }
-        if (!vis.showSeasonalRate && !vis.showMonthlyRate && (typeof targetConfirmation.bagPrice !== 'number' || targetConfirmation.bagPrice <= 0)) {
-          return `Target GRN '${targetGrn.grnNumber}': Bag Price is required and must be greater than 0.`;
-        }
       }
     }
   }
@@ -77,20 +60,6 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
     } else {
       if ((typeof conf.quantity === 'number' ? conf.quantity : 0) !== bags) {
         return `Source GRN '${s.grnNumber}': Hybrid bags must match ${bags} bags.`;
-      }
-      const vis = deriveHybridRateVisibility({
-        rentType: s.rentType,
-        inwardDate: s.date,
-        deliveryDate: movementDate,
-      });
-      if (vis.showSeasonalRate && (typeof conf.seasonalBagPrice !== 'number' || conf.seasonalBagPrice <= 0)) {
-        return `Source GRN '${s.grnNumber}': Seasonal Rate is required and must be greater than 0.`;
-      }
-      if (vis.showMonthlyRate && (typeof conf.monthlyBagPrice !== 'number' || conf.monthlyBagPrice <= 0)) {
-        return `Source GRN '${s.grnNumber}': Monthly Rate is required and must be greater than 0.`;
-      }
-      if (!vis.showSeasonalRate && !vis.showMonthlyRate && (typeof conf.bagPrice !== 'number' || conf.bagPrice <= 0)) {
-        return `Source GRN '${s.grnNumber}': Bag Price is required and must be greater than 0.`;
       }
     }
   }
@@ -110,8 +79,6 @@ export interface MergeSubmitValidationParams {
   repackBig: number | '';
   repackQuantity: number | '';
   repackBagPrice: number | '';
-  repackSeasonalBagPrice: number | '';
-  repackMonthlyBagPrice: number | '';
   totalConsolidatedBags?: number;
   isTargetLiveSubscription?: boolean;
   hasMixedBagFamilies?: boolean;
@@ -121,7 +88,7 @@ export function validateMergeSubmit(params: MergeSubmitValidationParams): string
   const {
     selectedSourceIds, reason, isTargetLoanHold, targetGrnNumber,
     destinationChamber, repackMode, repackBagType, isRepackFilled, repackSmall, repackBig,
-    repackQuantity, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+    repackQuantity, repackBagPrice,
     hasMixedBagFamilies,
   } = params;
 
@@ -137,8 +104,6 @@ export function validateMergeSubmit(params: MergeSubmitValidationParams): string
     bigBags: isRepackFilled ? repackBig : '',
     quantity: isRepackFilled ? repackQuantity : '',
     bagPrice: repackBagPrice,
-    seasonalBagPrice: repackSeasonalBagPrice,
-    monthlyBagPrice: repackMonthlyBagPrice,
     destinationChamber,
     requireChamberWhenRepacking: true,
     requireHybridRates: true,

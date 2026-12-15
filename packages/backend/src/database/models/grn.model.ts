@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import { hybridRenewalsSchema, type BagType, type Grn, type GrnStatus, type LoanStatus, type RentType } from '@cold-storage/contracts';
+import { type BagType, type Grn, type GrnStatus, type LoanStatus, type RentType } from '@cold-storage/contracts';
 
 export interface GrnDoc extends Document {
   id: string;
@@ -40,7 +40,6 @@ export interface GrnDoc extends Document {
   /** Inward hamali snapshot: written once at GRN creation, never updated after. Preferred read source in hamali-resolution. */
   hamaliRate?: number | null;
   hamaliAmount?: number | null;
-  hybridRenewals?: Grn['hybridRenewals'];
   completedRentThrough?: Grn['completedRentThrough'];
   /** Latest repacking movement ID anchoring active bag lifecycle; null at initial intake. */
   activeMovementId?: string | null;
@@ -108,14 +107,6 @@ const grnSchema = new Schema<GrnDoc>(
     // source by hamali-resolution; live commodity config is the fallback.
     hamaliRate: { type: Number, min: 0 },
     hamaliAmount: { type: Number, min: 0 },
-    hybridRenewals: {
-      type: [new Schema({
-        start: String, rate: Number, hamaliRate: Number,
-        confirmedBy: String, confirmedAt: Date,
-      }, { _id: false, strict: 'throw' })],
-      default: undefined,
-      validate: (value: unknown) => hybridRenewalsSchema.safeParse(value).success,
-    },
     completedRentThrough: { type: Date, default: undefined },
     activeMovementId: { type: String, default: null },
     activeHamaliRate: { type: Number, min: 0, default: null },

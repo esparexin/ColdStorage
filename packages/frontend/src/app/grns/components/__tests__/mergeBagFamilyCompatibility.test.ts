@@ -94,8 +94,7 @@ describe('mergeBagFamilyCompatibility (Frontend)', () => {
       repackBig: '',
       repackQuantity: '',
       repackBagPrice: '',
-      repackSeasonalBagPrice: '',
-      repackMonthlyBagPrice: '',
+
       hasMixedBagFamilies: true,
     });
     expect(blocked).toContain('Cannot merge Hybrid and S/B lots without repacking');
@@ -113,8 +112,7 @@ describe('mergeBagFamilyCompatibility (Frontend)', () => {
       repackBig: 80,
       repackQuantity: '',
       repackBagPrice: '',
-      repackSeasonalBagPrice: '',
-      repackMonthlyBagPrice: '',
+
       hasMixedBagFamilies: true,
     });
     expect(allowed).toBeNull();

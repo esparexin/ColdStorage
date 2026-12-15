@@ -29,8 +29,6 @@ export interface TransferRepackArg {
   repackedBigBags?: number;
   repackedQuantity?: number;
   repackBagPrice?: number;
-  repackSeasonalBagPrice?: number;
-  repackMonthlyBagPrice?: number;
   referenceWeight?: number;
   partyMark?: string;
   idempotencyKey?: string;
@@ -89,8 +87,6 @@ export function buildTransferPayload(
     repackedBigBags: repack?.repackedBigBags,
     repackedQuantity: repack?.repackedQuantity,
     repackBagPrice: repack?.repackBagPrice,
-    repackSeasonalBagPrice: repack?.repackSeasonalBagPrice,
-    repackMonthlyBagPrice: repack?.repackMonthlyBagPrice,
     referenceWeight: repack?.referenceWeight,
     idempotencyKey: repack?.idempotencyKey,
   };
@@ -112,8 +108,6 @@ export function buildTransferExecutionArgs(params: {
   repackedBigBags?: number | '';
   repackedQuantity?: number | '';
   repackBagPrice?: number | '';
-  repackSeasonalBagPrice?: number | '';
-  repackMonthlyBagPrice?: number | '';
   referenceWeight?: number | '';
   partyMark: string;
   idempotencyKey?: string;
@@ -137,8 +131,6 @@ export function buildTransferExecutionArgs(params: {
     repackedBigBags: includeRepackCounts && params.resultingBagType !== 'Hybrid' && typeof params.repackedBigBags === 'number' ? params.repackedBigBags : undefined,
     repackedQuantity: includeRepackCounts && params.resultingBagType === 'Hybrid' && typeof params.repackedQuantity === 'number' ? params.repackedQuantity : undefined,
     ...(includeRepackCounts && typeof params.repackBagPrice === 'number' && params.repackBagPrice > 0 ? { repackBagPrice: params.repackBagPrice } : {}),
-    ...(includeRepackCounts && typeof params.repackSeasonalBagPrice === 'number' && params.repackSeasonalBagPrice > 0 ? { repackSeasonalBagPrice: params.repackSeasonalBagPrice } : {}),
-    ...(includeRepackCounts && typeof params.repackMonthlyBagPrice === 'number' && params.repackMonthlyBagPrice > 0 ? { repackMonthlyBagPrice: params.repackMonthlyBagPrice } : {}),
     referenceWeight: typeof params.referenceWeight === 'number' && params.referenceWeight > 0 ? params.referenceWeight : undefined,
     partyMark: params.partyMark.trim() || undefined,
     ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),

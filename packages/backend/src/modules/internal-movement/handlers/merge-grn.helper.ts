@@ -1,4 +1,3 @@
-import { prepareHybridMovement } from '../hybrid-movement.helper.js';
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { rentRepository, toPaymentEntity } from '../../rent/rent.repository.js';
@@ -6,7 +5,7 @@ import { resolveMovementObligation } from './resolve-movement-obligation.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { counterService } from '../../common/counter.service.js';
 import {
-  totalRentDue, canCalculateAuthoritativeRent, isHybridBagCategory, seasonYearForInwardDate,
+  canCalculateAuthoritativeRent, isHybridBagCategory, seasonYearForInwardDate,
   type BagType, type PaymentMode, type RentPayment, type RentType,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
@@ -28,7 +27,7 @@ export interface SourceRentResolution {
   isSameSeason: boolean; isPendingVerification: boolean; verificationReason?: string | null;
   paidAmount: number;
   incrementalBillAmount?: number;
-  manual?: { completedRentThrough?: Date };
+  hybridSource?: boolean;
 }
 
 export interface ResolveSourceRentParams {
@@ -54,9 +53,8 @@ export async function resolveSourceRentObligation(
   const resolvedHamaliShare = computeFirstSeasonHamali(
     sourceGrn.bags, commodity, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,
   );
-  const manual = await prepareHybridMovement(facilityId, sourceGrn, movementDate,
-    sourceGrn.closingBags ?? sourceGrn.bags, session, true);
-  const rentComputation = manual ? { effectiveRentAmount: 0, effectiveSourceRentType: sourceGrn.rentType } : await computeMergeSourceEffectiveRent({
+  const hybridSource = isHybrid || isHybridBagCategory(sourceGrn.bagType);
+  const rentComputation = hybridSource ? { effectiveRentAmount: sourceGrn.rentAmount, effectiveSourceRentType: sourceGrn.rentType } : await computeMergeSourceEffectiveRent({
     facilityId, sourceGrn, targetGrnDate, movementDate, isHybrid,
     sourceBagCategory: params.sourceBagCategory, sourceQuantity: params.sourceQuantity,
     sourceBagPrice: params.sourceBagPrice, sourceSeasonalBagPrice: params.sourceSeasonalBagPrice,
@@ -85,7 +83,7 @@ export async function resolveSourceRentObligation(
     sourceGrn.hamaliRate == null && sourceGrn.hamaliAmount == null && resolvedHamaliShare > 0 && totalPaid === 0;
   const isPendingVerification = isCompositionUnverified || isLegacyUnverifiedHamali;
 
-  const issued = await resolveMovementObligation(
+  const sourceTotalDue = await resolveMovementObligation(
     facilityId,
     {
       id: sourceGrn.id, rentAmount: effectiveRentAmount, rentType: effectiveSourceRentType,
@@ -94,9 +92,8 @@ export async function resolveSourceRentObligation(
     session,
   );
 
-  const sourceTotalDue = manual ? totalRentDue(issued, [manual.bill.amount]) : issued;
   const remainingSourceBalance = Math.max(0, Number((sourceTotalDue - totalPaid).toFixed(2)));
-  const incrementalBillAmount = manual ? manual.bill.amount : await resolveUnbilledSettlementDelta({
+  const incrementalBillAmount = hybridSource ? 0 : await resolveUnbilledSettlementDelta({
     facilityId,
     grnId: sourceGrn.id,
     totalObligation: sourceTotalDue,
@@ -135,7 +132,7 @@ export async function resolveSourceRentObligation(
     isPendingVerification,
     verificationReason,
     paidAmount,
-    incrementalBillAmount, manual: manual ?? undefined,
+    incrementalBillAmount, hybridSource,
   };
 }
 

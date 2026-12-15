@@ -1,7 +1,6 @@
 import {
   allocateHybridSplit,
   evaluateMergeBagFamilyCompatibility,
-  hasHybridAgreement, hasPositiveHybridRate,
   isHybridBagCategory,
   resolveStoredCompositionVerified,
   validateHybridQuantityInput,
@@ -27,7 +26,7 @@ export interface ValidateMergeRepackedParams {
   repackedSmallBags?: number | null; repackedBigBags?: number | null; repackedBagCount?: number | null;
   sourceBagType?: BagType | null; sourceBagCategory?: OutwardBagCategory | null; sourceQuantity?: number | null;
   sourceBagPrice?: number | null; sourceSeasonalBagPrice?: number | null; sourceMonthlyBagPrice?: number | null;
-  repackBagPrice?: number | null; repackSeasonalBagPrice?: number | null; repackMonthlyBagPrice?: number | null;
+  repackBagPrice?: number | null;
   totalMovedBags: number; defaultSmallMoved?: number; defaultBigMoved?: number;
   movementDate: Date; isRepackSelected?: boolean;
   targetConfirmation?: TargetConfirmationValidationInput;
@@ -41,7 +40,7 @@ export interface ValidatedMergeRepackedResult {
 
 export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams): ValidatedMergeRepackedResult {
   const { targetGrn, sourceGrns, repackedSmallBags, repackedBigBags, totalMovedBags, movementDate } = params;
-  const { sourceBagType, sourceBagCategory, sourceQuantity, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice } = params;
+  const { sourceBagType, sourceBagCategory, sourceQuantity } = params;
   const effectiveCategory = sourceBagType ?? sourceBagCategory;
 
   // 1-2. Merge date ordering and seasonal compatibility
@@ -61,9 +60,6 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
   } else if (isTargetHybridConf) {
     if (validateHybridQuantityInput(tConf?.quantity, targetCurrentTotal)) {
       throw new Error(`Target GRN '${targetGrn.grnNumber}': Confirmed Hybrid quantity must match ${targetCurrentTotal} bags`);
-    }
-    if (!hasHybridAgreement(targetGrn) && !hasPositiveHybridRate({ bagPrice: tConf?.bagPrice, seasonalBagPrice: tConf?.seasonalBagPrice, monthlyBagPrice: tConf?.monthlyBagPrice })) {
-      throw new Error(`Target GRN '${targetGrn.grnNumber}': Confirmed Hybrid lots require a positive per-bag rate`);
     }
   }
   const isTargetVerified = resolveStoredCompositionVerified(targetGrn) || hasExplicitTargetSplit || isTargetHybridConf;
@@ -109,13 +105,6 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
         throw new Error('Repacked Hybrid bag count must be a positive whole number');
       }
       actualMovedBags = hybridQty;
-    }
-    if (!(hasHybridAgreement(targetGrn) && sourceGrns.every(hasHybridAgreement)) && !hasPositiveHybridRate({
-      bagPrice: params.repackBagPrice ?? sourceBagPrice,
-      seasonalBagPrice: params.repackSeasonalBagPrice ?? sourceSeasonalBagPrice,
-      monthlyBagPrice: params.repackMonthlyBagPrice ?? sourceMonthlyBagPrice,
-    })) {
-      throw new Error('Confirmed Hybrid lots require a per-bag rate (Each Bag Price, or Seasonal/Monthly rates)');
     }
     const ledSmall = params.defaultSmallMoved ?? sourceGrns.reduce((acc, s) => acc + (s.smallBags ?? 0), 0);
     const ledBig = params.defaultBigMoved ?? sourceGrns.reduce((acc, s) => acc + (s.bigBags ?? 0), 0);

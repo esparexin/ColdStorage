@@ -48,16 +48,12 @@ export interface LoadedGrnDeliveryContext {
   monthlyCommodityRates: { small: number; big: number } | null;
   seasonalRateDoc?: CommodityRate | null;
   monthlyRateDoc?: CommodityRate | null;
-  seasonalBagPriceOverride?: number | '';
-  monthlyBagPriceOverride?: number | '';
 }
 
 export async function loadGrnDeliveryContext(params: {
   facilityId: string;
   targetId: string;
   matched?: Grn;
-  isHybridGrn?: boolean;
-  grnPrice?: number | '';
   refreshRentGate: (facilityId: string, grnId: string) => Promise<unknown>;
 }): Promise<LoadedGrnDeliveryContext> {
   const { facilityId, targetId, matched, refreshRentGate } = params;
@@ -94,8 +90,6 @@ export async function loadGrnDeliveryContext(params: {
   let monthlyCommodityRates: { small: number; big: number } | null = null;
   let seasonalRateDoc: CommodityRate | null = null;
   let monthlyRateDoc: CommodityRate | null = null;
-  let seasonalBagPriceOverride: number | '' | undefined;
-  let monthlyBagPriceOverride: number | '' | undefined;
 
   if (rateRes?.ok) {
     const rData = (await rateRes.json()) as {
@@ -134,8 +128,6 @@ export async function loadGrnDeliveryContext(params: {
     monthlyCommodityRates,
     seasonalRateDoc,
     monthlyRateDoc,
-    seasonalBagPriceOverride,
-    monthlyBagPriceOverride,
   };
 }
 
@@ -162,8 +154,6 @@ export function applyLoadedGrnContext(
     setSeasonalCommodityRates: (v: { small: number; big: number } | null) => void;
     setMonthlyCommodityRates: (v: { small: number; big: number } | null) => void;
     setCommodityRateDocs?: (v: { seasonal: CommodityRate | null; monthly: CommodityRate | null }) => void;
-    setSeasonalBagPrice: (v: number | '') => void;
-    setMonthlyBagPrice: (v: number | '') => void;
   },
 ): void {
   if (ctx.summary) setters.setGrnSummary(ctx.summary);
@@ -173,6 +163,4 @@ export function applyLoadedGrnContext(
   if (ctx.seasonalCommodityRates) setters.setSeasonalCommodityRates(ctx.seasonalCommodityRates);
   if (ctx.monthlyCommodityRates) setters.setMonthlyCommodityRates(ctx.monthlyCommodityRates);
   setters.setCommodityRateDocs?.({ seasonal: ctx.seasonalRateDoc ?? null, monthly: ctx.monthlyRateDoc ?? null });
-  if (ctx.seasonalBagPriceOverride !== undefined) setters.setSeasonalBagPrice(ctx.seasonalBagPriceOverride);
-  if (ctx.monthlyBagPriceOverride !== undefined) setters.setMonthlyBagPrice(ctx.monthlyBagPriceOverride);
 }

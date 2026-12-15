@@ -167,8 +167,7 @@ describe('mergeStepValidation.helper', () => {
           repackBig: '',
           repackQuantity: '',
           repackBagPrice: '',
-          repackSeasonalBagPrice: '',
-          repackMonthlyBagPrice: '',
+
         }),
       ).toBe('Audit reason must be at least 5 characters.');
     });
@@ -188,8 +187,7 @@ describe('mergeStepValidation.helper', () => {
           repackBig: '',
           repackQuantity: '',
           repackBagPrice: '',
-          repackSeasonalBagPrice: '',
-          repackMonthlyBagPrice: '',
+
         }),
       ).toBe('Both Repacked Small and Big bag counts are required and must total greater than zero.');
     });
@@ -208,8 +206,7 @@ describe('mergeStepValidation.helper', () => {
           repackBig: 20,
           repackQuantity: '',
           repackBagPrice: '',
-          repackSeasonalBagPrice: '',
-          repackMonthlyBagPrice: '',
+
         }),
       ).toBe('Destination chamber is required when repacking.');
     });
@@ -229,8 +226,7 @@ describe('mergeStepValidation.helper', () => {
           repackBig: 20,
           repackQuantity: '',
           repackBagPrice: '',
-          repackSeasonalBagPrice: '',
-          repackMonthlyBagPrice: '',
+
         }),
       ).toBeNull();
     });

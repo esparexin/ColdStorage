@@ -59,18 +59,21 @@ describe('deliveryRent.parity - Mandatory Calculation Rules (Hamali-Inclusive Su
     expect(breakdown.totalAmount).toBe(12800);
   });
 
-  it('calculates Monthly Hybrid storage rent with 1x Hamali on Cycle 1 and net rate on Cycle 2 (10 × (75 + 50) = ₹1,250)', () => {
+  it('includes Hamali once in the final Hybrid price across months', () => {
     const storageRent = computeOutwardRentCharge({
       rentType: 'Monthly',
       bagCategory: 'Hybrid',
       quantity: 10,
-      monthlyBagPrice: 75,
+      manualBagPrice: 75,
       rentMonths: 2,
       hamaliRate: 25,
     });
 
-    // Cycle 1: 10 * 75 = 750; Cycle 2: 10 * (75 - 25) = 500 -> 1,250 total (1,000 Net + 250 Hamali)
-    expect(storageRent).toBe(1250);
+    expect(storageRent).toBe(750);
+    expect(computeOutwardRentCharge({
+      rentType: 'Monthly', bagCategory: 'Hybrid', quantity: 10, manualBagPrice: 75,
+      rentMonths: 2, hamaliRate: 25, hamaliAlreadySettled: true,
+    })).toBe(500);
   });
 
   it('preserves historical zero Hamali without applying retrospective Hamali charges or deductions', () => {

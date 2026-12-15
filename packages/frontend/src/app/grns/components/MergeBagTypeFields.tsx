@@ -3,7 +3,6 @@
 import React from 'react';
 import {
   CANONICAL_BAG_RATES,
-  deriveHybridRateVisibility,
   isHybridBagCategory,
   type BagType,
   type RentType,
@@ -13,7 +12,6 @@ import type { BagConfirmationValue } from './bagConfirmation.helper';
 import {
   buildBagSplitPatch,
   buildBagTypeChangePatch,
-  buildHybridPricePatch,
 } from './mergeBagTypeFields.helper';
 import { MergeHybridBagInputs } from './MergeHybridBagInputs';
 import styles from './MergeBagTypeFields.module.css';
@@ -43,9 +41,6 @@ export function MergeBagTypeFields({
   value,
   onChange,
   totalMovedBags,
-  rentType,
-  inwardDate,
-  movementDate,
   submitting,
   rates,
   sourceBagType,
@@ -56,7 +51,6 @@ export function MergeBagTypeFields({
   const isHybrid =
     value.category === 'Hybrid' ||
     (value.category !== 'S/B' && (isHybridBagCategory(sourceBagType) || isHybridBagCategory(value.category)));
-  const visibility = deriveHybridRateVisibility({ rentType, inwardDate, deliveryDate: movementDate });
 
   const smallRate = typeof rates?.small === 'number' && rates.small > 0 ? rates.small : CANONICAL_BAG_RATES.Seasonal.small;
   const bigRate = typeof rates?.big === 'number' && rates.big > 0 ? rates.big : CANONICAL_BAG_RATES.Seasonal.big;
@@ -76,17 +70,11 @@ export function MergeBagTypeFields({
     if (patch) onChange(patch);
   };
 
-  const handlePriceInput = (field: 'seasonalBagPrice' | 'monthlyBagPrice' | 'bagPrice') => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const patch = buildHybridPricePatch(field, e.target.value);
-    if (patch) onChange(patch);
-  };
-
   const isDisabled = submitting || disabled;
   const isBagTypeLocked = isDisabled || Boolean(isConfirmed);
-  const isMultiRate = isHybrid && visibility.showSeasonalRate && visibility.showMonthlyRate;
 
   return (
-    <div className={isMultiRate ? styles.rowLayout5 : styles.rowLayout4}>
+    <div className={styles.rowLayout4}>
       <Select
         id={isHybrid ? `${idPrefix}-bag-type-hybrid-select` : `${idPrefix}-bag-type-sb-select`}
         label="Bag Type"
@@ -102,11 +90,7 @@ export function MergeBagTypeFields({
         <MergeHybridBagInputs
           idPrefix={idPrefix}
           totalMovedBags={totalMovedBags}
-          value={value}
           isDisabled={isDisabled}
-          showSeasonalRate={visibility.showSeasonalRate}
-          showMonthlyRate={visibility.showMonthlyRate}
-          onPriceInput={handlePriceInput}
         />
       ) : (
         <>

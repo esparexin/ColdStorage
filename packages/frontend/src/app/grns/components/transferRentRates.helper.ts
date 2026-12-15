@@ -1,5 +1,5 @@
 import {
-  isHybridBagCategory,
+  resolveHybridPrice,
   resolveOutwardRates,
   type Commodity,
   type Grn,
@@ -16,32 +16,10 @@ export interface InitialHybridTransferRates {
   monthlyBagPrice: number | '';
 }
 
-/** Pre-fills Hybrid per-bag rates from GRN agreed fields or active commodity rates without canonical 10/15 fallbacks. */
 export function resolveInitialHybridTransferRates(
-  grn: Pick<Grn, 'bagType' | 'rentType' | 'bagPrice' | 'smallBagPrice' | 'bigBagPrice'>,
-  commodity?: Pick<Commodity, 'rates'> | null,
+  grn: Pick<Grn, 'bagType' | 'bagPrice' | 'activeMovementId'>,
 ): InitialHybridTransferRates {
-  if (!isHybridBagCategory(grn.bagType)) {
-    return { bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' };
-  }
-
-  const storedBagPrice = typeof grn.bagPrice === 'number' && grn.bagPrice > 0 ? grn.bagPrice : '';
-  const storedSmall = typeof grn.smallBagPrice === 'number' && grn.smallBagPrice > 0 ? grn.smallBagPrice : '';
-  const storedBig = typeof grn.bigBagPrice === 'number' && grn.bigBagPrice > 0 ? grn.bigBagPrice : '';
-
-  const activeSeasonal = commodity?.rates?.find((r) => r.rentType === 'Seasonal' && r.isActive !== false)?.smallRate;
-  const activeMonthly = commodity?.rates?.find((r) => r.rentType === 'Monthly' && r.isActive !== false)?.smallRate;
-  const commSeasonal = typeof activeSeasonal === 'number' && activeSeasonal > 0 ? activeSeasonal : '';
-  const commMonthly = typeof activeMonthly === 'number' && activeMonthly > 0 ? activeMonthly : '';
-
-  const seasonalBagPrice = storedSmall || storedBagPrice || commSeasonal;
-  const monthlyBagPrice = storedBig || (grn.rentType === 'Monthly' ? storedBagPrice : '') || commMonthly;
-  const bagPrice = storedBagPrice
-    || (grn.rentType === 'Monthly'
-      ? (typeof monthlyBagPrice === 'number' ? monthlyBagPrice : seasonalBagPrice)
-      : (typeof seasonalBagPrice === 'number' ? seasonalBagPrice : monthlyBagPrice));
-
-  return { bagPrice, seasonalBagPrice, monthlyBagPrice };
+  return { bagPrice: resolveHybridPrice(grn).price ?? '', seasonalBagPrice: '', monthlyBagPrice: '' };
 }
 
 /**

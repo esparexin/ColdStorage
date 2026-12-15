@@ -37,7 +37,7 @@ describe('Hybrid outward delivery flow', () => {
       expect(rent).toBe(6500);
     });
 
-    it('calculates monthly rent for Hybrid taking rentMonths into account', () => {
+    it('calculates monthly rent for Hybrid independently of rentMonths', () => {
       const rent = computeOutwardRentCharge({
         rentType: 'Monthly',
         bagCategory: 'Hybrid',
@@ -45,7 +45,7 @@ describe('Hybrid outward delivery flow', () => {
         manualBagPrice: 20,
         rentMonths: 3,
       });
-      expect(rent).toBe(3000);
+      expect(rent).toBe(1000);
     });
 
     it('returns 0 when quantity is 0 or manualBagPrice is not provided', () => {
@@ -78,10 +78,10 @@ describe('Hybrid outward delivery flow', () => {
         50,
         50,
       );
-      expect(formula).toBe('10 Hybrid bags × ₹50/bag × season total');
+      expect(formula).toBe('10 Hybrid bags × ₹50/bag');
     });
 
-    it('formats monthly formula with months count', () => {
+    it('formats monthly formula without months count', () => {
       const formula = formatOutwardRentFormula(
         'Monthly',
         'Hybrid',
@@ -91,7 +91,7 @@ describe('Hybrid outward delivery flow', () => {
         15,
         2,
       );
-      expect(formula).toBe('20 Hybrid bags × ₹15/bag × 2 mo');
+      expect(formula).toBe('20 Hybrid bags × ₹15/bag');
     });
   });
 
@@ -129,44 +129,21 @@ describe('Hybrid outward delivery flow', () => {
       expect(res.errors.bags).toBe('Cannot deliver 80 bags (only 70 available)');
     });
 
-    it('validates seasonal and monthly rates when dual rates are shown', () => {
-      const res = validateDeliveryForm({
-        ...baseInput,
-        bagPrice: undefined,
-        showSeasonalRate: true,
-        showMonthlyRate: true,
-        seasonalBagPrice: 120,
-        monthlyBagPrice: 15,
-      });
+    it('accepts one price above Hamali', () => {
+      const res = validateDeliveryForm({ ...baseInput, bagPrice: 26, hamaliRate: 25 });
       expect(res.isValid).toBe(true);
       expect(res.errors).toEqual({});
     });
 
-    it('requires seasonalBagPrice when showSeasonalRate is true', () => {
-      const res = validateDeliveryForm({
-        ...baseInput,
-        bagPrice: undefined,
-        showSeasonalRate: true,
-        seasonalBagPrice: undefined,
-      });
+    it.each([24, 25])('rejects a price of %i at or below Hamali', (bagPrice) => {
+      const res = validateDeliveryForm({ ...baseInput, bagPrice, hamaliRate: 25 });
       expect(res.isValid).toBe(false);
-      expect(res.errors.seasonalBagPrice).toBe('Please enter a valid seasonal rate per bag');
-    });
-
-    it('requires monthlyBagPrice when showMonthlyRate is true', () => {
-      const res = validateDeliveryForm({
-        ...baseInput,
-        bagPrice: undefined,
-        showMonthlyRate: true,
-        monthlyBagPrice: undefined,
-      });
-      expect(res.isValid).toBe(false);
-      expect(res.errors.monthlyBagPrice).toBe('Please enter a valid monthly rate per bag');
+      expect(res.errors.bagPrice).toContain('must exceed the Hamali rate');
     });
   });
 
   describe('computeOutwardRentCharge with Hybrid multi-year', () => {
-    it('applies seasonalBagPrice for seasons and monthlyBagPrice for extension months', () => {
+    it('applies one price to the released quantity across seasons', () => {
       const rent = computeOutwardRentCharge({
         rentType: 'Seasonal',
         bagCategory: 'Hybrid',
@@ -174,11 +151,9 @@ describe('Hybrid outward delivery flow', () => {
         bigBags: 10,
         inwardDate: '2024-07-10',
         deliveryDate: '2026-10-10',
-        seasonalBagPrice: 100,
-        monthlyBagPrice: 15,
+        manualBagPrice: 100,
       });
-      // 20 bags * (3 seasons * 100 + 4 extension months * 15) = 20 * (300 + 60) = 7200
-      expect(rent).toBe(7200);
+      expect(rent).toBe(2000);
     });
 
     it('calculates multi-year rent for canonical Hybrid bagCategory', () => {
@@ -188,19 +163,18 @@ describe('Hybrid outward delivery flow', () => {
         quantity: 20,
         inwardDate: '2024-07-10',
         deliveryDate: '2026-10-10',
-        seasonalBagPrice: 100,
-        monthlyBagPrice: 15,
+        manualBagPrice: 100,
       });
-      expect(rent).toBe(7200);
+      expect(rent).toBe(2000);
     });
   });
 
   describe('canonical Hybrid outward bag category', () => {
     it('formats Hybrid rent formulas with Hybrid label', () => {
       expect(formatOutwardRentFormula('Seasonal', 'Hybrid', 10, 0, 50, 50))
-        .toBe('10 Hybrid bags × ₹50/bag × season total');
+        .toBe('10 Hybrid bags × ₹50/bag');
       expect(formatOutwardRentFormula('Monthly', 'Hybrid', 20, 0, 15, 15, 2))
-        .toBe('20 Hybrid bags × ₹15/bag × 2 mo');
+        .toBe('20 Hybrid bags × ₹15/bag');
     });
 
     it('validates successfully when isHybrid is true', () => {

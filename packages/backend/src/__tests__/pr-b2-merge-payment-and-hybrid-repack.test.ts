@@ -215,7 +215,7 @@ describe('PR B2: Merge payment validation order and Hybrid sourceQuantity repack
         isRepackSelected: true,
         sourceBagCategory: 'Hybrid',
         sourceQuantity: 60,
-        sourceBagPrice: 30,
+        repackBagPrice: 30,
         remarks: 'Hybrid repack using sourceQuantity',
       });
 

@@ -163,7 +163,7 @@ it('shows only net storage periods for Merge #2006 and #2007 using the unchanged
   }
 });
 
-it('uses entered Hybrid storage rates once and preserves a zero-rate commodity', () => {
+it('ignores period rates on Hybrid merges with or without Hamali', () => {
   const source = makeSourceGrn({
     bagType: 'Hybrid', bags: 2, closingBags: 2, date: new Date('2025-03-01'), rentAmount: 0,
   });
@@ -173,7 +173,7 @@ it('uses entered Hybrid storage rates once and preserves a zero-rate commodity',
       conf: { ...DEFAULT_BAG_CONFIRMATION, category: 'Hybrid', seasonalBagPrice: 120, monthlyBagPrice: 35 },
     });
     const state = buildOutwardBreakdownState(preview);
-    expect(state.rows.map(row => row.amount)).toEqual([2 * (120 - rate), 2 * (35 - rate), 2 * (35 - rate), 0]);
+    expect(state.rows.map(row => row.amount)).toEqual([0]);
     expect(state.hamaliAmount).toBe(0);
   }
 });

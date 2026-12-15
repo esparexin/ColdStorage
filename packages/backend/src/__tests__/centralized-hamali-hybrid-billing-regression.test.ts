@@ -103,11 +103,11 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     expect(summary.totalDue).toBe(350);
   });
 
-  it('prices Multiple renewals Hybrid (₹225/₹100, Hamali ₹25) at ₹1,075, rejects <= Hamali, and avoids S/B fallback', async () => {
+  it('charges each Hybrid price once, rejects <= Hamali and avoids S/B fallback', async () => {
     seq += 1;
     const { grn } = await createGrn(facilityId, {
       grnNumber: `H-${seq}`, date: new Date('2024-01-02'), customerId, commodityId,
-      chamber: 'CH-1', bags: 2, bagType: 'Hybrid', rentType: 'Seasonal', rentAmount: 0,
+      chamber: 'CH-1', bags: 2, rentType: 'Seasonal', rentAmount: 0,
     }, userId, { requireRates: false });
 
     await expect(
@@ -116,26 +116,28 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
 
     await expect(
       createDeliveryWithRetry(facilityId, {
-        grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 25,
+        grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 25,
       }, userId),
     ).rejects.toThrow(/must exceed the Hamali rate/);
 
     const out = await createDeliveryWithRetry(facilityId, {
-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 100,
+      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 225,
     }, userId);
-    expect(out.delivery.rentCharge).toBe(1075);
+    expect(out.delivery.rentCharge).toBe(225);
 
     const paid = await rentService.recordPayment(facilityId, {
-      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 1075, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
+      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 225, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
     }, userId);
     const hybridReceipt = await rentService.renderReceipt(facilityId, paid.payment.receiptNumber, userId);
-    expect(hybridReceipt).toContain('₹1075.00');
+    expect(hybridReceipt).toContain('₹225.00');
 
     // Changing valid agreed/manual Hybrid rate immediately produces matching backend obligation
     const outUpdated = await createDeliveryWithRetry(facilityId, {
-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 250, monthlyBagPrice: 110,
+      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 250,
     }, userId);
-    expect(outUpdated.delivery.rentCharge).toBe(1210);
+    expect(outUpdated.delivery.rentCharge).toBe(250);
+    expect(outUpdated.delivery.bagPrice).toBe(250);
+    expect(out.delivery.bagPrice).toBe(225);
   });
 
   it('keeps sorting rent-only and charges at release despite a stale transfer GENERATE input', async () => {

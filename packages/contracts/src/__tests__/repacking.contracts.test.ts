@@ -77,7 +77,7 @@ describe('Repacking SSOT Contracts', () => {
         isRepackSelected: true,
         bagType: 'Hybrid',
         quantity: 25,
-        seasonalBagPrice: 200,
+        bagPrice: 200,
         destinationChamber: 'CH-01',
         requireChamberWhenRepacking: true,
       }),
@@ -112,11 +112,11 @@ describe('Repacking SSOT Contracts', () => {
       isRepackSelected: true,
       resultingBagType: 'Hybrid',
       repackedQuantity: 40,
-      repackSeasonalBagPrice: 210,
+      repackBagPrice: 210,
       idempotencyKey: 'trf-idem-123',
     });
     expect(parsed.isRepackSelected).toBe(true);
-    expect(parsed.repackSeasonalBagPrice).toBe(210);
+    expect(parsed.repackBagPrice).toBe(210);
     expect(parsed.idempotencyKey).toBe('trf-idem-123');
   });
 

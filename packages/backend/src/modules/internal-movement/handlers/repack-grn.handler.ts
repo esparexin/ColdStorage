@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  appendGrnRemarks, hasHybridAgreement,
+  appendGrnRemarks, isHybridBagCategory,
   calculateHamaliAmount,
   resolveCommodityHamaliRate,
   toOperationalBagType,
@@ -17,8 +17,7 @@ import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
-import { prepareHybridMovement } from '../hybrid-movement.helper.js';
-import { createTargetOldBagsBill, applySortRepackTwoBillUpdates } from '../target-prior-stock-bill.helper.js';
+import { applySortRepackTwoBillUpdates } from '../target-prior-stock-bill.helper.js';
 import {
   createRepackLedgerTransactions,
   findIdempotentRepack,
@@ -56,8 +55,8 @@ export async function executeRepackGrn(
       if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
       if (grn.status === 'CLOSED') throw new Error(`Cannot repack CLOSED GRN '${grn.grnNumber}'`);
       if (grn.loanStatus === 'TAKEN') throw new Error(`Cannot repack: Active loan hold against GRN '${grn.grnNumber}'`);
-      const manual = hasHybridAgreement(grn);
-      if (!manual && !grn.isSorted) throw new Error('PRECONDITION_FAILED: Sorting confirmation and rent bill generation must be completed before repacking');
+      const hybridStock = isHybridBagCategory(grn.bagType);
+      if (!hybridStock && !grn.isSorted && input.resultingBagType !== 'Hybrid') throw new Error('PRECONDITION_FAILED: Sorting confirmation and rent bill generation must be completed before repacking');
 
       const bal = await readLedgerBalance(facilityId, grn.id, session);
       if (bal.total <= 0) throw new Error(`Cannot repack GRN '${grn.grnNumber}': No stock remaining`);
@@ -70,17 +69,15 @@ export async function executeRepackGrn(
       if (!destinationChamber) throw new Error('Destination chamber is required for repacking putaway');
 
       const movementDate = new Date();
-      const prior = await prepareHybridMovement(facilityId, grn.toObject(), movementDate, bal.total, session);
-      if (prior && resultingBagType !== 'Hybrid') throw new Error('A running Hybrid subscription must retain its agreement');
       const {
-        isHybrid, inSmall, inBig, actualRepackedBags, resolvedHybridRates,
+        isHybrid, inSmall, inBig, actualRepackedBags,
       } = await resolveAndValidateRepackComposition({ grn, bal, resultingBagType, input, destinationChamber, asOfDate: movementDate });
       const repackVariance = actualRepackedBags - bal.total;
 
       const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
       const centralizedRate = resolveCommodityHamaliRate(commodity, grn.hamaliRate);
       const hamaliGenerationMode = 'DEFER' as const;
-      const sortingLaborRate = prior ? grn.hamaliRate ?? centralizedRate : centralizedRate;
+      const sortingLaborRate = centralizedRate;
       const sortingLaborCharge = 0;
       const totalServiceCharge = sortingLaborCharge;
 
@@ -98,25 +95,17 @@ export async function executeRepackGrn(
       });
 
       const effectiveIntakeRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
-      if (!prior && grn.hamaliAmount == null) {
+      if (grn.hamaliAmount == null) {
         grn.hamaliRate = effectiveIntakeRate;
         grn.hamaliAmount = calculateHamaliAmount(grn.bags, effectiveIntakeRate);
       }
       grn.chamber = destinationChamber;
       if (input.partyMark !== undefined) grn.partyMark = input.partyMark?.trim() || null;
-      if (prior) {
-        if (prior.bill.amount > 0) await createTargetOldBagsBill({
-          facilityId, targetGrn: grn, moveDate: movementDate, movementId, oldBagsBill: prior.bill, userId, session,
-        });
-        grn.completedRentThrough = prior.completedRentThrough;
-        grn.activeMovementId = movementId;
-        grn.activeHamaliRate = grn.hamaliRate;
-        grn.rentAmount = 0;
-      } else await applySortRepackTwoBillUpdates({
+      await applySortRepackTwoBillUpdates({
         facilityId, grn, prevStock, originalBagType, originalIntakeBags, resultingBagType,
         isHybrid, inSmall, inBig, actualRepackedBags,
         effectiveIntakeHamaliRate: effectiveIntakeRate, newRepackHamaliRate: sortingLaborRate,
-        hamaliGenerationMode, resolvedHybridRates, movementId, movementDate, input, userId, session,
+        hamaliGenerationMode, movementId, movementDate, input, userId, session,
       });
       grn.bags = actualRepackedBags; grn.smallBags = isHybrid ? 0 : inSmall; grn.bigBags = isHybrid ? 0 : inBig;
       grn.isCompositionVerified = true; grn.isSorted = false; grn.updatedAt = movementDate;

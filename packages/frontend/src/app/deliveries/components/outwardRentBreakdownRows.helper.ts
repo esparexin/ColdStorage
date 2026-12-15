@@ -107,6 +107,19 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagCategory);
   const totalWithdrawing = smallBags + bigBags;
 
+  if (isHybrid && (bagPrice != null || (seasonalBagPrice == null && monthlyBagPrice == null))) {
+    const billing = resolveInclusiveBillingBreakdown({
+      grossRentTotal: totalRent, bags: totalWithdrawing, hamaliRate: params.storageOnly ? 0 : hamaliRate,
+      hasBilledStoragePeriod: totalRent > 0, isRatesInclusiveOfHamali: true,
+    });
+    return {
+      storageRent: totalRent, netStorageRent: billing.netStorageRent, totalAmount: totalRent,
+      hamaliAmount: billing.inwardHamaliAmount, additionalHamaliAmount: 0,
+      rows: [{ id: 'hybrid', title: 'Hybrid', periodMeta: '', amount: totalRent,
+        details: bagPrice == null ? String(totalWithdrawing) + ' bags' : String(totalWithdrawing) + ' bags × ₹' + bagPrice }],
+    };
+  }
+
   const discriminatedPricing: DiscriminatedOutwardPricing = isHybrid
     ? {
         isHybrid: true,

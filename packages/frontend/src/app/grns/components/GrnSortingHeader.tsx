@@ -1,6 +1,6 @@
 'use client';
 
-import { hasHybridAgreement } from '@cold-storage/contracts';
+import { isHybridBagCategory } from '@cold-storage/contracts';
 import React from 'react';
 import { SORTING_REPACK_STEP_LABELS, type Grn, type SortGrnResult } from '@cold-storage/contracts';
 import { formatDisplayDate } from '@/lib/date-format';
@@ -23,7 +23,7 @@ export function GrnSortingHeader({
 
   return (
     <>
-      {!hasHybridAgreement(currentGrn) && <div className={styles.stepperHeader}>
+      {!isHybridBagCategory(currentGrn.bagType) && <div className={styles.stepperHeader}>
         <div
           className={`${styles.stepItem} ${activeStep === 1 ? styles.stepItemActive : ''} ${
             isStep1Done ? styles.stepItemCompleted : ''

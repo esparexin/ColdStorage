@@ -55,7 +55,7 @@ describe('validateTransferConfirmation', () => {
     ).toBeNull();
   });
 
-  it('validates Hybrid quantity matching remaining stock and requiring a rate', () => {
+  it('validates Hybrid quantity matching remaining stock without pricing the transfer', () => {
     // Missing / invalid quantity
     expect(
       validateTransferConfirmation({
@@ -91,7 +91,7 @@ describe('validateTransferConfirmation', () => {
         sourceBagCategory: 'Hybrid',
         sourceQuantity: 50,
       }),
-    ).toContain('require a per-bag rate');
+    ).toBeNull();
 
     // Valid with seasonal rate
     expect(
