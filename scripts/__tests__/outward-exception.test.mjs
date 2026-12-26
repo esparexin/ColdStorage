@@ -143,3 +143,31 @@ test('EX-14 permits only the 11 exact reviewed 4-bucket ledger transitions befor
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
   }
 });
+
+test('EX-15 permits only delivery-sb-composition.test.ts exact transition before expiry', () => {
+  const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
+  const file = 'packages/backend/src/__tests__/delivery-sb-composition.test.ts';
+  const base = '22f79eb37ae747926ab0148b3cbc0ff012c78681';
+  const expected = '22dbc11d0c9268e9fab37c435115ed7949842cd8';
+  let now = Date.parse('2026-12-26T12:00:00Z');
+  let after = expected;
+  const mod = { exports: {} };
+  vm.runInNewContext(source, {
+    module: mod,
+    Date: class extends Date { static now() { return now; } },
+    require: () => ({
+      execFileSync: (_git, args) => {
+        if (args[0] === 'diff') return '';
+        if (args[0] === 'ls-files') return `100644 ${after} 0\t${file}\n`;
+        return `100644 blob ${args[2] === 'head' ? after : base}\t${file}\n`;
+      },
+    }),
+  });
+  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), []);
+  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), []);
+  after = 'c'.repeat(40);
+  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+  after = expected;
+  now = Date.parse('2027-01-31T00:00:00Z');
+  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+});
