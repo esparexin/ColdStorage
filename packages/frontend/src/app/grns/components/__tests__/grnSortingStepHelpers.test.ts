@@ -54,11 +54,11 @@ describe('grnSorting.helper - step computation helpers', () => {
   });
 
   describe('computeRepackCharges', () => {
-    it('computes sorting labor and total service charge when customer agrees', () => {
+    it('defers physical labour even when the customer confirms repacking', () => {
       expect(computeRepackCharges(true, '5', 100)).toEqual({
-        parsedLaborRate: 5,
-        sortingLaborCharge: 500,
-        totalServiceCharge: 500,
+        parsedLaborRate: 0,
+        sortingLaborCharge: 0,
+        totalServiceCharge: 0,
       });
     });
 
@@ -104,11 +104,11 @@ describe('grnSorting.helper - step computation helpers', () => {
       ],
     } as Commodity;
 
-    it('resolves CommodityRate Hybrid prefill without leaking S/B bigBagPrice', () => {
+    it('requires manual Hybrid prices when converting S/B stock', () => {
       expect(resolveSortingHybridPrefill(baseGrn, mirchi)).toEqual({
-        bagPrice: 125,
-        seasonalBagPrice: 125,
-        monthlyBagPrice: 30,
+        bagPrice: '',
+        seasonalBagPrice: '',
+        monthlyBagPrice: '',
       });
     });
 

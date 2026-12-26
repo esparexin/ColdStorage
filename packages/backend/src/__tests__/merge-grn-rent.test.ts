@@ -1,3 +1,4 @@
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -117,13 +118,14 @@ describe('Merge GRN: Rent Carry-Forward & Obligation Preservation (Phase 4)', ()
       });
 
     expect(res.status).toBe(200);
-    // 3 billing cycles elapsed = 100 * 10 * 3 = 3000 accrued on source (kept as separate bill)
+    // Only the two finished months generate a separate bill.
     // Target rentAmount remains strictly 1000
     expect(res.body.targetGrn.rentAmount).toBe(1000);
     expect(res.body.movement.financialSnapshot.rentAmount).toBe(1000);
 
     const updatedSource = await GrnModel.findOne({ id: sourceGrnId }).lean().exec();
-    expect(updatedSource?.rentAmount).toBe(3000);
+    expect(updatedSource?.rentAmount).toBe(0);
+    expect(await DeliveryChallanModel.findOne({ grnId: sourceGrnId })).toMatchObject({ rentCharge: 2000, billedHamaliAmount: 0 });
   });
 
   it('merges multiple source lots carrying forward cumulative pending dues', async () => {

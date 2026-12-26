@@ -3,7 +3,6 @@
 import React, { useMemo } from 'react';
 import type { Commodity, Grn, OutwardBagCategory } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { computeTransferRentAssessment } from './transferRentAssessment.helper';
 import styles from './InternalMovementModal.module.css';
 
@@ -41,7 +40,7 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
     confirmedBigBags,
     newCustomerName,
     totalPaid = 0,
-    outstandingBalance, assessedRent, hamaliRate, currentCommodityHamaliRate, seasonalRates, monthlyRates, commodity,
+    outstandingBalance, assessedRent, hamaliRate, seasonalRates, monthlyRates, commodity,
   } = props;
 
   const assessment = useMemo(
@@ -109,32 +108,6 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
         </div>
       </div>
 
-      {assessment.totalRent > 0 ? (
-        <OutwardRentBreakdown
-          rentType={currentGrn.rentType}
-          inwardDate={currentGrn.date}
-          deliveryDate={movementDate}
-          smallBags={assessment.smallBags}
-          bigBags={assessment.bigBags}
-          bagType={assessment.isHybrid ? 'Hybrid' : 'S/B'}
-          bagCategory={(sourceBagCategory || (assessment.isHybrid ? 'Hybrid' : 'S/B')) as OutwardBagCategory}
-          bagPrice={assessment.bagPrice}
-          seasonalBagPrice={assessment.seasonalBagPrice}
-          monthlyBagPrice={assessment.monthlyBagPrice}
-          seasonalRates={assessment.resolvedRates.seasonalRates}
-          monthlyRates={assessment.resolvedRates.monthlyRates}
-          totalRent={assessment.totalRent}
-          hamaliRate={hamaliRate}
-          currentCommodityHamaliRate={currentCommodityHamaliRate}
-          excludePeriodKeys={assessment.excludePeriodKeys}
-          caption="Rent Breakdown"
-          livePeriodLabel={assessment.livePeriodLabel}
-        />
-      ) : (
-        <div className={styles.noticeBox} style={{ color: 'var(--color-success-text)', borderColor: 'var(--color-success)' }}>
-          Active running subscription preserved at outward (₹0 due at transfer).
-        </div>
-      )}
     </div>
   );
 }

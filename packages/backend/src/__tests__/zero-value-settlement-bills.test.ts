@@ -88,7 +88,7 @@ describe('Zero-Value Settlement Bills (Q-02)', () => {
     });
   });
 
-  it('issues ₹0 SETTLED challans without RentPayment or Gate Pass across merge, repack, sorting, and transfer', async () => {
+  it('creates no bills, payments or gate passes for zero-value internal activities', async () => {
     const srcGrnId = await seedZeroRateGrn({ customerId: customerA, commodityId, bags: 20 });
     const tgtGrnId = await seedZeroRateGrn({ customerId: customerA, commodityId, bags: 30 });
 
@@ -109,44 +109,25 @@ describe('Zero-Value Settlement Bills (Q-02)', () => {
 
     const mrgChallan = await DeliveryChallanModel.findOne({ id: { $regex: /^del-mrg-/ }, grnId: srcGrnId }).lean().exec();
     const oldBagsChallan = await DeliveryChallanModel.findOne({ id: { $regex: /^del-rpk-old-/ }, grnId: tgtGrnId }).lean().exec();
-    expect(mrgChallan).toMatchObject({ status: 'ISSUED', rentCharge: 0, gpNumber: null });
-    expect(oldBagsChallan).toMatchObject({ status: 'ISSUED', rentCharge: 0, gpNumber: null });
-    expect(mrgChallan?.challanNumber).toBeTruthy();
-    expect(oldBagsChallan?.challanNumber).toBeTruthy();
+    expect(mrgChallan).toBeNull();
+    expect(oldBagsChallan).toBeNull();
     expect(await RentPaymentModel.countDocuments({ grnId: { $in: [srcGrnId, tgtGrnId] } })).toBe(0);
 
     const tgtSummary = await rentService.getRentSummary(facilityId, tgtGrnId);
-    expect(tgtSummary.deliveryBills?.some((b) => b.deliveryId === oldBagsChallan!.id && b.rentPaymentStatus === 'Settled')).toBe(true);
-
-    const mrgDocRes = await request(app)
-      .get(`/api/facilities/${facilityId}/documents/challan/${mrgChallan!.id}`)
-      .set('Authorization', `Bearer ${token}`);
-    expect(mrgDocRes.status).toBe(200);
-    expect(mrgDocRes.text).toContain('SETTLEMENT RENT BILL (CHALLAN)');
-    expect(mrgDocRes.text).toContain('₹0 (Settled)');
-    expect(mrgDocRes.text).not.toContain('GATE PASS');
-
+    expect(tgtSummary.deliveryBills ?? []).toHaveLength(0);
     const sortGrnId = await seedZeroRateGrn({ customerId: customerA, commodityId, bags: 25, bagType: 'S/B', smallBags: 25, bigBags: 0 });
     const sortRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${token}`)
-      .send({
-        grnId: sortGrnId,
-        confirmedBagType: 'S/B',
-        confirmedBags: 25,
-        confirmedSmallBags: 25,
-        confirmedBigBags: 0,
-        paymentDecision: 'SETTLE_NOW',
-      });
+      .send({ grnId: sortGrnId, confirmation: { grnId: sortGrnId, confirmedBagType: 'S/B', confirmedBags: 25,
+        confirmedSmallBags: 25, confirmedBigBags: 0 }, resultingBagType: 'S/B', repackedSmallBags: 25, repackedBigBags: 0,
+        remarks: 'Zero balance repack' });
     expect(sortRes.status).toBe(200);
-    expect(sortRes.body.deliveryId).toMatch(/^del-srt-/);
-    expect(sortRes.body.challanNumber).toBeTruthy();
-    expect(sortRes.body.receiptNumber).toBeUndefined();
-    expect(sortRes.body.billedAmount).toBe(0);
+    expect(sortRes.body.repackDeliveryId).toBeUndefined();
+    expect(sortRes.body.hamaliCharge).toBe(0);
     expect(await RentPaymentModel.countDocuments({ grnId: sortGrnId })).toBe(0);
 
-    const srtChallan = await DeliveryChallanModel.findOne({ id: sortRes.body.deliveryId }).lean().exec();
-    expect(srtChallan).toMatchObject({ status: 'ISSUED', rentCharge: 0, gpNumber: null });
+    expect(await DeliveryChallanModel.countDocuments({ grnId: sortGrnId })).toBe(0);
 
     const trfGrnId = await seedZeroRateGrn({ customerId: customerA, commodityId, bags: 15 });
     const trfRes = await request(app)
@@ -156,8 +137,7 @@ describe('Zero-Value Settlement Bills (Q-02)', () => {
     expect(trfRes.status).toBe(200);
 
     const trfChallan = await DeliveryChallanModel.findOne({ id: { $regex: /^del-trf-/ }, grnId: trfGrnId }).lean().exec();
-    expect(trfChallan).toMatchObject({ status: 'ISSUED', rentCharge: 0, gpNumber: null });
-    expect(trfChallan?.challanNumber).toBeTruthy();
+    expect(trfChallan).toBeNull();
     expect(await RentPaymentModel.countDocuments({ grnId: trfGrnId })).toBe(0);
   });
 

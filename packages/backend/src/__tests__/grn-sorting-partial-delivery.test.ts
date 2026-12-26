@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
+import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
@@ -49,6 +50,9 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
       id: 'cmd-onion', name: 'Onion', normalizedName: 'onion', isActive: true, isHamaliApplicable: true, hamaliRate: 3,
     });
     commodityId = cmd.id;
+    await CommodityRateModel.create({
+      id: 'crt-grn-sorting-partial-delivery', commodityId: commodityId, rentType: 'Seasonal', effectiveFrom: new Date('2025-01-01'), smallRate: 40, bigRate: 40, isActive: true,
+    });
   });
 
   it('validates confirmation and repacking variance against live stock after partial delivery', async () => {
@@ -95,36 +99,18 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
 
     // 2. Sorting Step: attempting to confirm intake bags (100) must fail
     const failSortRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'S/B',
-        confirmedBags: 100, // Should be 80!
-      });
+      .send({ grnId, confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 100 }, resultingBagType: 'S/B', repackedSmallBags: 50, repackedBigBags: 30, remarks: 'Final repack' });
     expect(failSortRes.status).toBe(400);
     expect(failSortRes.body.error).toContain('CONFIRMATION_MISMATCH');
 
-    // Confirming live stock (80 bags) must succeed
-    const okSortRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'S/B',
-        confirmedBags: 80,
-        totalBagsWeight: 4100,
-        paymentMode: 'Cash',
-      });
-    expect(okSortRes.status).toBe(200);
-    expect(okSortRes.body.success).toBe(true);
-    expect(okSortRes.body.isSortingComplete).toBe(true);
-
-    // 3. Repacking Step: repack 80 remaining bags with 1:1 preservation (50 small, 30 big, 0 variance)
+    expect(await InternalMovementModel.countDocuments({ targetGrnId: grnId })).toBe(0);
     const repackRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
+      confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 80, confirmedSmallBags: 50, confirmedBigBags: 30 },
         grnId,
         resultingBagType: 'S/B',
         repackedSmallBags: 50,
@@ -135,8 +121,7 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
     expect(repackRes.status).toBe(200);
     expect(repackRes.body.success).toBe(true);
     expect(repackRes.body.repackVariance).toBe(0);
-    // Hamali: 80 * 3 = 240
-    expect(repackRes.body.hamaliCharge).toBe(240);
+    expect(repackRes.body.hamaliCharge).toBe(0);
 
     // 4. Verify InternalMovement document audit snapshot
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
@@ -178,25 +163,13 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
       grnNumber: 'GRN-26-27-0202',
     });
 
-    const sort1 = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 50 });
-    expect(sort1.status).toBe(200);
-
-    // Replay sort: returns isSortingComplete: true without error
-    const sort2 = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 50 });
-    expect(sort2.status).toBe(200);
-    expect(sort2.body.isSortingComplete).toBe(true);
-
+    const confirmation = { grnId, confirmedBagType: 'S/B', confirmedBags: 50 };
     const idemKey = 'idem-repack-test-01';
     const repack1 = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
+      confirmation,
         grnId, resultingBagType: 'S/B', repackedSmallBags: 50, repackedBigBags: 0,
         remarks: 'Repack with 1:1 preservation', idempotencyKey: idemKey,
       });
@@ -209,6 +182,7 @@ describe('GRN Sorting & Repacking with Partial Deliveries (Phase 2)', () => {
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
+      confirmation,
         grnId, resultingBagType: 'S/B', repackedSmallBags: 50, repackedBigBags: 0,
         remarks: 'Repack with 1:1 preservation', idempotencyKey: idemKey,
       });

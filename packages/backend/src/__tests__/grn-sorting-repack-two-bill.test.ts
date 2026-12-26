@@ -1,3 +1,4 @@
+import { grnService } from '../modules/grn/grn.service.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -41,26 +42,22 @@ describe('Sorting & Repacking Live-Season Two-Bill Settlement', () => {
     });
     commodityId = cmd.id;
     await mongoose.connection.collection('commodityrates').insertOne({
-      id: 'crt-stb-s', commodityId, rentType: 'Seasonal', smallRate: 135, bigRate: 225, isActive: true,
+      id: 'crt-stb-s', commodityId, effectiveFrom: new Date('2025-01-01'), rentType: 'Seasonal', smallRate: 135, bigRate: 225, isActive: true,
     });
   });
 
-  it('issues Old-Bags Bill (del-rpk-old-) and updates rentAmount from ₹0 using CommodityRate on live-season repack', async () => {
+  it('keeps live-season net storage on the GRN without issuing a bill', async () => {
     const grnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Gopal', commodityId,
       commodityName: 'Teja Chilli', chamber: 'CH-01', bags: 36, bagType: 'S/B',
       smallBags: 36, bigBags: 0, rentType: 'Seasonal', rentAmount: 0, grnNumber: 'GRN-26-27-0106',
     });
 
-    await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 36, confirmedSmallBags: 36, confirmedBigBags: 0 });
-
     const repackRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
+      confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 36, confirmedSmallBags: 36, confirmedBigBags: 0 },
         grnId, resultingBagType: 'S/B', destinationChamber: 'CH-02',
         repackedSmallBags: 1, repackedBigBags: 1,
         remarks: 'Live season repack from 36 to 2 bags',
@@ -68,12 +65,14 @@ describe('Sorting & Repacking Live-Season Two-Bill Settlement', () => {
 
     expect(repackRes.status).toBe(200);
     const oldChallan = await DeliveryChallanModel.findOne({ id: /^del-rpk-old-/, grnId }).lean().exec();
-    expect(oldChallan?.rentCharge).toBe(144);
+    expect(oldChallan).toBeNull();
     const rpkChallan = await DeliveryChallanModel.findOne({ id: /^del-rpk-(?!old-)/, grnId }).lean().exec();
-    expect(rpkChallan?.rentCharge).toBe(8);
+    expect(rpkChallan).toBeNull();
 
     const updated = await GrnModel.findOne({ id: grnId }).lean().exec();
-    expect(updated?.rentAmount).toBe(352);
+    expect(updated?.rentAmount).toBe(0);
+    expect(updated?.activeNetRent).toBeNull();
+    expect((await grnService.getGrnById(grnId))?.activeNetRent).toBe(352);
     expect(updated?.hamaliAmount).toBe(0);
     expect(updated?.smallBagPrice).toBe(135);
     expect(updated?.bigBagPrice).toBe(225);

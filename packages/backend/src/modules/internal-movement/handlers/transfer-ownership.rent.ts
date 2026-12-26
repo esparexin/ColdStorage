@@ -2,19 +2,14 @@ import mongoose from 'mongoose';
 import type { RentPayment, RentType, TransferOwnershipInput } from '@cold-storage/contracts';
 import {
   resolveEffectiveGrnRentType,
-  resolveUncompletedPeriodKeys,
-  seasonYearForInwardDate,
-  toExcludedPeriodKeys,
 } from '@cold-storage/contracts';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { rentRepository } from '../../rent/rent.repository.js';
-import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
-import { computeMovementHistoricalNetRent } from '../movement-historical-rent.helper.js';
+import { resolveTargetOldBagsBill } from '../target-prior-stock-bill.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
+import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
-import { finalizeTransferCompletedExtensions } from './transfer-ownership.helper.js';
-import { insertInternalMovementChallanBill, recordTransferSettlementPayment, resolveUnbilledSettlementDelta } from '../movement-challan.helper.js';
+import { insertInternalMovementChallanBill, recordTransferSettlementPayment } from '../movement-challan.helper.js';
 
 export interface CalculateTransferDuesParams {
   facilityId: string;
@@ -22,7 +17,7 @@ export interface CalculateTransferDuesParams {
     id: string; grnNumber: string; date: Date; rentType: RentType; commodityId: string;
     bagType: string; smallBagPrice?: number | null; bigBagPrice?: number | null; bagPrice?: number | null;
     rentMonths?: number | null; bags: number; rentAmount?: number | null;
-    hamaliRate?: number | null; hamaliAmount?: number | null;
+    hamaliRate?: number | null; hamaliAmount?: number | null; activeHamaliRate?: number | null;
   };
   bal: { total: number }; confSmall: number; confBig: number; isHybrid: boolean;
   isExplicitRepack?: boolean;
@@ -42,84 +37,36 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   incrementalBillAmount: number;
   isActiveSeasonalRepack: boolean;
 }> {
-  const { facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack = false, movementDate, input, userId, session } = params;
+  const { facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, session } = params;
 
-  const [transferCommodity, transferExtensions, existingPayments] = await Promise.all([
+  const [transferCommodity, existingPayments] = await Promise.all([
     CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec(),
-    rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session),
     rentRepository.findPaymentsByGrnId(facilityId, grn.id, session),
   ]);
-  const transferHamaliRate = resolveEffectiveHamaliRate(grn.hamaliRate, transferCommodity);
-  const transferHamaliShare = computeFirstSeasonHamali(grn.bags, transferCommodity, grn.hamaliRate, grn.hamaliAmount);
+  const transferHamaliRate = resolveEffectiveHamaliRate(grn.activeHamaliRate ?? grn.hamaliRate, transferCommodity);
+  const transferHamaliShare = grn.hamaliAmount ?? 0;
   const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
   const effectiveOldRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,
   });
-  const isActiveSeasonalRepack = isExplicitRepack
-    && effectiveOldRentType !== 'Monthly'
-    && seasonYearForInwardDate(grn.date) >= seasonYearForInwardDate(movementDate);
-
-  if (isActiveSeasonalRepack) {
-    return {
-      effectiveObligation: 0,
-      transferHamaliShare: 0,
-      transferHamaliRate,
-      transferCommodity,
-      totalDue: 0,
-      totalPaid,
-      rentBal: computeRentBalance(0, totalPaid),
-      incrementalBillAmount: 0,
-      isActiveSeasonalRepack: true,
-    };
-  }
-
-  const billedKeys = toExcludedPeriodKeys(transferExtensions);
-  const createdExtKeys = await finalizeTransferCompletedExtensions({
-    facilityId, grn, confSmall, confBig, totalBags: bal.total, isHybrid,
-    movementDate, billedKeys, input, existing: transferExtensions, userId, session,
+  const bill = await resolveTargetOldBagsBill({
+    facilityId, targetGrn: grn, effectiveTargetRentType: effectiveOldRentType,
+    effectiveBagType: isHybrid ? 'Hybrid' : 'S/B', isTargetHybrid: isHybrid,
+    confirmedTotalBags: bal.total, snapshotSmallBags: confSmall, snapshotBigBags: confBig,
+    effectiveTargetHamaliRate: transferHamaliRate, moveDate: movementDate, storageOnly: true, session,
+    input: { targetBagPrice: input.sourceBagPrice, targetSeasonalBagPrice: input.sourceSeasonalBagPrice, targetMonthlyBagPrice: input.sourceMonthlyBagPrice },
   });
-  const uncompletedKeys = resolveUncompletedPeriodKeys(grn.date, movementDate);
-  const excludePeriodKeys = [...new Set([...billedKeys, ...uncompletedKeys, ...createdExtKeys])];
-
-  const netExpected = await computeMovementHistoricalNetRent({
-    grn: {
-      id: grn.id, grnNumber: grn.grnNumber, date: grn.date, rentType: grn.rentType, commodityId: grn.commodityId,
-      smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice, hamaliRate: transferHamaliRate,
-    },
-    withdrawal: { smallBags: confSmall, bigBags: confBig }, quantity: isHybrid ? (input.sourceQuantity ?? bal.total) : undefined,
-    deliveryDate: movementDate, session, excludePeriodKeys,
-    bagCategory: input.sourceBagCategory, bagPrice: input.sourceBagPrice, seasonalBagPrice: input.sourceSeasonalBagPrice, monthlyBagPrice: input.sourceMonthlyBagPrice,
-    hamaliShare: transferHamaliShare,
-  });
-  const storedRent = grn.rentAmount ?? 0;
-  let effectiveObligation = storedRent > 0 ? Math.max(storedRent, netExpected) : netExpected;
-
-  if (totalPaid > effectiveObligation + transferHamaliShare) {
-    effectiveObligation = Math.max(0, totalPaid - transferHamaliShare);
-  }
-
-  const totalDue = await resolveMovementObligation(
-    facilityId,
-    {
-      id: grn.id,
-      rentAmount: effectiveObligation,
-      rentType: grn.rentType,
-      hamaliShare: transferHamaliShare,
-      remainingBags: bal.total,
-      totalBags: grn.bags,
-    },
-    session,
-  );
+  const incrementalBillAmount = bill?.amount ?? 0;
+  const effectiveObligation = grn.rentAmount ?? 0;
+  const totalDue = incrementalBillAmount + await resolveMovementObligation(facilityId, {
+    id: grn.id, rentAmount: effectiveObligation, rentType: grn.rentType, hamaliShare: transferHamaliShare,
+  }, session);
   const rentBal = computeRentBalance(totalDue, totalPaid);
-  const incrementalBillAmount = await resolveUnbilledSettlementDelta({ facilityId, grnId: grn.id, totalObligation: totalDue, session });
-  const shouldLockHamali = grn.hamaliAmount == null && grn.bags > 0 && transferHamaliRate > 0;
-
   return {
     effectiveObligation,
     transferHamaliShare,
     transferHamaliRate,
     transferCommodity,
-    ...(shouldLockHamali ? { lockInwardHamaliRate: transferHamaliRate, lockInwardHamaliAmount: transferHamaliShare } : {}),
     totalDue,
     totalPaid,
     rentBal,
@@ -129,7 +76,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
 }
 
 export interface SettleTransferRentParams {
-  facilityId: string; grnId: string; grnNumber: string;
+  facilityId: string; movementId?: string; grnId: string; grnNumber: string;
   sourceCustomerId: string; sourceCustomerName: string;
   newCustomerId: string; newCustomerName: string;
   commodityId: string; commodityName?: string; chamber: string; resultingBagType: string;
@@ -156,6 +103,9 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
   let settlementChallanNumber: string | null = null;
   const billCharge = incrementalBillAmount ?? rentBal.remainingBalance;
 
+  if (input.paymentDecision === 'SETTLE_NOW' && (input.settlementDetails?.amountPaid ?? 0) > billCharge) {
+    throw new Error('Payment exceeds the completed rent bill');
+  }
   if (billCharge > 0 || !skipZeroChallan) {
     const isPayLater = input.paymentDecision === 'AGREED_PENDING' || !input.paymentDecision;
     const billedCustomerId = isPayLater ? newCustomerId : sourceCustomerId;
@@ -164,11 +114,11 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
     const remarks = `Ownership Transfer Settlement (Assigned to ${roleLabel}) for GRN ${grnNumber}`;
 
     const { deliveryId, challanNumber } = await insertInternalMovementChallanBill({
-      idPrefix: 'del-trf', facilityId, grnId, grnNumber,
+      idPrefix: 'del-trf', movementId: params.movementId, facilityId, grnId, grnNumber,
       customerId: billedCustomerId, customerName: billedCustomerName,
       commodityId, commodityName: commodityName || 'Commodity', chamber: chamber || 'N/A',
       bagType: resultingBagType, smallBags: confSmall, bigBags: confBig, marks: null,
-      rentCharge: billCharge, remarks, date: movementDate, userId, session,
+      rentCharge: billCharge, billScope: 'PRIOR_STOCK', billedNetRentAmount: billCharge, billedHamaliAmount: 0, remarks, date: movementDate, userId, session,
     });
     settlementChallanNumber = challanNumber;
 

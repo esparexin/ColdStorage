@@ -40,7 +40,7 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});
-    await CommodityRateModel.create([{ id: 'crt-cmd-mop-onion-s', commodityId: 'cmd-mop-onion', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-mop-onion-m', commodityId: 'cmd-mop-onion', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmd-mop-onion-s', commodityId: 'cmd-mop-onion', rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'), smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-mop-onion-m', commodityId: 'cmd-mop-onion', rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'), smallRate: 10, bigRate: 15, isActive: true }]);
     await mongoose.connection.collection('rentpayments').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'MOP', name: 'Merge Overpay Facility' });
@@ -63,7 +63,7 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
       bags: 100,
       bagType: 'S',
       rentAmount: 1000,
-      grnNumber: 'GRN-MOP-TARGET',
+      grnNumber: 'GRN-MOP-TARGET', date: new Date('2026-04-01'),
     });
   });
 
@@ -117,7 +117,7 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
       chamber: 'CH-01',
       bags: 50,
       bagType: 'S',
-      rentAmount: 500,
+      rentAmount: 0, bagPrice: 10, rentType: 'Seasonal', date: new Date('2026-02-01'),
       grnNumber: 'GRN-MOP-SRC-02',
     });
 
@@ -128,13 +128,13 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
       .send({
         targetGrnId: targetId,
         sourceGrnIds: [sourceId],
-        movementDate: new Date(),
+        movementDate: new Date('2026-06-05'),
         sourcePaymentAmount: 500,
         sourcePaymentMode: 'Cash',
         remarks: 'Exact pre-settlement merge',
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
 
     // Verify payment was recorded
     const payments = await RentPaymentModel.find({ facilityId, grnId: sourceId }).lean();
@@ -188,7 +188,7 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
         remarks: 'Multi-source confirmation pre-settlement',
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
 
     const payments1 = await RentPaymentModel.find({ facilityId, grnId: src1 }).lean();
     const payments2 = await RentPaymentModel.find({ facilityId, grnId: src2 }).lean();

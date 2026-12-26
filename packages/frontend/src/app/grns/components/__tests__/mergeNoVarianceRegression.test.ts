@@ -21,7 +21,7 @@ describe('Merge Step 4 Repacking Net Variance Removal Regression Tests', () => {
     // Regression check: Core operational metrics MUST remain present
     expect(source).not.toContain('Consolidated Stock Pool:');
     expect(source).toContain('New Bags On GRN');
-    expect(source).toContain('Hamali charges:');
+    expect(source).not.toContain('Hamali charges:');
   });
 
   it('confirms MergeConfirmSummary.tsx never renders Repack Net Variance or uses variance helpers', () => {
@@ -37,7 +37,7 @@ describe('Merge Step 4 Repacking Net Variance Removal Regression Tests', () => {
     expect(source).toContain('Target GRN (Surviving)');
     expect(source).toContain('Source GRN(s) (Closing)');
     expect(source).toContain('Repacked Composition');
-    expect(source).toContain('Repacking Labor Hamali');
+    expect(source).not.toContain('Repacking Labor Hamali');
     expect(source).not.toContain('Consolidated Stock Pool');
   });
 

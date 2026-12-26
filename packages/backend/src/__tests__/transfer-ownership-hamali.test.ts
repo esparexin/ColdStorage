@@ -54,7 +54,7 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
     commodityId = cmd.id;
   });
 
-  it('blocks transfer until stored rent plus hamali snapshot is settled', async () => {
+  it('preserves an existing rent and Hamali obligation without rebilling it', async () => {
     const seasonalGrn = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Ramesh', commodityId,
       commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S', rentType: 'Seasonal',
@@ -77,10 +77,8 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
     expect(unRes.status).toBe(200);
     expect(unRes.body.success).toBe(true);
     const challan = await DeliveryChallanModel.findOne({ grnId: seasonalGrn, status: 'ISSUED' }).lean();
-    expect(challan).toBeDefined();
-    expect(challan?.customerId).toBe(customerA);
-    expect(challan?.customerName).toBe('Farmer Ramesh');
-    expect(challan?.rentCharge).toBe(5400);
+    expect(challan).toBeNull();
+    expect(unRes.body.movement.financialSnapshot.remainingBalance).toBe(5400);
 
     // 2. Full settlement of 5400 (5000 rent + 400 hamali) succeeds atomically.
     const seasonalGrn2 = await seedGrn({
@@ -102,19 +100,12 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
         movementDate: new Date(),
         remarks: 'Transfer hamali lot with full settlement',
         paymentDecision: 'SETTLE_NOW',
-        settlementDetails: {
-          amountPaid: 5400,
-          paymentMode: 'Cash',
-          paymentNotes: 'Rent plus hamali settled at transfer',
-        },
       });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.payment.amountPaid).toBe(5400);
-    expect(res.body.movement.financialSnapshot.rentAmount).toBe(5400);
-    expect(res.body.movement.financialSnapshot.remainingBalance).toBe(0);
-    expect(res.body.movement.financialSnapshot.paymentStatus).toBe('Settled');
+    expect(res.body.payment).toBeUndefined();
+    expect(res.body.movement.financialSnapshot).toMatchObject({ rentAmount: 5400, remainingBalance: 5400, paymentStatus: 'Not Settled' });
 
     const updated = await GrnModel.findOne({ id: seasonalGrn2 }).lean().exec();
     expect(updated?.customerId).toBe(customerB);
@@ -189,10 +180,10 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('exceeds remaining rent balance');
+    expect(res.body.error).toContain('exceeds the completed rent bill');
   });
 
-  it('permits SETTLE_NOW when settlementDetails are missing, generating rent bill against old customer', async () => {
+  it('keeps the original balance without duplicating a bill when settlement details are absent', async () => {
     const seasonalGrn = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Ramesh', commodityId,
       commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S', rentType: 'Seasonal',
@@ -210,10 +201,8 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
       });
     expect(res.status).toBe(200);
     const challan = await DeliveryChallanModel.findOne({ grnId: seasonalGrn, status: 'ISSUED' }).lean();
-    expect(challan).toBeDefined();
-    expect(challan?.customerId).toBe(customerA);
-    expect(challan?.customerName).toBe('Farmer Ramesh');
-    expect(challan?.rentCharge).toBe(5400);
+    expect(challan).toBeNull();
+    expect(res.body.movement.financialSnapshot.remainingBalance).toBe(5000);
   });
 
   it('permits transfer when remaining balance is zero without requiring settlement', async () => {

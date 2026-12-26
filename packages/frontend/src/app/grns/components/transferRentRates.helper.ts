@@ -1,6 +1,6 @@
 import {
-  isHybridBagCategory,
-  resolveOutwardRates,
+  hybridSubscriptions, resolveHybridAgreement, isHybridBagCategory,
+  resolveOutwardRates, resolveRunningStorageRates, resolveActiveGrnRateType, resolveControllerRentType,
   type Commodity,
   type Grn,
 } from '@cold-storage/contracts';
@@ -10,53 +10,49 @@ export interface TransferRatesResult {
   monthlyRates: { small: number; big: number };
 }
 
+type MovementRatesGrn = Pick<Grn, 'rentType' | 'smallBagPrice' | 'bigBagPrice' | 'bagPrice' | 'hamaliRate' | 'activeHamaliRate'>;
+
+export function runningStorageRates(grn: MovementRatesGrn & Pick<Grn, 'date' | 'bagType'>, commodity?: Pick<Commodity, 'rates'> | null, asOf: Date | string = new Date()) {
+  if (isHybridBagCategory(grn.bagType)) return undefined;
+  const type = resolveControllerRentType(resolveActiveGrnRateType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate: asOf }));
+  const doc = commodity?.rates?.find(r => r.rentType === type && r.isActive !== false);
+  return resolveRunningStorageRates(grn, asOf, doc);
+}
+
 export interface InitialHybridTransferRates {
   bagPrice: number | '';
   seasonalBagPrice: number | '';
   monthlyBagPrice: number | '';
 }
 
-/** Pre-fills Hybrid per-bag rates from GRN agreed fields or active commodity rates without canonical 10/15 fallbacks. */
+/** Pre-fills Hybrid per-bag rates from the existing Hybrid agreement only. */
 export function resolveInitialHybridTransferRates(
-  grn: Pick<Grn, 'bagType' | 'rentType' | 'bagPrice' | 'smallBagPrice' | 'bigBagPrice'>,
-  commodity?: Pick<Commodity, 'rates'> | null,
+  grn: Pick<Grn, 'bagType' | 'rentType' | 'bagPrice' | 'smallBagPrice' | 'bigBagPrice'> & Partial<Pick<Grn, 'date' | 'hybridRenewals' | 'hamaliRate'>>,
+  _commodity?: Pick<Commodity, 'rates'> | null,
 ): InitialHybridTransferRates {
-  if (!isHybridBagCategory(grn.bagType)) {
-    return { bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' };
+  if (grn.date && grn.hybridRenewals?.length && isHybridBagCategory(grn.bagType)) {
+    const { prices } = hybridSubscriptions({ ...grn, date: grn.date }, new Date());
+    return { bagPrice: prices.bagPrice ?? '', seasonalBagPrice: prices.seasonalBagPrice ?? '', monthlyBagPrice: prices.monthlyBagPrice ?? '' };
   }
-
-  const storedBagPrice = typeof grn.bagPrice === 'number' && grn.bagPrice > 0 ? grn.bagPrice : '';
-  const storedSmall = typeof grn.smallBagPrice === 'number' && grn.smallBagPrice > 0 ? grn.smallBagPrice : '';
-  const storedBig = typeof grn.bigBagPrice === 'number' && grn.bigBagPrice > 0 ? grn.bigBagPrice : '';
-
-  const activeSeasonal = commodity?.rates?.find((r) => r.rentType === 'Seasonal' && r.isActive !== false)?.smallRate;
-  const activeMonthly = commodity?.rates?.find((r) => r.rentType === 'Monthly' && r.isActive !== false)?.smallRate;
-  const commSeasonal = typeof activeSeasonal === 'number' && activeSeasonal > 0 ? activeSeasonal : '';
-  const commMonthly = typeof activeMonthly === 'number' && activeMonthly > 0 ? activeMonthly : '';
-
-  const seasonalBagPrice = storedSmall || storedBagPrice || commSeasonal;
-  const monthlyBagPrice = storedBig || (grn.rentType === 'Monthly' ? storedBagPrice : '') || commMonthly;
-  const bagPrice = storedBagPrice
-    || (grn.rentType === 'Monthly'
-      ? (typeof monthlyBagPrice === 'number' ? monthlyBagPrice : seasonalBagPrice)
-      : (typeof seasonalBagPrice === 'number' ? seasonalBagPrice : monthlyBagPrice));
-
-  return { bagPrice, seasonalBagPrice, monthlyBagPrice };
+  const { seasonalRate, monthlyRate, flatRate } = resolveHybridAgreement(grn);
+  return {
+    bagPrice: flatRate ?? (grn.rentType === 'Monthly' ? monthlyRate : seasonalRate) ?? '',
+    seasonalBagPrice: seasonalRate ?? '',
+    monthlyBagPrice: monthlyRate ?? '',
+  };
 }
 
-/**
- * Resolves effective Seasonal and Monthly rates for Transfer Ownership.
- *
- * Rate hierarchy matches backend `computeExpectedDeliveryRent`:
- * 1. Stored agreed rates on the GRN win outright.
- * 2. If agreed rates are absent, look up the commodity's active controller rate row.
- * 3. Monthly rates for Jan/Feb extensions use the active Monthly controller rate.
- * 4. Falls back to canonical 10/15 reference rates only when no rate config exists.
- */
+// Dated bag confirmation shows one running storage pair. Settlement callers supply
+// separate controller histories to computeRepackPriorStockBill.
 export function resolveTransferRates(
-  grn: Pick<Grn, 'rentType' | 'smallBagPrice' | 'bigBagPrice' | 'bagPrice'>,
+  grn: MovementRatesGrn & Partial<Pick<Grn, 'date' | 'bagType'>>,
   commodity?: Pick<Commodity, 'rates'> | null,
+  asOf?: Date | string,
 ): TransferRatesResult {
+  if (asOf && grn.date && grn.bagType) {
+    const running = runningStorageRates({ ...grn, date: grn.date, bagType: grn.bagType }, commodity, asOf);
+    if (running) return { seasonalRates: running, monthlyRates: running };
+  }
   const agreedRates = resolveOutwardRates(grn.rentType, {
     smallBagPrice: grn.smallBagPrice,
     bigBagPrice: grn.bigBagPrice,

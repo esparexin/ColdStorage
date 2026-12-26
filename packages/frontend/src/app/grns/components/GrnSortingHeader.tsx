@@ -1,24 +1,22 @@
 'use client';
 
 import React from 'react';
-import { SORTING_REPACK_STEP_LABELS, type Grn, type SortGrnResult } from '@cold-storage/contracts';
+import { SORTING_REPACK_STEP_LABELS, type Grn } from '@cold-storage/contracts';
 import { formatDisplayDate } from '@/lib/date-format';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingHeaderProps {
   currentGrn: Grn;
   activeStep: 1 | 2;
-  sortingResult: SortGrnResult | null;
   availableBags: number;
 }
 
 export function GrnSortingHeader({
   currentGrn,
   activeStep,
-  sortingResult,
   availableBags,
 }: GrnSortingHeaderProps) {
-  const isStep1Done = Boolean(sortingResult?.isSortingComplete);
+  const isStep1Done = activeStep === 2;
 
   return (
     <>

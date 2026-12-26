@@ -4,7 +4,6 @@ import React from 'react';
 import type { OperationalBagType } from '@cold-storage/contracts';
 import {
   formatRepackComposition,
-  formatRepackHamali,
 } from './mergeConfirmSummary.helper';
 import styles from './MergeConfirmSummary.module.css';
 
@@ -35,8 +34,6 @@ export function MergeConfirmSummary({
   repackSmall,
   repackBig,
   repackBagType,
-  commodityHamaliRate,
-  repackHamaliCharge,
   totalConsolidatedBags,
 }: MergeConfirmSummaryProps) {
   const composition = formatRepackComposition(
@@ -48,7 +45,6 @@ export function MergeConfirmSummary({
     totalSourceBags,
     totalConsolidatedBags,
   );
-  const hamali = formatRepackHamali(repackHamaliCharge, actualRepackedBags, commodityHamaliRate);
 
   return (
     <div className={styles.container}>
@@ -84,10 +80,6 @@ export function MergeConfirmSummary({
             <span className={styles.highlightValue}>{composition}</span>
           </div>
 
-          <div className={styles.item}>
-            <span className={styles.label}>Repacking Labor Hamali</span>
-            <span className={styles.value}>{hamali}</span>
-          </div>
         </div>
       </div>
 

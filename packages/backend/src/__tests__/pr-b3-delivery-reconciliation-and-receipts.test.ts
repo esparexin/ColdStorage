@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { RentPaymentModel } from '../database/models/rent-payment.model.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
 import * as rentReceiptTemplateModule from '../modules/documents/templates/rent-receipt.template.js';
 import { rentService } from '../modules/rent/rent.service.js';
@@ -198,7 +199,15 @@ describe('PR B3: Delivery reconciliation parity and partial Repacking receipts',
         paymentDate: new Date('2026-06-02'),
         notes: 'Repacking installment 1',
       });
-    expect(p1.status).toBe(201);
+    expect(p1.status).toBe(400);
+    expect(await RentPaymentModel.countDocuments({ grnId: targetGrnId })).toBe(0);
+
+    await RentPaymentModel.create({
+      id: `rp-${randomUUID()}`, facilityId, grnId: targetGrnId,
+      grnNumber: 'GRN-B3-RPK2', deliveryId: repackBillId, receiptNumber: 'RRCPT-26-27-0100',
+      amountPaid: 200, paymentMode: 'Cash', paymentDate: new Date('2026-06-02'),
+      createdBy: 'usr-prb3-admin',
+    });
 
     const p2 = await request(app)
       .post(`/api/facilities/${facilityId}/rent/collect`)

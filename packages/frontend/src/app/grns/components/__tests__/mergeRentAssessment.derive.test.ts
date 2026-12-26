@@ -23,7 +23,7 @@ describe('mergeRentAssessment.helper - deriveMergeRentAssessment', () => {
     expect(result.totalCarried).toBe(0);
   });
 
-  it('2. Fully settled source with repacking labor adds Hamali labor only', () => {
+  it('2. Fully settled source with repacking labor remains settled without new labor charges', () => {
     const source = makeSourceGrn({ rentAmount: 12000, rentPaymentStatus: 'Settled', rentRemainingBalance: 0, bags: 10, closingBags: 10 });
     const summary = makeSummary({ totalDue: 12000, totalPaid: 12000, remainingBalance: 0 });
 
@@ -36,8 +36,8 @@ describe('mergeRentAssessment.helper - deriveMergeRentAssessment', () => {
 
     // 10 bags @ ₹4 = ₹40
     expect(result.carriedRent).toBe(0);
-    expect(result.repackHamali).toBe(40);
-    expect(result.totalCarried).toBe(40);
+    expect(result.repackHamali).toBe(0);
+    expect(result.totalCarried).toBe(0);
   });
 
   it('3. Partially paid source GRN shows verified dues and carries forward only outstanding amount', () => {

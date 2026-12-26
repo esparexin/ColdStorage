@@ -3,14 +3,14 @@
 import React from 'react';
 import { UserCheck } from 'lucide-react';
 import {
-  isHybridBagCategory, resolveEffectiveGrnRentType,
+  isHybridBagCategory, resolveActiveGrnRateType, resolveEffectiveGrnRentType,
   type Commodity, type Customer, type Grn, type OperationalBagType,
   type OutwardBagCategory, type TransferPaymentDecision,
 } from '@cold-storage/contracts';
 import { Badge, Input } from '@/components/ui';
 import { MovementSettlementDecisionSection } from './MovementSettlementDecisionSection';
 import { TransferStep4RepackSection } from './TransferStep4RepackSection';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { resolveTransferRates, runningStorageRates } from './transferRentRates.helper';
 import { WizardStepActions } from './WizardStepActions';
 import { buildTransferOverviewRows } from './transferStep3Summary.helper';
 import styles from './InternalMovementModal.module.css';
@@ -50,11 +50,12 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
   } = props;
   const isHybrid = isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType);
   const resolvedChamber = (destinationChamber || currentGrn.chamber).trim() || currentGrn.chamber;
-  const effectiveRentType = resolveEffectiveGrnRentType({
+  const agreement = resolveEffectiveGrnRentType({
     rentType: currentGrn.rentType, inwardDate: currentGrn.date, asOfDate: movementDate,
   });
   const { seasonalRates, monthlyRates } = resolveTransferRates(currentGrn, commodity);
-  const effectiveRates = effectiveRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const activeType = resolveActiveGrnRateType({ rentType: agreement, asOfDate: movementDate });
+  const effectiveRates = runningStorageRates(currentGrn, commodity, movementDate) ?? (activeType === 'Monthly' ? monthlyRates : seasonalRates);
   const overviewRows = buildTransferOverviewRows({
     currentGrn, newCustomerName: selectedNewCustomer?.name, remainingBags,
     confirmedSmallBags, confirmedBigBags, isHybrid, resolvedChamber,
@@ -75,7 +76,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
         referenceWeight={referenceWeight} onReferenceWeightChange={onReferenceWeightChange}
         movementDate={movementDate} onMovementDateChange={onMovementDateChange}
         targetSmallRate={effectiveRates.small} targetBigRate={effectiveRates.big}
-        targetGrnRentType={effectiveRentType} remainingBags={remainingBags}
+        targetGrnRentType={agreement} remainingBags={remainingBags}
         commodityHamaliRate={commodityHamaliRate} submitting={submitting}
       />
       {repackMode && effectiveDue <= 0 && onDecisionChange && (

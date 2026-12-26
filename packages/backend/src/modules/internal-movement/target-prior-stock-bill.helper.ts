@@ -1,10 +1,8 @@
 import type mongoose from 'mongoose';
 import {
-  computeRepackPriorStockBill,
-  computeRepackedProspectiveRent,
+  initialHybridConfirmation, resolveCommodityRateAtDate, subscriptionRateGap, resolveHybridAgreement, type HybridRenewal, computeRepackPriorStockBill, resolveControllerRentType,
   isHybridBagCategory,
   resolveEffectiveGrnRentType,
-  seasonYearForInwardDate,
   toExcludedPeriodKeys,
   type BagType,
   type RepackBillingDecision,
@@ -15,7 +13,7 @@ import {
 import type { GrnDoc } from '../../database/models/grn.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { commodityRateService } from '../commodities/commodity-rate.service.js';
-import { resolvePriorLifecycleBillingState } from '../common/hamali-resolution.js';
+import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import type { ResolvedHybridRatesResult } from './movement-historical-rent.helper.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
 import { insertInternalMovementChallanBill } from './movement-challan.helper.js';
@@ -23,6 +21,7 @@ import { insertInternalMovementChallanBill } from './movement-challan.helper.js'
 export type TargetOldBagsBillSummary = RepackPriorStockBillSummary;
 
 export interface PriorStockBillGrnLike {
+  bagType?: string; rentType?: RentType;
   id: string;
   grnNumber: string;
   customerId?: string | null;
@@ -34,6 +33,9 @@ export interface PriorStockBillGrnLike {
   date: Date | string;
   rentAmount?: number | null;
   hamaliAmount?: number | null;
+  hamaliRate?: number | null;
+  hybridRenewals?: HybridRenewal[];
+  completedRentThrough?: Date | null;
   activeMovementId?: string | null;
   activeHamaliRate?: number | null;
   bagPrice?: number | null;
@@ -51,7 +53,7 @@ export async function resolveTargetOldBagsBill(params: {
   effectiveTargetRentType: RentType; effectiveBagType: BagType; isTargetHybrid: boolean;
   confirmedTotalBags: number; snapshotSmallBags: number; snapshotBigBags: number;
   effectiveTargetHamaliRate: number; moveDate: Date; alreadyBilledAmount?: number | null;
-  extraExcludePeriodKeys?: string[]; session: mongoose.ClientSession;
+  mergingSource?: boolean; storageOnly?: boolean; extraExcludePeriodKeys?: string[]; session: mongoose.ClientSession;
 }): Promise<TargetOldBagsBillSummary | null> {
   const {
     facilityId, targetGrn, input, effectiveTargetRentType, effectiveBagType,
@@ -59,63 +61,68 @@ export async function resolveTargetOldBagsBill(params: {
     effectiveTargetHamaliRate, moveDate, alreadyBilledAmount, extraExcludePeriodKeys = [], session,
   } = params;
   if (confirmedTotalBags <= 0) return null;
+  if (targetGrn.completedRentThrough && moveDate.toISOString().slice(0, 10) < targetGrn.completedRentThrough.toISOString().slice(0, 10)) {
+    throw new Error('Movement date cannot precede the last rent settlement');
+  }
 
-  const hybridSeasonal = input?.targetSeasonalBagPrice ?? input?.targetBagPrice ?? targetGrn.bagPrice ?? targetGrn.smallBagPrice;
-  const seasonalPair = isTargetHybrid && typeof hybridSeasonal === 'number'
-    ? { smallRate: hybridSeasonal, bigRate: hybridSeasonal }
+  const { seasonalRate: hybridSeasonal, monthlyRate: hybridMonthly } = resolveHybridAgreement(
+    { date: targetGrn.date, bagType: targetGrn.bagType, rentType: targetGrn.rentType ?? effectiveTargetRentType,
+      bagPrice: targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice },
+    { bagPrice: input?.targetBagPrice, seasonalBagPrice: input?.targetSeasonalBagPrice, monthlyBagPrice: input?.targetMonthlyBagPrice },
+  );
+  const seasonalPair = isTargetHybrid
+    ? { smallRate: hybridSeasonal ?? 0, bigRate: hybridSeasonal ?? 0 }
     : targetGrn.smallBagPrice != null || targetGrn.bigBagPrice != null
       ? { smallRate: targetGrn.smallBagPrice ?? targetGrn.bigBagPrice ?? 0, bigRate: targetGrn.bigBagPrice ?? targetGrn.smallBagPrice ?? 0 }
-      : (await commodityRateService.resolvePeriodPair(targetGrn.commodityId, 'SEASON', targetGrn.bagPrice ?? null)) ?? { smallRate: 0, bigRate: 0 };
+      : (await commodityRateService.resolvePeriodPair(targetGrn.commodityId, 'SEASON', targetGrn.bagPrice ?? null, new Date(targetGrn.date))) ?? { smallRate: 0, bigRate: 0 };
 
-  const hybridMonthly = input?.targetMonthlyBagPrice ?? input?.targetBagPrice ?? targetGrn.bagPrice;
-  const monthlyPair = isTargetHybrid && typeof hybridMonthly === 'number'
-    ? { smallRate: hybridMonthly, bigRate: hybridMonthly }
-    : (await commodityRateService.resolvePeriodPair(targetGrn.commodityId, 'JANUARY', targetGrn.bagPrice ?? null)) ?? { smallRate: 0, bigRate: 0 };
+  const monthlyPair = isTargetHybrid
+    ? { smallRate: hybridMonthly ?? 0, bigRate: hybridMonthly ?? 0 }
+    : (await commodityRateService.resolvePeriodPair(targetGrn.commodityId, 'JANUARY', targetGrn.bagPrice ?? null, new Date(targetGrn.date))) ?? { smallRate: 0, bigRate: 0 };
 
-  const [allExts, priorState] = await Promise.all([
-    effectiveTargetRentType === 'Monthly'
-      ? Promise.resolve([])
-      : rentExtensionRepository.findExtensionsByGrn(facilityId, targetGrn.id, session),
-    resolvePriorLifecycleBillingState({
-      facilityId, grnId: targetGrn.id, activeMovementId: targetGrn.activeMovementId ?? null,
-      movementDate: moveDate, isMonthly: effectiveTargetRentType === 'Monthly', session,
-    }),
-  ]);
+  const allExts = effectiveTargetRentType === 'Monthly' ? []
+    : await rentExtensionRepository.findExtensionsByGrn(facilityId, targetGrn.id, session);
+  const rates = await CommodityRateModel.find({
+    commodityId: targetGrn.commodityId, isActive: true,
+  }, null, { session }).lean().exec();
   const excludePeriodKeys = Array.from(new Set([...toExcludedPeriodKeys(allExts), ...extraExcludePeriodKeys]));
   const priorAgreedHamaliRate = targetGrn.activeMovementId && targetGrn.activeHamaliRate != null
     ? targetGrn.activeHamaliRate
     : effectiveTargetHamaliRate;
 
+  let through = targetGrn.completedRentThrough;
+  if (params.storageOnly && !through) {
+    // Legacy settlements must not be billed again at the first transition.
+    const prior = await DeliveryChallanModel.find({
+      facilityId, grnId: targetGrn.id, status: 'ISSUED', rentCharge: { $gt: 0 },
+      id: /^del-(srt|mrg|trf|rpk-old)-/,
+    }, { date: 1 }, { session }).sort({ date: -1 }).limit(1).lean().exec();
+    if (prior[0]) {
+      if (prior[0].date > moveDate) throw new Error('Movement predates prior settlement');
+      through = prior[0].date;
+    }
+  }
+  const seasonalRateDoc = rates.find(r => r.rentType === 'Seasonal'), monthlyRateDoc = rates.find(r => r.rentType === 'Monthly');
+  const gap = !isTargetHybrid && subscriptionRateGap({ bagType: targetGrn.bagType, date: targetGrn.date, completedRentThrough: through, rentType: targetGrn.rentType ?? effectiveTargetRentType,
+    bagPrice: targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice }, moveDate, { seasonal: seasonalRateDoc, monthly: monthlyRateDoc }, excludePeriodKeys);
+  if (gap) throw new Error(gap);
   return computeRepackPriorStockBill({
+    hybridMovement: params.mergingSource ? 'mergeSource' : 'continuing',
+    storageOnly: params.storageOnly, hybridRenewals: targetGrn.hybridRenewals, completedRentThrough: through,
     inwardDate: targetGrn.date, movementDate: moveDate, effectiveRentType: effectiveTargetRentType, bagType: effectiveBagType,
     oldTotalBags: confirmedTotalBags, oldSmallBags: snapshotSmallBags, oldBigBags: snapshotBigBags, isHybrid: isTargetHybrid,
     seasonalRates: { small: seasonalPair.smallRate, big: seasonalPair.bigRate },
     monthlyRates: { small: monthlyPair.smallRate, big: monthlyPair.bigRate },
-    bagPrice: targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice,
-    hamaliRate: priorAgreedHamaliRate, hamaliAlreadyZero: targetGrn.hamaliAmount === 0 || priorState.priorHamaliAlreadyBilled,
-    excludePeriodKeys, storedRentAmount: targetGrn.rentAmount, alreadyBilledAmount, alreadyBilledHamali: priorState.alreadyBilledHamali,
+    bagPrice: isTargetHybrid ? null : targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice,
+    hamaliRate: priorAgreedHamaliRate, intakeHamaliRate: targetGrn.hamaliRate,
+    excludePeriodKeys, storedRentAmount: targetGrn.rentAmount, alreadyBilledAmount,
+    seasonalRateDoc, monthlyRateDoc,
   });
-}
-
-/** Resolves Prior-Stock bill summary, returning ₹0 · Settled when no prior PRIOR_STOCK bill exists and net due is ₹0. */
-export async function resolveOrZeroOldBagsBill(
-  params: Parameters<typeof resolveTargetOldBagsBill>[0] & { hasExistingPriorBill?: boolean },
-): Promise<TargetOldBagsBillSummary | null> {
-  const bill = await resolveTargetOldBagsBill(params);
-  if (bill) return bill;
-  if (params.confirmedTotalBags <= 0) return null;
-  const hasPrior = params.hasExistingPriorBill ?? Boolean(await DeliveryChallanModel.exists({ facilityId: params.facilityId, grnId: params.targetGrn.id, status: 'ISSUED', billScope: 'PRIOR_STOCK' }).session(params.session));
-  if (hasPrior) return null;
-  return {
-    amount: 0, netRentAmount: 0, hamaliAmount: 0, hamaliBags: 0, hamaliRate: 0,
-    smallBags: params.snapshotSmallBags, bigBags: params.snapshotBigBags, bagType: params.effectiveBagType,
-  };
 }
 
 /** Resolves CommodityRate fallback pair when a non-hybrid GRN lacks persisted per-bag prices. */
 export async function resolveRepackFallbackRates(params: {
-  commodityId: string;
-  effectiveRentType: RentType;
+  date: Date | string; commodityId: string; effectiveRentType: RentType; session: mongoose.ClientSession;
   isHybrid: boolean;
   smallBagPrice?: number | null;
   bigBagPrice?: number | null;
@@ -124,11 +131,12 @@ export async function resolveRepackFallbackRates(params: {
   if (params.isHybrid || params.smallBagPrice != null || params.bigBagPrice != null || params.bagPrice != null) {
     return null;
   }
-  return commodityRateService.resolvePeriodPair(
-    params.commodityId,
-    params.effectiveRentType === 'Monthly' ? 'JANUARY' : 'SEASON',
-    null,
-  );
+  // A versioned controller price must never become a fixed GRN agreement.
+  const doc = await CommodityRateModel.findOne({
+    commodityId: params.commodityId, rentType: resolveControllerRentType(params.effectiveRentType), isActive: true,
+  }, null, { session: params.session }).lean().exec();
+  return doc && !doc.rateHistory?.length && doc.hamaliSnapshot == null && resolveCommodityRateAtDate(doc, params.date)
+    ? { smallRate: doc.smallRate, bigRate: doc.bigRate } : null;
 }
 
 /** Issues an unpaid Prior-Stock Settlement Rent Bill prior to Repack (Merge, Sorting, or Ownership Transfer). */
@@ -143,7 +151,7 @@ export async function createTargetOldBagsBill(params: {
   session: mongoose.ClientSession;
 }): Promise<{ deliveryId: string; challanNumber: string } | null> {
   const { facilityId, targetGrn, billedCustomer, moveDate, movementId, oldBagsBill, userId, session } = params;
-  if (!oldBagsBill || oldBagsBill.amount < 0) return null;
+  if (!oldBagsBill || oldBagsBill.amount <= 0) return null;
   const totalBags = oldBagsBill.smallBags + oldBagsBill.bigBags;
   if (totalBags <= 0) return null;
 
@@ -185,35 +193,32 @@ export async function applySortRepackTwoBillUpdates(params: {
   movementId: string; movementDate: Date; input: RepackGrnInput; userId: string; session: mongoose.ClientSession;
 }): Promise<{ oldBagsDeliveryId?: string; oldBagsChallanNumber?: string; oldBagsBillAmount?: number }> {
   const {
-    facilityId, grn, prevStock, originalBagType, originalIntakeBags, resultingBagType,
-    isHybrid, inSmall, inBig, actualRepackedBags, effectiveIntakeHamaliRate,
-    newRepackHamaliRate, hamaliGenerationMode, resolvedHybridRates, movementId, movementDate, input, userId, session,
+    facilityId, grn, prevStock, originalBagType, resultingBagType,
+    isHybrid, effectiveIntakeHamaliRate,
+    newRepackHamaliRate, resolvedHybridRates, movementId, movementDate, userId, session,
   } = params;
   const effectiveRentType = resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate });
   const isOldHybrid = originalBagType === 'Hybrid' || isHybridBagCategory(originalBagType);
-  const currentSeason = seasonYearForInwardDate(movementDate);
-  const extraExcludePeriodKeys = seasonYearForInwardDate(grn.date) < currentSeason ? [`SEASON_${seasonYearForInwardDate(grn.date)}`] : [];
-  const priorState = await resolvePriorLifecycleBillingState({
-    facilityId, grnId: grn.id, activeMovementId: grn.activeMovementId ?? null,
-    movementDate, isMonthly: effectiveRentType === 'Monthly', session,
-  });
-
-  const oldBagsBill = await resolveOrZeroOldBagsBill({
-    facilityId, targetGrn: grn, effectiveTargetRentType: effectiveRentType, effectiveBagType: originalBagType,
+  const oldBagsBill = await resolveTargetOldBagsBill({
+    facilityId, targetGrn: grn.toObject(), effectiveTargetRentType: effectiveRentType, effectiveBagType: originalBagType,
     isTargetHybrid: isOldHybrid, confirmedTotalBags: prevStock.total,
     snapshotSmallBags: isOldHybrid ? prevStock.total : prevStock.smallBags,
     snapshotBigBags: isOldHybrid ? 0 : prevStock.bigBags,
-    effectiveTargetHamaliRate: effectiveIntakeHamaliRate, moveDate: movementDate, extraExcludePeriodKeys, session,
+    effectiveTargetHamaliRate: effectiveIntakeHamaliRate, moveDate: movementDate, storageOnly: true, session,
   });
   const oldBagsCreated = oldBagsBill
     ? await createTargetOldBagsBill({ facilityId, targetGrn: grn, moveDate: movementDate, movementId, oldBagsBill, userId, session })
     : null;
 
   const fallbackRates = await resolveRepackFallbackRates({
-    commodityId: grn.commodityId, effectiveRentType, isHybrid,
+    date: grn.date, commodityId: grn.commodityId, session, effectiveRentType, isHybrid,
     smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice,
   });
 
+  if (isHybrid && !isOldHybrid && resolvedHybridRates) {
+    const initial = initialHybridConfirmation(grn, movementDate, resolvedHybridRates, effectiveIntakeHamaliRate, userId);
+    if (initial) grn.hybridRenewals = [...(grn.hybridRenewals ?? []), initial];
+  }
   grn.bagType = resultingBagType;
   if (isHybrid) {
     grn.bagPrice = resolvedHybridRates?.flatRate ?? grn.bagPrice ?? null;
@@ -224,20 +229,12 @@ export async function applySortRepackTwoBillUpdates(params: {
     if (grn.smallBagPrice == null && fallbackRates.smallRate > 0) grn.smallBagPrice = fallbackRates.smallRate;
     if (grn.bigBagPrice == null && fallbackRates.bigRate > 0) grn.bigBagPrice = fallbackRates.bigRate;
   }
-  grn.hamaliAmount = 0;
+  if (!grn.rentAmount) grn.hamaliAmount = 0;
   grn.activeMovementId = movementId;
   grn.activeHamaliRate = newRepackHamaliRate;
 
-  const rateBasisBags = originalIntakeBags > 0 ? originalIntakeBags : prevStock.total;
-  grn.rentAmount = computeRepackedProspectiveRent({
-    rentType: effectiveRentType, resultingBagType, newTotalBags: actualRepackedBags,
-    newSmallBags: isHybrid ? 0 : inSmall, newBigBags: isHybrid ? 0 : inBig,
-    previousRentAmount: grn.rentAmount, previousBagsForDerive: rateBasisBags,
-    bagPrice: grn.bagPrice, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
-    fallbackRates, repackBagPrice: input.repackBagPrice,
-    repackSeasonalBagPrice: input.repackSeasonalBagPrice, repackMonthlyBagPrice: input.repackMonthlyBagPrice,
-    hamaliRate: newRepackHamaliRate, hamaliGenerationMode, priorActiveDeliveredRent: priorState.priorActiveDeliveredRent,
-  });
-
+  grn.completedRentThrough = movementDate;
+  // Only stock changes here. The GRN read model projects unbilled storage when requested.
+  grn.activeNetRent = null;
   return { oldBagsDeliveryId: oldBagsCreated?.deliveryId, oldBagsChallanNumber: oldBagsCreated?.challanNumber, oldBagsBillAmount: oldBagsBill?.amount };
 }

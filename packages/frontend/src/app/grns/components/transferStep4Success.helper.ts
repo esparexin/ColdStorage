@@ -27,7 +27,7 @@ export function findRepackBillPair(summary?: RentSummaryDto | null): {
 } {
   const bills = summary?.deliveryBills ?? [];
   return {
-    oldBagsBill: bills.find((b) => isOldBagsBillId(b.deliveryId)),
+    oldBagsBill: bills.find((b) => b.billScope === 'PRIOR_STOCK' || isOldBagsBillId(b.deliveryId)),
     repackBill: bills.find((b) => isRepackLaborBillId(b.deliveryId)),
   };
 }

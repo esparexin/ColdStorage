@@ -3,7 +3,7 @@ import {
   clampBagAllocation,
   operationalBagTypeSchema,
   repackGrnInputSchema,
-  sortGrnInputSchema,
+  repackConfirmationSchema,
   toOperationalBagType,
 } from '../index.js';
 
@@ -31,8 +31,8 @@ describe('Contracts: GRN Sorting and Repack Bag Type Contracts', () => {
     expect(toOperationalBagType('Mixed')).toBe('Hybrid');
   });
 
-  it('sortGrnInputSchema accepts operational bag types and rejects obsolete independent options', () => {
-    const validSb = sortGrnInputSchema.safeParse({
+  it('repackConfirmationSchema accepts operational bag types and rejects obsolete independent options', () => {
+    const validSb = repackConfirmationSchema.safeParse({
       grnId: 'grn-1',
       confirmedBagType: 'S/B',
       confirmedBags: 100,
@@ -41,12 +41,14 @@ describe('Contracts: GRN Sorting and Repack Bag Type Contracts', () => {
     });
     expect(validSb.success).toBe(true);
     if (validSb.success) {
-      expect(validSb.data.paymentMode).toBe('Cash');
+      expect(validSb.data).not.toHaveProperty('paymentMode');
+      expect(validSb.data).not.toHaveProperty('paymentDecision');
+      expect(validSb.data).not.toHaveProperty('idempotencyKey');
       expect(validSb.data.confirmedSmallBags).toBe(60);
       expect(validSb.data.confirmedBigBags).toBe(40);
     }
 
-    const invalidNegative = sortGrnInputSchema.safeParse({
+    const invalidNegative = repackConfirmationSchema.safeParse({
       grnId: 'grn-1',
       confirmedBagType: 'S/B',
       confirmedBags: 100,
@@ -55,7 +57,7 @@ describe('Contracts: GRN Sorting and Repack Bag Type Contracts', () => {
     });
     expect(invalidNegative.success).toBe(false);
 
-    const invalidCompositionMismatch = sortGrnInputSchema.safeParse({
+    const invalidCompositionMismatch = repackConfirmationSchema.safeParse({
       grnId: 'grn-1',
       confirmedBagType: 'S/B',
       confirmedBags: 25,
@@ -69,21 +71,21 @@ describe('Contracts: GRN Sorting and Repack Bag Type Contracts', () => {
       );
     }
 
-    const validHybrid = sortGrnInputSchema.safeParse({
+    const validHybrid = repackConfirmationSchema.safeParse({
       grnId: 'grn-1',
       confirmedBagType: 'Hybrid',
       confirmedBags: 100,
     });
     expect(validHybrid.success).toBe(true);
 
-    const invalidS = sortGrnInputSchema.safeParse({
+    const invalidS = repackConfirmationSchema.safeParse({
       grnId: 'grn-1',
       confirmedBagType: 'S',
       confirmedBags: 100,
     });
     expect(invalidS.success).toBe(false);
 
-    const invalidB = sortGrnInputSchema.safeParse({
+    const invalidB = repackConfirmationSchema.safeParse({
       grnId: 'grn-1',
       confirmedBagType: 'B',
       confirmedBags: 100,

@@ -32,11 +32,10 @@ export function GrnSortingModal({
     currentGrn,
     activeStep,
     setActiveStep,
-    sortingResult,
     repackResult,
     submitting,
     apiError,
-    handleConfirmAndBill,
+    handleContinue,
     handleExecuteRepack,
     handleClose,
   } = useGrnSortingWorkflow(facilityId, grn, onClose, onSuccess);
@@ -56,7 +55,7 @@ export function GrnSortingModal({
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
           <Button variant="outline" size="sm" onClick={handleClose} disabled={submitting}>
-            {sortingResult?.isSortingComplete ? 'Done / Close' : 'Cancel / Close'}
+            {repackResult ? 'Done / Close' : 'Cancel / Close'}
           </Button>
         </div>
       }
@@ -67,7 +66,6 @@ export function GrnSortingModal({
         <GrnSortingHeader
           currentGrn={currentGrn}
           activeStep={activeStep}
-          sortingResult={sortingResult}
           availableBags={availableBags}
         />
 
@@ -83,10 +81,7 @@ export function GrnSortingModal({
             grn={currentGrn}
             commodity={commodity}
             submitting={submitting}
-            onConfirmAndBill={handleConfirmAndBill}
-            sortingResult={sortingResult}
-            onFinishSorting={handleClose}
-            onProceedToRepack={() => setActiveStep(2)}
+            onContinue={handleContinue}
           />
         ) : (
           <GrnSortingStep2Repack
@@ -94,7 +89,7 @@ export function GrnSortingModal({
             commodity={commodity}
             submitting={submitting}
             onExecuteRepack={handleExecuteRepack}
-            onBack={() => setActiveStep(1)}
+            onBack={grn.isSorted ? undefined : () => setActiveStep(1)}
           />
         )}
       </div>

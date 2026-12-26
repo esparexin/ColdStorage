@@ -59,7 +59,7 @@ describe('mergeRentObligation.helper', () => {
     expect(res.totalCarried).toBe(8000);
   });
 
-  it('calculates repack hamali charge when repackMode is true', () => {
+  it('defers hamali until outward when repackMode is true', () => {
     const res = deriveMergeRentAssessment({
       source: sampleGrn,
       summary: null,
@@ -69,8 +69,8 @@ describe('mergeRentObligation.helper', () => {
     });
 
     expect(res.historicalObligation).toBe(10000);
-    expect(res.repackHamali).toBe(1500); // 100 bags * 15
-    expect(res.totalCarried).toBe(10000 + 1500);
+    expect(res.repackHamali).toBe(0);
+    expect(res.totalCarried).toBe(10000);
   });
 
   it('marks isSettled true when outstanding balance is 0 and fully paid', () => {

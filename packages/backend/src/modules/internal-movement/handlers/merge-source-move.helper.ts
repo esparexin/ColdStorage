@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
-import { isHybridBagCategory, resolveEffectiveGrnRentType, type MergeGrnInput, type RentPayment } from '@cold-storage/contracts';
+import { isHybridBagCategory, resolveEffectiveGrnRentType, type MergeGrnInput } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { readLedgerBalance, type LedgerBalance } from '../../inventory/ledger-balance.js';
@@ -13,7 +13,6 @@ import {
 import { validateMergeRepackedCounts } from './merge-grn-validation.helper.js';
 import { formatMergeSourceAuditNote, formatMergeSourceSummary } from './merge-grn-remarks.helper.js';
 import { createMergeSourceSettlementBill } from './merge-source-settlement-bill.helper.js';
-
 export interface CloseSourceGrnParams {
   facilityId: string; sourceGrn: MergeSourceGrn; targetGrnNumber: string; targetGrnId: string;
   movementId: string; movementDate: Date; ledgerBalance: LedgerBalance;
@@ -21,19 +20,16 @@ export interface CloseSourceGrnParams {
   session: mongoose.ClientSession; confirmedBagType?: string | null;
   confirmedSmallBags?: number; confirmedBigBags?: number;
 }
-
 export async function closeSourceGrnOnMerge(
   params: CloseSourceGrnParams,
 ): Promise<{ summary: string; settlementBill: { deliveryId: string; challanNumber: string } | null }> {
   const { facilityId, sourceGrn, targetGrnNumber, targetGrnId, movementId, movementDate, ledgerBalance, rentResolution, remarks, userId, session, confirmedBagType } = params;
-
   // Conforms strictly to @cold-storage/contracts SSOT:
   // When a source lot is merged out, record confirmed bag type and mark isCompositionVerified: true
   const resolvedBagType =
     confirmedBagType ||
     (sourceGrn.bagType === 'Hybrid' || isHybridBagCategory(sourceGrn.bagType) ? 'Hybrid' : (sourceGrn.bagType || 'S/B'));
   const isHybrid = resolvedBagType === 'Hybrid' || isHybridBagCategory(resolvedBagType);
-
   const compTx = isHybrid
     ? `Hybrid -${ledgerBalance.total}`
     : `Small -${ledgerBalance.smallBags}, Big -${ledgerBalance.bigBags}`;
@@ -52,7 +48,7 @@ export async function closeSourceGrnOnMerge(
   );
 
   const settlementBill = await createMergeSourceSettlementBill({
-    facilityId, sourceGrn, targetGrnNumber, movementDate, ledgerBalance,
+    facilityId, sourceGrn, targetGrnNumber, movementId, movementDate, ledgerBalance,
     rentResolution, resolvedBagType, userId, session,
     confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags,
   });
@@ -73,7 +69,7 @@ export async function closeSourceGrnOnMerge(
         smallBags: isHybrid ? 0 : (params.confirmedSmallBags ?? sourceGrn.smallBags ?? ledgerBalance.smallBags),
         bigBags: isHybrid ? 0 : (params.confirmedBigBags ?? sourceGrn.bigBags ?? ledgerBalance.bigBags),
         isCompositionVerified: true,
-        rentAmount: rentResolution.effectiveRentAmount,
+        activeNetRent: 0, completedRentThrough: movementDate,
         updatedAt: new Date(),
       },
     },
@@ -153,12 +149,12 @@ export function assertSourceMergeable(sourceGrn: MergeSourceGrn, targetGrn: Merg
   }
 }
 
-/** Per-source move step (full merge only). Moves all remaining stock and closes the source GRN. */
-export async function processMergeSource(params: {
+/** Price each source before any source is closed or billed. */
+export async function prepareMergeSource(params: {
   facilityId: string; sourceGrn: MergeSourceGrn; targetGrn: MergeSourceGrn & { date: Date };
   input: MergeGrnInput; movementId: string; moveDate: Date; userId: string;
   session: mongoose.ClientSession; allocatedPayment?: number;
-}): Promise<{ movedTotal: number; movedSmall: number; movedBig: number; summary: string; pendingRent: number; paidAmount: number; paymentDoc?: RentPayment }> {
+}): Promise<CloseSourceGrnParams> {
   const { facilityId, sourceGrn: s, targetGrn, input, movementId, moveDate, userId, session, allocatedPayment } = params;
   assertSourceMergeable(s, targetGrn, moveDate);
   const bal = await readLedgerBalance(facilityId, s.id, session);
@@ -168,33 +164,37 @@ export async function processMergeSource(params: {
   const isSourceHybrid = s.bagType === 'Hybrid' || isHybridBagCategory(s.bagType) || sourceConf?.category === 'Hybrid' || isHybridBagCategory(sourceConf?.category);
   const effectiveCategory = sourceConf?.category ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? (input.sourceBagCategory ?? (isSourceHybrid ? 'Hybrid' : undefined)) : (isSourceHybrid ? 'Hybrid' : undefined));
 
-  const confirmedSmall = sourceConf?.smallBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedSmallBags : undefined) ?? (bal.smallBags > 0 ? bal.smallBags : undefined);
-  const confirmedBig = sourceConf?.bigBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedBigBags : undefined) ?? (bal.bigBags > 0 ? bal.bigBags : undefined);
+  const confirmedSmall = sourceConf?.smallBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedSmallBags : undefined) ?? bal.smallBags;
+  const confirmedBig = sourceConf?.bigBags ?? (!input.isRepackSelected && input.sourceGrnIds.length === 1 ? input.repackedBigBags : undefined) ?? bal.bigBags;
 
   const rentResolution = await resolveSourceRentObligation({
-    facilityId, sourceGrn: s, targetGrnDate: targetGrn.date, movementDate: moveDate,
+    facilityId, sourceGrn: { ...s, closingBags: bal.total }, targetGrnDate: targetGrn.date, movementDate: moveDate,
     targetGrnNumber: targetGrn.grnNumber,
     sourcePaymentAmount: effectivePayment, session,
     sourceBagCategory: effectiveCategory, sourceQuantity: sourceConf?.quantity ?? bal.total,
-    sourceBagPrice: sourceConf?.bagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceBagPrice : s.bagPrice),
-    sourceSeasonalBagPrice: sourceConf?.seasonalBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceSeasonalBagPrice : (s.smallBagPrice ?? s.bagPrice)),
-    sourceMonthlyBagPrice: sourceConf?.monthlyBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceMonthlyBagPrice : (s.bigBagPrice ?? s.bagPrice)),
+    sourceBagPrice: sourceConf?.bagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceBagPrice : undefined),
+    sourceSeasonalBagPrice: sourceConf?.seasonalBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceSeasonalBagPrice : undefined),
+    sourceMonthlyBagPrice: sourceConf?.monthlyBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceMonthlyBagPrice : undefined),
     confirmedSmallBags: confirmedSmall, confirmedBigBags: confirmedBig,
     isSingleSource: input.sourceGrnIds.length === 1,
     isRepackSelected: Boolean(input.isRepackSelected),
   });
-  const { summary, settlementBill } = await closeSourceGrnOnMerge({
+  return {
     facilityId, sourceGrn: s, targetGrnNumber: targetGrn.grnNumber, targetGrnId: targetGrn.id,
     movementId, movementDate: moveDate, ledgerBalance: bal, rentResolution, remarks: input.remarks, userId, session,
     confirmedBagType: effectiveCategory, confirmedSmallBags: confirmedSmall, confirmedBigBags: confirmedBig,
-  });
+  };
+}
+export async function processMergeSource(plan: CloseSourceGrnParams, input: MergeGrnInput) {
+  const { facilityId, sourceGrn: s, targetGrnNumber, movementDate: moveDate, rentResolution, userId, session } = plan;
+  const { summary, settlementBill } = await closeSourceGrnOnMerge(plan);
   const paymentDoc = rentResolution.paidAmount > 0
     ? await createSourceMergeSettlementPayment({
-      facilityId, sourceGrn: s, targetGrnNumber: targetGrn.grnNumber, movementDate: moveDate,
+      facilityId, sourceGrn: s, targetGrnNumber, movementDate: moveDate,
       amountPaid: rentResolution.paidAmount, paymentMode: input.sourcePaymentMode,
       settlementBill: (rentResolution.incrementalBillAmount ?? 1) > 0 ? settlementBill : null,
       userId, session,
     })
     : undefined;
-  return { movedTotal: bal.total, movedSmall: confirmedSmall ?? bal.smallBags, movedBig: confirmedBig ?? bal.bigBags, summary, pendingRent: rentResolution.rentBal.remainingBalance, paidAmount: rentResolution.paidAmount, paymentDoc };
+  return { summary, paymentDoc };
 }

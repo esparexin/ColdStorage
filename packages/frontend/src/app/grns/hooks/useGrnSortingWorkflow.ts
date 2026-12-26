@@ -3,8 +3,7 @@ import type {
   Grn,
   RepackGrnInput,
   RepackGrnResult,
-  SortGrnInput,
-  SortGrnResult,
+  RepackConfirmation,
 } from '@cold-storage/contracts';
 import { requestApiJson } from '@/lib/api-response';
 
@@ -16,28 +15,19 @@ export function useGrnSortingWorkflow(
 ) {
   const [currentGrn, setCurrentGrn] = useState<Grn>(grn);
   const [activeStep, setActiveStep] = useState<1 | 2>(grn.isSorted ? 2 : 1);
-  const [sortingResult, setSortingResult] = useState<SortGrnResult | null>(
-    grn.isSorted ? { grn, billedAmount: 0, isSortingComplete: true } : null,
-  );
+  const [confirmation, setConfirmation] = useState<RepackConfirmation>();
   const [repackResult, setRepackResult] = useState<RepackGrnResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const handleConfirmAndBill = async (input: SortGrnInput) => {
-    setSubmitting(true);
+  const handleContinue = async (input: RepackConfirmation) => {
     setApiError(null);
-    try {
-      const data = await requestApiJson<SortGrnResult>(
-        `/api/facilities/${encodeURIComponent(facilityId)}/internal-movements/sort`,
-        { method: 'POST', jsonBody: input },
-      );
-      setCurrentGrn(data.grn);
-      setSortingResult(data);
-    } catch (err: unknown) {
-      setApiError(err instanceof Error ? err.message : 'An unexpected error occurred during sorting');
-    } finally {
-      setSubmitting(false);
-    }
+    setConfirmation(input);
+    setCurrentGrn({ ...grn, bagType: input.confirmedBagType,
+      smallBags: input.confirmedSmallBags ?? 0, bigBags: input.confirmedBigBags ?? 0,
+      totalBagsWeight: input.totalBagsWeight ?? grn.totalBagsWeight,
+    });
+    setActiveStep(2);
   };
 
   const handleExecuteRepack = async (input: RepackGrnInput) => {
@@ -46,7 +36,7 @@ export function useGrnSortingWorkflow(
     try {
       const data = await requestApiJson<RepackGrnResult & { success: boolean }>(
         `/api/facilities/${encodeURIComponent(facilityId)}/internal-movements/repack`,
-        { method: 'POST', jsonBody: input },
+        { method: 'POST', jsonBody: { ...input, confirmation } },
       );
       setRepackResult(data);
       setCurrentGrn(data.grn);
@@ -57,13 +47,9 @@ export function useGrnSortingWorkflow(
     }
   };
 
-  /**
-   * SSOT State Synchronization:
-   * Finishing Step 1 sorting OR Step 2 repacking syncs `currentGrn` back to the parent list
-   * only when closing/finishing so success banners and print actions remain accessible.
-   */
   const handleClose = () => {
-    if (sortingResult?.isSortingComplete || repackResult) {
+    if (submitting) return;
+    if (repackResult) {
       onSuccess(currentGrn);
     } else {
       onClose();
@@ -74,11 +60,10 @@ export function useGrnSortingWorkflow(
     currentGrn,
     activeStep,
     setActiveStep,
-    sortingResult,
     repackResult,
     submitting,
     apiError,
-    handleConfirmAndBill,
+    handleContinue,
     handleExecuteRepack,
     handleClose,
   };

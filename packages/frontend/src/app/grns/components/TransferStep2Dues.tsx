@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import {
-  resolveEffectiveGrnRentType,
+  resolveActiveGrnRateType, resolveEffectiveGrnRentType,
   type Commodity,
   type Grn,
   type OutwardBagCategory,
@@ -53,12 +53,12 @@ export function TransferStep2Dues(props: TransferStep2DuesProps) {
     asOfDate: movementDate,
   });
   const { seasonalRates, monthlyRates } = useMemo(
-    () => resolveTransferRates(currentGrn, commodity),
-    [currentGrn, commodity],
+    () => resolveTransferRates(currentGrn, commodity, movementDate),
+    [currentGrn, commodity, movementDate],
   );
-  const rates = effectiveRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const rates = resolveActiveGrnRateType({ rentType: effectiveRentType, asOfDate: movementDate }) === 'Monthly' ? monthlyRates : seasonalRates;
   const defaultHybridRates = useMemo(
-    () => resolveInitialHybridTransferRates({ ...currentGrn, bagType: 'Hybrid' }, commodity),
+    () => resolveInitialHybridTransferRates(currentGrn, commodity),
     [currentGrn, commodity],
   );
 

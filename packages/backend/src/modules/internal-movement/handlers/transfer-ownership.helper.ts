@@ -106,6 +106,7 @@ export async function createTransferMovement(
         totalBagsMoved: bal.total, smallBagsMoved: finalSmall, bigBagsMoved: finalBig,
         destinationChamber: finalChamber, resultingBagType,
         transferInvoiceNumber: transferInvoiceNumber ?? null,
+        hamaliGenerationMode: isExplicitRepack ? 'DEFER' : undefined,
         hamaliBags: isExplicitRepack ? repackedCount : undefined,
         hamaliRate: isExplicitRepack ? repackHamaliRate : undefined,
         hamaliCharge: isExplicitRepack ? repackHamaliCharge : undefined,

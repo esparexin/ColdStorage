@@ -1,3 +1,4 @@
+import { confirmedPeriods } from './mergeRentAssessment.test-fixtures';
 import { describe, expect, it } from 'vitest';
 import type { BagConfirmationValue } from '../bagConfirmation.helper';
 import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
@@ -29,6 +30,7 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
   it('accurately calculates grand total rent across multiple source GRNs with different profiles', () => {
     // GRN #0012: S/B, 12 bags (8 Small, 4 Big)
     const grn0012 = makeSourceGrn({
+      rentAmount: 0,
       id: 'grn-0012',
       grnNumber: '0012',
       date: new Date('2025-03-01'),
@@ -44,7 +46,8 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
 
     // GRN #0010: Hybrid, 10 bags
     const grn0010 = makeSourceGrn({
-      id: 'grn-0010',
+      rentAmount: 0,
+      id: 'grn-0010', bagPrice: 110, hybridRenewals: confirmedPeriods([2025, 2026], 110, 70),
       grnNumber: '0010',
       date: new Date('2024-03-01'),
       bags: 10,
@@ -83,13 +86,14 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    // Grand Total matches inclusive SSOT (first eligible season + net renewal months/seasons, without double-charging hamali)
-    expect(grandTotal).toBe(3890);
+    // Grand Total uses two net seasons and four net months for Hybrid. Rates below Hamali contribute zero.
+    expect(grandTotal).toBe(3500);
   });
 
-  it('updates dynamically when a source confirmation rate or split changes', () => {
+  it('preserves confirmed periods when a movement submits a different price', () => {
     const grn0010 = makeSourceGrn({
-      id: 'grn-0010',
+      rentAmount: 0,
+      id: 'grn-0010', bagPrice: 110, hybridRenewals: confirmedPeriods([2025, 2026], 110, 70),
       grnNumber: '0010',
       date: new Date('2024-03-01'),
       bags: 10,
@@ -116,7 +120,7 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(initialTotal).toBe(3750); // Inclusive seasonal rent (2024: 1100, Jan 25 Net: 450, Feb 25 Net: 450, 2025 Net: 850, Jan 26 Net: 450, Feb 26 Net: 450)
+    expect(initialTotal).toBe(3500); // Net seasonal rent (2024: 850, Jan 25 Net: 450, Feb 25 Net: 450, 2025 Net: 850, Jan 26 Net: 450, Feb 26 Net: 450)
 
     // Increase seasonal rate from 110 to 120
     const updatedTotal = sumMergeSourcesTotal({
@@ -137,11 +141,10 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    // 2 seasonal cycles (2024 and 2025) each increase by 10 * 10 = 100 -> +200 total (3,750 + 200 = 3,950)
-    expect(updatedTotal).toBe(3950);
+    expect(updatedTotal).toBe(3500);
   });
 
-  it('preserves authoritative stored seasonal obligations for GRN 0010 and GRN 0012 totaling ₹39,700 without manual rate overrides', () => {
+  it('keeps stored obligations separate from new bills when no agreed rates exist', () => {
     const liveGrn0010 = makeSourceGrn({
       id: 'grn-live-0010',
       grnNumber: '0010',
@@ -193,9 +196,10 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(calc0010.totalRent).toBe(26100);
-    expect(calc0010.hamaliAmount).toBe(250); // 10 bags @ ₹25
-    expect(calc0010.totalAmountToPay).toBe(26350);
+    expect(liveGrn0010.rentAmount).toBe(26100);
+    expect(calc0010.totalRent).toBe(0);
+    expect(calc0010.hamaliAmount).toBe(0);
+    expect(calc0010.totalAmountToPay).toBe(0);
 
     const calc0012 = calculateMergeSourceRentSummary({
       source: liveGrn0012,
@@ -205,9 +209,10 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(calc0012.totalRent).toBe(13050);
-    expect(calc0012.hamaliAmount).toBe(300); // 12 bags @ ₹25
-    expect(calc0012.totalAmountToPay).toBe(13350);
+    expect(liveGrn0012.rentAmount).toBe(13050);
+    expect(calc0012.totalRent).toBe(0);
+    expect(calc0012.hamaliAmount).toBe(0);
+    expect(calc0012.totalAmountToPay).toBe(0);
 
     const grandTotal = sumMergeSourcesTotal({
       selectedSources: [liveGrn0010, liveGrn0012],
@@ -217,6 +222,6 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
     // Storage Rent + Hamali = 26,350 + 13,350 = 39,700
-    expect(grandTotal).toBe(39700);
+    expect(grandTotal).toBe(0);
   });
 });

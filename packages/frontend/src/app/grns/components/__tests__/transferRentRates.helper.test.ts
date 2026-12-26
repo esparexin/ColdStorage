@@ -149,7 +149,7 @@ describe('resolveInitialHybridTransferRates', () => {
     expect(res).toEqual({ bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' });
   });
 
-  it('pre-populates Hybrid rates from stored GRN bagPrice and commodity monthly extension rate', () => {
+  it('keeps the agreed seasonal price and requires a separate Hybrid monthly price', () => {
     const res = resolveInitialHybridTransferRates(
       {
         bagType: 'Hybrid',
@@ -173,7 +173,7 @@ describe('resolveInitialHybridTransferRates', () => {
         ],
       },
     );
-    expect(res).toEqual({ bagPrice: 125, seasonalBagPrice: 125, monthlyBagPrice: 18 });
+    expect(res).toEqual({ bagPrice: 125, seasonalBagPrice: 125, monthlyBagPrice: '' });
   });
 
   it('pre-populates stored smallBagPrice and bigBagPrice for Hybrid GRNs updated by prior transfer', () => {
@@ -195,10 +195,10 @@ describe('resolveInitialHybridTransferRates', () => {
       smallBagPrice: null,
       bigBagPrice: null,
     });
-    expect(res).toEqual({ bagPrice: 20, seasonalBagPrice: 20, monthlyBagPrice: 20 });
+    expect(res).toEqual({ bagPrice: 20, seasonalBagPrice: '', monthlyBagPrice: 20 });
   });
 
-  it('uses active commodity rates when Hybrid GRN has no stored rates and never invents canonical 10/15', () => {
+  it('requires manual Hybrid prices even when standard commodity prices exist', () => {
     const withCommodity = resolveInitialHybridTransferRates(
       {
         bagType: 'Hybrid',
@@ -222,7 +222,7 @@ describe('resolveInitialHybridTransferRates', () => {
         ],
       },
     );
-    expect(withCommodity).toEqual({ bagPrice: 130, seasonalBagPrice: 130, monthlyBagPrice: '' });
+    expect(withCommodity).toEqual({ bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' });
 
     const withoutRates = resolveInitialHybridTransferRates({
       bagType: 'Hybrid',

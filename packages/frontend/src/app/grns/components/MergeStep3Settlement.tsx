@@ -3,7 +3,6 @@
 import React, { useMemo } from 'react';
 import { resolveMovementBillingClassification, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import { deriveStep3SourceContext, deriveStep3TargetContext } from './mergeStep3.helper';
@@ -53,7 +52,7 @@ export function MergeStep3Settlement({
         {selectedSources.map((source) => {
           const conf = sourceConfirmations[source.id];
           const summary = sourceRentSummaries?.[source.id];
-          const { seasonalRates, monthlyRates, rentCalc, livePeriodLabel } = deriveStep3SourceContext({
+          const { rentCalc } = deriveStep3SourceContext({
             source, targetGrnDate: targetGrn.date, conf, summary, movementDate, commodities, commodityHamaliRate,
           });
           const billing = resolveMovementBillingClassification({
@@ -62,7 +61,7 @@ export function MergeStep3Settlement({
             hamaliSnapshotAmount: source.hamaliAmount,
             computedHamaliAmount: rentCalc.hamaliAmount,
             totalBillAmount: rentCalc.totalAmountToPay,
-            totalPaid: summary?.totalPaid ?? 0,
+            totalPaid: 0,
           });
 
           return (
@@ -76,26 +75,7 @@ export function MergeStep3Settlement({
                 rightBadges={<Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>}
               />
 
-              <OutwardRentBreakdown
-                hideHeader
-                rentType={source.rentType}
-                inwardDate={source.date}
-                deliveryDate={movementDate}
-                smallBags={rentCalc.smallBags}
-                bigBags={rentCalc.bigBags}
-                bagType={rentCalc.isHybrid ? 'Hybrid' : 'S/B'}
-                bagPrice={rentCalc.isHybrid ? (typeof conf?.bagPrice === 'number' && conf.bagPrice > 0 ? conf.bagPrice : source.bagPrice) : undefined}
-                seasonalBagPrice={rentCalc.isHybrid ? (typeof conf?.seasonalBagPrice === 'number' && conf.seasonalBagPrice > 0 ? conf.seasonalBagPrice : (typeof conf?.bagPrice === 'number' && conf.bagPrice > 0 ? conf.bagPrice : source.bagPrice)) : undefined}
-                monthlyBagPrice={rentCalc.isHybrid ? (typeof conf?.monthlyBagPrice === 'number' && conf.monthlyBagPrice > 0 ? conf.monthlyBagPrice : (typeof conf?.bagPrice === 'number' && conf.bagPrice > 0 ? conf.bagPrice : source.bagPrice)) : undefined}
-                seasonalRates={seasonalRates}
-                monthlyRates={monthlyRates}
-                totalRent={rentCalc.totalRent}
-                hamaliRate={rentCalc.hamaliRate}
-                currentCommodityHamaliRate={commodityHamaliRate}
-                excludePeriodKeys={rentCalc.excludePeriodKeys}
-                grnNumber={source.grnNumber}
-                livePeriodLabel={livePeriodLabel}
-              />
+              <strong>Completed Rent ₹{rentCalc.totalRent.toLocaleString('en-IN')}</strong>
             </div>
           );
         })}

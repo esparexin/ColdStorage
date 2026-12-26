@@ -76,3 +76,10 @@ export function makeSummary(overrides: Partial<RentSummaryDto> = {}): RentSummar
     ...overrides,
   };
 }
+
+export function confirmedPeriods(years: number[], seasonal: number, monthly: number) {
+  return years.flatMap(year => ['01', '02', '03'].map(month => {
+    const start = `${year}-${month}-01`;
+    return { start, rate: month === '03' ? seasonal : monthly, hamaliRate: 25, confirmedBy: 'admin', confirmedAt: new Date(start) };
+  }));
+}

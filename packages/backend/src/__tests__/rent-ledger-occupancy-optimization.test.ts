@@ -38,8 +38,8 @@ describe('PERF-05 — Rent, Ledger & Occupancy Optimization + Financial Parity',
     ).exec();
     await CommodityRateModel.deleteMany({ commodityId: 'cmd-p5' }).exec();
     await CommodityRateModel.create([
-      { id: 'crt-p5-m', commodityId: 'cmd-p5', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true },
-      { id: 'crt-p5-s', commodityId: 'cmd-p5', rentType: 'Seasonal', smallRate: 40, bigRate: 60, isActive: true },
+      { id: 'crt-p5-m', commodityId: 'cmd-p5', rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'), smallRate: 10, bigRate: 15, isActive: true },
+      { id: 'crt-p5-s', commodityId: 'cmd-p5', rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'), smallRate: 40, bigRate: 60, isActive: true },
     ]);
     facilityId = await seedFacility({ name: 'PERF05 Primary' });
     otherFacilityId = await seedFacility({ name: 'PERF05 Secondary' });

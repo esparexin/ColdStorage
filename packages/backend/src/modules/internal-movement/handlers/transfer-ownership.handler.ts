@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  appendGrnRemarks, isHybridBagCategory, resolveStoredCompositionVerified,
+  initialHybridConfirmation, resolveHybridAgreement, appendGrnRemarks, isHybridBagCategory, resolveStoredCompositionVerified,
   type TransferOwnershipInput, type Grn, type InternalMovementRecord, type RentPayment,
 } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
@@ -11,10 +11,9 @@ import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { counterService } from '../../common/counter.service.js';
 import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
-import { createTargetRepackingBill } from './merge-source-settlement-bill.helper.js';
 import {
   alignTransferLedger, applyTransferRepackTwoBillUpdates, buildTransferGrnUpdateFields, calculateTransferDues,
-  createTransferMovement, formatTransferAuditNote, refreshTransferRepackRentBalance, settleTransferRent,
+  createTransferMovement, formatTransferAuditNote, settleTransferRent,
 } from './transfer-ownership.helper.js';
 import { validateTransferBagConfirmation, validateTransferRepack } from './transfer-ownership-validation.helper.js';
 import { loadTransferGrnAndCustomer, logTransferAuditEvent } from '../transfer-audit.helper.js';
@@ -58,7 +57,11 @@ export async function transferOwnership(
         isCompositionVerified: grn.isCompositionVerified ?? null,
         bagType: grn.bagType, bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
       });
-      validateTransferBagConfirmation(input, bal.total, grn.grnNumber, isVerified);
+      const stored = resolveHybridAgreement(grn);
+      validateTransferBagConfirmation({
+        ...input, sourceSeasonalBagPrice: input.sourceSeasonalBagPrice ?? stored.seasonalRate,
+        sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? stored.monthlyRate,
+      }, bal.total, grn.grnNumber, isVerified);
       validateTransferRepack(input, bal.total, grn.grnNumber);
 
       const isHybrid = input.sourceBagType === 'Hybrid' || grn.bagType === 'Hybrid' || isHybridBagCategory(input.sourceBagCategory);
@@ -84,62 +87,43 @@ export async function transferOwnership(
       const finalChamber = input.destinationChamber ? input.destinationChamber.trim() : grn.chamber;
 
       const {
-        effectiveObligation, transferHamaliShare, transferHamaliRate, transferCommodity, lockInwardHamaliRate, lockInwardHamaliAmount,
+        effectiveObligation, transferHamaliRate, transferCommodity, lockInwardHamaliRate, lockInwardHamaliAmount,
         totalDue, totalPaid, rentBal, incrementalBillAmount,
       } = await calculateTransferDues({
         facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack, movementDate, input, userId, session,
       });
 
-      const repackGenerationMode = input.hamaliGenerationMode ?? 'GENERATE';
+      const initial = isRepackedHybrid && !isHybridBagCategory(grn.bagType)
+        ? initialHybridConfirmation(grn, movementDate, resolveHybridAgreement(grn, {
+          bagPrice: input.repackBagPrice ?? input.sourceBagPrice, monthlyBagPrice: input.repackMonthlyBagPrice ?? input.sourceMonthlyBagPrice,
+          seasonalBagPrice: input.repackSeasonalBagPrice ?? input.sourceSeasonalBagPrice,
+        }), transferHamaliRate, userId) : undefined;
+      if (initial) grn.hybridRenewals = [...(grn.hybridRenewals ?? []), initial];
+      const repackGenerationMode = 'DEFER';
       const repackHamali = await resolveMergeRepackHamali({
-        commodityId: grn.commodityId, targetHamaliRate: grn.hamaliRate, isRepackSelected: isExplicitRepack,
+        movementDate, commodityId: grn.commodityId, targetHamaliRate: grn.activeHamaliRate ?? grn.hamaliRate, isRepackSelected: isExplicitRepack,
         hamaliGenerationMode: repackGenerationMode,
         repackedSmallBags: finalSmall, repackedBigBags: finalBig,
         repackedBagCount: isRepackedHybrid ? finalSmall : undefined, totalMovedBags: finalSmall + finalBig, session,
       });
 
       const { paymentRecord, effectiveRentBal: initialRentBal } = await settleTransferRent({
-        facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+        facilityId, movementId, grnId: grn.id, grnNumber: grn.grnNumber,
         sourceCustomerId: grn.customerId, sourceCustomerName: grn.customerName,
         newCustomerId: newCustomer.id, newCustomerName: newCustomer.name,
         commodityId: grn.commodityId,
         commodityName: transferCommodity?.name || 'Commodity',
-        chamber: finalChamber, resultingBagType, confSmall: finalSmall, confBig: finalBig,
-        movementDate, totalDue, totalPaid, rentBal, incrementalBillAmount, skipZeroChallan: isExplicitRepack, input, userId, session,
+        chamber: grn.chamber, resultingBagType: isHybrid ? 'Hybrid' : 'S/B', confSmall, confBig,
+        movementDate, totalDue, totalPaid, rentBal, incrementalBillAmount, skipZeroChallan: true, input, userId, session,
       });
 
-      const repackBill = repackHamali.isRepackingSelected && repackHamali.repackHamaliCharge > 0
-        ? await createTargetRepackingBill({
-            facilityId,
-            targetGrn: {
-              id: grn.id, grnNumber: grn.grnNumber, inwardReceiptNumber: grn.inwardReceiptNumber, date: grn.date,
-              customerId: newCustomer.id, customerName: newCustomer.name, commodityId: grn.commodityId,
-              commodityName: transferCommodity?.name || grn.commodityName || 'Commodity',
-              chamber: finalChamber, bagType: resultingBagType as Grn['bagType'],
-              rentType: grn.rentType, rentAmount: effectiveObligation,
-              bags: grn.bags, smallBags: finalSmall, bigBags: finalBig,
-            },
-            moveDate: movementDate, movementId, repackHamali, resultingBagType,
-            smallBags: finalSmall, bigBags: finalBig, userId, session,
-          })
-        : null;
-
-      const twoBill = isExplicitRepack
-        ? await applyTransferRepackTwoBillUpdates({
+      const twoBill = await applyTransferRepackTwoBillUpdates({
             facilityId, grn, newCustomer, balTotal: bal.total, confSmall, confBig, isHybrid,
             isRepackedHybrid, resultingBagType, finalSmall, finalBig, transferHamaliRate,
-            newRepackHamaliRate: repackHamali.repackHamaliRate, settlementBilledAmount: incrementalBillAmount,
+            newRepackHamaliRate: isExplicitRepack ? repackHamali.repackHamaliRate : transferHamaliRate, settlementBilledAmount: incrementalBillAmount,
             movementId, hamaliGenerationMode: repackGenerationMode, input, movementDate, userId, session,
-          })
-        : null;
-      const finalObligation = twoBill ? twoBill.updatedRentAmount : effectiveObligation;
-      const effectiveRentBal = twoBill
-        ? await refreshTransferRepackRentBalance({
-            facilityId, grnId: grn.id, rentType: grn.rentType, updatedRentAmount: finalObligation,
-            totalBags: finalSmall + finalBig, totalPaid: initialRentBal.totalPaid,
-            zeroHamali: twoBill.zeroHamali, currentHamaliShare: transferHamaliShare, session,
-          })
-        : initialRentBal;
+      });
+      const effectiveRentBal = initialRentBal;
 
       await alignTransferLedger({
         facilityId, grn, movementId, movementDate, userId, bal,
@@ -159,14 +143,16 @@ export async function transferOwnership(
 
       const updateFields = buildTransferGrnUpdateFields({
         newCustomer, finalChamber, resultingBagType, finalBags: finalSmall + finalBig, finalSmall, finalBig,
-        updatedRemarks, referenceWeight: input.referenceWeight, effectiveObligation: finalObligation, isHybrid, input,
+        updatedRemarks, referenceWeight: input.referenceWeight, effectiveObligation, isHybrid, input,
         existingGrnBags: grn.bags, isExplicitRepack, movementId, repackedCommodityHamaliRate: repackHamali.repackHamaliRate, lockInwardHamaliRate,
-        lockInwardHamaliAmount: isExplicitRepack || twoBill?.zeroHamali ? 0 : lockInwardHamaliAmount,
+        lockInwardHamaliAmount: isExplicitRepack && !grn.rentAmount ? 0 : lockInwardHamaliAmount,
+        preserveHybridAgreement: Boolean(stored.seasonalRate || stored.monthlyRate),
         fallbackRates: twoBill?.fallbackRates, existingSmallBagPrice: grn.smallBagPrice, existingBigBagPrice: grn.bigBagPrice,
       });
 
+      if (!isExplicitRepack && grn.hamaliAmount == null) updateFields.activeHamaliRate = transferHamaliRate;
       const updatedGrn = await GrnModel.findOneAndUpdate(
-        { id: grn.id }, { $set: updateFields }, { session, new: true },
+        { id: grn.id }, { $set: { ...updateFields, ...(initial && { hybridRenewals: grn.hybridRenewals }), activeNetRent: twoBill.updatedRentAmount, completedRentThrough: movementDate } }, { session, new: true },
       ).lean().exec();
 
       const movementDoc = await createTransferMovement({
@@ -178,7 +164,7 @@ export async function transferOwnership(
 
       return {
         resultGrnDoc: updatedGrn as unknown, resultMovementDoc: movementDoc as unknown,
-        resultPayment: paymentRecord, repackChallanNumber: repackBill?.challanNumber ?? null,
+        resultPayment: paymentRecord, repackChallanNumber: null,
         previousStock: prevStock, idempotentHit: false,
       };
     },

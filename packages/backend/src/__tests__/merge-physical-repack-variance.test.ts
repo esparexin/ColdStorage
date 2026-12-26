@@ -113,7 +113,7 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     // Repack Hamali must be charged on the 350 physically repacked bags @ ₹5 = ₹1,750
     expect(res.movement.hamaliBags).toBe(350);
     expect(res.movement.hamaliRate).toBe(5);
-    expect(res.movement.hamaliCharge).toBe(1750);
+    expect(res.movement.hamaliCharge).toBe(0);
     expect(res.movement.repackVariance).toBe(0);
     expect(res.movement.repackSourceBags).toBe(400);
 
@@ -124,8 +124,8 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     const breakdown = parseMergedConsignmentBreakdown(res.targetGrn.remarks, 350, 'Farmer Variance');
     expect(breakdown).not.toBeNull();
     expect(breakdown?.totalMergedAddedBags).toBe(350);
-    expect(breakdown?.repackHamali?.amount).toBe(1750);
-    expect(breakdown?.repackHamali?.repackBags).toBe(350);
+    expect(breakdown?.repackHamali ?? null).toBeNull();
+    expect(res.targetGrn.activeNetRent).toBe(6000);
   });
 
   it('allows repacking 400 source bags into 450 bags (+50 bags smaller packaging)', async () => {
@@ -149,7 +149,8 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     expect(res.movement.totalBagsMoved).toBe(450);
     expect(res.movement.repackVariance).toBe(0);
     expect(res.movement.repackSourceBags).toBe(400);
-    expect(res.movement.hamaliCharge).toBe(450 * 5); // 2250
+    expect(res.movement.hamaliCharge).toBe(0);
+    expect(res.targetGrn.activeNetRent).toBe(7750);
     expect(res.targetGrn.remarks).not.toContain('Variance from');
   });
 

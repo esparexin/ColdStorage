@@ -95,7 +95,7 @@ describe('Cross-Season Merge — Seasonal Rent Reconciliation (GRN 0032 to 0033)
 
     const closedSource = await GrnModel.findOne({ id: sourceGrnId }).lean().exec();
     expect(closedSource?.status).toBe('CLOSED');
-    expect(closedSource?.remarks).toContain('Rent Obligation ₹520, Paid ₹0, Pending ₹540');
+    expect(closedSource?.remarks).toContain('Rent Obligation ₹520, Paid ₹0, Pending ₹520');
 
     // Repeated merge attempts on closed source GRN are rejected
     const retryRes = await request(app)

@@ -1,11 +1,13 @@
+import type { ClientSession } from 'mongoose';
 import {
-  HYBRID_RATE_REQUIRED_MESSAGE,
+  hybridSubscriptions, resolveHybridAgreement, HYBRID_RATE_REQUIRED_MESSAGE, computeRepackedProspectiveRent, type ComputeRepackedProspectiveRentInput,
+  resolveControllerRentType, resolveRunningStorageRates,
   isHybridBagCategory,
-  resolveEffectiveGrnRentType,
+  resolveActiveGrnRateType,
   resolveInclusiveNetStorageRent,
   type RentType,
 } from '@cold-storage/contracts';
-import { commodityRateService } from '../commodities/commodity-rate.service.js';
+import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import {
   computeExpectedDeliveryRent,
   type ComputeDeliveryRentParams,
@@ -21,11 +23,7 @@ export interface ResolvedHybridRatesResult {
   flatRate: number | null;
 }
 
-/**
- * Resolves Hybrid seasonal/monthly rates cleanly in precedence order:
- * explicit override -> already-Hybrid GRN historical rate -> active centralized CommodityRate.
- * Rejects missing applicable rates so unconfigured Hybrid lots never fall back silently to zero.
- */
+// Resolve the applicable manual rate before any movement can be persisted.
 export async function resolveCentralizedHybridRates(params: {
   commodityId: string;
   grn: {
@@ -41,40 +39,13 @@ export async function resolveCentralizedHybridRates(params: {
   explicitSeasonalBagPrice?: number | null;
   explicitMonthlyBagPrice?: number | null;
 }): Promise<ResolvedHybridRatesResult> {
-  const { commodityId, grn, asOfDate, explicitBagPrice, explicitSeasonalBagPrice, explicitMonthlyBagPrice } = params;
-  const wasHybrid = isHybridBagCategory(grn.bagType);
-  const storedFlat = wasHybrid && typeof grn.bagPrice === 'number' && grn.bagPrice > 0 ? grn.bagPrice : null;
-  const storedSeasonal = wasHybrid && typeof grn.smallBagPrice === 'number' && grn.smallBagPrice > 0 ? grn.smallBagPrice : null;
-  const storedMonthly = wasHybrid && typeof grn.bigBagPrice === 'number' && grn.bigBagPrice > 0 ? grn.bigBagPrice : null;
-
-  const effectiveRentType = resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate });
-  let seasonalRate = (explicitSeasonalBagPrice && explicitSeasonalBagPrice > 0 ? explicitSeasonalBagPrice : null)
-    ?? (explicitBagPrice && explicitBagPrice > 0 ? explicitBagPrice : null)
-    ?? storedSeasonal
-    ?? (effectiveRentType !== 'Monthly' ? storedFlat : null);
-  let monthlyRate = (explicitMonthlyBagPrice && explicitMonthlyBagPrice > 0 ? explicitMonthlyBagPrice : null)
-    ?? (explicitBagPrice && explicitBagPrice > 0 ? explicitBagPrice : null)
-    ?? storedMonthly
-    ?? (effectiveRentType === 'Monthly' ? storedFlat : null);
-
-  if (seasonalRate == null) {
-    const sPair = await commodityRateService.resolvePeriodPair(commodityId, 'SEASON', null, asOfDate);
-    if (sPair && sPair.smallRate > 0) seasonalRate = sPair.smallRate;
-  }
-  if (monthlyRate == null) {
-    const mPair = await commodityRateService.resolvePeriodPair(commodityId, 'JANUARY', null, asOfDate);
-    if (mPair && mPair.smallRate > 0) monthlyRate = mPair.smallRate;
-  }
-
-  const applicableRate = effectiveRentType === 'Monthly'
-    ? (monthlyRate ?? explicitBagPrice ?? storedFlat ?? null)
-    : (seasonalRate ?? explicitBagPrice ?? storedFlat ?? null);
-  if (typeof applicableRate !== 'number' || applicableRate <= 0) {
-    throw new Error(HYBRID_RATE_REQUIRED_MESSAGE);
-  }
-  const flatRate =
-    (explicitBagPrice && explicitBagPrice > 0 ? explicitBagPrice : null) ??
-    (effectiveRentType === 'Monthly' ? (monthlyRate ?? seasonalRate) : (seasonalRate ?? monthlyRate));
+  const { grn, asOfDate } = params;
+  const { seasonalRate, monthlyRate } = resolveHybridAgreement(grn, {
+    bagPrice: params.explicitBagPrice, seasonalBagPrice: params.explicitSeasonalBagPrice, monthlyBagPrice: params.explicitMonthlyBagPrice,
+  });
+  const type = resolveActiveGrnRateType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate });
+  const flatRate = resolveHybridAgreement(grn).flatRate ?? (type === 'Monthly' ? monthlyRate : seasonalRate);
+  if (!flatRate || flatRate <= 0) throw new Error(HYBRID_RATE_REQUIRED_MESSAGE);
   return { seasonalRate, monthlyRate, flatRate };
 }
 
@@ -93,4 +64,36 @@ export async function computeMovementHistoricalNetRent(
     hamaliShare,
     expectedRentCharge > 0 && hamaliIncludedInExpectedRent,
   );
+}
+
+/** Price the single active subscription without changing intake rates or creating a receivable. */
+export async function resolveActiveStorageRent(
+  grn: { commodityId: string; bagType?: string; date: Date; hamaliRate?: number | null }, asOfDate: Date, input: ComputeRepackedProspectiveRentInput, session?: ClientSession,
+): Promise<number> {
+  if (input.newTotalBags <= 0) return 0;
+  const rentType = resolveActiveGrnRateType({ rentType: input.rentType, inwardDate: grn.date, asOfDate });
+  const active = { ...input, rentType, storageOnly: true };
+  const doc = await CommodityRateModel.findOne({
+    commodityId: grn.commodityId, rentType: resolveControllerRentType(rentType), isActive: true,
+  }, null, { session }).lean().exec();
+  if (isHybridBagCategory(input.resultingBagType)) {
+    const agreement = resolveHybridAgreement({ ...input, date: grn.date, bagType: grn.bagType }, {
+      seasonalBagPrice: input.repackSeasonalBagPrice, monthlyBagPrice: input.repackMonthlyBagPrice,
+      bagPrice: input.repackSeasonalBagPrice == null && input.repackMonthlyBagPrice == null ? input.repackBagPrice : null,
+    });
+    const plan = hybridSubscriptions({ ...grn, rentType: input.rentType, hamaliRate: grn.hamaliRate ?? input.hamaliRate }, asOfDate, agreement);
+    const net = plan.active?.net;
+    if (!net) throw new Error(plan.error ?? HYBRID_RATE_REQUIRED_MESSAGE);
+    return computeRepackedProspectiveRent({ ...active, repackBagPrice: net, repackMonthlyBagPrice: null, repackSeasonalBagPrice: null, hamaliRate: 0 });
+  }
+  const rates = resolveRunningStorageRates({
+    ...input, date: grn.date, hamaliRate: grn.hamaliRate ?? input.hamaliRate, activeHamaliRate: input.hamaliRate,
+  }, asOfDate, doc);
+  if (rates) return computeRepackedProspectiveRent({ ...active, bagPrice: null,
+    smallBagPrice: rates.small, bigBagPrice: rates.big, hamaliRate: 0 });
+  if ((grn.bagType === 'S' && !input.newBigBags && input.smallBagPrice != null)
+    || (grn.bagType === 'B' && !input.newSmallBags && input.bigBagPrice != null)) {
+    return computeRepackedProspectiveRent(active);
+  }
+  throw new Error('Missing historical storage rates for ' + rentType);
 }

@@ -1,17 +1,12 @@
 import { z } from 'zod';
 import { operationalBagTypeSchema } from './bags.js';
-import { paymentModeSchema, rentPaymentSchema } from './rent.js';
 import { grnSchema } from './grn.js';
 import { internalMovementRecordSchema } from './internal-movement.js';
 import { chamberTextSchema } from './common.js';
-import { transferPaymentDecisionSchema } from './internal-movement.js';
 import { bagPriceSchema } from './pricing.js';
 
-/**
- * Step 1: Confirmation and Rent/Bill Generation Input for Sorting.
- * Confirms existing lot identity, recalculates rent, and generates bill before repacking.
- */
-export const sortGrnInputSchema = z
+/** Bag details submitted with the final Sorting & Repacking request. */
+export const repackConfirmationSchema = z
   .object({
     grnId: z.string().trim().min(1, 'GRN ID is required'),
     confirmedBagType: operationalBagTypeSchema,
@@ -26,10 +21,7 @@ export const sortGrnInputSchema = z
     monthlyBagPrice: bagPriceSchema.nullish(),
     /** Optional confirmed total bags weight (kg). */
     totalBagsWeight: z.number().positive('Total bags weight must be positive').nullish(),
-    paymentDecision: transferPaymentDecisionSchema.default('SETTLE_NOW'),
-    paymentMode: paymentModeSchema.default('Cash'),
     paymentNotes: z.string().trim().max(250).nullish(),
-    idempotencyKey: z.string().trim().min(1).max(100).nullish(),
   })
   .refine(
     (data) => {
@@ -48,24 +40,11 @@ export const sortGrnInputSchema = z
       path: ['confirmedBags'],
     },
   );
-export type SortGrnInput = z.infer<typeof sortGrnInputSchema>;
+export type RepackConfirmation = z.infer<typeof repackConfirmationSchema>;
 
-export const sortGrnResultSchema = z.object({
-  grn: grnSchema,
-  payment: rentPaymentSchema.optional(),
-  deliveryId: z.string().optional(),
-  challanNumber: z.string().optional(),
-  receiptNumber: z.string().optional(),
-  billedAmount: z.number(),
-  isSortingComplete: z.boolean(),
-});
-export type SortGrnResult = z.infer<typeof sortGrnResultSchema>;
-
-/**
- * Step 2: Physical Bag-Conversion Input for Repacking/Rebagging.
- * Unlocked only after successful sorting and rent bill generation.
- */
 export const repackGrnInputSchema = z.object({
+  // Only previously sorted GRNs can finish without a new confirmation.
+  confirmation: repackConfirmationSchema.optional(),
   grnId: z.string().trim().min(1, 'GRN ID is required'),
   isCustomerAgreed: z.boolean().default(true),
   resultingBagType: operationalBagTypeSchema,

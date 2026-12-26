@@ -3,7 +3,7 @@
  * payments, settled status, and carried repack hamali for merge sources.
  */
 
-import { calculateHamaliAmount, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
+import { type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 
 export interface DerivedMergeRentAssessment {
   historicalObligation: number;
@@ -23,8 +23,7 @@ export function deriveMergeRentAssessment(params: {
   commodityHamaliRate: number;
   calculatedRent?: number;
 }): DerivedMergeRentAssessment {
-  const { source, summary, repackMode, commodityHamaliRate, calculatedRent } = params;
-  const sourceBags = source.closingBags ?? source.bags;
+  const { source, summary, calculatedRent } = params;
 
   const baseObligation = summary
     ? (summary.totalDue > 0 ? summary.totalDue : summary.totalPaid > 0 ? summary.totalPaid : (summary.rentAmount ?? source.rentAmount ?? 0))
@@ -57,9 +56,7 @@ export function deriveMergeRentAssessment(params: {
   const isSettled = outstandingBalance === 0 && (historicalObligation === 0 || amountPaid >= historicalObligation);
   const carriedRent = outstandingBalance;
 
-  const repackHamali = repackMode
-    ? calculateHamaliAmount(sourceBags, commodityHamaliRate)
-    : 0;
+  const repackHamali = 0;
   const totalCarried = carriedRent + repackHamali;
   const inwardDateStr = source.date ? new Date(source.date).toLocaleDateString('en-IN') : '—';
 

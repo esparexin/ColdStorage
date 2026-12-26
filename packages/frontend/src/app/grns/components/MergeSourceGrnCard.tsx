@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Package } from 'lucide-react';
 import {
-  formatInwardAgreedHamaliNotice, resolveEffectiveGrnRentType, resolveMovementBillingClassification,
+  resolveActiveGrnRateType, resolveEffectiveGrnRentType, resolveMovementBillingClassification,
   type Commodity, type Grn, type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { Badge, Button } from '@/components/ui';
@@ -40,10 +40,11 @@ export function MergeSourceGrnCard({
     [source.rentType, source.date, movementDate],
   );
   const { seasonalRates, monthlyRates } = useMemo(
-    () => resolveTransferRates(source, commodity),
-    [source, commodity],
+    () => resolveTransferRates(source, commodity, movementDate),
+    [source, commodity, movementDate],
   );
-  const effectiveRates = effectiveSourceRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const activeType = resolveActiveGrnRateType({ rentType: effectiveSourceRentType, asOfDate: movementDate });
+  const effectiveRates = activeType === 'Monthly' ? monthlyRates : seasonalRates;
 
   const rentCalc = useMemo(
     () => calculateMergeSourceRentSummary({
@@ -92,11 +93,7 @@ export function MergeSourceGrnCard({
             </div>
             <div>
               <span className={lotStyles.metaMutedLabel}>Active Subscription</span>
-              <span className={lotStyles.metaValueMedium}>{effectiveSourceRentType}</span>
-            </div>
-            <div>
-              <span className={lotStyles.metaMutedLabel}>Hamali Rate</span>
-              <span className={lotStyles.metaValueMedium}>{rentCalc.hamaliRate > 0 ? `₹${rentCalc.hamaliRate}/bag` : '—'}{(() => { const n = formatInwardAgreedHamaliNotice(rentCalc.hamaliRate, commodityHamaliRate); return n ? ` — ${n}` : ''; })()}</span>
+              <span className={lotStyles.metaValueMedium}>{activeType}</span>
             </div>
           </div>
 

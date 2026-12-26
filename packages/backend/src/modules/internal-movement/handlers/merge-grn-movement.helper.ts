@@ -1,6 +1,7 @@
+import { resolveActiveStorageRent } from '../movement-historical-rent.helper.js';
 import mongoose from 'mongoose';
 import {
-  computeRepackedProspectiveRent, isHybridBagCategory,
+  isHybridBagCategory,
   type BagType, type MergeGrnInput, type RentType,
 } from '@cold-storage/contracts';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
@@ -9,12 +10,14 @@ import type { RentBalance } from '../../common/rent-balance.js';
 export { createMergePutawayTransaction, type CreateMergePutawayTransactionParams } from '../merge-persistence.helper.js';
 
 export interface ResolveMergeTargetRentAmountParams {
-  isRepackSelected?: boolean;
+  session?: mongoose.ClientSession; isRepackSelected?: boolean;
   actualMovedBags: number;
   resultingBagType: BagType;
   newSmall: number;
   newBig: number;
+  moveDate: Date;
   targetGrn: {
+    commodityId: string; date: Date;
     rentType: RentType;
     rentAmount: number;
     bagPrice?: number | null;
@@ -32,25 +35,22 @@ export interface ResolveMergeTargetRentAmountParams {
   priorActiveDeliveredRent?: number | null;
 }
 
-export function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): number {
+export async function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): Promise<number> {
   const {
-    isRepackSelected, actualMovedBags, resultingBagType, newSmall, newBig, targetGrn,
+    actualMovedBags, resultingBagType, newSmall, newBig, targetGrn,
     effectiveTargetRentType, fallbackRates, finalCarriedRent, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
     hamaliRate, hamaliGenerationMode, priorActiveDeliveredRent,
   } = params;
-  if (!isRepackSelected) {
-    return Number((targetGrn.rentAmount + finalCarriedRent).toFixed(2));
-  }
-  const repackedRent = computeRepackedProspectiveRent({
+  const repackedRent = await resolveActiveStorageRent(targetGrn, params.moveDate, {
     rentType: effectiveTargetRentType ?? targetGrn.rentType,
     resultingBagType,
-    newTotalBags: actualMovedBags,
+    newTotalBags: actualMovedBags, storageOnly: true,
     newSmallBags: newSmall,
     newBigBags: newBig,
     previousRentAmount: targetGrn.rentAmount,
     bagPrice: targetGrn.bagPrice,
-    smallBagPrice: targetGrn.smallBagPrice,
-    bigBagPrice: targetGrn.bigBagPrice,
+    smallBagPrice: targetGrn.smallBagPrice ?? fallbackRates?.smallRate,
+    bigBagPrice: targetGrn.bigBagPrice ?? fallbackRates?.bigRate,
     fallbackRates,
     repackBagPrice,
     repackSeasonalBagPrice,
@@ -58,7 +58,7 @@ export function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmoun
     hamaliRate,
     hamaliGenerationMode,
     priorActiveDeliveredRent,
-  });
+  }, params.session);
   return Number((repackedRent + finalCarriedRent).toFixed(2));
 }
 

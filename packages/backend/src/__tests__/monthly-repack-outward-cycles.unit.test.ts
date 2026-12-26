@@ -9,6 +9,9 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
     rentType: 'Monthly' as const,
     commodityId: 'cmd-1',
     bagType: 'Hybrid',
+    hybridRenewals: ['2026-06-01', '2026-07-01'].map(start => ({
+      start, rate: 30, hamaliRate: 10, confirmedAt: new Date(start), confirmedBy: 'admin',
+    })),
     bagPrice: 30,
     bigBagPrice: 30,
     smallBagPrice: 30,

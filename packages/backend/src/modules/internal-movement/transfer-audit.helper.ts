@@ -70,6 +70,7 @@ export function buildTransferGrnUpdateFields(params: {
   lockInwardHamaliRate?: number;
   lockInwardHamaliAmount?: number;
   fallbackRates?: { smallRate: number; bigRate: number } | null;
+  preserveHybridAgreement?: boolean;
   existingSmallBagPrice?: number | null;
   existingBigBagPrice?: number | null;
 }): Record<string, unknown> {
@@ -106,7 +107,7 @@ export function buildTransferGrnUpdateFields(params: {
     if (existingSmallBagPrice == null && fallbackRates.smallRate > 0) updateFields.smallBagPrice = fallbackRates.smallRate;
     if (existingBigBagPrice == null && fallbackRates.bigRate > 0) updateFields.bigBagPrice = fallbackRates.bigRate;
   }
-  if (isHybrid || isResHybrid) {
+  if (!params.preserveHybridAgreement && (isHybrid || isResHybrid)) {
     const seasonal = isExplicitRepack ? (input.repackSeasonalBagPrice ?? input.repackBagPrice) : input.sourceSeasonalBagPrice;
     const monthly = isExplicitRepack ? (input.repackMonthlyBagPrice ?? input.repackBagPrice) : input.sourceMonthlyBagPrice;
     const flat = isExplicitRepack ? (input.repackBagPrice ?? seasonal ?? monthly) : input.sourceBagPrice;

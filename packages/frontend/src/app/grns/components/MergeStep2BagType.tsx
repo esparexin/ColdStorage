@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { Package, ShieldCheck } from 'lucide-react';
-import { formatInwardAgreedHamaliNotice, resolveEffectiveHamaliRate, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
+import { type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeBagTypeFields } from './MergeBagTypeFields';
@@ -55,7 +55,6 @@ export function MergeStep2BagType({
   sourceRentSummaries,
 }: MergeStep2BagTypeProps) {
   const totalConsolidatedBags = targetCurrentRemaining + totalSourceBags;
-  const targetHamaliRate = resolveEffectiveHamaliRate(targetGrn.hamaliRate, commodities?.find((c) => c.id === targetGrn.commodityId) ?? (commodityHamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate: commodityHamaliRate } : null));
   const {
     effectiveTargetRentType,
     targetRates,
@@ -113,10 +112,6 @@ export function MergeStep2BagType({
             <div>
               <span className={lotStyles.metaMutedLabel}>Active Subscription</span>
               <span className={lotStyles.metaValueMedium}>{effectiveTargetRentType}</span>
-            </div>
-            <div>
-              <span className={lotStyles.metaMutedLabel}>Hamali Rate</span>
-              <span className={lotStyles.metaValueMedium}>{targetHamaliRate > 0 ? `₹${targetHamaliRate}/bag` : '—'}{(() => { const n = formatInwardAgreedHamaliNotice(targetHamaliRate, commodityHamaliRate); return n ? ` — ${n}` : ''; })()}</span>
             </div>
           </div>
 

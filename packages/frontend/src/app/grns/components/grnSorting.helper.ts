@@ -3,7 +3,6 @@ import {
   calculateRepackHamaliSummary,
   deriveHybridRateVisibility,
   HYBRID_RATE_REQUIRED_MESSAGE,
-  isHybridBagCategory,
   toOperationalBagType,
   validateRepackingInputs,
   type BagType,
@@ -183,16 +182,8 @@ export function computeRepackCharges(
   };
 }
 
-/** Pre-fills Hybrid rates strictly from historical Hybrid GRN fields or active CommodityRates. */
 export function resolveSortingHybridPrefill(grn: Grn, commodity?: Commodity | null) {
-  const wasHybrid = isHybridBagCategory(grn.bagType);
-  return resolveInitialHybridTransferRates(
-    {
-      bagType: 'Hybrid', rentType: grn.rentType, bagPrice: wasHybrid ? grn.bagPrice : null,
-      smallBagPrice: wasHybrid ? grn.smallBagPrice : null, bigBagPrice: wasHybrid ? grn.bigBagPrice : null,
-    },
-    commodity,
-  );
+  return resolveInitialHybridTransferRates(grn, commodity);
 }
 
 /** Checks that visible period-specific Hybrid rates are positive. */

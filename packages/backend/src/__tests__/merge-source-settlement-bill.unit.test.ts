@@ -124,7 +124,7 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
     expect(payload.rentCharge).toBe(1250);
   });
 
-  it('issues a numbered ₹0 Settled del-mrg- challan when total billable charge is zero', async () => {
+  it('does not number or issue a zero settlement', async () => {
     vi.spyOn(counterService, 'generateDeliveryChallanNumber').mockResolvedValueOnce('CHL-26-27-0101');
     const createSpy = vi.spyOn(DeliveryChallanModel, 'create').mockResolvedValueOnce([{} as never]);
     const result = await createMergeSourceSettlementBill({
@@ -138,14 +138,8 @@ describe('createMergeSourceSettlementBill (Unit)', () => {
       userId: 'usr-admin',
       session: mockSession,
     });
-    expect(result).toEqual({
-      deliveryId: expect.stringMatching(/^del-mrg-/),
-      challanNumber: 'CHL-26-27-0101',
-    });
-    expect(createSpy).toHaveBeenCalledTimes(1);
-    const payload = (createSpy.mock.calls as unknown as [Record<string, unknown>[]][])[0][0][0];
-    expect(payload.rentCharge).toBe(0);
-    expect(payload.gpNumber).toBeNull();
-    expect(payload.status).toBe('ISSUED');
+    expect(result).toBeNull();
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(counterService.generateDeliveryChallanNumber).not.toHaveBeenCalled();
   });
 });

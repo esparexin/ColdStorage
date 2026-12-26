@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   deriveHybridRateVisibility,
   toOperationalBagType,
   type Commodity,
   type Grn,
   type OperationalBagType,
-  type SortGrnInput,
+  type RepackConfirmation,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { deriveAutoInheritedBagComposition } from '../components/bagConfirmation.helper';
@@ -18,7 +18,7 @@ import {
 
 export function useGrnSortingStep1Form(
   grn: Grn,
-  onConfirmAndBill: (input: SortGrnInput) => Promise<void>,
+  onContinue: (input: RepackConfirmation) => Promise<void>,
   commodity?: Commodity | null,
   facilityId?: string,
 ) {
@@ -57,11 +57,6 @@ export function useGrnSortingStep1Form(
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [physicalActivityConfirmed, setPhysicalActivityConfirmed] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const idempotencyKeyRef = useRef(
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? `srt-${crypto.randomUUID()}`
-      : `srt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  );
 
   const handleBagChange = (isSmall: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.trim();
@@ -101,7 +96,7 @@ export function useGrnSortingStep1Form(
     );
     if (error) return setValidationError(error);
 
-    await onConfirmAndBill({
+    await onContinue({
       grnId: grn.id,
       confirmedBagType,
       confirmedBags: parsedBags,
@@ -111,10 +106,7 @@ export function useGrnSortingStep1Form(
       monthlyBagPrice: isHybrid && parsedMonthlyPrice != null && parsedMonthlyPrice > 0 ? parsedMonthlyPrice : undefined,
       bagPrice: isHybrid ? (parsedSeasonalPrice ?? parsedMonthlyPrice) : undefined,
       totalBagsWeight: parsedWeight,
-      paymentDecision: 'AGREED_PENDING',
-      paymentMode: 'Cash',
       paymentNotes: paymentNotes.trim() || undefined,
-      idempotencyKey: idempotencyKeyRef.current,
     });
   };
 

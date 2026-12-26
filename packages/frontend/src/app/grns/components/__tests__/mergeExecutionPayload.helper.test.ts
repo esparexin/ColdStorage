@@ -53,7 +53,7 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
     });
     expect(res.commodityHamaliRate).toBe(15);
     expect(res.actualRepackedBags).toBe(50);
-    expect(res.repackHamaliCharge).toBe(750);
+    expect(res.repackHamaliCharge).toBe(0);
     expect(res.resultingBagType).toBe('S/B');
   });
 

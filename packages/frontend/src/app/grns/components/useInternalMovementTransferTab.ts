@@ -58,7 +58,7 @@ export function useInternalMovementTransferTab({
     if (!isHybridBagCategory(nextCategory)) {
       setSourceBagPrice(''); setSourceSeasonalBagPrice(''); setSourceMonthlyBagPrice('');
     } else if (!sourceSeasonalBagPrice && !sourceMonthlyBagPrice && !sourceBagPrice) {
-      const defaults = resolveInitialHybridTransferRates({ ...currentGrn, bagType: 'Hybrid' }, commodity);
+      const defaults = resolveInitialHybridTransferRates(currentGrn, commodity);
       setSourceBagPrice(defaults.bagPrice); setSourceSeasonalBagPrice(defaults.seasonalBagPrice); setSourceMonthlyBagPrice(defaults.monthlyBagPrice);
     }
   };

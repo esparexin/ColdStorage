@@ -58,7 +58,7 @@ describe('Consignment Merge: Source GRN Commodity Rate Resolution', () => {
     };
   }
 
-  it('resolves active Seasonal rates from commodity when source GRN has no agreed rates', () => {
+  it('resolves completed Seasonal rates from commodity when source GRN has no agreed rates', () => {
     const source = makeSourceGrn({
       smallBagPrice: undefined,
       bigBagPrice: undefined,
@@ -68,7 +68,7 @@ describe('Consignment Merge: Source GRN Commodity Rate Resolution', () => {
     // 15 Small @ ₹25 + 5 Big @ ₹35 = 375 + 175 = 550
     const calc = calculateMergeSourceRentSummary({
       source,
-      movementDate: '2024-08-15',
+      movementDate: '2025-01-15',
       commodity: commodityWithRates,
     });
 
@@ -85,7 +85,7 @@ describe('Consignment Merge: Source GRN Commodity Rate Resolution', () => {
     // 15 Small @ ₹20 + 5 Big @ ₹30 = 300 + 150 = 450
     const calc = calculateMergeSourceRentSummary({
       source,
-      movementDate: '2024-08-15',
+      movementDate: '2025-01-15',
       commodity: commodityWithRates,
     });
 
@@ -105,7 +105,7 @@ describe('Consignment Merge: Source GRN Commodity Rate Resolution', () => {
     // Total = 640
     const calc = calculateMergeSourceRentSummary({
       source,
-      movementDate: '2025-01-15',
+      movementDate: '2025-02-15',
       commodity: commodityWithRates,
     });
 
@@ -138,7 +138,7 @@ describe('Consignment Merge: Source GRN Commodity Rate Resolution', () => {
         acc +
         calculateMergeSourceRentSummary({
           source,
-          movementDate: '2024-08-15',
+          movementDate: '2025-01-15',
           commodity: commodityWithRates,
         }).totalAmountToPay,
       0,

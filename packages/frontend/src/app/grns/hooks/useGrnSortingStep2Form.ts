@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   resolveCommodityHamaliRate,
-  resolveEffectiveGrnRentType,
+  resolveActiveGrnRateType,
   resolveRepackedBagCount,
   toOperationalBagType,
   type Commodity,
@@ -39,7 +39,7 @@ export function useGrnSortingStep2Form(
   );
   const [remarks, setRemarks] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [isCustomerAgreed, setIsCustomerAgreed] = useState<boolean>(true);
+  const [isCustomerAgreed, setIsCustomerAgreed] = useState<boolean>(false);
   const [physicalRepackConfirmed, setPhysicalRepackConfirmed] = useState<boolean>(false);
   const idempotencyKeyRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -80,7 +80,7 @@ export function useGrnSortingStep2Form(
     const qtyVal = isHybrid ? (typeof repackQuantity === 'number' ? repackQuantity : null) : null;
     const seasonalNum = typeof repackSeasonalBagPrice === 'number' && repackSeasonalBagPrice > 0 ? repackSeasonalBagPrice : undefined;
     const monthlyNum = typeof repackMonthlyBagPrice === 'number' && repackMonthlyBagPrice > 0 ? repackMonthlyBagPrice : undefined;
-    const effectiveRentType = resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date });
+    const effectiveRentType = resolveActiveGrnRateType({ rentType: grn.rentType, inwardDate: grn.date });
     const flatRateNum = effectiveRentType === 'Monthly' ? (monthlyNum ?? seasonalNum) : (seasonalNum ?? monthlyNum);
 
     const error = validateRepackOperation({
@@ -97,7 +97,7 @@ export function useGrnSortingStep2Form(
     await onExecuteRepack({
       grnId: grn.id,
       isCustomerAgreed,
-      hamaliGenerationMode: isCustomerAgreed ? 'GENERATE' : 'DEFER',
+      hamaliGenerationMode: 'DEFER',
       resultingBagType: repackBagType,
       destinationChamber: destinationChamber.trim(),
       partyMark: partyMark.trim() || undefined,

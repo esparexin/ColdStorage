@@ -20,10 +20,8 @@ export function GrnSortingStep2Success({
   onDone,
 }: GrnSortingStep2SuccessProps) {
   const [printing, setPrinting] = useState(false);
-  const { oldBagsBill } = useGrnRepackBills(facilityId, repackResult.grn.id);
+  const { oldBagsBill } = useGrnRepackBills(facilityId, repackResult.grn.id, repackResult.movement.id);
   const invoiceNumber = repackResult.sortingInvoiceNumber;
-  const serviceCharge = repackResult.totalServiceCharge ?? repackResult.hamaliCharge ?? 0;
-
   const handlePrint = async () => {
     setPrinting(true);
     try {
@@ -51,7 +49,7 @@ export function GrnSortingStep2Success({
         </div>
       )}
 
-      {oldBagsBill && (
+      {oldBagsBill && oldBagsBill.movementId === repackResult.movement.id && (
         <div className={styles.billDetailRow}>
           <span>Old-Bags Bill{oldBagsBill.challanNumber ? ` (#${oldBagsBill.challanNumber})` : ''}:</span>
           <strong style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
@@ -60,23 +58,9 @@ export function GrnSortingStep2Success({
         </div>
       )}
 
-      {(repackResult.repackChallanNumber || serviceCharge > 0) && (
-        <div className={styles.billDetailRow}>
-          <span>Repacking Bill{repackResult.repackChallanNumber ? ` (#${repackResult.repackChallanNumber})` : ''}:</span>
-          <strong style={{ color: serviceCharge > 0 ? 'var(--color-warning-text)' : 'var(--color-text-primary)' }}>
-            ₹{serviceCharge.toFixed(2)}{repackResult.repackChallanNumber ? ' (Unpaid)' : ''}
-          </strong>
-        </div>
-      )}
-
       <div className={styles.billDetailRow}>
         <span>Resulting Stock:</span>
         <strong>{repackResult.grn.bags} bags ({repackResult.grn.bagType})</strong>
-      </div>
-
-      <div className={styles.billDetailRow}>
-        <span>Updated Rent Obligation:</span>
-        <strong>₹{(repackResult.grn.rentAmount ?? 0).toLocaleString('en-IN')}</strong>
       </div>
 
       <div style={{ marginTop: 'var(--space-3)', display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>

@@ -5,15 +5,13 @@ import {
   formatConfirmedBagComposition,
   type Commodity,
   type Grn,
-  type SortGrnInput,
-  type SortGrnResult,
+  type RepackConfirmation,
 } from '@cold-storage/contracts';
 import { Badge, Button, Input } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { useGrnSortingStep1Form } from '../hooks/useGrnSortingStep1Form';
 import { GrnSortingStep1BagFields } from './GrnSortingStep1BagFields';
 import { GrnSortingStep1Breakdown } from './GrnSortingStep1Breakdown';
-import { GrnSortingStep1Success } from './GrnSortingStep1Success';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingStep1ConfirmProps {
@@ -21,17 +19,13 @@ interface GrnSortingStep1ConfirmProps {
   grn: Grn;
   commodity?: Commodity | null;
   submitting: boolean;
-  onConfirmAndBill: (input: SortGrnInput) => Promise<void>;
-  sortingResult: SortGrnResult | null;
-  onFinishSorting: () => void;
-  onProceedToRepack: () => void;
+  onContinue: (input: RepackConfirmation) => Promise<void>;
 }
 
 export function GrnSortingStep1Confirm({
-  facilityId, grn, commodity, submitting, onConfirmAndBill,
-  sortingResult, onFinishSorting, onProceedToRepack,
+  facilityId, grn, commodity, submitting, onContinue,
 }: GrnSortingStep1ConfirmProps) {
-  const form = useGrnSortingStep1Form(grn, onConfirmAndBill, commodity, facilityId);
+  const form = useGrnSortingStep1Form(grn, onContinue, commodity, facilityId);
 
   return (
     <div className={styles.modalContainer}>
@@ -39,12 +33,6 @@ export function GrnSortingStep1Confirm({
         <Banner message={form.validationError || form.liveMismatchNotice!} id="sorting-validation-banner" />
       )}
 
-      {sortingResult?.isSortingComplete ? (
-        <GrnSortingStep1Success
-          facilityId={facilityId} sortingResult={sortingResult}
-          onFinishSorting={onFinishSorting} onProceedToRepack={onProceedToRepack}
-        />
-      ) : (
         <form onSubmit={form.handleSubmit} className={styles.formCard}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
             <div className={styles.formCardTitle}>Step 1: Confirm Existing Lot &amp; Rent Assessment</div>
@@ -57,11 +45,6 @@ export function GrnSortingStep1Confirm({
               </Badge>
             )}
           </div>
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-            {form.isAlreadyVerified
-              ? 'Bag details are confirmed from previous activity history. Review completed rent obligations and confirm sorting.'
-              : 'Verify the existing lot composition below before completing sorting or proceeding to repacking.'}
-          </p>
 
           <GrnSortingStep1BagFields
             availableBags={form.availableBags} isAlreadyVerified={form.isAlreadyVerified} isHybrid={form.isHybrid}
@@ -73,9 +56,6 @@ export function GrnSortingStep1Confirm({
             totalWeight={form.totalWeight} onTotalWeightChange={form.setTotalWeight}
           />
 
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-            Completed period rent (if any) bills directly on this GRN (collect later under Rent → Collect); active subscription stays preserved until Outward.
-          </p>
 
           <div className={styles.fieldGroup}>
             <Input
@@ -105,11 +85,10 @@ export function GrnSortingStep1Confirm({
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'var(--space-1)' }}>
             <Button id="confirm-sort-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting || !form.isFormValid || !form.physicalActivityConfirmed}>
-              Confirm Details &amp; Generate Bill
+              Continue to Repacking
             </Button>
           </div>
         </form>
-      )}
     </div>
   );
 }

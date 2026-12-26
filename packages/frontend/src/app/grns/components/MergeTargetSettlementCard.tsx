@@ -1,10 +1,8 @@
 'use client';
 
 import React from 'react';
-import { resolveEffectiveGrnRentType, resolveMovementBillingClassification, type Grn } from '@cold-storage/contracts';
+import { resolveActiveGrnRateType, resolveMovementBillingClassification, type Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
-import { deriveLivePeriodLabel } from '@/app/deliveries/components/outwardRentBreakdown.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import type { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
@@ -22,13 +20,11 @@ export interface MergeTargetSettlementCardProps {
 }
 
 export function MergeTargetSettlementCard({
-  targetGrn, targetCalc, targetConfirmation, targetSeasonalRates,
-  targetMonthlyRates, commodityHamaliRate, movementDate, targetSummary,
+  targetGrn, targetCalc, movementDate,
 }: MergeTargetSettlementCardProps) {
-  const effectiveRentType = resolveEffectiveGrnRentType({
+  const effectiveRentType = resolveActiveGrnRateType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
-  const targetPaid = targetSummary?.totalPaid ?? 0;
   const hasTargetDues = targetCalc.totalAmountToPay > 0;
   const billing = resolveMovementBillingClassification({
     isCompositionVerified: targetGrn.isCompositionVerified,
@@ -36,7 +32,7 @@ export function MergeTargetSettlementCard({
     hamaliSnapshotAmount: targetGrn.hamaliAmount,
     computedHamaliAmount: targetCalc.hamaliAmount,
     totalBillAmount: targetCalc.totalAmountToPay,
-    totalPaid: targetPaid,
+    totalPaid: 0,
     isLivePreserved: !hasTargetDues,
     isTargetRole: true,
   });
@@ -53,48 +49,7 @@ export function MergeTargetSettlementCard({
       />
 
       {hasTargetDues ? (
-        <OutwardRentBreakdown
-          hideHeader
-          rentType={targetGrn.rentType}
-          inwardDate={targetGrn.date}
-          deliveryDate={movementDate}
-          smallBags={targetCalc.smallBags}
-          bigBags={targetCalc.bigBags}
-          bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
-          bagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                ? targetConfirmation.bagPrice
-                : targetGrn.bagPrice
-              : undefined
-          }
-          seasonalBagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.seasonalBagPrice === 'number' && targetConfirmation.seasonalBagPrice > 0
-                ? targetConfirmation.seasonalBagPrice
-                : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                  ? targetConfirmation.bagPrice
-                  : targetGrn.bagPrice ?? targetGrn.smallBagPrice ?? (targetSeasonalRates.small > 0 ? targetSeasonalRates.small : undefined)
-              : undefined
-          }
-          monthlyBagPrice={
-            targetCalc.isHybrid
-              ? typeof targetConfirmation?.monthlyBagPrice === 'number' && targetConfirmation.monthlyBagPrice > 0
-                ? targetConfirmation.monthlyBagPrice
-                : typeof targetConfirmation?.bagPrice === 'number' && targetConfirmation.bagPrice > 0
-                  ? targetConfirmation.bagPrice
-                  : targetGrn.bagPrice ?? (targetMonthlyRates.small > 0 ? targetMonthlyRates.small : undefined)
-              : undefined
-          }
-          seasonalRates={targetSeasonalRates}
-          monthlyRates={targetMonthlyRates}
-          totalRent={targetCalc.totalRent}
-          hamaliRate={targetCalc.hamaliRate}
-          currentCommodityHamaliRate={commodityHamaliRate}
-          excludePeriodKeys={targetCalc.excludePeriodKeys}
-          grnNumber={targetGrn.grnNumber}
-          livePeriodLabel={deriveLivePeriodLabel(movementDate, targetCalc.excludePeriodKeys)}
-        />
+        <strong>Completed Rent ₹{targetCalc.totalRent.toLocaleString('en-IN')}</strong>
       ) : (
         <div className={lotStyles.footerNoteBox}>
           <div className={lotStyles.footerNoteRow}>

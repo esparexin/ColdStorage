@@ -1,8 +1,7 @@
 import type mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
-  calculateRepackHamaliSummary,
-  resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
   type RentPayment,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
@@ -18,13 +17,9 @@ export interface RepackHamaliResolution {
   repackHamaliCharge: number;
 }
 
-/**
- * Resolves one-time repacking hamali handling charge for explicit repacking during a merge.
- * Respects Immediate ('GENERATE') vs Deferred ('DEFER') selection while preserving `repackHamaliRate`.
- */
 export async function resolveMergeRepackHamali(params: {
   commodityId: string;
-  targetHamaliRate?: number | null;
+  movementDate?: Date; targetHamaliRate?: number | null;
   isRepackSelected?: boolean;
   hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
   repackedSmallBags?: number | null;
@@ -34,7 +29,7 @@ export async function resolveMergeRepackHamali(params: {
   session: mongoose.ClientSession;
 }): Promise<RepackHamaliResolution> {
   const {
-    commodityId, targetHamaliRate, isRepackSelected, hamaliGenerationMode, repackedSmallBags,
+    commodityId, targetHamaliRate, isRepackSelected, repackedSmallBags,
     repackedBigBags, repackedBagCount, totalMovedBags, session,
   } = params;
   if (!isRepackSelected || totalMovedBags <= 0) {
@@ -50,26 +45,14 @@ export async function resolveMergeRepackHamali(params: {
         : totalMovedBags;
 
   if (actualRepackedBags <= 0) {
-    return { isRepackingSelected: Boolean(isRepackSelected), hamaliGenerationMode: hamaliGenerationMode ?? 'GENERATE', repackHamaliBags: 0, repackHamaliRate: 0, repackHamaliCharge: 0 };
+    return { isRepackingSelected: Boolean(isRepackSelected), hamaliGenerationMode: 'DEFER', repackHamaliBags: 0, repackHamaliRate: 0, repackHamaliCharge: 0 };
   }
 
   const commodity = await CommodityModel.findOne({ id: commodityId }, null, { session }).lean().exec();
-  const rate = resolveCommodityHamaliRate(commodity, targetHamaliRate);
-  const effectiveMode = hamaliGenerationMode ?? 'GENERATE';
-  const summary = calculateRepackHamaliSummary({
-    isRepackSelected: true,
-    bagType: 'S/B',
-    smallBags: actualRepackedBags,
-    bigBags: 0,
-    hamaliRate: rate,
-  });
-
+  const rate = resolveEffectiveHamaliRate(targetHamaliRate, commodity);
   return {
-    isRepackingSelected: summary.isRepackSelected,
-    hamaliGenerationMode: effectiveMode,
-    repackHamaliBags: summary.totalBags,
-    repackHamaliRate: summary.hamaliRate,
-    repackHamaliCharge: effectiveMode === 'DEFER' ? 0 : summary.hamaliCharge,
+    isRepackingSelected: true, hamaliGenerationMode: 'DEFER',
+    repackHamaliBags: actualRepackedBags, repackHamaliRate: rate, repackHamaliCharge: 0,
   };
 }
 

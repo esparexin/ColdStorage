@@ -1,10 +1,7 @@
 import {
-  calculateHamaliAmount,
   isHybridBagCategory,
   resolveCommodityHamaliRate,
   resolveEffectiveHamaliRate,
-  resolveInclusiveBillingBreakdown,
-  resolveTotalRentObligation,
   resolveUncompletedPeriodKeys,
   type Commodity,
   type Grn,
@@ -12,7 +9,6 @@ import {
   type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { deriveLivePeriodLabel } from '../../deliveries/components/outwardRentBreakdown.helper';
-import { computeOutwardRentCharge } from '../../deliveries/hooks/deliveryRent.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
@@ -51,39 +47,13 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
   const excludePeriodKeys = currentGrn.date ? resolveUncompletedPeriodKeys(currentGrn.date, movementDate) : [];
   const livePeriodLabel = deriveLivePeriodLabel(movementDate, excludePeriodKeys);
 
-  const calculatedRent = p.assessedRent !== undefined ? p.assessedRent : computeOutwardRentCharge({
-    rentType: currentGrn.rentType,
-    bagCategory: (sourceBagCategory || 'S/B') as OutwardBagCategory,
-    smallBags,
-    bigBags,
-    quantity: isHybrid ? smallBags : undefined,
-    manualBagPrice: typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : undefined,
-    seasonalBagPrice: typeof p.sourceSeasonalBagPrice === 'number' && p.sourceSeasonalBagPrice > 0 ? p.sourceSeasonalBagPrice : undefined,
-    monthlyBagPrice: typeof p.sourceMonthlyBagPrice === 'number' && p.sourceMonthlyBagPrice > 0 ? p.sourceMonthlyBagPrice : undefined,
-    inwardDate: currentGrn.date,
-    deliveryDate: movementDate,
-    smallBagPrice: currentGrn.smallBagPrice ?? resolvedRates.seasonalRates.small,
-    bigBagPrice: currentGrn.bigBagPrice ?? resolvedRates.seasonalRates.big,
-    bagPrice: currentGrn.bagPrice,
-    monthlySmallBagPrice: resolvedRates.monthlyRates.small,
-    monthlyBigBagPrice: resolvedRates.monthlyRates.big,
-    hamaliRate: resolveCommodityHamaliRate(currentGrn, p.hamaliRate ?? 0),
-    excludePeriodKeys,
-  });
-
-  const totalRent = p.assessedRent ?? calculatedRent;
-  const hamaliCharge = typeof currentGrn.hamaliAmount === 'number' && currentGrn.hamaliAmount >= 0
-    ? currentGrn.hamaliAmount
-    : (typeof p.hamaliRate === 'number' && p.hamaliRate > 0 ? calculateHamaliAmount(currentGrn.bags, p.hamaliRate) : 0);
-  const billing = resolveInclusiveBillingBreakdown({
-    grossRentTotal: totalRent,
-    bags: 1,
-    hamaliRate: hamaliCharge,
-    hasBilledStoragePeriod: totalRent > 0,
-  });
-  const totalObligation = billing.totalAmount;
-  const totalPaid = p.totalPaid ?? 0;
-  const balance = p.outstandingBalance !== undefined ? p.outstandingBalance : Math.max(0, totalObligation - totalPaid);
+  const totalRent = p.assessedRent ?? calculateMergeSourceRentSummary({
+    source: currentGrn, movementDate, rates: resolvedRates, commodity: p.commodity, commodityHamaliRate: p.hamaliRate ?? 0,
+    confirmation: { category: sourceBagCategory || 'S/B', smallBags, bigBags, quantity: sourceQuantity,
+      bagPrice: sourceBagPrice, seasonalBagPrice: p.sourceSeasonalBagPrice ?? '', monthlyBagPrice: p.sourceMonthlyBagPrice ?? '' },
+  }).totalRent;
+  const totalObligation = totalRent;
+  const balance = p.outstandingBalance ?? totalRent;
   const inwardDateStr = currentGrn.date ? new Date(currentGrn.date).toISOString().slice(0, 10) : '—';
 
   const positiveSourceBagPrice = typeof sourceBagPrice === 'number' && sourceBagPrice > 0 ? sourceBagPrice : undefined;
@@ -145,16 +115,7 @@ export function computeTransferTabRentState(params: {
 
   const totalPaid = rentSummary?.totalPaid ?? 0;
   const pendingAmount = rentSummary?.remainingBalance ?? 0;
-  const effectiveObligation = resolveTotalRentObligation({
-    rentType: currentGrn.rentType,
-    rentAmount: rentCalc.netStorageRent,
-    outwardRentCharges: rentSummary?.outwardRentCharges ?? 0,
-    extensionAmounts: rentSummary?.extensions?.map((e) => e.finalAmount),
-    hamaliShare: rentCalc.hamaliAmount,
-    remainingBags: currentGrn.closingBags ?? currentGrn.bags,
-    totalBags: currentGrn.bags,
-  });
-  const effectiveDue = Math.max(0, effectiveObligation - totalPaid);
+  const effectiveDue = rentCalc.totalRent;
   const isUnbilled = totalPaid === 0 && effectiveDue === 0 && pendingAmount === 0 && (rentSummary?.rentAmount ?? 0) === 0;
 
   return {

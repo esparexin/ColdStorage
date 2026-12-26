@@ -72,7 +72,6 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         grnNumber={targetGrnNumber || storageMark}
         submitting={submitting}
         stockLabelPrefix="New Bags On GRN"
-        hamaliLabel="Repacking Hamali charges:"
       />
 
       {hasMixedBagFamilies && !repackMode && (

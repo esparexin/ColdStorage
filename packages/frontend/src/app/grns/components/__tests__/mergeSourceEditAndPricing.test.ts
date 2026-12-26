@@ -20,8 +20,9 @@ describe('Merge Step 2 & 3 - Source Bag Editability and Pricing Detection', () =
   it('resolves effective rent type and monthly/seasonal rates for source lots', () => {
     const source = fs.readFileSync(sourceCardPath, 'utf-8');
     expect(source).toContain('resolveEffectiveGrnRentType');
-    expect(source).toContain("const effectiveRates = effectiveSourceRentType === 'Monthly' ? monthlyRates : seasonalRates;");
-    expect(source).toContain('{effectiveSourceRentType}');
+    expect(source).toContain('resolveActiveGrnRateType({ rentType: effectiveSourceRentType, asOfDate: movementDate })');
+    expect(source).toContain("const effectiveRates = activeType === 'Monthly' ? monthlyRates : seasonalRates;");
+    expect(source).toContain('{activeType}');
     expect(source).toContain('rentType={effectiveSourceRentType}');
     expect(source).toContain('rates={effectiveRates}');
   });

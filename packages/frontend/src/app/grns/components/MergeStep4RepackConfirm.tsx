@@ -2,7 +2,7 @@
 
 import React from 'react';
 import {
-  resolveEffectiveGrnRentType,
+  resolveActiveGrnRateType, resolveEffectiveGrnRentType,
   type Commodity,
   type Grn,
   type OperationalBagType,
@@ -10,7 +10,7 @@ import {
 import { Input } from '@/components/ui';
 import { WizardStepActions } from './WizardStepActions';
 import { MergeStep4RepackSection } from './MergeStep4RepackSection';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { resolveTransferRates, runningStorageRates } from './transferRentRates.helper';
 import styles from './InternalMovementModal.module.css';
 
 interface MergeStep4RepackConfirmProps {
@@ -49,11 +49,12 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
   } = props;
 
   const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
-  const effectiveTargetRentType = resolveEffectiveGrnRentType({
+  const agreement = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
   const { seasonalRates, monthlyRates } = resolveTransferRates(targetGrn, targetCommodity);
-  const effectiveRates = effectiveTargetRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const activeType = resolveActiveGrnRateType({ rentType: agreement, asOfDate: movementDate });
+  const effectiveRates = runningStorageRates(targetGrn, targetCommodity, movementDate) ?? (activeType === 'Monthly' ? monthlyRates : seasonalRates);
   const targetSmallRate = effectiveRates.small;
   const targetBigRate = effectiveRates.big;
 
@@ -93,7 +94,7 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           targetSmallRate={targetSmallRate}
           targetBigRate={targetBigRate}
           submitting={submitting}
-          targetGrnRentType={effectiveTargetRentType}
+          targetGrnRentType={agreement}
           hasMixedBagFamilies={hasMixedBagFamilies}
         />
 
