@@ -1,7 +1,6 @@
 import {
-  resolveStoredCompositionVerified,
-  type GrnMovementEntry,
-  type GrnMovementHistory,
+  resolveStoredCompositionVerified, sumLedgerBuckets,
+  type GrnMovementEntry, type GrnMovementHistory,
 } from '@cold-storage/contracts';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
@@ -29,7 +28,7 @@ export function buildGrnMovementHistory(
     bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
   });
 
-  const initialTotal = genesisTx ? genesisTx.smallQuantity + genesisTx.bigQuantity : grn.bags;
+  const initialTotal = genesisTx ? sumLedgerBuckets(genesisTx) : grn.bags;
   const initialSmall = isGenesisVerified
     ? (grn.bagType === 'S' ? initialTotal : grn.bagType === 'B' ? 0 : (genesisTx ? genesisTx.smallQuantity : grn.smallBags))
     : null;
@@ -114,7 +113,7 @@ export function buildGrnMovementHistory(
     }
 
     const t = item.tx;
-    const deltaTotal = t.smallQuantity + t.bigQuantity;
+    const deltaTotal = sumLedgerBuckets(t);
     const opening = runningBalance;
 
     if (t.transactionType === 'INWARD_PUTAWAY') {

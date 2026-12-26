@@ -141,30 +141,35 @@ export interface CreateMergePutawayTransactionParams {
   resultingBagType: BagType; sourceGrns: Array<{ grnNumber: string }>;
   totalMovedSmall: number; totalMovedBig: number; remarks: string; userId: string;
   session: mongoose.ClientSession; isRepackSelected?: boolean; decantSmall?: number; decantBig?: number;
+  decantHybrid?: number; decantUnclassified?: number;
 }
 
 /** Inserts merge putaway (and optional decant) inventory ledger transactions inside the session. */
 export async function createMergePutawayTransaction(params: CreateMergePutawayTransactionParams): Promise<void> {
-  const { facilityId, movementId, targetGrn, resultingBagType, sourceGrns, totalMovedSmall, totalMovedBig, remarks, userId, session, isRepackSelected, decantSmall = 0, decantBig = 0 } = params;
+  const { facilityId, movementId, targetGrn, resultingBagType, sourceGrns, totalMovedSmall, totalMovedBig, remarks, userId, session, isRepackSelected, decantSmall = 0, decantBig = 0, decantHybrid = 0, decantUnclassified = 0 } = params;
   const txs: Array<Record<string, unknown>> = [];
-  if (isRepackSelected && (decantSmall > 0 || decantBig > 0)) {
+  if (isRepackSelected && (decantSmall > 0 || decantBig > 0 || decantHybrid > 0 || decantUnclassified > 0)) {
     txs.push({
       id: `tx-out-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
       chamber: targetGrn.chamber, commodityId: targetGrn.commodityId, bagType: targetGrn.bagType ?? resultingBagType,
       transactionType: 'OUTWARD_DELIVERY', smallQuantity: decantSmall, bigQuantity: decantBig,
+      hybridQuantity: decantHybrid, unclassifiedQuantity: decantUnclassified,
       referenceType: 'DELIVERY', referenceId: movementId,
       notes: `Stock adjustment for repacking (Lot ${targetGrn.grnNumber})`, createdBy: userId, createdAt: new Date(),
     });
   }
   const isHybrid = isHybridBagCategory(resultingBagType) || resultingBagType === 'Hybrid';
-  const putawayComp = isHybrid ? `Hybrid: ${totalMovedSmall + totalMovedBig}` : `Small: ${totalMovedSmall}, Big: ${totalMovedBig}`;
+  const movedTotal = totalMovedSmall + totalMovedBig;
+  const putawayComp = isHybrid ? `Hybrid: ${movedTotal}` : `Small: ${totalMovedSmall}, Big: ${totalMovedBig}`;
   const notes = isRepackSelected
     ? `Merged and repacked from GRNs ${sourceGrns.map((s) => s.grnNumber).join(', ')} (${putawayComp}): ${remarks.trim()}`
     : `Merged from GRNs ${sourceGrns.map((s) => s.grnNumber).join(', ')} (${putawayComp}): ${remarks.trim()}`;
   txs.push({
     id: `tx-in-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
     chamber: targetGrn.chamber, commodityId: targetGrn.commodityId, bagType: resultingBagType,
-    transactionType: 'INWARD_PUTAWAY', smallQuantity: totalMovedSmall, bigQuantity: totalMovedBig,
+    transactionType: 'INWARD_PUTAWAY',
+    smallQuantity: isHybrid ? 0 : totalMovedSmall, bigQuantity: isHybrid ? 0 : totalMovedBig,
+    hybridQuantity: isHybrid ? movedTotal : 0, unclassifiedQuantity: 0,
     referenceType: 'PUT_AWAY', referenceId: movementId, notes, createdBy: userId, createdAt: new Date(),
   });
   await InventoryTransactionModel.create(txs, { session, ordered: true });

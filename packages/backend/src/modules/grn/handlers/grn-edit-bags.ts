@@ -102,9 +102,11 @@ export function resolveBagEdit(input: CorrectGrnInput, grn: StoredBagState): Bag
     finalBagType === 'Hybrid' && composition.smallBags + composition.bigBags === 0;
   inwardUpdate.bagType = finalBagType;
   inwardUpdate.smallQuantity =
-    finalIsCompositionVerified && !isHybridNoSplit ? composition.smallBags : finalBags;
+    finalIsCompositionVerified && !isHybridNoSplit ? composition.smallBags : 0;
   inwardUpdate.bigQuantity =
     finalIsCompositionVerified && !isHybridNoSplit ? composition.bigBags : 0;
+  inwardUpdate.hybridQuantity = isHybridNoSplit ? finalBags : 0;
+  inwardUpdate.unclassifiedQuantity = !isHybridNoSplit && !finalIsCompositionVerified ? finalBags : 0;
   finalSmallBags = composition.smallBags;
   finalBigBags = composition.bigBags;
   // Per-bag weights are independent of the bag count, so a corrected count

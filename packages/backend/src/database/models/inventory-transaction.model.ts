@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import type { BagType, InventoryReferenceType, InventoryTransactionType } from '@cold-storage/contracts';
+import { sumLedgerBuckets, type BagType, type InventoryReferenceType, type InventoryTransactionType } from '@cold-storage/contracts';
 
 export interface InventoryTransactionDoc extends Document {
   id: string;
@@ -11,9 +11,11 @@ export interface InventoryTransactionDoc extends Document {
   commodityId: string;
   bagType: BagType;
   transactionType: InventoryTransactionType;
-  /** Bag composition of this movement. The total is their sum and is never stored. */
+  /** Four-bucket bag composition of this movement. Total is derived via sumLedgerBuckets. */
   smallQuantity: number;
   bigQuantity: number;
+  hybridQuantity: number;
+  unclassifiedQuantity: number;
   referenceType: InventoryReferenceType;
   referenceId: string;
   notes: string | null;
@@ -38,6 +40,8 @@ const inventoryTransactionSchema = new Schema<InventoryTransactionDoc>(
     },
     smallQuantity: { type: Number, required: true, min: 0 },
     bigQuantity: { type: Number, required: true, min: 0 },
+    hybridQuantity: { type: Number, required: true, default: 0, min: 0 },
+    unclassifiedQuantity: { type: Number, required: true, default: 0, min: 0 },
     referenceType: {
       type: String,
       required: true,
@@ -57,7 +61,7 @@ const inventoryTransactionSchema = new Schema<InventoryTransactionDoc>(
 // A movement row that records no bags at all is meaningless and would silently contribute zero
 // to every balance, so the invariant is enforced at the only write boundary that exists.
 inventoryTransactionSchema.pre('validate', function assertMovementIsNotEmpty(next) {
-  if ((this as InventoryTransactionDoc).smallQuantity + (this as InventoryTransactionDoc).bigQuantity <= 0) {
+  if (sumLedgerBuckets(this as InventoryTransactionDoc) <= 0) {
     next(new Error('InventoryTransaction must record at least one bag'));
     return;
   }

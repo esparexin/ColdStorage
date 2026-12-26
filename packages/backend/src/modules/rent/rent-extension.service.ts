@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  canCalculateAuthoritativeRent,
   hybridSubscriptions, isHybridBagCategory,
   extensionPeriodKey,
   extensionSnapshotDate,
@@ -7,6 +8,7 @@ import {
   resolvePeriodEffectiveRate,
   resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate, settledStoragePeriods,
+  type BagType,
   type ExtensionPeriod,
   type FinalizeExtensionInput,
   type OverrideExtensionInput,
@@ -105,17 +107,20 @@ export class RentExtensionService {
           commodityId: grn.commodityId, period: input.period, snapshotDate,
           legacySingleRate: grn.bagPrice ?? null, deductHamali: !isFirstEligible,
         });
-        if (!pair) {
-          throw new Error(
-            `Cannot price the ${input.period} extension for GRN '${grn.grnNumber}': no bag rate`,
-          );
-        }
+        if (!pair) throw new Error(`Cannot price the ${input.period} extension for GRN '${grn.grnNumber}': no bag rate`);
+        const authCheck = canCalculateAuthoritativeRent({
+          bagType: grn.bagType as BagType, bags: snapshot.total,
+          smallBags: snapshot.smallBags, bigBags: snapshot.bigBags, isCompositionVerified: grn.isCompositionVerified,
+          bagPrice: grn.bagPrice ?? null, smallBagPrice: grn.smallBagPrice ?? pair.smallRate, bigBagPrice: grn.bigBagPrice ?? pair.bigRate,
+        });
+        if (!authCheck.canCalculate) throw new Error(authCheck.reason ?? `Cannot finalize ${input.period} extension for GRN '${grn.grnNumber}': unverified bag composition`);
 
         const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({
           period: input.period,
           bagType: grn.bagType,
           snapshotSmallBags: snapshot.smallBags,
           snapshotBigBags: snapshot.bigBags,
+          snapshotTotalBags: snapshot.total,
           smallRate: pair.smallRate,
           bigRate: pair.bigRate,
         });

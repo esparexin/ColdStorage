@@ -147,6 +147,8 @@ export async function mergeGrn(
         isRepackSelected: input.isRepackSelected,
         decantSmall: input.isRepackSelected ? prevStock.targetSmallBags : undefined,
         decantBig: input.isRepackSelected ? prevStock.targetBigBags : undefined,
+        decantHybrid: input.isRepackSelected ? targetBal.hybridBags : undefined,
+        decantUnclassified: input.isRepackSelected ? targetBal.unclassifiedBags : undefined,
       });
 
       const mergeInvoiceNumber = await counterService.generateMergeInvoiceNumber(facilityId, moveDate, session);

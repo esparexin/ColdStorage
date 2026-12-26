@@ -26,7 +26,7 @@ export async function alignTransferLedger(params: {
   movementId: string;
   movementDate: Date;
   userId: string;
-  bal: { smallBags: number; bigBags: number; total: number };
+  bal: { smallBags: number; bigBags: number; hybridBags?: number; unclassifiedBags?: number; total: number };
   confSmall: number;
   confBig: number;
   resultingBagType: string;
@@ -51,6 +51,7 @@ export async function alignTransferLedger(params: {
         id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
         chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType,
         transactionType: 'OUTWARD_DELIVERY', smallQuantity: bal.smallBags, bigQuantity: bal.bigBags,
+        hybridQuantity: bal.hybridBags ?? 0, unclassifiedQuantity: bal.unclassifiedBags ?? 0,
         referenceType: 'DELIVERY', referenceId: movementId,
         notes: `Ownership Transfer Out (Lot ${grn.grnNumber}): ${bal.total} bags (${outCompStr})`,
         createdBy: userId, createdAt: movementDate,
@@ -58,7 +59,9 @@ export async function alignTransferLedger(params: {
       {
         id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
         chamber: targetChamber, commodityId: grn.commodityId, bagType: resultingBagType,
-        transactionType: 'INWARD_PUTAWAY', smallQuantity: confSmall, bigQuantity: confBig,
+        transactionType: 'INWARD_PUTAWAY',
+        smallQuantity: isTargetHybrid ? 0 : confSmall, bigQuantity: isTargetHybrid ? 0 : confBig,
+        hybridQuantity: isTargetHybrid ? confSmall + confBig : 0, unclassifiedQuantity: 0,
         referenceType: 'PUT_AWAY', referenceId: movementId,
         notes: `Ownership Transfer In (Lot ${grn.grnNumber}): ${confSmall + confBig} bags (${inCompStr})`,
         createdBy: userId, createdAt: movementDate,

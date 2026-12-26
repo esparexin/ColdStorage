@@ -11,7 +11,7 @@ import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
 import { settlementHamaliSum, releasedHamaliSum } from '../rent/rent.repository.js';
 import { type HamaliCommodityConfig } from '../common/hamali-resolution.js';
-import { ledgerSignedComposition } from '../inventory/ledger-polarity.js';
+import { ledgerSignedQuantity } from '../inventory/ledger-polarity.js';
 import { CHALLAN_KIND_REGEX_EXPRS, NON_DELIVERY_CHALLAN_ID_EXPR } from './grn-list-query.helper.js';
 
 /** Computes total GRN rent liability for tab classification using extensions and Hamali share. */
@@ -108,15 +108,9 @@ export async function resolveGrnFacilityTabSummaries(
       .select('id bags date status mergedIntoGrnId mergedIntoGrnNumber rentAmount rentType commodityId hamaliRate hamaliAmount remarks')
       .lean()
       .exec(),
-    InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>([
+    InventoryTransactionModel.aggregate<{ _id: string; total: number }>([
       { $match: { facilityId } },
-      {
-        $group: {
-          _id: '$grnId',
-          small: { $sum: ledgerSignedComposition.small },
-          big: { $sum: ledgerSignedComposition.big },
-        },
-      },
+      { $group: { _id: '$grnId', total: { $sum: ledgerSignedQuantity } } },
     ]),
   ]);
 
@@ -130,10 +124,7 @@ export async function resolveGrnFacilityTabSummaries(
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
   const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
   const ledgerMap = new Map<string, number>(
-    ledgerAgg.map((l) => [
-      String(l._id),
-      Number(l.small ?? 0) + Number(l.big ?? 0),
-    ]),
+    ledgerAgg.map((l) => [String(l._id), Number(l.total ?? 0)]),
   );
   const rentBalanceMap = new Map<string, GrnTabRentSummary>();
 

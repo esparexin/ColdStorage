@@ -39,6 +39,7 @@ export async function closeSourceGrnOnMerge(
         id: `tx-${randomUUID()}`, facilityId, grnId: sourceGrn.id, grnNumber: sourceGrn.grnNumber,
         chamber: sourceGrn.chamber, commodityId: sourceGrn.commodityId, bagType: sourceGrn.bagType,
         transactionType: 'OUTWARD_DELIVERY', smallQuantity: ledgerBalance.smallBags, bigQuantity: ledgerBalance.bigBags,
+        hybridQuantity: ledgerBalance.hybridBags, unclassifiedQuantity: ledgerBalance.unclassifiedBags,
         referenceType: 'DELIVERY', referenceId: `${movementId}-${sourceGrn.id}`,
         notes: `Merged into GRN ${targetGrnNumber} (${compTx}): ${remarks.trim()}`, createdBy: userId, createdAt: movementDate,
       },

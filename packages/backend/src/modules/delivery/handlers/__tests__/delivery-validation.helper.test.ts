@@ -214,18 +214,28 @@ describe('resolveSafeLedgerDrawdown', () => {
 
   it('allows exact drawdown when each side fits its segregated pool', () => {
     const res = resolveSafeLedgerDrawdown(false, 'S/B', 30, 40, { smallBags: 40, bigBags: 60 });
-    expect(res).toEqual({ smallQuantity: 30, bigQuantity: 40 });
+    expect(res).toEqual({ smallQuantity: 30, bigQuantity: 40, hybridQuantity: 0, unclassifiedQuantity: 0 });
   });
 
-  it('returns quantities unchanged for Hybrid', () => {
+  it('draws from unclassifiedQuantity without classifying remaining stock when unclassified pool covers delivery', () => {
+    const res = resolveSafeLedgerDrawdown(false, 'S/B', 2, 3, { smallBags: 0, bigBags: 0, hybridBags: 0, unclassifiedBags: 75 });
+    expect(res).toEqual({ smallQuantity: 0, bigQuantity: 0, hybridQuantity: 0, unclassifiedQuantity: 5 });
+  });
+
+  it('draws from hybridQuantity when Hybrid stock lives in the dedicated hybrid bucket', () => {
+    const res = resolveSafeLedgerDrawdown(true, 'Hybrid', 0, 0, { smallBags: 0, bigBags: 0, hybridBags: 50, unclassifiedBags: 0 }, false, 20);
+    expect(res).toEqual({ smallQuantity: 0, bigQuantity: 0, hybridQuantity: 20, unclassifiedQuantity: 0 });
+  });
+
+  it('returns quantities unchanged for legacy Hybrid ledger rows', () => {
     const res = resolveSafeLedgerDrawdown(true, 'HYBRID', 25, 35, { smallBags: 40, bigBags: 60 });
-    expect(res).toEqual({ smallQuantity: 25, bigQuantity: 35 });
+    expect(res).toEqual({ smallQuantity: 25, bigQuantity: 35, hybridQuantity: 0, unclassifiedQuantity: 0 });
   });
 
-  it('balances ledger pools when unclassified genesis stock is present', () => {
-    // Ledger has 19 small and 11 big (total 30). Challan requests 15 small and 15 big (total 30).
+  it('balances legacy unmigrated pools when unclassified genesis stock is present', () => {
+    // Legacy ledger has 19 small and 11 big (total 30). Challan requests 15 small and 15 big (total 30).
     const res = resolveSafeLedgerDrawdown(false, 'S/B', 15, 15, { smallBags: 19, bigBags: 11 }, true);
-    expect(res).toEqual({ smallQuantity: 19, bigQuantity: 11 });
+    expect(res).toEqual({ smallQuantity: 19, bigQuantity: 11, hybridQuantity: 0, unclassifiedQuantity: 0 });
   });
 
   it('rejects when requested total exceeds available stock even with unclassified genesis stock', () => {

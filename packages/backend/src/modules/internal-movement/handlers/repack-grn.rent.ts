@@ -148,16 +148,17 @@ export async function findIdempotentRepack(
 export async function createRepackLedgerTransactions(params: {
   facilityId: string; grn: { id: string; grnNumber: string; chamber: string; commodityId: string; bagType: string };
   movementId: string; destinationChamber: string; resultingBagType: string; isHybrid: boolean;
-  balTotal: number; outSmall: number; outBig: number; inSmall: number; inBig: number; actualRepackedBags: number;
+  balTotal: number; outSmall: number; outBig: number; outHybrid?: number; outUnclassified?: number;
+  inSmall: number; inBig: number; actualRepackedBags: number;
   userId: string; movementDate: Date; session: ClientSession;
 }): Promise<void> {
-  const { facilityId, grn, movementId, destinationChamber, resultingBagType, isHybrid, balTotal, outSmall, outBig, inSmall, inBig, actualRepackedBags, userId, movementDate, session } = params;
+  const { facilityId, grn, movementId, destinationChamber, resultingBagType, isHybrid, balTotal, outSmall, outBig, outHybrid = 0, outUnclassified = 0, inSmall, inBig, actualRepackedBags, userId, movementDate, session } = params;
   const isSourceHybrid = grn.bagType === 'Hybrid' || isHybridBagCategory(grn.bagType);
   const outTxComp = isSourceHybrid ? `Hybrid -${balTotal}` : `Small -${outSmall}, Big -${outBig}`;
   const inTxComp = isHybrid ? `Hybrid -${actualRepackedBags}` : `Small -${inSmall}, Big -${inBig}`;
   await InventoryTransactionModel.create([
-    { id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType, transactionType: 'OUTWARD_DELIVERY', smallQuantity: outSmall, bigQuantity: outBig, referenceType: 'DELIVERY', referenceId: movementId, notes: `Stock adjustment for repacking out (Lot ${grn.grnNumber}, ${outTxComp})`, createdBy: userId, createdAt: movementDate },
-    { id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: destinationChamber, commodityId: grn.commodityId, bagType: resultingBagType, transactionType: 'INWARD_PUTAWAY', smallQuantity: inSmall, bigQuantity: inBig, referenceType: 'PUT_AWAY', referenceId: movementId, notes: `Repacked stock putaway (Lot ${grn.grnNumber}, ${inTxComp})`, createdBy: userId, createdAt: movementDate },
+    { id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType, transactionType: 'OUTWARD_DELIVERY', smallQuantity: outSmall, bigQuantity: outBig, hybridQuantity: outHybrid, unclassifiedQuantity: outUnclassified, referenceType: 'DELIVERY', referenceId: movementId, notes: `Stock adjustment for repacking out (Lot ${grn.grnNumber}, ${outTxComp})`, createdBy: userId, createdAt: movementDate },
+    { id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: destinationChamber, commodityId: grn.commodityId, bagType: resultingBagType, transactionType: 'INWARD_PUTAWAY', smallQuantity: isHybrid ? 0 : inSmall, bigQuantity: isHybrid ? 0 : inBig, hybridQuantity: isHybrid ? actualRepackedBags : 0, unclassifiedQuantity: 0, referenceType: 'PUT_AWAY', referenceId: movementId, notes: `Repacked stock putaway (Lot ${grn.grnNumber}, ${inTxComp})`, createdBy: userId, createdAt: movementDate },
   ], { session, ordered: true });
 }
 

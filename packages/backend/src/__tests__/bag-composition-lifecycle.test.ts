@@ -196,7 +196,8 @@ describe('Bag lifecycle: total-only inward, verified outward, guarded movement/t
     expect(doc?.isCompositionVerified).toBe(false);
 
     const tx = await InventoryTransactionModel.findOne({ grnId: grn.id, transactionType: 'INWARD_PUTAWAY' }).lean().exec();
-    expect(tx?.smallQuantity).toBe(250);
+    expect(tx?.smallQuantity).toBe(0);
     expect(tx?.bigQuantity).toBe(0);
+    expect(tx?.unclassifiedQuantity).toBe(250);
   });
 });

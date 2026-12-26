@@ -86,8 +86,9 @@ export async function persistOutwardChallanAndLedger(
     { session, ordered: true },
   );
 
-  const { smallQuantity: txSmall, bigQuantity: txBig } = resolveSafeLedgerDrawdown(
-    isHybrid, grn.bagType, finalSmall, finalBig, available, hasUnclassifiedGenesis,
+  const dispatchSection = input.unclassifiedDispatch ? 'unclassified' : input.confirmedDispatch ? 'confirmed' : undefined;
+  const { smallQuantity: txSmall, bigQuantity: txBig, hybridQuantity: txHybrid, unclassifiedQuantity: txUnclassified } = resolveSafeLedgerDrawdown(
+    isHybrid, grn.bagType, finalSmall, finalBig, available, hasUnclassifiedGenesis, withdrawnTotal, dispatchSection,
   );
   const outwardNote = formatOutwardDeliveryTxNote({
     withdrawnTotal, finalSmall, finalBig, isHybrid, challanNumber, customRemarks: input.remarks,
@@ -100,7 +101,7 @@ export async function persistOutwardChallanAndLedger(
         chamber: grn.chamber, commodityId: grn.commodityId,
         bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'),
         transactionType: 'OUTWARD_DELIVERY' as const,
-        smallQuantity: txSmall, bigQuantity: txBig,
+        smallQuantity: txSmall, bigQuantity: txBig, hybridQuantity: txHybrid, unclassifiedQuantity: txUnclassified,
         referenceType: 'DELIVERY' as const, referenceId: deliveryId,
         notes: outwardNote, createdBy: userId, createdAt: deliveryDate,
       },

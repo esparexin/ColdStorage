@@ -15,9 +15,9 @@ export async function getAvailableComposition(
   facilityId: string,
   grnId: string,
   session?: mongoose.ClientSession,
-): Promise<{ bags: number; smallBags: number; bigBags: number }> {
+): Promise<{ bags: number; smallBags: number; bigBags: number; hybridBags: number; unclassifiedBags: number }> {
   const balance = await readLedgerBalance(facilityId, grnId, session);
-  return { bags: balance.total, smallBags: balance.smallBags, bigBags: balance.bigBags };
+  return { bags: balance.total, smallBags: balance.smallBags, bigBags: balance.bigBags, hybridBags: balance.hybridBags ?? 0, unclassifiedBags: balance.unclassifiedBags ?? 0 };
 }
 
 
@@ -40,5 +40,7 @@ export async function getGrnInventorySummary(
     totalBags: grn.bags,
     availableSmallBags: available.smallBags,
     availableBigBags: available.bigBags,
+    availableHybridBags: available.hybridBags,
+    availableUnclassifiedBags: available.unclassifiedBags,
   };
 }

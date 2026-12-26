@@ -108,11 +108,15 @@ describe('Phase 2: ledger authority (ledger-balance.test.ts)', () => {
     await expect(readLedgerBalance(facilityId, grnId)).resolves.toEqual({
       smallBags: 100,
       bigBags: 100,
+      hybridBags: 0,
+      unclassifiedBags: 0,
       total: 200,
     });
     await expect(readLedgerInward(facilityId, grnId)).resolves.toEqual({
       smallBags: 100,
       bigBags: 100,
+      hybridBags: 0,
+      unclassifiedBags: 0,
       total: 200,
     });
 
@@ -125,11 +129,15 @@ describe('Phase 2: ledger authority (ledger-balance.test.ts)', () => {
     await expect(readLedgerBalance(facilityId, grnId)).resolves.toEqual({
       smallBags: 80,
       bigBags: 70,
+      hybridBags: 0,
+      unclassifiedBags: 0,
       total: 150,
     });
     await expect(readLedgerNetDelivered(facilityId, grnId)).resolves.toEqual({
       smallBags: 20,
       bigBags: 30,
+      hybridBags: 0,
+      unclassifiedBags: 0,
       total: 50,
     });
   });
@@ -181,6 +189,8 @@ describe('Phase 2: ledger authority (ledger-balance.test.ts)', () => {
       key: 'CH-B',
       smallBags: 50,
       bigBags: 150,
+      hybridBags: 0,
+      unclassifiedBags: 0,
       total: 200,
     });
   });

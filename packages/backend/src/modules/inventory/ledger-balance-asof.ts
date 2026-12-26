@@ -28,6 +28,8 @@ export async function readLedgerBalanceAsOf(
           _id: null,
           small: { $sum: ledgerSignedComposition.small },
           big: { $sum: ledgerSignedComposition.big },
+          hybrid: { $sum: ledgerSignedComposition.hybrid },
+          unclassified: { $sum: ledgerSignedComposition.unclassified },
         },
       },
     ],
@@ -38,5 +40,7 @@ export async function readLedgerBalanceAsOf(
   return toBalance(
     Math.max(0, Number(agg[0].small ?? 0)),
     Math.max(0, Number(agg[0].big ?? 0)),
+    Math.max(0, Number(agg[0].hybrid ?? 0)),
+    Math.max(0, Number(agg[0].unclassified ?? 0)),
   );
 }

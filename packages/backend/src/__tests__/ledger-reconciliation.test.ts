@@ -107,12 +107,16 @@ describe('Phase 7: ledger reconciliation invariants (ledger-reconciliation.test.
     await expect(readLedgerBalance(facilityId, mixedGrnId)).resolves.toEqual({
       smallBags: 90,
       bigBags: 90,
+      hybridBags: 0,
+      unclassifiedBags: 0,
       total: 180,
     });
     // Untouched GRN: the inward leg alone.
     await expect(readLedgerBalance(facilityId, singleGrnId)).resolves.toEqual({
       smallBags: 100,
       bigBags: 0,
+      hybridBags: 0,
+      unclassifiedBags: 0,
       total: 100,
     });
 

@@ -9,10 +9,23 @@ import { chamberTextSchema } from './common.js';
  * is inward stock allocated into the free-text chamber recorded on that GRN. There are no
  * racks, levels, positions, capacities or occupancy.
  *
- * Every ledger row carries a bag composition (`smallQuantity` + `bigQuantity`) rather than one
- * signed total, so the small/big split survives inward and outward movements. The total is
- * derived from the two parts at read time and is never stored beside them.
+ * Every ledger row carries a four-bucket bag composition (`smallQuantity` + `bigQuantity` +
+ * `hybridQuantity` + `unclassifiedQuantity`) rather than one signed total, so confirmed splits,
+ * Hybrid lots, and unconfirmed intake never bleed into one another. The total is derived via
+ * `sumLedgerBuckets` at read time and is never stored beside them.
  */
+
+export interface LedgerBuckets {
+  smallQuantity: number;
+  bigQuantity: number;
+  hybridQuantity?: number;
+  unclassifiedQuantity?: number;
+}
+
+/** Canonical physical bag sum across all 4 ledger composition buckets. */
+export function sumLedgerBuckets(b: LedgerBuckets): number {
+  return (b.smallQuantity ?? 0) + (b.bigQuantity ?? 0) + (b.hybridQuantity ?? 0) + (b.unclassifiedQuantity ?? 0);
+}
 
 export const inventoryTransactionTypeSchema = z.enum([
   'INWARD_PUTAWAY',
@@ -34,7 +47,9 @@ export const inventoryTransactionSchema = z.object({
   transactionType: inventoryTransactionTypeSchema,
   smallQuantity: z.number().int().min(0),
   bigQuantity: z.number().int().min(0),
-  /** Derived as smallQuantity + bigQuantity. Never persisted. */
+  hybridQuantity: z.number().int().min(0).default(0),
+  unclassifiedQuantity: z.number().int().min(0).default(0),
+  /** Derived via sumLedgerBuckets. Never persisted. */
   quantity: z.number().int().positive(),
   referenceType: inventoryReferenceTypeSchema,
   referenceId: z.string().min(1),
@@ -53,6 +68,8 @@ export const grnInventorySummarySchema = z.object({
   totalBags: z.number().int().positive(),
   availableSmallBags: z.number().int().min(0),
   availableBigBags: z.number().int().min(0),
+  availableHybridBags: z.number().int().min(0).optional(),
+  availableUnclassifiedBags: z.number().int().min(0).optional(),
 });
 
 export type GrnInventorySummary = z.infer<typeof grnInventorySummarySchema>;

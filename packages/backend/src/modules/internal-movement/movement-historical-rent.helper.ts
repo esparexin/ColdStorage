@@ -1,5 +1,6 @@
 import type { ClientSession } from 'mongoose';
 import {
+  canCalculateAuthoritativeRent,
   hybridSubscriptions, resolveHybridAgreement, HYBRID_RATE_REQUIRED_MESSAGE, computeRepackedProspectiveRent, type ComputeRepackedProspectiveRentInput,
   resolveControllerRentType, resolveRunningStorageRates,
   isHybridBagCategory,
@@ -69,8 +70,11 @@ export async function computeMovementHistoricalNetRent(
 
 /** Price the single active subscription without changing intake rates or creating a receivable. */
 export async function resolveActiveStorageRent(
-  grn: { commodityId: string; bagType?: string; date: Date; hamaliRate?: number | null }, asOfDate: Date, input: ComputeRepackedProspectiveRentInput, session?: ClientSession,
-): Promise<number> {
+  grn: { commodityId: string; bagType?: string; date: Date; hamaliRate?: number | null; isCompositionVerified?: boolean | null },
+  asOfDate: Date,
+  input: ComputeRepackedProspectiveRentInput & { isCompositionVerified?: boolean | null },
+  session?: ClientSession,
+): Promise<number | null> {
   if (input.newTotalBags <= 0) return 0;
   const rentType = resolveActiveGrnRateType({ rentType: input.rentType, inwardDate: grn.date, asOfDate });
   const active = { ...input, rentType, storageOnly: true };
@@ -90,6 +94,15 @@ export async function resolveActiveStorageRent(
   const rates = resolveRunningStorageRates({
     ...input, date: grn.date, hamaliRate: grn.hamaliRate ?? input.hamaliRate, activeHamaliRate: input.hamaliRate,
   }, asOfDate, doc);
+  const sRate = rates?.small ?? input.smallBagPrice ?? null;
+  const bRate = rates?.big ?? input.bigBagPrice ?? null;
+  if (!canCalculateAuthoritativeRent({
+    bagType: input.resultingBagType, bags: input.newTotalBags, smallBags: input.newSmallBags, bigBags: input.newBigBags,
+    isCompositionVerified: input.isCompositionVerified ?? grn.isCompositionVerified, bagPrice: input.bagPrice ?? null,
+    smallBagPrice: sRate, bigBagPrice: bRate,
+  }).canCalculate) {
+    return null;
+  }
   if (rates) return computeRepackedProspectiveRent({ ...active, bagPrice: null,
     smallBagPrice: rates.small, bigBagPrice: rates.big, hamaliRate: 0 });
   if ((grn.bagType === 'S' && !input.newBigBags && input.smallBagPrice != null)

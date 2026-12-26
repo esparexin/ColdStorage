@@ -28,7 +28,7 @@ describe('grn-edit-bags (resolveBagEdit & wantsBagsChange)', () => {
     expect(res.inwardUpdate).toEqual({});
   });
 
-  it('preserves unverified S/B inward ledger quantity in smallQuantity rather than zeroing it out', () => {
+  it('stores unverified S/B inward ledger quantity in unclassifiedQuantity without populating smallQuantity', () => {
     const res = resolveBagEdit(
       { reason: 'Weight recalibration', bags: 120 },
       {
@@ -46,9 +46,10 @@ describe('grn-edit-bags (resolveBagEdit & wantsBagsChange)', () => {
     expect(res.update.smallBags).toBe(0);
     expect(res.update.bigBags).toBe(0);
     expect(res.update.isCompositionVerified).toBe(false);
-    // Crucial fix: inwardUpdate must preserve finalBags in smallQuantity, NOT 0!
-    expect(res.inwardUpdate.smallQuantity).toBe(120);
+    expect(res.inwardUpdate.smallQuantity).toBe(0);
     expect(res.inwardUpdate.bigQuantity).toBe(0);
+    expect(res.inwardUpdate.hybridQuantity).toBe(0);
+    expect(res.inwardUpdate.unclassifiedQuantity).toBe(120);
     expect(res.inwardUpdate.bagType).toBe('S/B');
   });
 
@@ -131,7 +132,9 @@ describe('grn-edit-bags (resolveBagEdit & wantsBagsChange)', () => {
     expect(res.finalBags).toBe(200);
     expect(res.finalIsCompositionVerified).toBe(true);
     expect(res.inwardUpdate.bagType).toBe('Hybrid');
-    expect(res.inwardUpdate.smallQuantity).toBe(200);
+    expect(res.inwardUpdate.smallQuantity).toBe(0);
     expect(res.inwardUpdate.bigQuantity).toBe(0);
+    expect(res.inwardUpdate.hybridQuantity).toBe(200);
+    expect(res.inwardUpdate.unclassifiedQuantity).toBe(0);
   });
 });

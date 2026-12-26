@@ -35,7 +35,7 @@ export interface ResolveMergeTargetRentAmountParams {
   priorActiveDeliveredRent?: number | null;
 }
 
-export async function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): Promise<number> {
+export async function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): Promise<number | null> {
   const {
     actualMovedBags, resultingBagType, newSmall, newBig, targetGrn,
     effectiveTargetRentType, fallbackRates, finalCarriedRent, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
@@ -59,7 +59,7 @@ export async function resolveMergeTargetRentAmount(params: ResolveMergeTargetRen
     hamaliGenerationMode,
     priorActiveDeliveredRent,
   }, params.session);
-  return Number((repackedRent + finalCarriedRent).toFixed(2));
+  return repackedRent == null ? null : Number((repackedRent + finalCarriedRent).toFixed(2));
 }
 
 export interface CreateMergeMovementRecordParams {

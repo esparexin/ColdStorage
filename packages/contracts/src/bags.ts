@@ -142,6 +142,7 @@ export interface AuthoritativeRentCheckInput {
   bags: number;
   smallBags?: number | null;
   bigBags?: number | null;
+  isCompositionVerified?: boolean | null;
   bagPrice?: number | null;
   smallBagPrice?: number | null;
   bigBagPrice?: number | null;

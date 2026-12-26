@@ -1,4 +1,4 @@
-import type { InventoryTransaction } from '@cold-storage/contracts';
+import { sumLedgerBuckets, type InventoryTransaction } from '@cold-storage/contracts';
 
 export class ConcurrencyConflictError extends Error {
   public readonly statusCode = 409;
@@ -14,6 +14,8 @@ export function toLedgerEntity(doc: unknown): InventoryTransaction {
   const d = doc as Record<string, unknown>;
   const smallQuantity = Number(d.smallQuantity ?? 0);
   const bigQuantity = Number(d.bigQuantity ?? 0);
+  const hybridQuantity = Number(d.hybridQuantity ?? 0);
+  const unclassifiedQuantity = Number(d.unclassifiedQuantity ?? 0);
   return {
     id: String(d.id),
     facilityId: String(d.facilityId),
@@ -25,8 +27,9 @@ export function toLedgerEntity(doc: unknown): InventoryTransaction {
     transactionType: (d.transactionType as InventoryTransaction['transactionType']) ?? 'INWARD_PUTAWAY',
     smallQuantity,
     bigQuantity,
-    // Derived for transport only. The database stores the composition and nothing else.
-    quantity: smallQuantity + bigQuantity,
+    hybridQuantity,
+    unclassifiedQuantity,
+    quantity: sumLedgerBuckets({ smallQuantity, bigQuantity, hybridQuantity, unclassifiedQuantity }),
     referenceType: (d.referenceType as InventoryTransaction['referenceType']) ?? 'PUT_AWAY',
     referenceId: String(d.referenceId),
     notes: d.notes ? String(d.notes) : null,

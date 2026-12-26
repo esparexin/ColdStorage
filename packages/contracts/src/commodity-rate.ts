@@ -121,10 +121,11 @@ export function calculatePeriodRent(input: {
   bagType: BagType | null | undefined;
   snapshotSmallBags: number;
   snapshotBigBags: number;
+  snapshotTotalBags?: number;
   smallRate: number;
   bigRate: number;
 }): number {
-  const total = input.snapshotSmallBags + input.snapshotBigBags;
+  const total = input.snapshotTotalBags ?? input.snapshotSmallBags + input.snapshotBigBags;
   const useSplit = input.bagType === 'S+B' || input.bagType === 'S/B';
   return calculateRentAmount({
     rentType: input.period === 'SEASON' ? 'Seasonal' : 'Monthly',
@@ -149,11 +150,12 @@ export function resolvePeriodEffectiveRate(input: {
   bagType: BagType | null | undefined;
   snapshotSmallBags: number;
   snapshotBigBags: number;
+  snapshotTotalBags?: number;
   smallRate: number;
   bigRate: number;
 }): { calculatedAmount: number; bagRate: number } {
   const calculatedAmount = calculatePeriodRent(input);
-  const total = input.snapshotSmallBags + input.snapshotBigBags;
+  const total = input.snapshotTotalBags ?? input.snapshotSmallBags + input.snapshotBigBags;
   return { calculatedAmount, bagRate: total > 0 ? Number((calculatedAmount / total).toFixed(2)) : 0 };
 }
 

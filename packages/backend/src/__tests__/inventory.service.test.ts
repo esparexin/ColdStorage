@@ -55,6 +55,8 @@ describe('InventoryService GRN Chamber SSOT tests', () => {
       totalBags: 100,
       availableSmallBags: 100,
       availableBigBags: 0,
+      availableHybridBags: 0,
+      availableUnclassifiedBags: 0,
     });
     expect((await inventoryService.getAvailableBags(facilityId, grnId)).bags).toBe(100);
 
