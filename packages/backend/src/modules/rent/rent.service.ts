@@ -21,7 +21,6 @@ import { resolveReceiptDeliveryInfo } from './handlers/rent-receipt-delivery.hel
 import {
   formatReceiptComposition, resolveReceiptBillingCycle, resolveReceiptOperationInfo,
 } from './handlers/rent-receipt-format.helper.js';
-import { computeFirstSeasonHamali } from '../common/hamali-resolution.js';
 import { deriveDeliveryBillsFromChallans } from './delivery-bills.helper.js';
 
 export class RentService {
@@ -65,8 +64,7 @@ export class RentService {
     const snap = snapshotMap.get(grn.id);
     const delivered = snap?.netDelivered.total ?? 0;
     const remaining = snap?.balance.total ?? Math.max(0, grn.bags - delivered);
-    const hamaliShare = computeFirstSeasonHamali(grn.bags, commodity, grn.hamaliRate, grn.hamaliAmount);
-    const priorObl = (grn.rentAmount ?? 0) > 0 ? (grn.rentAmount ?? 0) + hamaliShare : 0;
+    const priorObl = (grn.rentAmount ?? 0) > 0 ? (grn.rentAmount ?? 0) : 0;
     const delBillsMap = deriveDeliveryBillsFromChallans([grn.id], challansByGrn, new Map([[grn.id, payments]]), new Map([[grn.id, priorObl]]));
     const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
     const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
@@ -76,9 +74,9 @@ export class RentService {
     const effectiveHamali = grn.hamaliRate ?? (commodity?.isHamaliApplicable ? commodity.hamaliRate : null) ?? null;
     const summary = buildRentSummary(
       grn, payments, extensions, delivered, remaining,
-      outwardInfo.total, hamaliShare, outwardInfo.earliestCreatedAt,
+      outwardInfo.total, 0, outwardInfo.earliestCreatedAt,
       { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
-      delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal,
+      delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal, outwardInfo.outwardHamali, outwardInfo.settlementHamali,
     );
     return { summary, payments, challans };
   }
@@ -115,8 +113,7 @@ export class RentService {
     const commodityMap = new Map(commodityDocs.map((c) => [c.id, c]));
     const rateMap = new Map(rateDocs.map((r) => [`${r.commodityId}:${r.rentType}`, r]));
     const priorMap = new Map(grns.map((g) => {
-      const h = computeFirstSeasonHamali(g.bags, commodityMap.get(g.commodityId) ?? null, g.hamaliRate, g.hamaliAmount);
-      return [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) + h : 0];
+      return [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) : 0];
     }));
     const delBillsMap = deriveDeliveryBillsFromChallans(grnIds, challansByGrn, paymentsByGrn, priorMap);
 
@@ -126,7 +123,6 @@ export class RentService {
       const remaining = snap?.balance.total ?? Math.max(0, grn.bags - delivered);
       const extensions = extensionsByGrn.get(grn.id) ?? [];
       const comm = commodityMap.get(grn.commodityId);
-      const hamaliShare = computeFirstSeasonHamali(grn.bags, comm ?? null, grn.hamaliRate, grn.hamaliAmount);
       const outwardInfo = summarizeOutwardRentFromChallans(challansByGrn.get(grn.id) ?? []);
       const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
       const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
@@ -134,9 +130,9 @@ export class RentService {
       const effectiveHamali = grn.hamaliRate ?? (comm?.isHamaliApplicable ? comm.hamaliRate : null) ?? null;
       return buildRentSummary(
         grn, paymentsByGrn.get(grn.id) ?? [], extensions, delivered, remaining,
-        outwardInfo.total, hamaliShare, outwardInfo.earliestCreatedAt,
+        outwardInfo.total, 0, outwardInfo.earliestCreatedAt,
         { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
-        delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal,
+        delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal, outwardInfo.outwardHamali, outwardInfo.settlementHamali,
       );
     });
   }

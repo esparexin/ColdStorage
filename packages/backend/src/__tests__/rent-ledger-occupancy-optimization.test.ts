@@ -7,7 +7,7 @@ import { InternalMovementModel } from '../database/models/internal-movement.mode
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { RentExtensionModel } from '../database/models/rent-extension.model.js';
 import { RentPaymentModel } from '../database/models/rent-payment.model.js';
-import { SystemSettingsModel } from '../database/models/system-settings.model.js';
+import { seedOrganizationSettings } from './helpers/rent-fixtures.js';
 import { calculateGrnMonthlyOccupancyRent, calculateGrnSeasonalOccupancyRent } from '../modules/common/occupancy-rent.js';
 import { generateStorageOccupancyReport } from '../modules/common/storage-audit-report.js';
 import { readLedgerBalanceMany, readLedgerNetDeliveredMany, readLedgerStockSnapshotsMany } from '../modules/inventory/ledger-balance.js';
@@ -26,11 +26,7 @@ describe('PERF-05 — Rent, Ledger & Occupancy Optimization + Financial Parity',
 
   beforeEach(async () => {
     await resetStockCollections();
-    await SystemSettingsModel.findOneAndUpdate(
-      { _id: 'SYSTEM_SETTINGS' },
-      { $set: { orgName: 'ColdCo Test' } },
-      { upsert: true },
-    ).exec();
+    await seedOrganizationSettings();
     await CommodityModel.findOneAndUpdate(
       { id: 'cmd-p5' },
       { $set: { name: 'Potato P5', normalizedName: 'potato p5', isActive: true, isHamaliApplicable: true, hamaliRate: 5 } },
@@ -168,12 +164,12 @@ describe('PERF-05 — Rent, Ledger & Occupancy Optimization + Financial Parity',
     expect(txAggSpy).toHaveBeenCalledTimes(1);
     expect(list[0]).toEqual(single);
 
-    // Total due preserves Seasonal obligation SSOT: GRN rent (4000) + hamali (500) + repack (90) + extension (2600)
+    // Total due preserves Seasonal obligation SSOT: GRN rent (4000) + repack (90) + extension (2600)
     expect(single.deliveredBags).toBe(30);
     expect(single.remainingBags).toBe(70);
-    expect(single.totalDue).toBe(7190);
+    expect(single.totalDue).toBe(6690);
     expect(single.totalPaid).toBe(400);
-    expect(single.remainingBalance).toBe(6790);
+    expect(single.remainingBalance).toBe(6290);
     expect(single.paymentStatus).toBe('Not Settled');
     expect(single.rentState).toBe('PENDING');
     expect(single.deliveryBills).toHaveLength(5);
@@ -188,7 +184,7 @@ describe('PERF-05 — Rent, Ledger & Occupancy Optimization + Financial Parity',
     expect(html).toContain('DC-1');
 
     // Recording settlement of remaining balance updates summary accurately
-    await rentService.recordPayment(facilityId, { grnId, amountPaid: 6790, paymentMode: 'UPI', paymentDate: new Date() }, 'usr-1');
+    await rentService.recordPayment(facilityId, { grnId, amountPaid: 6290, paymentMode: 'UPI', paymentDate: new Date() }, 'usr-1');
     const settled = await rentService.getRentSummary(facilityId, grnId);
     expect(settled.remainingBalance).toBe(0);
     expect(settled.paymentStatus).toBe('Settled');

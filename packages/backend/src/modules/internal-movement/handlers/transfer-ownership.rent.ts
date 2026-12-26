@@ -46,6 +46,12 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   const transferHamaliRate = resolveEffectiveHamaliRate(grn.activeHamaliRate ?? grn.hamaliRate, transferCommodity);
   const transferHamaliShare = grn.hamaliAmount ?? 0;
   const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
+  if (isHybrid) {
+    const totalDue = await resolveMovementObligation(facilityId, { id: grn.id, rentAmount: 0, rentType: grn.rentType }, session);
+    return { effectiveObligation: 0, transferHamaliShare: 0, transferHamaliRate, transferCommodity,
+      totalDue, totalPaid, rentBal: computeRentBalance(totalDue, totalPaid), incrementalBillAmount: 0,
+      isActiveSeasonalRepack: false };
+  }
   const effectiveOldRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,
   });
@@ -64,7 +70,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   const rentBal = computeRentBalance(totalDue, totalPaid);
   return {
     effectiveObligation,
-    transferHamaliShare,
+    transferHamaliShare: 0,
     transferHamaliRate,
     transferCommodity,
     totalDue,

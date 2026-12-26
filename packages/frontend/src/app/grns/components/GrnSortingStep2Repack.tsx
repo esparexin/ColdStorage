@@ -32,6 +32,7 @@ export function GrnSortingStep2Repack({
       {form.validationError && <Banner message={form.validationError} id="repack-validation-banner" />}
 
       <div className={styles.formCardTitle}>Step 2: Repacking</div>
+
       <RepackingHamaliSection
         idPrefix="sorting-repack"
         repackMode={form.isCustomerAgreed}

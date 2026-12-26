@@ -74,7 +74,7 @@ describe('internalMovementNotes.helper', () => {
       expect(rows[0].totalBags).toBe('+50 bags');
     });
 
-    it('parses repacking hamali from remarks into sbDetail', () => {
+    it('omits historical Hamali from stock details parsed from remarks', () => {
       const grnWithHamaliRemarks: Grn = {
         ...baseGrn,
         remarks:
@@ -83,7 +83,7 @@ describe('internalMovementNotes.helper', () => {
       const rows = parseRemarksToTableRows(grnWithHamaliRemarks);
       expect(rows).toHaveLength(1);
       expect(rows[0].totalBags).toBe('+10 bags');
-      expect(rows[0].sbDetail).toContain('Hamali: ₹200 (10 bags @ ₹20/bag)');
+      expect(rows[0].sbDetail).not.toMatch(/hamali|₹/i);
     });
 
     it('parses merged-out GRN remarks with authoritative merge date instead of inward date', () => {

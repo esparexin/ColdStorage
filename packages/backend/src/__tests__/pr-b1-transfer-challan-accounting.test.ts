@@ -92,14 +92,14 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
     expect(trfChallan).toBeNull();
 
     const summary = await rentService.getRentSummary(facilityId, grnId);
-    expect(summary.totalDue).toBe(5400);
-    expect(summary.remainingBalance).toBe(5400);
+    expect(summary.totalDue).toBe(5000);
+    expect(summary.remainingBalance).toBe(5000);
 
     const grnDoc = await GrnModel.findOne({ id: grnId }).lean().exec();
     if (!grnDoc) throw new Error('Expected GRN doc');
     const gateBefore = await assertRentAllowedForOutward(facilityId, grnDoc);
-    expect(gateBefore.rentAmount).toBe(5400);
-    expect(gateBefore.remainingBalance).toBe(5400);
+    expect(gateBefore.rentAmount).toBe(5000);
+    expect(gateBefore.remainingBalance).toBe(5000);
 
     const obligationWithRemaining = await resolveMovementObligation(facilityId, {
       id: grnId,
@@ -109,7 +109,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
       remainingBags: 100,
       totalBags: 100,
     });
-    expect(obligationWithRemaining).toBe(5400);
+    expect(obligationWithRemaining).toBe(5000);
 
     const tabs = await resolveGrnFacilityTabSummaries(facilityId, 'ACTIVE');
     expect(tabs.deliveredMap.get(grnId) ?? 0).toBe(0);
@@ -120,7 +120,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
       facilityId,
       {
         grnId,
-        amountPaid: 5400,
+        amountPaid: 5000,
         paymentMode: 'Cash',
         paymentDate: new Date('2026-06-20'),
       },
@@ -128,7 +128,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
     );
 
     const settled = await rentService.getRentSummary(facilityId, grnId);
-    expect(settled.totalPaid).toBe(5400);
+    expect(settled.totalPaid).toBe(5000);
     expect(settled.remainingBalance).toBe(0);
     expect(settled.paymentStatus).toBe('Settled');
   });

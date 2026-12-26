@@ -9,11 +9,7 @@ import { GrnModel } from '../database/models/grn.model.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
-import {
-  connectToTestDatabase,
-  disconnectTestDatabase,
-  resetStockCollections,
-} from './helpers/stock-reset.js';
+import { connectToTestDatabase, disconnectTestDatabase, resetStockCollections } from './helpers/stock-reset.js';
 const app = createApp();
 const seedAuth = createAuthSeeder(config.jwtSecret);
 const facilityId = 'fac-mov-bagcat';
@@ -24,10 +20,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
   beforeAll(async () => {
     await connectToTestDatabase();
     ({ token: adminToken } = await seedAuth({
-      userId: 'usr-mov-bagcat',
-      username: 'mov.bagcat',
-      role: 'ADMIN',
-      facilityIds: [facilityId],
+      userId: 'usr-mov-bagcat', username: 'mov.bagcat', role: 'ADMIN', facilityIds: [facilityId],
     }));
   });
   afterAll(disconnectTestDatabase);
@@ -157,7 +150,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(res.body.movement.sourceBagCategory).toBe('Mixed');
   });
 
-  it('rejects Hybrid quantity mismatch and missing rates', async () => {
+  it('rejects Hybrid quantity mismatch, missing rates, and incompatible bag families', async () => {
     const { target, source } = await seedPair();
     const mismatch = await postMerge({
       targetGrnId: target, sourceGrnIds: [source], movementDate: new Date(),
@@ -167,12 +160,20 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(mismatch.status).toBe(400);
     expect(mismatch.body.error).toContain('must match total moved stock');
 
-    const noRate = await postMerge({
+    const incompatible = await postMerge({
       targetGrnId: target, sourceGrnIds: [source], movementDate: new Date(),
+      remarks: 'Hybrid into S/B without repack', sourceBagCategory: 'Hybrid', sourceQuantity: 50,
+    });
+    expect(incompatible.status).toBe(400);
+    expect(incompatible.body.error).toContain('Cannot merge Hybrid and S/B');
+
+    const { target: hybridTarget, source: datedSource } = await seedPair({ targetBagType: 'Hybrid', sourceDate: new Date('2026-02-10'), targetDate: new Date('2026-03-10') });
+    const noRate = await postMerge({
+      targetGrnId: hybridTarget, sourceGrnIds: [datedSource], movementDate: new Date('2026-06-01'),
       remarks: 'Hybrid missing rate', sourceBagCategory: 'Hybrid', sourceQuantity: 50,
     });
     expect(noRate.status).toBe(400);
-    expect(noRate.body.error).toContain('per-bag rate');
+    expect(noRate.body.error).toMatch(/per-bag rate|Hybrid rate is required/);
   });
 
   it('revalidates at execution: post-assessment delivery shrinks the moved total', async () => {
@@ -213,15 +214,9 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        grnId: source,
-        newCustomerId: customerB,
-        movementDate: new Date(),
-        remarks: 'Transfer ownership with Hybrid rates',
-        sourceBagCategory: 'Hybrid',
-        sourceQuantity: 40,
-        sourceSeasonalBagPrice: 250,
-        sourceMonthlyBagPrice: 40,
-        paymentDecision: 'AGREED_PENDING',
+        grnId: source, newCustomerId: customerB, movementDate: new Date(),
+        remarks: 'Transfer ownership with Hybrid rates', sourceBagCategory: 'Hybrid', sourceQuantity: 40,
+        sourceSeasonalBagPrice: 250, sourceMonthlyBagPrice: 40, paymentDecision: 'AGREED_PENDING',
       });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);

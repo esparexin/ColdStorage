@@ -46,7 +46,7 @@ export function useInternalMovementTransferTab({
   };
 
   const commodity = useMemo(() => commodities?.find((c) => c.id === currentGrn.commodityId), [commodities, currentGrn.commodityId]);
-  const initialHybridRates = resolveInitialHybridTransferRates(currentGrn, commodity);
+  const initialHybridRates = resolveInitialHybridTransferRates(currentGrn);
   const [sourceBagCategory, setSourceBagCategory] = useState<OutwardBagCategory>(toOperationalBagType(currentGrn.bagType));
   const [sourceBagPrice, setSourceBagPrice] = useState<number | ''>(initialHybridRates.bagPrice);
   const [sourceSeasonalBagPrice, setSourceSeasonalBagPrice] = useState<number | ''>(initialHybridRates.seasonalBagPrice);

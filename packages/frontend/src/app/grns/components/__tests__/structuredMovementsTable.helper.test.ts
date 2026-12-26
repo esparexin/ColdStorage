@@ -48,7 +48,7 @@ describe('structuredMovementsTable.helper', () => {
       expect(rows[0].reason).toBe('Direct consolidation into target lot');
     });
 
-    it('maps structured MERGE In record with repacking hamali rate and charge', () => {
+    it('keeps historical Hamali off the merge stock row', () => {
       const structuredMergeInWithHamali: InternalMovementRecord = {
         id: 'mov-hamali-1',
         facilityId: 'fac-1',
@@ -77,7 +77,7 @@ describe('structuredMovementsTable.helper', () => {
 
       const rows = mapStructuredMovementsToTableRows([structuredMergeInWithHamali], baseGrn);
       expect(rows).toHaveLength(1);
-      expect(rows[0].sbDetail).toBe('S: 10 • B: 0 (S+B) • Hamali: ₹200 (@₹20/bag)');
+      expect(rows[0].sbDetail).toBe('S: 10 • B: 0 (S+B)');
     });
 
     it('maps structured MERGE Out record cleanly', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildDeliveryPayload, type DeliveryPayloadInput } from '../deliveryPayload.helper';
 
 describe('buildDeliveryPayload', () => {
@@ -14,6 +14,18 @@ describe('buildDeliveryPayload', () => {
     createRemarks: 'Delivering goods',
   };
 
+  it('submits the current time for today and keeps explicit dates intact', () => {
+    vi.useFakeTimers();
+    try {
+      const now = new Date('2026-12-12T10:00:00Z');
+      vi.setSystemTime(now);
+      expect(buildDeliveryPayload({ ...baseInput, createDate: '2026-12-12' }).date).toEqual(now);
+      expect(buildDeliveryPayload(baseInput).date).toEqual(new Date(baseInput.createDate));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('builds standard Small & Big payload with bagType S/B by default', () => {
     const payload = buildDeliveryPayload({
       ...baseInput,
@@ -26,8 +38,8 @@ describe('buildDeliveryPayload', () => {
     expect(payload.smallBags).toBe(20);
     expect(payload.bigBags).toBe(30);
     expect(payload.quantity).toBe(50);
-    expect(payload.seasonalBagPrice).toBeUndefined();
-    expect(payload.monthlyBagPrice).toBeUndefined();
+    expect(payload).not.toHaveProperty('seasonalBagPrice');
+    expect(payload).not.toHaveProperty('monthlyBagPrice');
   });
 
   it('builds Hybrid payload with bagType Hybrid, quantity, and rates', () => {
@@ -37,8 +49,7 @@ describe('buildDeliveryPayload', () => {
       quantity: 50,
       smallBags: 0,
       bigBags: 0,
-      seasonalBagPrice: 12.5,
-      monthlyBagPrice: 2.5,
+      bagPrice: 12.5,
     });
 
     expect(payload.bagType).toBe('Hybrid');
@@ -46,8 +57,9 @@ describe('buildDeliveryPayload', () => {
     expect(payload.quantity).toBe(50);
     expect(payload.smallBags).toBe(0);
     expect(payload.bigBags).toBe(0);
-    expect(payload.seasonalBagPrice).toBe(12.5);
-    expect(payload.monthlyBagPrice).toBe(2.5);
+    expect(payload.bagPrice).toBe(12.5);
+    expect(payload).not.toHaveProperty('seasonalBagPrice');
+    expect(payload).not.toHaveProperty('monthlyBagPrice');
   });
 
   it('normalizes vehicle registration in payload', () => {

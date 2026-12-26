@@ -90,7 +90,7 @@ export function DeliveryHybridFields({
       {!showSeasonalRate && !showMonthlyRate && (
         <HybridRateField
           id="delivery-bag-price" errorId="delivery-bag-price-error" label="Each Bag Price (₹)"
-          value={manualBagPrice} error={fieldErrors.bagPrice} onChange={onRateInput(onManualBagPriceChange)}
+          value={manualBagPrice} readOnly={!onManualBagPriceChange} error={fieldErrors.bagPrice} onChange={onRateInput(onManualBagPriceChange)}
         />
       )}
 

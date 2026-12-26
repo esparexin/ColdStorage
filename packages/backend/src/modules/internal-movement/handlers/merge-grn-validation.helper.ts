@@ -27,7 +27,7 @@ export interface ValidateMergeRepackedParams {
   repackedSmallBags?: number | null; repackedBigBags?: number | null; repackedBagCount?: number | null;
   sourceBagType?: BagType | null; sourceBagCategory?: OutwardBagCategory | null; sourceQuantity?: number | null;
   sourceBagPrice?: number | null; sourceSeasonalBagPrice?: number | null; sourceMonthlyBagPrice?: number | null;
-  repackBagPrice?: number | null; repackSeasonalBagPrice?: number | null; repackMonthlyBagPrice?: number | null;
+  repackBagPrice?: number | null;
   totalMovedBags: number; defaultSmallMoved?: number; defaultBigMoved?: number;
   movementDate: Date; isRepackSelected?: boolean;
   targetConfirmation?: TargetConfirmationValidationInput;
@@ -41,7 +41,7 @@ export interface ValidatedMergeRepackedResult {
 
 export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams): ValidatedMergeRepackedResult {
   const { targetGrn, sourceGrns, repackedSmallBags, repackedBigBags, totalMovedBags, movementDate } = params;
-  const { sourceBagType, sourceBagCategory, sourceQuantity, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice } = params;
+  const { sourceBagType, sourceBagCategory, sourceQuantity } = params;
   const effectiveCategory = sourceBagType ?? sourceBagCategory;
 
   // 1-2. Merge date ordering and seasonal compatibility
@@ -110,13 +110,6 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
         throw new Error('Repacked Hybrid bag count must be a positive whole number');
       }
       actualMovedBags = hybridQty;
-    }
-    if (!hasPositiveHybridRate({
-      bagPrice: params.repackBagPrice ?? sourceBagPrice,
-      seasonalBagPrice: params.repackSeasonalBagPrice ?? sourceSeasonalBagPrice,
-      monthlyBagPrice: params.repackMonthlyBagPrice ?? sourceMonthlyBagPrice,
-    })) {
-      throw new Error('Confirmed Hybrid lots require a per-bag rate (Each Bag Price, or Seasonal/Monthly rates)');
     }
     const ledSmall = params.defaultSmallMoved ?? sourceGrns.reduce((acc, s) => acc + (s.smallBags ?? 0), 0);
     const ledBig = params.defaultBigMoved ?? sourceGrns.reduce((acc, s) => acc + (s.bigBags ?? 0), 0);

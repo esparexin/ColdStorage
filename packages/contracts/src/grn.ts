@@ -2,6 +2,7 @@ import { hybridRenewalSchema } from './hybrid-subscription.js';
 import { z } from 'zod';
 import {
   bagCompositionConsistent,
+  isHybridBagCategory,
   bagCompositionIssueMessage,
   bagTypeSchema,
   perBagWeightSchema,
@@ -126,6 +127,9 @@ export const createGrnSchema = z
       path: ['smallBags'],
     },
   )
+  .refine(data => !isHybridBagCategory(data.bagType) || data.bagPrice == null, {
+    message: 'Enter the Hybrid price at physical repacking or outward', path: ['bagPrice'],
+  })
   .refine(
     (data) => {
       // Future date check with 5 min tolerance

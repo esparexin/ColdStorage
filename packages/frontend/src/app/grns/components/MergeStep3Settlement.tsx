@@ -28,7 +28,7 @@ export function MergeStep3Settlement({
   targetGrn, targetConfirmation, selectedSources, sourceConfirmations, sourceRentSummaries,
   movementDate, commodities, commodityHamaliRate = 0, submitting, onBack, onNext,
 }: MergeStep3SettlementProps) {
-  const { targetSummary, targetSeasonalRates, targetMonthlyRates, targetCalc } = useMemo(
+  const { targetSummary, targetCalc } = useMemo(
     () => deriveStep3TargetContext({
       targetGrn, targetConfirmation, sourceRentSummaries, movementDate, commodities, commodityHamaliRate,
     }),
@@ -41,10 +41,6 @@ export function MergeStep3Settlement({
         <MergeTargetSettlementCard
           targetGrn={targetGrn}
           targetCalc={targetCalc}
-          targetConfirmation={targetConfirmation}
-          targetSeasonalRates={targetSeasonalRates}
-          targetMonthlyRates={targetMonthlyRates}
-          commodityHamaliRate={commodityHamaliRate}
           movementDate={movementDate}
           targetSummary={targetSummary}
         />
@@ -61,7 +57,7 @@ export function MergeStep3Settlement({
             hamaliSnapshotAmount: source.hamaliAmount,
             computedHamaliAmount: rentCalc.hamaliAmount,
             totalBillAmount: rentCalc.totalAmountToPay,
-            totalPaid: 0,
+            totalPaid: summary?.totalPaid ?? 0,
           });
 
           return (
@@ -72,7 +68,11 @@ export function MergeStep3Settlement({
                 inwardDate={source.date}
                 bags={source.closingBags ?? source.bags}
                 bordered
-                rightBadges={<Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>}
+                rightBadges={
+                  billing.rentState !== 'GENERATED_UNPAID' && (
+                    <Badge variant={billing.rentBadgeVariant}>{billing.rentBadgeLabel}</Badge>
+                  )
+                }
               />
 
               <strong>Completed Rent ₹{rentCalc.totalRent.toLocaleString('en-IN')}</strong>

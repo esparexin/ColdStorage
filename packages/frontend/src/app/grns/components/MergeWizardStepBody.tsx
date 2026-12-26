@@ -128,7 +128,7 @@ export function MergeWizardStepBody({
       totalConsolidatedBags={merge.targetCurrentRemaining + merge.totalSourceBags}
       referenceWeight={merge.referenceWeight}
       onReferenceWeightChange={merge.setReferenceWeight}
-      repackHamaliCharge={merge.repackHamaliCharge}
+      repackHamaliCharge={0}
       actualRepackedBags={merge.actualRepackedBags}
       commodityHamaliRate={merge.commodityHamaliRate}
       movementDate={merge.movementDate}

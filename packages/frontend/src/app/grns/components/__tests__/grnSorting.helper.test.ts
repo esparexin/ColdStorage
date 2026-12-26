@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   clampSortBagAllocation,
-  computeHamaliCharge,
   validateRepackOperation,
   validateSortConfirmation,
 } from '../grnSorting.helper';
@@ -202,12 +201,4 @@ describe('grnSorting.helper', () => {
     });
   });
 
-  describe('computeHamaliCharge', () => {
-    it('computes labor charge accurately', () => {
-      expect(computeHamaliCharge(100, 4)).toBe(400);
-      expect(computeHamaliCharge(95, 3.5)).toBe(332.5);
-      expect(computeHamaliCharge(0, 4)).toBe(0);
-      expect(computeHamaliCharge(100, 0)).toBe(0);
-    });
-  });
 });

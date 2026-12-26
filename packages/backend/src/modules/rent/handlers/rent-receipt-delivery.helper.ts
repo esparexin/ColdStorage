@@ -100,7 +100,7 @@ export async function resolveReceiptDeliveryInfo(
     const grnDoc = hasSeparateBill
       ? paymentContext.grn ?? await GrnModel.findOne({ id: paymentContext.grnId, facilityId }).select('rentAmount hamaliAmount').lean()
       : null;
-    const prior = grnDoc && (grnDoc.rentAmount ?? 0) > 0 ? (grnDoc.rentAmount ?? 0) + (grnDoc.hamaliAmount ?? 0) : 0;
+    const prior = grnDoc && (grnDoc.rentAmount ?? 0) > 0 ? (grnDoc.rentAmount ?? 0) : 0;
 
     const credited = resolveCreditedChallansForPayment(paymentContext.paymentId, challanDocs, payments, {
       priorNonChallanObligation: prior,

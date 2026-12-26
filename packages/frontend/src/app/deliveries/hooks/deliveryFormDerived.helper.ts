@@ -73,7 +73,6 @@ export function deriveCreateDeliveryFormState(params: {
     deliveryDate: deliveryDateVal,
     hasSeasonalRates,
   });
-
   const isMonthlyTransitioned = selectedGrn?.rentType === 'Monthly' && isSeasonalTransitioned;
   const isSeasonalScope = selectedGrn?.rentType === 'Seasonal' || selectedGrn?.rentType === 'Seasonal_3M' || isSeasonalTransitioned;
   const activeMovId = selectedGrn?.activeMovementId ?? null;
@@ -118,8 +117,6 @@ export function deriveCreateDeliveryFormState(params: {
     bigBags: isHybrid ? 0 : bigBags,
     quantity: isHybrid ? hybridQty : undefined,
     manualBagPrice: effManualHybrid,
-    seasonalBagPrice: effSeasonalHybrid,
-    monthlyBagPrice: effMonthlyHybrid,
     rentMonths: billableRentMonths,
     inwardDate, periodRatesByKey,
     deliveryDate: deliveryDateVal,
@@ -182,11 +179,12 @@ export function deriveCreateDeliveryFormState(params: {
   const firstEligibleKey = elapsedForSettledCheck[0]?.key;
   const hasUnsettledPeriod = elapsedForSettledCheck.some((p) => !excludePeriodKeys.includes(p.key));
   const inwardHamaliAlreadySettled = hasImmediateRepackHamali || Boolean(firstEligibleKey && excludePeriodKeys.includes(firstEligibleKey) && hasUnsettledPeriod);
+  const isRatesInclusiveOfHamali = isHybrid || !firstEligibleKey || !excludePeriodKeys.includes(firstEligibleKey);
   const configuredHamali = physicalHamaliRate(deliveryDateVal, currentCommodityHamaliRate, [commodityRateDocs?.seasonal, commodityRateDocs?.monthly]);
   const outwardRent = gross > 0 ? resolvePhysicalOutward({ gross, bags: totalWithdrawingBags, subscriptionHamali: activeHamali, configuredHamali, settled: inwardHamaliAlreadySettled }).totalAmount : 0;
   return {
     isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty,
-    hybridPrices: plan?.prices, totalWithdrawingBags, rateVisibility, rateGap, initial, monthlyPricing: { ...monthlyPricing, hybridRows: plan?.rows, configuredHamali, gross, settled: inwardHamaliAlreadySettled }, periodRatesByKey, outwardRent, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
+    hybridPrices: plan?.prices, totalWithdrawingBags, rateVisibility, rateGap, initial, monthlyPricing: { ...monthlyPricing, hybridRows: plan?.rows, configuredHamali, gross, settled: inwardHamaliAlreadySettled }, periodRatesByKey, outwardRent, isRatesInclusiveOfHamali, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
   };
 }
 

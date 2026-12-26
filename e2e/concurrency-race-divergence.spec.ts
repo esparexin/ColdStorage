@@ -176,6 +176,9 @@ test.describe('PR 3 — Concurrent Operations, Race Conditions & State Divergenc
       });
     });
 
+    await page.route('**/grns/grn-0101/deliveries', (route) =>
+      route.fulfill({ json: { deliveries: [] } }));
+
     await page.route(/\/api\/facilities\/[^/]+\/rent\/collect/, async (route) => {
       // Simulate concurrent settlement completing first
       await route.fulfill({

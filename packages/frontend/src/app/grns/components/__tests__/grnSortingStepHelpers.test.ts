@@ -4,9 +4,7 @@ import {
   computeRepackCharges,
   computeSortStep1Values,
   resolveSortingHybridPrefill,
-  validateApplicableHybridRates,
   validateRepackOperation,
-  validateSortConfirmation,
 } from '../grnSorting.helper';
 
 describe('grnSorting.helper - step computation helpers', () => {
@@ -112,24 +110,13 @@ describe('grnSorting.helper - step computation helpers', () => {
       });
     });
 
-    it('rejects missing applicable Hybrid rates when requireHybridRates is enabled', () => {
-      expect(validateApplicableHybridRates({ rentType: 'Seasonal', seasonalRate: 0 })).toContain('per-bag rate');
-      expect(
-        validateSortConfirmation(
-          { confirmedBagType: 'Hybrid', confirmedBags: 50 },
-          'S/B',
-          50,
-          false,
-          { rentType: 'Seasonal', inwardDate: baseGrn.date, requireHybridRates: true },
-        ),
-      ).toContain('per-bag rate');
+    it('requires an operator price at physical repacking', () => {
       expect(
         validateRepackOperation({
           resultingBagType: 'Hybrid',
           destinationChamber: 'CH-02',
           repackedQuantity: 50,
           rentType: 'Seasonal',
-          inwardDate: baseGrn.date,
           requireHybridRates: true,
           remarks: 'Repacking hybrid',
         }),

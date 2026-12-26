@@ -7,7 +7,9 @@ import {
 
 export interface BuildMergeTargetUpdatesParams {
   destinationChamber: string; resultingBagType: BagType; newBags: number; newSmall: number; newBig: number;
-  newIsCompositionVerified: boolean; newRentAmount: number; moveDate: Date; actualMovedBags: number;
+  newIsCompositionVerified: boolean;
+  preserveAgreement?: boolean;
+  newRentAmount: number; moveDate: Date; actualMovedBags: number;
   totalMovedBags: number; totalMovedSmall: number; totalMovedBig: number; repackVariance: number;
   repackHamaliCharge: number; repackHamaliBags: number; repackHamaliRate: number;
   lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
@@ -155,7 +157,7 @@ export function formatMergeSourceAuditNote(params: FormatMergeSourceAuditNotePar
   const compCleared = isHybrid
     ? `${ledgerBalance.total} bags cleared (Hybrid -${ledgerBalance.total})`
     : `${ledgerBalance.total} bags cleared (Small -${ledgerBalance.smallBags}, Big -${ledgerBalance.bigBags}, BagType: ${resolvedBagType})`;
-  return `[MERGED into GRN ${targetGrnNumber} on ${moveDateStr}: ${compCleared}. Financial record preserved: Rent Obligation ₹${rentResolution.effectiveRentAmount}, Paid ₹${rentResolution.totalPaid}, Pending ₹${rentResolution.rentBal.remainingBalance} (Status: ${rentResolution.rentBal.paymentStatus}). Customer: ${customerName}. Reason: ${remarks.trim()}]`;
+  return `[MERGED into GRN ${targetGrnNumber} on ${moveDateStr}: ${compCleared}. Financial record preserved: Rent Obligation ₹${Math.max(rentResolution.effectiveRentAmount, rentResolution.totalPaid)}, Paid ₹${rentResolution.totalPaid}, Pending ₹${rentResolution.rentBal.remainingBalance} (Status: ${rentResolution.rentBal.paymentStatus}). Customer: ${customerName}. Reason: ${remarks.trim()}]`;
 }
 
 export interface FormatMergeSourceSummaryParams {

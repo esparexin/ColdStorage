@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { validateDeliveryForm, type ValidateDeliveryFormInput } from '../deliveryFormValidation.helper';
 
 function makeInput(overrides: Partial<ValidateDeliveryFormInput> = {}): ValidateDeliveryFormInput {
@@ -220,3 +220,15 @@ describe('validateDeliveryForm', () => {
   });
 });
 
+
+it('allows a release later on the intake day while preserving explicit time ordering', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-12-12T10:00:00Z'));
+    const selectedGrnDate = new Date('2026-12-12T09:00:00Z');
+    expect(validateDeliveryForm(makeInput({ selectedGrnDate, createDate: '2026-12-12' })).isValid).toBe(true);
+    expect(validateDeliveryForm(makeInput({ selectedGrnDate, createDate: '2026-12-12T08:00:00Z' })).isValid).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

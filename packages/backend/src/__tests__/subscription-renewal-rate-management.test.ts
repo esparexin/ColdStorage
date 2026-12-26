@@ -59,7 +59,7 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
     const saved = await GrnModel.findOne({ id: grn.id }).lean();
     expect(saved?.smallBagPrice).toBe(100);
     expect(saved?.hamaliRate).toBe(25);
-    expect(saved?.hamaliAmount).toBe(0);
+    expect(saved?.hamaliAmount).toBe(150);
 
     // Approved elapsed periods through Feb 2026: SEASON_2025 (₹600) + JAN_2026 (6*30=₹180) + FEB_2026 (6*30=₹180) = ₹960
     const del = await createDeliveryWithRetry(facilityId, {
@@ -122,7 +122,7 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
     }, userId, { requireRates: true });
     expect(freshInward.smallBagPrice).toBe(90);
     expect(freshInward.hamaliRate).toBe(15);
-    expect(freshInward.hamaliAmount).toBe(0);
+    expect(freshInward.hamaliAmount).toBe(150);
 
     // 4. Omitted/deferred legacy intake preserves null bag prices without auto-filling controller rates
     const { grn: deferredInward } = await createGrn(facilityId, {

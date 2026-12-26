@@ -92,15 +92,15 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     expect(targetBal.smallBags).toBe(200);
     expect(targetBal.bigBags).toBe(150);
 
-    // All 4 source GRNs must be CLOSED with 0 remaining ledger balance, preserving their individual original rent
+    // All 4 source GRNs must be CLOSED with 0 remaining ledger balance, preserving their net storage rent after ₹5/bag hamali
     const d1 = await GrnModel.findOne({ id: s1.id }).lean().exec();
     const d2 = await GrnModel.findOne({ id: s2.id }).lean().exec();
     const d3 = await GrnModel.findOne({ id: s3.id }).lean().exec();
     const d4 = await GrnModel.findOne({ id: s4.id }).lean().exec();
-    expect(d1?.rentAmount).toBe(50 * 20); // 1000, not 350
-    expect(d2?.rentAmount).toBe(40 * 20 + 60 * 25); // 2300
-    expect(d3?.rentAmount).toBe(150 * 20); // 3000
-    expect(d4?.rentAmount).toBe(100 * 25); // 2500
+    expect(d1?.rentAmount).toBe(50 * 15);
+    expect(d2?.rentAmount).toBe(40 * 15 + 60 * 20);
+    expect(d3?.rentAmount).toBe(150 * 15);
+    expect(d4?.rentAmount).toBe(100 * 20);
 
     for (const s of [s1, s2, s3, s4]) {
       const doc = await GrnModel.findOne({ id: s.id }).lean().exec();

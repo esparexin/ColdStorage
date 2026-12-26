@@ -49,7 +49,7 @@ describe('GRN Edit Rent & Tab Liability Integrity (Unit)', () => {
     expect(update.bagPrice).toBeNull();
   });
 
-  it('includes extensions and inward hamaliShare in tab liability so unpaid zero-stock GRNs are not closed', () => {
+  it('includes extensions but excludes unbilled inward snapshots', () => {
     const withExtension = computeGrnTabLiability({
       rentType: 'Seasonal',
       inwardDate: new Date('2025-04-01'),
@@ -74,7 +74,7 @@ describe('GRN Edit Rent & Tab Liability Integrity (Unit)', () => {
       hamaliRate: 5,
       hamaliAmount: 250,
     });
-    expect(withHamali).toBe(5250);
+    expect(withHamali).toBe(5000);
   });
 
   it('treats totalBagsWeight as structural and blocks structural edits after internal movements', () => {

@@ -5,7 +5,7 @@ import { computeTransferRentAssessment } from '../transferRentAssessment.helper'
 import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 
 describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
-  it('computes Hybrid source GRN rent, hamali, and total to pay correctly', () => {
+  it('keeps only stored obligations in a Hybrid merge preview', () => {
     const source = makeSourceGrn({
       rentAmount: 0,
       id: 'grn-source-0008', hybridRenewals: confirmedPeriods([2026], 120, 60),

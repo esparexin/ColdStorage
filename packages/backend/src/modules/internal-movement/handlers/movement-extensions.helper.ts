@@ -6,7 +6,6 @@ import {
   resolveCompletedMergePeriods,
   resolveEffectiveGrnRentType,
   resolvePeriodEffectiveRate,
-  resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
   type BagType,
   type ExtensionPeriod,
@@ -69,7 +68,6 @@ export async function finalizeCompletedExtensions(
     movementDate,
     billedExtensionKeys: billedKeys,
   });
-  const firstEligibleKey = resolveSeasonalElapsedPeriods(grn.date, movementDate)[0]?.key;
   const originSeason = seasonYearForInwardDate(grn.date);
   const effBagType: BagType = isHybrid ? 'Hybrid' : (effectiveBagType ?? (grn.bagType as BagType));
   const legacySingle = isHybrid ? null : grn.bagPrice ?? null;
@@ -79,7 +77,6 @@ export async function finalizeCompletedExtensions(
     if (p.period === 'SEASON' && p.seasonYear === originSeason) continue;
 
     const snapshotDate = extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod);
-    const isFirstEligible = firstEligibleKey != null && p.key === firstEligibleKey;
     const grnFallbackPair = !isHybrid && (grn.smallBagPrice != null || grn.bigBagPrice != null)
       ? { smallRate: grn.smallBagPrice ?? grn.bigBagPrice ?? 0, bigRate: grn.bigBagPrice ?? grn.smallBagPrice ?? 0 }
       : null;
@@ -97,7 +94,7 @@ export async function finalizeCompletedExtensions(
         snapshotDate,
         legacySingleRate: legacySingle,
         fallbackPair: grnFallbackPair,
-        deductHamali: !isFirstEligible,
+        deductHamali: true,
       });
     }
     if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) throw new Error('Missing historical rate for ' + p.key);

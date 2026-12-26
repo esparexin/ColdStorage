@@ -172,8 +172,8 @@ describe('PR 4 (Q-05): Repeated activities non-duplication & del-rpk- exclusion'
     expect(await RentPaymentModel.countDocuments({ grnId: srcId })).toBe(0);
 
     const summary = await rentService.getRentSummary(facilityId, srcId);
-    expect(summary.totalDue).toBe(5400);
-    expect(summary.remainingBalance).toBe(5400);
+    expect(summary.totalDue).toBe(5000);
+    expect(summary.remainingBalance).toBe(5000);
   });
 
   it('bills only incremental Monthly cycle delta after partial payment on prior del-trf- challan', async () => {
@@ -244,7 +244,7 @@ describe('PR 4 (Q-05): Repeated activities non-duplication & del-rpk- exclusion'
     expect(mrgBill).toBeNull(); // The stored obligation and prior repack bill are both preserved.
 
     const summary = await rentService.getRentSummary(facilityId, srcGrn.id);
-    expect(summary.totalDue).toBe(790); // 540 (storage+hamali) + 250 (repack), NOT 1040
-    expect(summary.remainingBalance).toBe(790);
+    expect(summary.totalDue).toBe(750); // 500 (storage) + 250 (repack), NOT 1000
+    expect(summary.remainingBalance).toBe(750);
   });
 });

@@ -51,10 +51,6 @@ export function mapStructuredMovementsToTableRows(
     const isHybrid =
       isHybridBagCategory(effectiveBagType) ||
       effectiveBagType === 'Hybrid';
-    const hamaliSuffix =
-      rec.hamaliCharge && rec.hamaliCharge > 0
-        ? ` • Hamali: ₹${rec.hamaliCharge}${rec.hamaliRate ? ` (@₹${rec.hamaliRate}/bag)` : ''}`
-        : '';
     const serviceSuffix =
       typeof rec.totalServiceCharge === 'number' && rec.totalServiceCharge > 0
         ? ` • Service: ₹${rec.totalServiceCharge}`
@@ -64,7 +60,7 @@ export function mapStructuredMovementsToTableRows(
       : rec.smallBagsMoved > 0 || rec.bigBagsMoved > 0
       ? `S: ${rec.smallBagsMoved.toLocaleString('en-IN')} • B: ${rec.bigBagsMoved.toLocaleString('en-IN')} (${effectiveBagType})`
       : `${rec.totalBagsMoved.toLocaleString('en-IN')} bags (${effectiveBagType})`;
-    const sbDetail = `${baseSb}${hamaliSuffix}${serviceSuffix}`;
+    const sbDetail = `${baseSb}${serviceSuffix}`;
 
     if (rec.movementType === 'MERGE') {
       const isTarget = rec.targetGrnId === currentGrn.id;

@@ -18,7 +18,7 @@ import { createMergePutawayTransaction, createMergeMovementRecord, resolveMergeT
 import { buildMergeTargetUpdates } from './merge-grn-remarks.helper.js';
 import { finalizeTargetCompletedMergePeriods } from './merge-target-settlement.helper.js';
 import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
-import { findMergeReplayPayments, issueTargetRepackingBillWithOptionalPayment } from './merge-source-settlement-bill.helper.js';
+import { findMergeReplayPayments } from './merge-source-settlement-bill.helper.js';
 import { createTargetOldBagsBill } from '../target-prior-stock-bill.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { findIdempotentMerge, logMergeAuditEvent, resolveMergeCompositionFlags } from '../merge-persistence.helper.js';
@@ -89,13 +89,10 @@ export async function mergeGrn(
         repackedBagCount: input.repackedBagCount, totalMovedBags: actualMovedBags, session,
       });
       const destinationChamber = input.destinationChamber?.trim() || targetGrn.chamber;
-      const repackOutcome = await issueTargetRepackingBillWithOptionalPayment({
-        facilityId, targetGrn, sourceGrns, input, destinationChamber,
-        totalMovedSmall, totalMovedBig, moveDate, movementId, repackHamali,
-        remainingPaymentPool, userId, session,
-      });
-      remainingPaymentPool = repackOutcome.remainingPaymentPool;
-      if (repackOutcome.paymentDoc) txPaymentDocs.push(repackOutcome.paymentDoc);
+      const isRepacked = Boolean(input.isRepackSelected && (
+        isHybridBagCategory(input.sourceBagCategory) || isHybridBagCategory(input.sourceBagType) ||
+        isHybridBagCategory(input.targetBagCategory) || isHybridBagCategory(input.targetBagType)
+      ));
       const plans = [];
       for (const s of sourceGrns) {
         const plan = await prepareMergeSource({
@@ -115,9 +112,8 @@ export async function mergeGrn(
       prevStock.totalSourceBags = totalMovedBags;
       if (remainingPaymentPool > 0.01) throw new Error(`Requested payment ₹${input.sourcePaymentAmount} exceeds total remaining rent balance across source GRNs`);
       const { targetWasVerified, newIsCompositionVerified } = resolveMergeCompositionFlags({ targetGrn, sourceGrns: sourceGrns as unknown as Record<string, unknown>[], input, explicitConfirmation });
-      await createTargetOldBagsBill({ facilityId, targetGrn, moveDate, movementId, oldBagsBill: targetSettlement.oldBagsBill, userId, session });
+      await createTargetOldBagsBill({ facilityId, targetGrn, moveDate, movementId, oldBagsBill: targetSettlement.oldBagsBill, mergeSettlement: !input.isRepackSelected || (targetSettlement.oldBagsBill?.amount ?? 0) > 0, userId, session });
       const finalCarriedRent = 0;
-
       const baseTSmall = input.targetSmallBags != null ? input.targetSmallBags : (targetWasVerified ? prevStock.targetSmallBags : prevStock.targetStock);
       const baseTBig = input.targetBigBags != null ? input.targetBigBags : (targetWasVerified ? prevStock.targetBigBags : 0);
       const hasExplicitRepackCounts = input.isRepackSelected && (
@@ -126,7 +122,6 @@ export async function mergeGrn(
       const newBags = hasExplicitRepackCounts ? actualMovedBags : prevStock.targetStock + actualMovedBags;
       const newSmall = hasExplicitRepackCounts ? totalMovedSmall : baseTSmall + totalMovedSmall;
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;
-      const isRepacked = repackOutcome.isRepackedHybrid;
       const effSrc = (s: (typeof sourceGrns)[number]) => resolveMergeParticipantBagFamily({ storedBagType: s.bagType, confirmedBagType: input.sourceConfirmations?.[s.id]?.bagType ?? (sourceGrns.length === 1 ? input.sourceBagType : null), confirmedCategory: input.sourceConfirmations?.[s.id]?.category ?? (sourceGrns.length === 1 ? input.sourceBagCategory : null) }) === 'Hybrid' ? 'Hybrid' : s.bagType;
       const effectiveSourceBagTypes: BagType[] = isRepacked ? ['Hybrid'] : sourceGrns.map(effSrc);
       const targetEffectiveBagType = input.targetBagType === 'Hybrid' || isHybridBagCategory(input.targetBagCategory) ? 'Hybrid' : targetGrn.bagType;

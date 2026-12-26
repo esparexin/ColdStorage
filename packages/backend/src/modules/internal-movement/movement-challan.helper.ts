@@ -45,6 +45,9 @@ export interface InsertMovementChallanParams {
 export async function insertInternalMovementChallanBill(
   params: InsertMovementChallanParams,
 ): Promise<{ deliveryId: string; challanNumber: string }> {
+  if ((params.billedHamaliAmount ?? 0) !== 0 || params.billScope === 'REPACK_NEW_BAGS') {
+    throw new Error('Hamali requires a physical Outward');
+  }
   const challanNumber = await counterService.generateDeliveryChallanNumber(
     params.facilityId,
     params.date,
@@ -82,8 +85,8 @@ export async function insertInternalMovementChallanBill(
         billedBigRate: params.billedBigRate ?? null,
         billedHamaliRate: params.billedHamaliRate ?? null,
         billedHamaliBags: params.billedHamaliBags ?? null,
-        billedNetRentAmount: params.billedNetRentAmount ?? null,
-        billedHamaliAmount: params.billedHamaliAmount ?? null,
+        billedNetRentAmount: params.billedNetRentAmount ?? params.rentCharge,
+        billedHamaliAmount: 0,
       },
     ],
     { session: params.session, ordered: true },

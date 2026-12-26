@@ -1,3 +1,4 @@
+import { resolveOperationDate } from '../../../lib/date-format';
 import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, validateSubscriptionRateAboveHamali } from '@cold-storage/contracts';
 
 export interface ValidateDeliveryFormInput {
@@ -49,7 +50,7 @@ export function validateDeliveryForm(input: ValidateDeliveryFormInput): Delivery
   if (!input.createDate) {
     errors.date = 'Delivery date is required';
   } else {
-    const d = new Date(input.createDate);
+    const d = resolveOperationDate(input.createDate, new Date(input.createDate));
     const maxFuture = new Date(Date.now() + 5 * 60 * 1000);
     if (d > maxFuture) {
       errors.date = 'Delivery date cannot be in the future';

@@ -105,9 +105,6 @@ export function CreateGrnModal({
           bags={form.createBags} onBagsChange={form.handleBagsChange} bagsError={form.fieldErrors.bags}
           rentType={form.createRentType} onRentTypeChange={form.handleRentTypeChange}
           selectedCommodity={selectedCommodity}
-          hybrid={isEdit ? undefined : form.createBagType === 'Hybrid'}
-          onHybridChange={v => form.handleBagTypeChange(v ? 'Hybrid' : '')}
-          rate={form.hybridRate} onRateChange={form.setHybridRate}
         />
 
         <TransportLogisticsSection

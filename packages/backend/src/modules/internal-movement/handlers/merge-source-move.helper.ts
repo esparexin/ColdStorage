@@ -33,7 +33,6 @@ export async function closeSourceGrnOnMerge(
   const compTx = isHybrid
     ? `Hybrid -${ledgerBalance.total}`
     : `Small -${ledgerBalance.smallBags}, Big -${ledgerBalance.bigBags}`;
-
   await InventoryTransactionModel.create(
     [
       {
@@ -46,13 +45,11 @@ export async function closeSourceGrnOnMerge(
     ],
     { session, ordered: true },
   );
-
   const settlementBill = await createMergeSourceSettlementBill({
     facilityId, sourceGrn, targetGrnNumber, movementId, movementDate, ledgerBalance,
     rentResolution, resolvedBagType, userId, session,
     confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags,
   });
-
   const sourceNote = formatMergeSourceAuditNote({
     targetGrnNumber, movementDate, ledgerBalance, rentResolution,
     customerName: sourceGrn.customerName, remarks, resolvedBagType,
@@ -120,7 +117,7 @@ export async function validateProspectiveMergeMove(params: {
   const confirmed = validateMergeRepackedCounts({
     targetGrn: {
       bagType: targetGrn.bagType, bags: targetGrn.bags, smallBags: targetGrn.smallBags, bigBags: targetGrn.bigBags,
-      smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice, date: targetGrn.date,
+      bagPrice: targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice, date: targetGrn.date,
       grnNumber: targetGrn.grnNumber, isCompositionVerified: targetGrn.isCompositionVerified ?? null, rentType: targetGrn.rentType,
     },
     sourceGrns, repackedSmallBags: input.repackedSmallBags, repackedBigBags: input.repackedBigBags,
@@ -128,7 +125,6 @@ export async function validateProspectiveMergeMove(params: {
     sourceBagCategory: input.sourceBagCategory ?? null, sourceQuantity: input.sourceQuantity ?? null,
     sourceBagPrice: input.sourceBagPrice ?? null, sourceSeasonalBagPrice: input.sourceSeasonalBagPrice ?? null,
     sourceMonthlyBagPrice: input.sourceMonthlyBagPrice ?? null, repackBagPrice: input.repackBagPrice ?? null,
-    repackSeasonalBagPrice: input.repackSeasonalBagPrice ?? null, repackMonthlyBagPrice: input.repackMonthlyBagPrice ?? null,
     totalMovedBags: prospectiveBags, defaultSmallMoved: poolDefaultSmall, defaultBigMoved: poolDefaultBig,
     movementDate: moveDate, isRepackSelected: input.isRepackSelected, sourceConfirmations: input.sourceConfirmations,
     targetConfirmation: { smallBags: input.targetSmallBags, bigBags: input.targetBigBags, bagType: input.targetBagType, bagCategory: input.targetBagCategory, quantity: input.targetQuantity, bagPrice: input.targetBagPrice, seasonalBagPrice: input.targetSeasonalBagPrice, monthlyBagPrice: input.targetMonthlyBagPrice, currentBags: targetBal.total, currentSmallBags: targetBal.smallBags, currentBigBags: targetBal.bigBags },

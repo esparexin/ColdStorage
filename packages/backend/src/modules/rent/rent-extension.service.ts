@@ -104,7 +104,6 @@ export class RentExtensionService {
         const pair = net ? { smallRate: net, bigRate: net } : await resolveBoundaryExtensionPair({
           commodityId: grn.commodityId, period: input.period, snapshotDate,
           legacySingleRate: grn.bagPrice ?? null, deductHamali: !isFirstEligible,
-
         });
         if (!pair) {
           throw new Error(

@@ -23,24 +23,23 @@ export interface RepackingHamaliSectionProps {
   onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | '';
   onRepackQuantityChange: (val: number | '') => void;
-  repackSeasonalBagPrice: number | '';
-  onRepackSeasonalBagPriceChange: (val: number | '') => void;
-  repackMonthlyBagPrice: number | '';
-  onRepackMonthlyBagPriceChange: (val: number | '') => void;
+  repackSeasonalBagPrice?: number | '';
+  onRepackSeasonalBagPriceChange?: (val: number | '') => void;
+  repackMonthlyBagPrice?: number | '';
+  onRepackMonthlyBagPriceChange?: (val: number | '') => void;
   targetSmallRate: number;
   targetBigRate: number;
   targetGrnRentType: RentType;
   nonRepackBags: number;
-  commodityHamaliRate: number;
+  commodityHamaliRate?: number;
   grnNumber?: string;
   submitting: boolean;
   alwaysShowBagInputs?: boolean;
   stockLabelPrefix?: string;
-  hamaliLabel?: string;
 }
 
 /**
- * Single centralized Repacking & New Bags Hamali UI control shared across
+ * Single centralized physical repacking UI control shared across
  * Merge, Ownership Transfer, and Standalone Sorting & Repacking.
  */
 export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
@@ -90,10 +89,10 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
             onRepackBigChange={onRepackBigChange}
             repackQuantity={repackQuantity}
             onRepackQuantityChange={onRepackQuantityChange}
-            repackSeasonalBagPrice={repackSeasonalBagPrice}
-            onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
-            repackMonthlyBagPrice={repackMonthlyBagPrice}
-            onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
+            repackSeasonalBagPrice={repackSeasonalBagPrice ?? ''}
+            onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange ?? (() => {})}
+            repackMonthlyBagPrice={repackMonthlyBagPrice ?? ''}
+            onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange ?? (() => {})}
             targetSmallRate={targetSmallRate}
             targetBigRate={targetBigRate}
             targetGrnRentType={targetGrnRentType}

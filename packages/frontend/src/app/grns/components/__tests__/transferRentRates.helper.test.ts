@@ -122,82 +122,6 @@ describe('resolveTransferRates', () => {
 });
 
 describe('resolveInitialHybridTransferRates', () => {
-  it('returns empty rate strings for S/B lots even if GRN or commodity rates exist', () => {
-    const res = resolveInitialHybridTransferRates(
-      {
-        bagType: 'S/B',
-        rentType: 'Seasonal',
-        bagPrice: null,
-        smallBagPrice: 120,
-        bigBagPrice: 180,
-      },
-      {
-        rates: [
-          {
-            id: 'crt-1',
-            commodityId: 'cmd-1',
-            rentType: 'Seasonal',
-            smallRate: 110,
-            bigRate: 170,
-            isActive: true,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        ],
-      },
-    );
-    expect(res).toEqual({ bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' });
-  });
-
-  it('keeps the agreed seasonal price and requires a separate Hybrid monthly price', () => {
-    const res = resolveInitialHybridTransferRates(
-      {
-        bagType: 'Hybrid',
-        rentType: 'Seasonal',
-        bagPrice: 125,
-        smallBagPrice: null,
-        bigBagPrice: null,
-      },
-      {
-        rates: [
-          {
-            id: 'crt-m',
-            commodityId: 'cmd-1',
-            rentType: 'Monthly',
-            smallRate: 18,
-            bigRate: 25,
-            isActive: true,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        ],
-      },
-    );
-    expect(res).toEqual({ bagPrice: 125, seasonalBagPrice: 125, monthlyBagPrice: '' });
-  });
-
-  it('pre-populates stored smallBagPrice and bigBagPrice for Hybrid GRNs updated by prior transfer', () => {
-    const res = resolveInitialHybridTransferRates({
-      bagType: 'Hybrid',
-      rentType: 'Seasonal',
-      bagPrice: 140,
-      smallBagPrice: 145,
-      bigBagPrice: 22,
-    });
-    expect(res).toEqual({ bagPrice: 140, seasonalBagPrice: 145, monthlyBagPrice: 22 });
-  });
-
-  it('maps stored bagPrice into monthlyBagPrice for Monthly Hybrid GRNs', () => {
-    const res = resolveInitialHybridTransferRates({
-      bagType: 'Hybrid',
-      rentType: 'Monthly',
-      bagPrice: 20,
-      smallBagPrice: null,
-      bigBagPrice: null,
-    });
-    expect(res).toEqual({ bagPrice: 20, seasonalBagPrice: '', monthlyBagPrice: 20 });
-  });
-
   it('requires manual Hybrid prices even when standard commodity prices exist', () => {
     const withCommodity = resolveInitialHybridTransferRates(
       {
@@ -234,4 +158,3 @@ describe('resolveInitialHybridTransferRates', () => {
     expect(withoutRates).toEqual({ bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' });
   });
 });
-

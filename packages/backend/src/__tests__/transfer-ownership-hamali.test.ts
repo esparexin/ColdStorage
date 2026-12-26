@@ -78,7 +78,7 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
     expect(unRes.body.success).toBe(true);
     const challan = await DeliveryChallanModel.findOne({ grnId: seasonalGrn, status: 'ISSUED' }).lean();
     expect(challan).toBeNull();
-    expect(unRes.body.movement.financialSnapshot.remainingBalance).toBe(5400);
+    expect(unRes.body.movement.financialSnapshot.remainingBalance).toBe(5000);
 
     // 2. Full settlement of 5400 (5000 rent + 400 hamali) succeeds atomically.
     const seasonalGrn2 = await seedGrn({
@@ -105,7 +105,7 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.payment).toBeUndefined();
-    expect(res.body.movement.financialSnapshot).toMatchObject({ rentAmount: 5400, remainingBalance: 5400, paymentStatus: 'Not Settled' });
+    expect(res.body.movement.financialSnapshot).toMatchObject({ rentAmount: 5000, remainingBalance: 5000, paymentStatus: 'Not Settled' });
 
     const updated = await GrnModel.findOne({ id: seasonalGrn2 }).lean().exec();
     expect(updated?.customerId).toBe(customerB);
@@ -133,9 +133,9 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.payment).toBeUndefined();
-    expect(res.body.movement.financialSnapshot.rentAmount).toBe(5400);
+    expect(res.body.movement.financialSnapshot.rentAmount).toBe(5000);
     expect(res.body.movement.financialSnapshot.totalPaid).toBe(0);
-    expect(res.body.movement.financialSnapshot.remainingBalance).toBe(5400);
+    expect(res.body.movement.financialSnapshot.remainingBalance).toBe(5000);
     expect(res.body.movement.financialSnapshot.paymentStatus).toBe('Not Settled');
     expect(res.body.movement.financialSnapshot.rentState).toBe('PENDING');
 
@@ -149,7 +149,7 @@ describe('Transfer Ownership: first-season hamali settlement (D3)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         grnId: seasonalGrn,
-        amountPaid: 5400,
+        amountPaid: 5000,
         paymentMode: 'Cash',
         paymentDate: new Date().toISOString(),
       });

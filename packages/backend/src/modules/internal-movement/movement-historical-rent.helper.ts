@@ -57,6 +57,7 @@ export async function computeMovementHistoricalNetRent(
   params: ComputeMovementHistoricalNetRentParams,
 ): Promise<number> {
   const { hamaliShare, ...deliveryRentParams } = params;
+  if (isHybridBagCategory(params.bagType) || isHybridBagCategory(params.bagCategory)) return 0;
   const { expectedRentCharge, hamaliIncludedInExpectedRent } =
     await computeExpectedDeliveryRent(deliveryRentParams);
   return resolveInclusiveNetStorageRent(

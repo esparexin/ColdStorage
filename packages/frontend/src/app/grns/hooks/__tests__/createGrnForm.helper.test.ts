@@ -217,7 +217,7 @@ describe('createGrnForm Total Bags and Logistics validation', () => {
     expect(negative.errors.smallBags).toBe('Small bags must be a non-negative whole number');
   });
 
-  it('buildCreateGrnPayload populates bagType and verified splits for S, B, S+B and Hybrid', () => {
+  it('buildCreateGrnPayload populates bagType and verified splits when provided (without Hybrid at Inward)', () => {
     const sPayload = buildCreateGrnPayload({
       facilityId: 'f1', inwardDate: new Date(), grnNumber: '0001', customerId: 'c1',
       commodityId: 'cmd1', chamber: 'CH-1', bags: 100, rentType: 'Seasonal', bagType: 'S',
@@ -233,11 +233,11 @@ describe('createGrnForm Total Bags and Logistics validation', () => {
     expect(sbPayload.bagType).toBe('S+B');
     expect(sbPayload.smallBags).toBe(70);
 
-    const hybridPayload = buildCreateGrnPayload({
+    const totalOnlyPayload = buildCreateGrnPayload({
       facilityId: 'f1', inwardDate: new Date(), grnNumber: '0003', customerId: 'c1',
-      commodityId: 'cmd1', chamber: 'CH-1', bags: 100, rentType: 'Seasonal', bagType: 'Hybrid', hybridRate: 125,
+      commodityId: 'cmd1', chamber: 'CH-1', bags: 100, rentType: 'Seasonal',
     });
-    expect(hybridPayload.bagType).toBe('Hybrid');
-    expect(hybridPayload.smallBags).toBe(100);
+    expect(totalOnlyPayload.bagType).toBeUndefined();
+    expect(totalOnlyPayload.bagPrice).toBeUndefined();
   });
 });

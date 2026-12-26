@@ -45,14 +45,8 @@ export function IssueDeliveryConfirmDialogs({
               currentCommodityHamaliRate={form.currentCommodityHamaliRate}
               vehicleNumber={form.createVehicleNumber}
               gpNumber={form.createGpNumber}
-              originalBags={form.selectedGrn.bags}
-              totalHamaliAmount={form.selectedGrn.hamaliAmount}
+              isRatesInclusiveOfHamali={form.isRatesInclusiveOfHamali}
               inwardHamaliAlreadySettled={form.inwardHamaliAlreadySettled}
-              priorDeliveredBags={
-                form.grnSummary
-                  ? Math.max(0, form.selectedGrn.bags - (form.grnSummary.availableSmallBags + form.grnSummary.availableBigBags))
-                  : undefined
-              }
             />
           }
           confirmLabel="Yes, Issue Delivery"

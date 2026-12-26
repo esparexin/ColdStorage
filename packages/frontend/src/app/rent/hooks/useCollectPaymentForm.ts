@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DeliveryChallan, PaymentMode, RentSummaryDto } from '@cold-storage/contracts';
 import { requestApiJson } from '@/lib/api-response';
 
@@ -13,7 +13,7 @@ interface UseCollectPaymentFormProps {
 }
 
 import {
-  buildCollectPaymentPayload,
+  buildCollectPaymentPayload, pendingCollection,
   calculatePendingAfterPayment,
   isCollectPaymentFormDirty,
   resolveTargetRemainingBalance,
@@ -52,7 +52,8 @@ export function useCollectPaymentForm({
   const [collectError, setCollectError] = useState<string | null>(null);
   const [collectSubmitting, setCollectSubmitting] = useState(false);
 
-  // Sync amount when target delivery or consolidatedTotal changes
+  const pending = useRef(new Map<string, string>());
+  const submitting = useRef(false);
   useEffect(() => {
     setCollectAmount(targetRemainingBalance > 0 ? targetRemainingBalance : '');
   }, [targetRemainingBalance, delivery?.id, consolidatedTotal]);
@@ -85,7 +86,7 @@ export function useCollectPaymentForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFacilityId) return;
+    if (!selectedFacilityId || submitting.current) return;
 
     const validationError = validateCollectPayment(
       collectAmount,
@@ -98,31 +99,30 @@ export function useCollectPaymentForm({
       return;
     }
 
+    submitting.current = true;
     setCollectSubmitting(true);
     setCollectError(null);
 
     try {
+      const payload = buildCollectPaymentPayload({
+        grnId: account.grnId, delivery, isConsolidated: consolidatedTotal != null,
+        amountPaid: collectAmount, paymentMode: collectMode,
+        paymentDate: collectDate, notes: collectNotes, upiReference,
+      });
+      const attempt = await pendingCollection(selectedFacilityId, payload, pending.current);
       const data = await requestApiJson<{
         payment: { receiptNumber: string };
         summary: RentSummaryDto;
       }>(`/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/collect`, {
         method: 'POST',
-        jsonBody: buildCollectPaymentPayload({
-          grnId: account.grnId,
-          delivery,
-          isConsolidated: consolidatedTotal != null,
-          amountPaid: collectAmount,
-          paymentMode: collectMode,
-          paymentDate: collectDate,
-          notes: collectNotes,
-          upiReference,
-        }),
+        jsonBody: { ...payload, idempotencyKey: attempt.idempotencyKey },
       });
-
+      attempt.complete();
       onPaymentSuccess(data.summary);
     } catch (err: unknown) {
       setCollectError(err instanceof Error ? err.message : 'Failed to collect payment');
     } finally {
+      submitting.current = false;
       setCollectSubmitting(false);
     }
   };

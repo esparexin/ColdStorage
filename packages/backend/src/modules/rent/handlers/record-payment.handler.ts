@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  isOutwardDeliveryBillId,
   type RecordRentPaymentInput,
   type RecordRentPaymentResult,
   type RentSummaryDto,
@@ -15,24 +16,23 @@ import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { rentRepository, toPaymentEntity } from '../rent.repository.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
-import { loadPaymentObligationAndDelivery } from '../record-payment.helper.js';
+import { findPaymentReplay, loadPaymentObligationAndDelivery, paymentIdentity } from '../record-payment.helper.js';
 
 export { toPaymentEntity } from '../rent.repository.js';
 
 export async function executeRecordPayment(
   facilityId: string,
-  input: RecordRentPaymentInput,
+  input: RecordRentPaymentInput & { isConsolidated?: boolean },
   userId: string,
   getRentSummary: (facilityId: string, grnId: string) => Promise<RentSummaryDto>,
 ): Promise<RecordRentPaymentResult> {
-  const {
-    createdPaymentDoc,
-    lockedGrn,
-    computedRemainingBalance,
-    computedPaymentStatus,
-    targetedDeliveryDoc,
-  } = await runInTransaction(
+  const identity = paymentIdentity(facilityId, userId, input);
+  const result = await runInTransaction(
     async (session) => {
+              if (identity) {
+                const replay = await findPaymentReplay(facilityId, identity, session);
+                if (replay) return { replay };
+              }
               // 1. Acquire exclusive write-lock on the canonical GRN inside transaction
               const grn = await GrnModel.findOneAndUpdate(
                 { id: toEqId(input.grnId), facilityId: toEqId(facilityId) },
@@ -44,7 +44,7 @@ export async function executeRecordPayment(
                 throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
               }
 
-              const paymentId = `rp-${randomUUID()}`;
+              const paymentId = identity?.id ?? `rp-${randomUUID()}`;
               if (input.isConsolidated && (input.deliveryId || input.challanNumber)) {
                 throw new Error('Validation failed');
               }
@@ -67,7 +67,9 @@ export async function executeRecordPayment(
                   `Requested payment ₹${input.amountPaid} exceeds remaining rent balance of ₹${remainingBalance} for GRN '${grn.grnNumber}'`,
                 );
               }
-              if (resolvedDelivery && (input.amountPaid <= 0 || input.amountPaid !== deliveryRemaining)) {
+
+              if (resolvedDelivery && isOutwardDeliveryBillId(resolvedDelivery.id) &&
+                (input.amountPaid <= 0 || input.amountPaid !== deliveryRemaining)) {
                 throw new Error('Validation failed');
               }
 
@@ -91,6 +93,7 @@ export async function executeRecordPayment(
               const paymentDoc: RentPaymentDoc = await rentRepository.createPayment(
                 {
                   id: paymentId,
+                  requestHash: identity?.requestHash,
                   facilityId,
                   grnId: grn.id,
                   grnNumber: grn.grnNumber,
@@ -132,7 +135,24 @@ export async function executeRecordPayment(
               };
     },
     { retry: true },
-  );
+  ).catch(async (err: unknown) => {
+    // Concurrent reuse across GRNs may hit the unique index instead of the GRN lock.
+    if (identity && (err as { code?: number })?.code === 11000) {
+      const replay = await findPaymentReplay(facilityId, identity);
+      if (replay) return { replay };
+    }
+    throw err;
+  });
+  if ('replay' in result && result.replay) {
+    return { payment: toPaymentEntity(result.replay), summary: await getRentSummary(facilityId, input.grnId) };
+  }
+  const {
+    createdPaymentDoc,
+    lockedGrn,
+    computedRemainingBalance,
+    computedPaymentStatus,
+    targetedDeliveryDoc,
+  } = result;
 
   const paymentEntity = toPaymentEntity(createdPaymentDoc);
 

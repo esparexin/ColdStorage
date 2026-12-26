@@ -1,5 +1,4 @@
 import {
-  calculateHamaliAmount,
   calculateRepackHamaliSummary,
   deriveHybridRateVisibility,
   HYBRID_RATE_REQUIRED_MESSAGE,
@@ -116,25 +115,12 @@ export function validateRepackOperation(
     requireHybridRates: fields.requireHybridRates ?? false,
   });
   if (repackError) return repackError;
-  if (fields.resultingBagType === 'Hybrid' && fields.requireHybridRates) {
-    const rateErr = validateApplicableHybridRates({
-      rentType: fields.rentType ?? 'Seasonal',
-      inwardDate: fields.inwardDate,
-      seasonalRate: fields.repackSeasonalBagPrice,
-      monthlyRate: fields.repackMonthlyBagPrice,
-      bagPrice: fields.repackBagPrice,
-    });
-    if (rateErr) return rateErr;
-  }
   if (!fields.remarks || fields.remarks.trim().length < 3) {
     return 'Remarks (minimum 3 characters) are required for the repacking audit record.';
   }
   return null;
 }
 
-export function computeHamaliCharge(bags: number, rate?: number | null): number {
-  return calculateHamaliAmount(bags, rate);
-}
 
 export function computeSortStep1Values(params: {
   isHybrid: boolean;
@@ -181,7 +167,6 @@ export function computeRepackCharges(
     totalServiceCharge: summary.hamaliCharge,
   };
 }
-
 export function resolveSortingHybridPrefill(grn: Grn, commodity?: Commodity | null) {
   return resolveInitialHybridTransferRates(grn, commodity);
 }

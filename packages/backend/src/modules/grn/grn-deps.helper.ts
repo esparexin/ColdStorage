@@ -1,6 +1,7 @@
 import {
-  calculateHamaliAmount, hybridNetRate, isHybridBagCategory,
+  calculateHamaliAmount, calculateNetRentAmount,
   isBagCompositionVerified,
+  isHybridBagCategory,
   normalizeBagComposition,
   rentMonthsForType, resolveInwardRentType, rentTypeSchema,
   type BagType,
@@ -87,9 +88,8 @@ export async function prepareCreateGrnValues(
   if (requestedType !== rentType && hasSubmittedRates) {
     throw new Error('Submitted rent terms do not match the commodity storage duration');
   }
-  if (!historicalImport && isHybridBagCategory(bagType)) {
-    if (!bagPrice || smallBagPrice != null || bigBagPrice != null) throw new Error('Enter the agreed Hybrid rate per bag');
-    hybridNetRate(bagPrice, resolveEffectiveHamaliRate(null, commodity));
+  if (!historicalImport && isHybridBagCategory(bagType) && hasSubmittedRates) {
+    throw new Error('Enter the Hybrid price at physical repacking or outward');
   } else if (requireRates || hasSubmittedRates) {
     await commodityRateService.validateSubmittedRates(
       input.commodityId, rentType,
@@ -124,9 +124,15 @@ export async function prepareCreateGrnValues(
 
   const smallBagWeight = input.smallBagWeight ?? null, bigBagWeight = input.bigBagWeight ?? null;
   const rentMonths = rentMonthsForType(rentType) ?? (input.rentMonths ?? null);
-  const finalRentAmount = input.rentAmount != null && input.rentAmount > 0 ? input.rentAmount : 0;
   const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
-  const hamaliAmount = historicalImport ? calculateHamaliAmount(input.bags, hamaliRate) : 0;
+  const agreed = calculateNetRentAmount({
+    rentType, bags, bagType: effectiveBagType, smallBags, bigBags,
+    smallBagPrice, bigBagPrice, bagPrice, rentMonths,
+  }, hamaliRate);
+  // An explicit inclusive agreement splits off intake hamali; explicit net balances or zeros stay untouched.
+  const splitInclusive = Boolean(rentAmount && rentAmount === agreed.grossRent && agreed.grossRent > agreed.netStorageRent);
+  const finalRentAmount = splitInclusive ? agreed.netStorageRent : (rentAmount != null && rentAmount > 0 ? rentAmount : 0);
+  const hamaliAmount = historicalImport || splitInclusive ? calculateHamaliAmount(input.bags, hamaliRate) : 0;
 
   return {
     customer,

@@ -52,6 +52,7 @@ async function run(): Promise<void> {
       deletions: pr?.deletions ?? 0,
       userLogin: pr?.user?.login ?? '',
       headSha: pr?.head?.sha ?? danger.git.head ?? '',
+      baseSha: pr?.base?.sha ?? '',
     },
     git: {
       modifiedFiles,

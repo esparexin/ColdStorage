@@ -76,6 +76,8 @@ deliveryRouter.post(
               message.includes('future') ||
               message.includes('Financial Year') ||
               message.includes('mismatch') ||
+              message.startsWith('Hybrid price') ||
+              message === 'Please enter a valid price per bag' ||
               message.includes('rentCharge')
             ? 400
             : null;

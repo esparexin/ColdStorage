@@ -1,3 +1,4 @@
+import { resolveOperationDate } from '../../../lib/date-format';
 import {
   isHybridBagCategory,
   normalizeIndianVehicleNumber,
@@ -46,7 +47,7 @@ export function buildDeliveryPayload(input: DeliveryPayloadInput): Record<string
       : input.smallBags + input.bigBags;
   const payload: Record<string, unknown> = {
     grnId: input.grnId,
-    date: new Date(input.createDate),
+    date: resolveOperationDate(input.createDate, new Date(input.createDate)),
     quantity: totalQuantity,
     smallBags: isHybrid && !hasSpecificBags ? 0 : input.smallBags,
     bigBags: isHybrid && !hasSpecificBags ? 0 : input.bigBags,

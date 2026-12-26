@@ -70,8 +70,6 @@ export function parseRemarksToTableRows(currentGrn: Grn, allGrns: Grn[] = []): M
     const bagType = sourceGrn?.bagType ?? currentGrn.bagType ?? 'S/B';
 
     const repackedMatch = match[0].match(/Repacked:\s*(\d+)\s*S\s*\+\s*(\d+)\s*B/i);
-    const hamaliMatch = match[0].match(/Repacking Hamali:\s*₹?(\d+)(?:\s*\(([^)]+)\))?/i);
-    const hamaliNote = hamaliMatch ? ` • Hamali: ₹${hamaliMatch[1]} (${hamaliMatch[2]})` : '';
     const isSourceHybrid =
       (sourceGrn &&
         ((sourceGrn.bagPrice != null && sourceGrn.smallBagPrice == null && sourceGrn.bigBagPrice == null) ||
@@ -85,15 +83,15 @@ export function parseRemarksToTableRows(currentGrn: Grn, allGrns: Grn[] = []): M
 
     let sbDetail: string;
     if (repackedMatch) {
-      sbDetail = `Repacked: ${repackedMatch[1]} S • ${repackedMatch[2]} B (${bagType})${hamaliNote}`;
+      sbDetail = `Repacked: ${repackedMatch[1]} S • ${repackedMatch[2]} B (${bagType})`;
     } else if (isSourceHybrid) {
-      sbDetail = `Hybrid${hamaliNote}`;
+      sbDetail = 'Hybrid';
     } else if (sourceSbMatch) {
-      sbDetail = `S: ${Number(sourceSbMatch[1]).toLocaleString('en-IN')} • B: ${Number(sourceSbMatch[2]).toLocaleString('en-IN')} (${bagType})${hamaliNote}`;
+      sbDetail = `S: ${Number(sourceSbMatch[1]).toLocaleString('en-IN')} • B: ${Number(sourceSbMatch[2]).toLocaleString('en-IN')} (${bagType})`;
     } else if (sourceGrn && (sourceGrn.smallBags > 0 || sourceGrn.bigBags > 0)) {
-      sbDetail = `S: ${sourceGrn.smallBags.toLocaleString('en-IN')} • B: ${sourceGrn.bigBags.toLocaleString('en-IN')} (${bagType})${hamaliNote}`;
+      sbDetail = `S: ${sourceGrn.smallBags.toLocaleString('en-IN')} • B: ${sourceGrn.bigBags.toLocaleString('en-IN')} (${bagType})`;
     } else {
-      sbDetail = `S: Unconfirmed • B: Unconfirmed (${bagType})${hamaliNote}`;
+      sbDetail = `S: Unconfirmed • B: Unconfirmed (${bagType})`;
     }
 
     list.push({

@@ -41,11 +41,16 @@ describe('Monthly and three-month historical pricing', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-28T08:00:00Z') });
     await seedCommodityWithRates({ id: commodityId, name: 'Mirchi', hamaliApplicable: true, hamaliRate: 4,
       seasonal: { small: 50, big: 80 }, monthly: { small: 10, big: 15 } });
-    vi.setSystemTime(new Date('2026-03-01T08:00:00Z'));
     const created = await post('grns').send({
       grnNumber: '0314', date: '2026-02-28', commodityId, customerId, chamber: 'CH-01',
-      rentType: 'Seasonal', bags: 10, bagType: 'Hybrid', bagPrice: 14,
+      rentType: 'Seasonal', bags: 10, bagType: 'S/B', smallBags: 10, bigBags: 0,
     }).expect(201);
+    await post('internal-movements/repack').send({
+      grnId: created.body.grn.id, movementDate: '2026-02-28',
+      confirmation: { grnId: created.body.grn.id, confirmedBagType: 'S/B', confirmedBags: 10, confirmedSmallBags: 10, confirmedBigBags: 0 },
+      resultingBagType: 'Hybrid', repackedQuantity: 10, repackBagPrice: 14, remarks: 'Confirm Hybrid via repack',
+    }).expect(200);
+    vi.setSystemTime(new Date('2026-03-01T08:00:00Z'));
     const path = `grns/${created.body.grn.id}/hybrid-renewals`;
     const start = '2026-03-01';
     await post(path).send({ start, rate: 4 }).expect(400);
@@ -67,10 +72,16 @@ describe('Monthly and three-month historical pricing', () => {
     await seedCommodityWithRates({ id: commodityId, name: 'Chilli', hamaliApplicable: true, hamaliRate: 5,
       seasonal: { small: 100, big: 120 }, monthly: { small: 15, big: 20 } });
     const hybrid = bagType === 'Hybrid';
-    const lot = { commodityId, customerId, chamber: 'CH-01', bagType, rentType: 'Seasonal' };
-    const created = await post('grns').send({ ...lot, date: start, grnNumber: '0810', bags: 100,
-      ...(hybrid ? { bagPrice: 100 } : { smallBags: 100, bigBags: 0 }) }).expect(201);
+    const created = await post('grns').send({ commodityId, customerId, chamber: 'CH-01', bagType: 'S/B', rentType: 'Seasonal',
+      date: start, grnNumber: '0810', bags: 100, smallBags: 100, bigBags: 0 }).expect(201);
     const grnId = created.body.grn.id;
+    if (hybrid) {
+      await post('internal-movements/repack').send({
+        grnId, movementDate: start,
+        confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 100, confirmedBigBags: 0 },
+        resultingBagType: 'Hybrid', repackedQuantity: 100, repackBagPrice: 100, remarks: 'Confirm Hybrid via repack',
+      }).expect(200);
+    }
     vi.setSystemTime(change);
     await commodityService.updateCommodity(commodityId, { hamaliRate: 8, effectiveFrom: change });
     await commodityRateService.upsertRate({ commodityId, rentType: 'Seasonal', smallRate: 120, bigRate: 140, effectiveFrom: change });
@@ -96,9 +107,14 @@ describe('Monthly and three-month historical pricing', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: start });
     await seedCommodityWithRates({ id: commodityId, name: 'Beans', seasonDuration: 'Seasonal_3M',
       hamaliApplicable: true, hamaliRate: 5, seasonal: { small: 80, big: 90 }, monthly: { small: 18, big: 22 } });
-    const lot = { commodityId, customerId, chamber: 'CH-01', date: start, grnNumber: '0899', bags: 10, bagType: 'Hybrid', rentType };
-    await post('grns').send(lot).expect(400);
-    const grnId = (await post('grns').send({ ...lot, bagPrice: 100 }).expect(201)).body.grn.id;
+    const lot = { commodityId, customerId, chamber: 'CH-01', date: start, grnNumber: '0899', bags: 10, rentType };
+    await post('grns').send({ ...lot, bagType: 'Hybrid', bagPrice: 100 }).expect(400);
+    const grnId = (await post('grns').send({ ...lot, bagType: 'S/B', smallBags: 10, bigBags: 0 }).expect(201)).body.grn.id;
+    await post('internal-movements/repack').send({
+      grnId, movementDate: start,
+      confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 10, confirmedSmallBags: 10, confirmedBigBags: 0 },
+      resultingBagType: 'Hybrid', repackedQuantity: 10, repackBagPrice: 100, remarks: 'Confirm Hybrid via repack',
+    }).expect(200);
     const renewal = rentType === 'Monthly' ? '2026-05-10' : '2026-07-10';
     const change = new Date('2026-04-15');
     vi.setSystemTime(change);

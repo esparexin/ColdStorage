@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatRepackComposition,
-  formatRepackHamali,
 } from '../mergeConfirmSummary.helper';
 
 describe('mergeConfirmSummary.helper', () => {
@@ -24,16 +23,4 @@ describe('mergeConfirmSummary.helper', () => {
     });
   });
 
-  describe('formatRepackHamali', () => {
-    it('returns "Not Applicable" when repackHamaliCharge is zero or negative', () => {
-      expect(formatRepackHamali(0, 100, 5)).toBe('Not Applicable');
-      expect(formatRepackHamali(-50, 100, 5)).toBe('Not Applicable');
-    });
-
-    it('returns formatted currency and labor breakdown when hamali charge is positive', () => {
-      const text = formatRepackHamali(500, 100, 5);
-      expect(text).toContain('500.00');
-      expect(text).toContain('100 bags @ ₹5/bag');
-    });
-  });
 });

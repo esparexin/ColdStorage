@@ -2,10 +2,10 @@
 
 import React from 'react';
 import { CheckCircle, Printer } from 'lucide-react';
-import { isOldBagsBillId, isRepackLaborBillId, type Grn, type InternalMovementRecord, type RentPayment, type RentSummaryDto } from '@cold-storage/contracts';
+import { isRepackLaborBillId, type Grn, type InternalMovementRecord, type RentPayment, type RentSummaryDto } from '@cold-storage/contracts';
 import { Button, PRINT_MESSAGES } from '@/components/ui';
 import { printHtmlDocument } from '@/lib/print-document';
-import { findRepackBillPair } from '../components/useGrnRepackBills';
+import { oldBagsBillStatus, findRepackBillPair } from '../components/useGrnRepackBills';
 import styles from './page.module.css';
 
 interface MergeSuccessCardProps {
@@ -19,15 +19,6 @@ interface MergeSuccessCardProps {
   onReset: () => void;
 }
 
-function isRepackingMemo(payment: RentPayment): boolean {
-  if (isOldBagsBillId(payment.deliveryId)) return false;
-  return Boolean(
-    payment.notes?.startsWith('Repacking') ||
-    payment.notes?.includes('Hamali') ||
-    isRepackLaborBillId(payment.deliveryId),
-  );
-}
-
 export function MergeSuccessCard({
   mergedTarget,
   mergedMovement,
@@ -39,10 +30,9 @@ export function MergeSuccessCard({
   onReset,
 }: MergeSuccessCardProps) {
   const receipts = (mergedPayments.length > 0 ? mergedPayments : mergedPayment ? [mergedPayment] : [])
-    .filter((p) => Boolean(p.receiptNumber));
-  const hasPaidRepackMemo = receipts.some(isRepackingMemo);
-  const { oldBagsBill, repackBill } = findRepackBillPair(mergedTargetSummary && {
-    ...mergedTargetSummary, deliveryBills: mergedTargetSummary.deliveryBills?.filter(b => b.movementId === mergedMovement?.id),
+    .filter((p) => Boolean(p.receiptNumber) && !isRepackLaborBillId(p.deliveryId));
+  const { oldBagsBill } = findRepackBillPair(mergedTargetSummary && {
+    ...mergedTargetSummary, deliveryBills: mergedTargetSummary.deliveryBills?.filter((b) => b.movementId === mergedMovement?.id),
   });
 
   return (
@@ -62,10 +52,9 @@ export function MergeSuccessCard({
           </div>
         )}
         {receipts.map((receipt) => {
-          const isRepack = isRepackingMemo(receipt);
           return (
             <div key={receipt.id}>
-              <span>{isRepack ? 'Cash Memo (Repacking): ' : `Cash Memo (GRN ${receipt.grnNumber} Settlement): `}</span>
+              <span>{`Cash Memo (GRN ${receipt.grnNumber} Settlement): `}</span>
               <strong style={{ color: 'var(--color-success-text)' }}>
                 #{receipt.receiptNumber} (₹{receipt.amountPaid.toFixed(2)})
                 {receipt.challanNumber ? ` • ${receipt.challanNumber}` : ''}
@@ -77,15 +66,7 @@ export function MergeSuccessCard({
           <div>
             <span>Target Old-Bags Bill{oldBagsBill.challanNumber ? ` (#${oldBagsBill.challanNumber})` : ''}: </span>
             <strong style={{ color: oldBagsBill.rentRemainingBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
-              ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBill.rentRemainingBalance > 0 ? 'Unpaid' : 'Paid'})
-            </strong>
-          </div>
-        )}
-        {(mergedMovement?.hamaliCharge ?? 0) > 0 && !hasPaidRepackMemo && (
-          <div>
-            <span>Repacking Bill{repackBill?.challanNumber ? ` (#${repackBill.challanNumber})` : ''}: </span>
-            <strong style={{ color: 'var(--color-warning-text)' }}>
-              ₹{(mergedMovement?.hamaliCharge ?? 0).toFixed(2)} (Unpaid)
+              ₹{oldBagsBill.rentCharge.toFixed(2)} ({oldBagsBill.totalBags} bags — {oldBagsBillStatus(oldBagsBill)})
             </strong>
           </div>
         )}
@@ -110,7 +91,6 @@ export function MergeSuccessCard({
           </Button>
         )}
         {facilityId && receipts.map((receipt) => {
-          const isRepack = isRepackingMemo(receipt);
           return (
             <Button
               key={receipt.id}
@@ -121,7 +101,7 @@ export function MergeSuccessCard({
                 popupBlockedMessage: PRINT_MESSAGES.popupBlocked, failureMessage: PRINT_MESSAGES.grnFailed,
               })}
             >
-              {isRepack ? 'Print Repacking Cash Memo' : `Print GRN ${receipt.grnNumber} Cash Memo`}
+              {`Print GRN ${receipt.grnNumber} Cash Memo`}
             </Button>
           );
         })}

@@ -90,9 +90,9 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     expect(await RentExtensionModel.countDocuments({ grnId })).toBe(0);
     const bill = await DeliveryChallanModel.findOne({ grnId }).lean();
     expect(bill).toMatchObject({ billScope: 'PRIOR_STOCK', rentCharge: 7800, billedHamaliAmount: 0 });
-    expect(await rentService.getRentSummary(facilityId, grnId)).toMatchObject({ totalDue: 12700, totalPaid: 0, remainingBalance: 12700 });
+    expect(await rentService.getRentSummary(facilityId, grnId)).toMatchObject({ totalDue: 12300, totalPaid: 0, remainingBalance: 12300 });
     const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean();
-    expect(movement?.financialSnapshot).toMatchObject({ totalPaid: 0, remainingBalance: 12700, paymentStatus: 'Not Settled' });
+    expect(movement?.financialSnapshot).toMatchObject({ totalPaid: 0, remainingBalance: 12300, paymentStatus: 'Not Settled' });
   });
 
   it('bills completed net storage without a Cash Memo on a zero-base GRN', async () => {

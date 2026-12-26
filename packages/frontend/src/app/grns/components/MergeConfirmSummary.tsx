@@ -18,8 +18,6 @@ export interface MergeConfirmSummaryProps {
   repackSmall: number | '';
   repackBig: number | '';
   repackBagType: OperationalBagType;
-  commodityHamaliRate: number;
-  repackHamaliCharge: number;
   totalConsolidatedBags?: number;
 }
 

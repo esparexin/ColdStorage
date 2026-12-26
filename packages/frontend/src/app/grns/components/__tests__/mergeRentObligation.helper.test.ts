@@ -46,8 +46,6 @@ describe('mergeRentObligation.helper', () => {
     const res = deriveMergeRentAssessment({
       source: sampleGrn,
       summary,
-      repackMode: false,
-      commodityHamaliRate: 0,
     });
 
     expect(res.historicalObligation).toBe(12000);
@@ -55,21 +53,17 @@ describe('mergeRentObligation.helper', () => {
     expect(res.outstandingBalance).toBe(8000);
     expect(res.isSettled).toBe(false);
     expect(res.carriedRent).toBe(8000);
-    expect(res.repackHamali).toBe(0);
     expect(res.totalCarried).toBe(8000);
   });
 
-  it('defers hamali until outward when repackMode is true', () => {
+  it('carries only outstanding source storage rent', () => {
     const res = deriveMergeRentAssessment({
       source: sampleGrn,
       summary: null,
-      repackMode: true,
-      commodityHamaliRate: 15,
       calculatedRent: 5000,
     });
 
     expect(res.historicalObligation).toBe(10000);
-    expect(res.repackHamali).toBe(0);
     expect(res.totalCarried).toBe(10000);
   });
 
@@ -83,8 +77,6 @@ describe('mergeRentObligation.helper', () => {
     const res = deriveMergeRentAssessment({
       source: settledGrn,
       summary: null,
-      repackMode: false,
-      commodityHamaliRate: 0,
     });
 
     expect(res.isSettled).toBe(true);
@@ -112,8 +104,6 @@ describe('mergeRentObligation.helper', () => {
         paymentStatus: 'Settled',
         rentAmount: 0,
       } as unknown as RentSummaryDto,
-      repackMode: false,
-      commodityHamaliRate: 0,
       calculatedRent: 3240,
     });
 
@@ -137,8 +127,6 @@ describe('mergeRentObligation.helper', () => {
     const res = deriveMergeRentAssessment({
       source: sampleGrn,
       summary: fullyPaidSummary,
-      repackMode: false,
-      commodityHamaliRate: 0,
       calculatedRent: 5000,
     });
 

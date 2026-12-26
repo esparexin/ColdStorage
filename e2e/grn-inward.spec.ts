@@ -159,9 +159,8 @@ test.describe('Phase 3 — Inward Goods Receipt (GRN & Ledger)', () => {
     await page.locator('input#create-gr-number').fill('0102');
     await page.locator('input#create-chamber').fill('CH-01');
     await page.locator('input#create-bags').fill('250');
-    await page.getByRole('checkbox', { name: 'Hybrid', exact: true }).check();
-    await expect(page.getByLabel('Hybrid Rate (₹/bag)')).toHaveValue('');
-    await page.getByRole('checkbox', { name: 'Hybrid', exact: true }).uncheck();
+    await expect(page.getByRole('checkbox', { name: 'Hybrid' })).toHaveCount(0);
+    await expect(page.getByLabel('Hybrid Rate (₹/bag)')).toHaveCount(0);
 
     // Submit Inward Form
     const submitted = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/grns'));

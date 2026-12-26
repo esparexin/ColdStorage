@@ -45,7 +45,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange, repackQuantity, onRepackQuantityChange,
     repackSeasonalBagPrice, onRepackSeasonalBagPriceChange, repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
-    hamaliRate, hamaliAmount, commodityHamaliRate = 0, assessedRent, totalPaid, effectiveDue, decision,
+    commodityHamaliRate = 0, assessedRent, totalPaid, effectiveDue, decision,
     onDecisionChange, reason, onReasonChange, remarks, onRemarksChange, submitting, onBack,
   } = props;
   const isHybrid = isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType);
@@ -59,8 +59,8 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
   const overviewRows = buildTransferOverviewRows({
     currentGrn, newCustomerName: selectedNewCustomer?.name, remainingBags,
     confirmedSmallBags, confirmedBigBags, isHybrid, resolvedChamber,
-    hamaliRate, hamaliAmount, assessedRent, totalPaid, effectiveDue, decision, movementDate,
-    repackMode, repackBagType, repackSmall, repackBig, repackQuantity, commodityHamaliRate,
+    assessedRent, totalPaid, effectiveDue, decision, movementDate,
+    repackMode, repackBagType, repackSmall, repackBig, repackQuantity,
   });
 
   return (

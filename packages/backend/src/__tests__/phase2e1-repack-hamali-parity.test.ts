@@ -75,13 +75,13 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     expect(immGrn?.activeHamaliRate).toBe(20);
     expect(immGrn?.activeNetRent).toBeNull();
     expect((await grnService.getGrnById(imm.grnId))?.activeNetRent).toBe(1050);
-    expect(immGrn?.rentAmount).toBe(1200);
+    expect(immGrn?.rentAmount).toBe(1000);
     const immOld = await DeliveryChallanModel.findOne({ grnId: imm.grnId, billScope: 'PRIOR_STOCK' }).lean();
     const immNew = await DeliveryChallanModel.findOne({ grnId: imm.grnId, billScope: 'REPACK_NEW_BAGS' }).lean();
     expect(immOld).toBeNull();
     expect(immNew).toBeNull();
     expect(imm.rpk.movement.hamaliGenerationMode).toBe('DEFER');
-    expect((await rentService.getRentSummary(facilityId, imm.grnId)).totalDue).toBe(1200);
+    expect((await rentService.getRentSummary(facilityId, imm.grnId)).totalDue).toBe(1000);
 
     await createDeliveryWithRetry(facilityId, { grnId: imm.grnId, date: new Date('2026-07-01'), smallBags: 3, bigBags: 2 }, userId);
     const immOut1 = await DeliveryChallanModel.findOne({ grnId: imm.grnId, billScope: 'OUTWARD' }).lean();
@@ -99,7 +99,7 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     expect((await grnService.getGrnById(def.grnId))?.activeNetRent).toBe(1050);
     expect(await DeliveryChallanModel.findOne({ grnId: def.grnId, billScope: 'REPACK_NEW_BAGS' })).toBeNull();
     expect(def.rpk.movement.hamaliGenerationMode).toBe('DEFER');
-    expect((await rentService.getRentSummary(facilityId, def.grnId)).totalDue).toBe(1200);
+    expect((await rentService.getRentSummary(facilityId, def.grnId)).totalDue).toBe(1000);
 
     await createDeliveryWithRetry(facilityId, { grnId: def.grnId, date: new Date('2026-07-01'), smallBags: 3, bigBags: 2 }, userId);
     const defOut1 = await DeliveryChallanModel.findOne({ grnId: def.grnId, billScope: 'OUTWARD' }).lean();
@@ -134,7 +134,7 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     const imm = await run0002('GENERATE', 'IMM');
     const immTarget = await rentService.getRentSummary(facilityId, imm.targetId);
     const immSource = await rentService.getRentSummary(facilityId, imm.sourceId);
-    expect(immSource.totalDue).toBe(800);
+    expect(immSource.totalDue).toBe(640);
     expect(immTarget.rentAmount).toBe(1000);
     expect((await GrnModel.findOne({ id: imm.targetId }))?.activeNetRent).toBe(2000);
     expect(immTarget.totalDue).toBe(1000);
@@ -194,8 +194,8 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     expect(sumAfter.totalPaid).toBe(100);
     expect(await DeliveryChallanModel.countDocuments({ grnId: rep.id, billScope: 'PRIOR_STOCK' })).toBe(0);
     expect(await DeliveryChallanModel.findOne({ id: rpkBill1.id }).lean()).toMatchObject({ rentCharge: 250 });
-    expect(sumAfter.totalDue).toBe(1250);
-    expect(sumAfter.remainingBalance).toBe(1150);
+    expect(sumAfter.totalDue).toBe(1350);
+    expect(sumAfter.remainingBalance).toBe(1250);
   });
 
   it('preserves agreed ₹100/₹150 rent on active & repacked lots when commodity rises to ₹120/₹180 and Hamali ₹20->₹25, while Direct Inward takes ₹120/₹180', async () => {
@@ -234,7 +234,7 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     expect(repackedDoc?.activeHamaliRate).toBe(20);
     expect(repackedDoc?.activeNetRent).toBeNull();
     expect((await grnService.getGrnById(toRepack.id))?.activeNetRent).toBe(800); // 10 * (100 - 20)
-    expect((await rentService.getRentSummary(facilityId, toRepack.id)).totalDue).toBe(1000); // Original base preserved.
+    expect((await rentService.getRentSummary(facilityId, toRepack.id)).totalDue).toBe(800); // Original net storage preserved.
 
     // 3. New Direct Inward after revision captures ₹120 = ₹95 Rent + ₹25 Hamali (controller validated)
     const { grn: newDirect } = await createGrn(facilityId, {
@@ -244,7 +244,7 @@ describe('Phase 2E.1 — Repacking Duplicate Rent & Hamali Parity', { timeout: 3
     }, userId, { requireRates: true });
     expect(newDirect.smallBagPrice).toBe(120);
     expect(newDirect.hamaliRate).toBe(25);
-    expect(newDirect.hamaliAmount).toBe(0);
+    expect(newDirect.hamaliAmount).toBe(250);
     expect(newDirect.activeHamaliRate).toBe(25);
   });
 });

@@ -194,7 +194,6 @@ export function deriveMergeWizardMetrics(params: {
   const repackStatus = deriveRepackCompositionStatus({
     targetGrn, selectedSources, repackMode, repackBagType, repackQuantity, repackSmall, repackBig,
   });
-  const repackHamaliCharge = 0;
   const movedBags = deriveMovedAndTargetBags({
     selectedSources, sourceConfirmations, repackMode, repackBagType,
     isRepackFilled: repackStatus.isRepackFilled,
@@ -219,7 +218,7 @@ export function deriveMergeWizardMetrics(params: {
     isRepackSelected: repackMode,
   });
   return {
-    commodityHamaliRate, ...repackStatus, repackHamaliCharge, ...movedBags, resultingBagType,
+    commodityHamaliRate, ...repackStatus, ...movedBags, resultingBagType,
     hasMixedBagFamilies: bagFamilyCompatibility.hasMixedFamilies, bagFamilyCompatibility,
   };
 }

@@ -5,6 +5,7 @@ export function renderRentReceiptTemplate(
   dto: RentReceiptDocumentDto | RentReceiptPreviewDto,
 ): string {
   const isPreview = 'isPreview' in dto && Boolean(dto.isPreview);
+  const hasSettlement = dto.creditedChallans?.some((bill) => !bill.gpNumber);
   const isMultiOutward = Boolean(dto.creditedChallans && dto.creditedChallans.length > 1);
   const isRepackingReceipt = Boolean(
     dto.movementType === 'REPACKING' ||
@@ -27,7 +28,7 @@ export function renderRentReceiptTemplate(
       : '—';
   const defaultOperation = isMultiOutward
     ? 'Consolidated Settlement'
-    : dto.creditedChallans?.length === 1
+    : !hasSettlement && dto.creditedChallans?.length === 1
       ? 'Outward Settlement'
       : 'Rent Settlement';
 
@@ -36,7 +37,7 @@ export function renderRentReceiptTemplate(
       ? `
     <div style="margin-top: 10px;">
       <div style="font-size: 8px; font-weight: bold; margin-bottom: 4px; color: #1e293b;">
-        ${isMultiOutward ? 'Settled Outward Deliveries Breakdown (విడతల వారీ డెలివరీల వివరాలు):' : 'Outward Delivery Details:'}
+        ${hasSettlement ? 'Settlement Details:' : isMultiOutward ? 'Settled Outward Deliveries Breakdown (విడతల వారీ డెలివరీల వివరాలు):' : 'Outward Delivery Details:'}
       </div>
       <table class="data-table">
         <thead>

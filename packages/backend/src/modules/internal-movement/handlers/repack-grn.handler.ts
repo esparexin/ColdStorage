@@ -115,7 +115,6 @@ export async function executeRepackGrn(
       if (input.partyMark !== undefined) grn.partyMark = input.partyMark?.trim() || null;
       grn.bags = actualRepackedBags; grn.smallBags = isHybrid ? 0 : inSmall; grn.bigBags = isHybrid ? 0 : inBig;
       grn.isCompositionVerified = true; grn.isSorted = false; grn.updatedAt = movementDate;
-      const repackDeliveryId = old.oldBagsDeliveryId;
       const repackChallanNumber = old.oldBagsChallanNumber;
       const rentBal = await snapshotRepackRentObligation(facilityId, grn, commodity, session);
       const dateStr = movementDate.toISOString().slice(0, 10);
@@ -148,7 +147,7 @@ export async function executeRepackGrn(
         grn: toGrnEntity(grn.toObject()),
         movement: { ...movementDoc[0].toObject(), id: movementDoc[0].id, movementDate: new Date(movementDoc[0].movementDate), createdAt: new Date(movementDoc[0].createdAt) } as InternalMovementRecord,
         repackVariance, sortingLaborCharge, totalServiceCharge, sortingInvoiceNumber,
-        repackDeliveryId, repackChallanNumber, previousStock: prevStock, wasReplayed: false,
+        repackDeliveryId: old.oldBagsDeliveryId, repackChallanNumber: old.oldBagsChallanNumber, previousStock: prevStock, wasReplayed: false,
       };
     },
     { retry: true },

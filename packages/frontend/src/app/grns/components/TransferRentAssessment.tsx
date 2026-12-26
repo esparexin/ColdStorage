@@ -107,7 +107,6 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
           ))}
         </div>
       </div>
-
     </div>
   );
 }

@@ -79,7 +79,7 @@ export function validateCreateGrnForm(state: CreateGrnState): {
 export function buildCreateGrnPayload(params: {
   facilityId: string; inwardDate: Date; grnNumber: string; customerId: string; commodityId: string;
   chamber: string; bags: number; rentType: RentType;
-  bagType?: BagType | ''; hybridRate?: number | ''; smallBags?: number; bigBags?: number;
+  bagType?: BagType | ''; smallBags?: number; bigBags?: number;
   partyMark?: string; vehicleNumber?: string; remarks?: string;
   isBondForLoan?: boolean; loanStatus?: LoanStatus;
 }): Record<string, unknown> {
@@ -100,11 +100,6 @@ export function buildCreateGrnPayload(params: {
     } else if (params.bagType === 'S+B') {
       if (params.smallBags != null) p.smallBags = params.smallBags;
       if (params.bigBags != null) p.bigBags = params.bigBags;
-    } else if (params.bagType === 'Hybrid') {
-      if (!params.hybridRate) throw new Error('Enter the agreed Hybrid rate per bag');
-      p.bagPrice = params.hybridRate;
-      p.smallBags = params.bags;
-      p.bigBags = 0;
     }
   }
   if (params.partyMark?.trim()) p.partyMark = params.partyMark.trim();

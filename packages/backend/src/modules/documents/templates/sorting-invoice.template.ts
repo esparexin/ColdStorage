@@ -48,14 +48,16 @@ export function renderSortingInvoiceTemplate(dto: SortingInvoiceDocumentDto): st
         <th>Grading Variance / Loss</th>
         <td colspan="3">${varianceStr}</td>
       </tr>
+      ${dto.sortingLaborCharge > 0 ? `
       <tr>
         <th>Sorting &amp; Repacking Labor</th>
         <td colspan="3"><strong>${laborDetailStr}</strong></td>
-      </tr>
+      </tr>` : ''}
+      ${dto.totalServiceCharge > 0 ? `
       <tr style="background-color: #f8f9fa;">
         <th>Total Service Invoice Amount</th>
         <td colspan="3"><strong style="font-size: 1.15em; color: #0056b3;">₹${dto.totalServiceCharge.toFixed(2)}</strong></td>
-      </tr>
+      </tr>` : ''}
       ${dto.remarks ? `
       <tr>
         <th>Operational Remarks</th>
@@ -65,7 +67,7 @@ export function renderSortingInvoiceTemplate(dto: SortingInvoiceDocumentDto): st
 
     <div style="margin-top: 25px; padding: 12px; background: #eef2f7; border-left: 4px solid #0056b3; font-size: 11px; line-height: 1.5;">
       <strong>CERTIFICATE OF PHYSICAL SORTING &amp; REPACKING:</strong><br/>
-      This document certifies that the consignment specified above underwent authorized sorting, cleaning, grading, and rebagging as per cold storage operating procedures and customer request. All labor charges, material costs, and physical variances have been recorded against the lot ledger.
+      This document certifies that the consignment specified above underwent authorized sorting, cleaning, grading, and rebagging as per cold storage operating procedures and customer request.
     </div>
 
     <div style="display: flex; justify-content: space-between; margin-top: 50px; text-align: center; font-size: 11px;">

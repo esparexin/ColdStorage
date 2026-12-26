@@ -129,17 +129,18 @@ describe('PR B3: Delivery reconciliation parity and partial Repacking receipts',
     const repackDoc = await DeliveryChallanModel.findOne({ facilityId, grnId, id: /^del-rpk-/ }).lean().exec();
     expect(repackDoc).toBeDefined();
 
-    // General GRN payment for Season 1 obligation (4000) must NOT settle the separate del-rpk- (500).
-    await rentService.recordPayment(
-      facilityId,
-      {
-        grnId,
-        amountPaid: 4000,
-        paymentMode: 'Cash',
-        paymentDate: new Date('2026-05-15'),
-      },
-      'usr-prb3-admin',
-    );
+    const payment = {
+      grnId, amountPaid: 3000, paymentMode: 'Cash' as const, paymentDate: new Date('2026-05-15'),
+    };
+    await expect(rentService.recordPayment(facilityId, payment, 'usr-prb3-admin'))
+      .rejects.toThrow('exceeds remaining rent balance of ₹500');
+    expect(await RentPaymentModel.countDocuments({ facilityId, grnId })).toBe(0);
+
+    // An already-recorded payment for the prior subscription stays off the separate repack bill.
+    await RentPaymentModel.create({
+      ...payment, id: 'rp-prb3-prior-subscription', facilityId, grnNumber: 'GRN-B3-1',
+      receiptNumber: 'RRCPT-26-27-0100', createdBy: 'usr-prb3-admin',
+    });
 
     const byId = await deliveryService.getDeliveryById(facilityId, repackDoc!.id);
     const listForGrn = await deliveryService.listDeliveriesForGrn(facilityId, grnId);
@@ -199,15 +200,7 @@ describe('PR B3: Delivery reconciliation parity and partial Repacking receipts',
         paymentDate: new Date('2026-06-02'),
         notes: 'Repacking installment 1',
       });
-    expect(p1.status).toBe(400);
-    expect(await RentPaymentModel.countDocuments({ grnId: targetGrnId })).toBe(0);
-
-    await RentPaymentModel.create({
-      id: `rp-${randomUUID()}`, facilityId, grnId: targetGrnId,
-      grnNumber: 'GRN-B3-RPK2', deliveryId: repackBillId, receiptNumber: 'RRCPT-26-27-0100',
-      amountPaid: 200, paymentMode: 'Cash', paymentDate: new Date('2026-06-02'),
-      createdBy: 'usr-prb3-admin',
-    });
+    expect(p1.status).toBe(201);
 
     const p2 = await request(app)
       .post(`/api/facilities/${facilityId}/rent/collect`)

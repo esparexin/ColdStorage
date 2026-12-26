@@ -25,6 +25,7 @@ export interface SourceRentResolution {
   isSameSeason: boolean; isPendingVerification: boolean; verificationReason?: string | null;
   paidAmount: number;
   incrementalBillAmount?: number;
+  hybridSource?: boolean;
 }
 
 export interface ResolveSourceRentParams {
@@ -113,7 +114,7 @@ export async function resolveSourceRentObligation(
     isPendingVerification,
     verificationReason,
     paidAmount,
-    incrementalBillAmount,
+    incrementalBillAmount, hybridSource: isHybrid,
   };
 }
 

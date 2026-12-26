@@ -170,7 +170,7 @@ describe('GRN Sorting and Repacking Workflow (Phase 1)', () => {
     expect(repackRes.body.repackChallanNumber).toBeUndefined();
     expect(await DeliveryChallanModel.countDocuments({ grnId })).toBe(0);
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);
-    expect(rentSummary.totalDue).toBe(3400); // Stored base and original legacy share.
+    expect(rentSummary.totalDue).toBe(3000); // Stored base without internal Hamali.
     const grn = await GrnModel.findOne({ id: grnId }).lean().exec();
     expect(grn?.chamber).toBe('CH-09');
     expect(grn?.bagType).toBe('S/B');

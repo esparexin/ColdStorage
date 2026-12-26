@@ -71,9 +71,6 @@ export function useGrnSortingStep2Form(
     if (!physicalRepackConfirmed) {
       return setValidationError('Please confirm actual physical repacking / rebagging before executing.');
     }
-    if (commodity?.isHamaliApplicable && centralizedHamaliRate <= 0) {
-      return setValidationError('Applicable commodity Hamali rate is missing in centralized Commodity settings.');
-    }
 
     const smallVal = isHybrid ? null : (typeof repackSmall === 'number' ? repackSmall : null);
     const bigVal = isHybrid ? null : (typeof repackBig === 'number' ? repackBig : null);
@@ -123,6 +120,6 @@ export function useGrnSortingStep2Form(
     destinationChamber, setDestinationChamber, partyMark, setPartyMark,
     referenceWeight, setReferenceWeight, remarks, setRemarks, validationError,
     isCustomerAgreed, setIsCustomerAgreed, physicalRepackConfirmed, setPhysicalRepackConfirmed,
-    centralizedHamaliRate, laborRate, parsedLaborRate, sortingLaborCharge, totalServiceCharge, handleSubmit,
+    centralizedHamaliRate, sortingLaborCharge, totalServiceCharge, handleSubmit,
   };
 }

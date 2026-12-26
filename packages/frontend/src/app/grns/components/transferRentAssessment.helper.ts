@@ -71,7 +71,7 @@ export function computeTransferRentAssessment(p: TransferRentAssessmentInput) {
 
   return {
     isHybrid, smallBags, bigBags, resolvedRates, excludePeriodKeys, livePeriodLabel,
-    totalRent, totalObligation, balance, inwardDateStr, bagPrice, seasonalBagPrice, monthlyBagPrice,
+    totalRent: totalObligation, totalObligation, balance, inwardDateStr, bagPrice, seasonalBagPrice, monthlyBagPrice,
   };
 }
 
@@ -121,8 +121,8 @@ export function computeTransferTabRentState(params: {
   return {
     effectiveHamaliRate,
     currentCommodityHamaliRate,
-    assessedRent: rentCalc.totalRent,
-    hamaliAmount: rentCalc.hamaliAmount,
+    assessedRent: rentCalc.netStorageRent,
+    hamaliAmount: 0,
     totalPaid,
     pendingAmount,
     effectiveDue,

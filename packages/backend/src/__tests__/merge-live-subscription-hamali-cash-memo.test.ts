@@ -79,8 +79,8 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     });
 
     const targetSummaryBefore = await rentService.getRentSummary(facilityId, targetGrnId);
-    expect(targetSummaryBefore.totalDue).toBe(3600);
-    expect(targetSummaryBefore.remainingBalance).toBe(3000);
+    expect(targetSummaryBefore.totalDue).toBe(3000);
+    expect(targetSummaryBefore.remainingBalance).toBe(2400);
 
     const res = await postMerge({
       targetGrnId, sourceGrnIds: [sourceGrnId], movementDate: moveDate,
@@ -96,7 +96,7 @@ describe('Consignment Merge Under Live Subscription - Hamali Cash Memo Only', ()
     expect(targetDoc?.hamaliAmount).toBe(600);
 
     const summaryAfterMerge = await rentService.getRentSummary(facilityId, targetGrnId);
-    expect(summaryAfterMerge).toMatchObject({ totalDue: 3600, totalPaid: 600, remainingBalance: 3000 });
+    expect(summaryAfterMerge).toMatchObject({ totalDue: 3000, totalPaid: 600, remainingBalance: 2400 });
     expect(summaryAfterMerge.deliveryBills ?? []).toHaveLength(0);
 
     const invoiceDto = await buildMergeShiftingInvoiceDto(facilityId, res.body.movement.id, 'usr-merge-memo-admin');

@@ -49,10 +49,16 @@ describe('Hybrid completed rent on internal movements', () => {
     const ids: string[] = [];
     for (const grnNumber of numbers) {
       const { body, status } = await post('grns').send({
-        commodityId, customerId, chamber: 'CH-01', bagType: 'Hybrid', rentType, bags: 12,
-        date, grnNumber, bagPrice: 25, smallBags: 12, bigBags: 0,
+        commodityId, customerId, chamber: 'CH-01', bagType: 'S/B', rentType, bags: 12,
+        date, grnNumber, smallBags: 12, bigBags: 0,
       });
       expect(status, body.error).toBe(201);
+      const rpk = await post('internal-movements/repack').send({
+        grnId: body.grn.id, movementDate: date,
+        confirmation: { grnId: body.grn.id, confirmedBagType: 'S/B', confirmedBags: 12, confirmedSmallBags: 12, confirmedBigBags: 0 },
+        resultingBagType: 'Hybrid', repackedQuantity: 12, repackBagPrice: 25, remarks: 'Confirm Hybrid via repack',
+      });
+      expect(rpk.status, rpk.body.error).toBe(200);
       ids.push(body.grn.id);
     }
     vi.setSystemTime(today);

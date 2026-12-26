@@ -1,5 +1,6 @@
+import { seedOrganizationSettings } from './helpers/rent-fixtures.js';
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
@@ -9,6 +10,7 @@ import { confirmHybridRate } from '../modules/grn/handlers/confirm-hybrid-rate.h
 import { createGrn } from '../modules/grn/handlers/create-grn.handler.js';
 import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
+import { listDeliveries } from '../modules/delivery/queries/delivery.queries.js';
 import { rentService } from '../modules/rent/rent.service.js';
 import { connectToTestDatabase, disconnectTestDatabase, resetStockCollections } from './helpers/stock-reset.js';
 
@@ -34,6 +36,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
 
   beforeEach(async () => {
     await resetStockCollections();
+    await seedOrganizationSettings();
     await Promise.all([
       CommodityRateModel.deleteMany({}),
       mongoose.connection.collection('rentpayments').deleteMany({}),
@@ -103,10 +106,21 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
 
   it('prices Multiple renewals Hybrid (₹225/₹100, Hamali ₹25) at ₹1,075, rejects <= Hamali, and avoids S/B fallback', async () => {
     seq += 1;
-    const { grn } = await createGrn(facilityId, {
-      grnNumber: `H-${seq}`, date: new Date('2024-01-02'), customerId, commodityId,
-      chamber: 'CH-1', bags: 2, bagType: 'Hybrid', bagPrice: 100, rentType: 'Seasonal', rentAmount: 0,
-    }, userId, { requireRates: false });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2024-01-02T08:00:00Z') });
+    let grn: Awaited<ReturnType<typeof createGrn>>['grn'];
+    try {
+      ({ grn } = await createGrn(facilityId, {
+        grnNumber: `H-${seq}`, date: new Date('2024-01-02'), customerId, commodityId,
+        chamber: 'CH-1', bags: 2, bagType: 'S/B', smallBags: 2, bigBags: 0, rentType: 'Seasonal', rentAmount: 0,
+      }, userId, { requireRates: false }));
+      await internalMovementService.repackGrn(facilityId, {
+        grnId: grn.id,
+        confirmation: { grnId: grn.id, confirmedBagType: 'S/B', confirmedBags: 2, confirmedSmallBags: 2, confirmedBigBags: 0 },
+        resultingBagType: 'Hybrid', repackedQuantity: 2, repackBagPrice: 100, isCustomerAgreed: false, remarks: 'Confirm Hybrid after inward',
+      }, userId);
+    } finally {
+      vi.useRealTimers();
+    }
 
     await expect(
       createDeliveryWithRetry(facilityId, { grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1 }, userId),
@@ -135,11 +149,11 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     expect(outUpdated.delivery.rentCharge).toBe(1075);
   });
   it('defers Hamali across a combined repack and a transfer with a legacy GENERATE flag', async () => {
-      const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });
-      const sorted = await internalMovementService.repackGrn(facilityId, {
-        grnId: grn.id, confirmation: { grnId: grn.id, confirmedBags: 4, confirmedBagType: 'S/B', confirmedSmallBags: 2, confirmedBigBags: 2 },
-        resultingBagType: 'S/B', repackedSmallBags: 2, repackedBigBags: 2, remarks: 'Repack once', isCustomerAgreed: false,
-      }, userId);
+    const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });
+    const sorted = await internalMovementService.repackGrn(facilityId, {
+      grnId: grn.id, confirmation: { grnId: grn.id, confirmedBags: 4, confirmedBagType: 'S/B', confirmedSmallBags: 2, confirmedBigBags: 2 },
+      resultingBagType: 'S/B', repackedSmallBags: 2, repackedBigBags: 2, remarks: 'Repack once', isCustomerAgreed: false,
+    }, userId);
     expect(sorted.grn.hamaliAmount).toBe(0);
     const rpkChallans = await DeliveryChallanModel.find({ facilityId, grnId: grn.id, id: /^del-rpk-/ }).lean().exec();
     expect(rpkChallans).toHaveLength(0);
@@ -156,5 +170,70 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
       grnId: target.id, date: new Date('2026-04-20'), smallBags: 2, bigBags: 0, bagCategory: 'S/B',
     }, userId);
     expect(outAfterUnpaid.delivery).toMatchObject({ rentCharge: 80, billedNetRentAmount: 30, billedHamaliAmount: 50 });
+  });
+
+  it('charges only the 20 released bags at ₹5 and replays the Gate Pass without collecting twice', async () => {
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { hamaliRate: 5 } });
+    await CommodityRateModel.updateOne({ id: 'cr-mirchi-s' }, { $set: { smallRate: 100 } });
+    const { grn } = await createGrn(facilityId, {
+      grnNumber: 'RELEASE-338', date: new Date('2026-04-01'), customerId, commodityId,
+      chamber: 'CH-1', bags: 100, bagType: 'S', smallBags: 100, bigBags: 0,
+      rentType: 'Seasonal', rentAmount: 0, bagPrice: 100, smallBagPrice: 100,
+    }, userId);
+    const release = {
+      grnId: grn.id, date: new Date('2026-05-01'), smallBags: 20, bigBags: 0,
+      paymentAmount: 2000, paymentMode: 'Cash' as const, idempotencyKey: 'release-338-20',
+    };
+    const first = await createDeliveryWithRetry(facilityId, release, userId);
+    expect(first.delivery).toMatchObject({ billedNetRentAmount: 1900, billedHamaliAmount: 100, rentCharge: 2000 });
+    const retry = await createDeliveryWithRetry(facilityId, release, userId);
+    expect(retry.delivery.id).toBe(first.delivery.id);
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({
+      remainingBags: 80, totalPaid: 2000, totalDue: 2000, remainingBalance: 0,
+    });
+    for (const bags of [30, 50]) {
+      const { delivery } = await createDeliveryWithRetry(facilityId, {
+        grnId: grn.id, date: new Date('2026-06-01'), smallBags: bags, bigBags: 0,
+      }, userId);
+      expect(delivery.billedHamaliAmount).toBe(bags * 5);
+    }
+    const bills = await DeliveryChallanModel.find({ grnId: grn.id }).lean();
+    expect(bills).toHaveLength(3);
+    expect(bills.reduce((sum, doc) => sum + (doc.billedHamaliAmount ?? 0), 0)).toBe(500);
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({ totalDue: 10000, remainingBags: 0 });
+  });
+
+  it.each([0, 20, 50])('preserves historical billed Hamali with ₹%i already collected', async (paid) => {
+    const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal' });
+    const historical = {
+      id: 'del-srt-legacy', facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+      challanNumber: 'CHL-legacy', date: new Date('2026-04-05'), issuedBy: userId,
+      customerId, customerName: 'Rao Farmer', commodityId, commodityName: 'Mirchi',
+      chamber: 'CH-1', smallBags: 1, bigBags: 1, rentCharge: 50, billScope: 'MOVEMENT_SETTLEMENT',
+      billedNetRentAmount: 0, billedHamaliAmount: 50, billedHamaliRate: 25, billedHamaliBags: 2,
+    };
+    await DeliveryChallanModel.create(historical);
+    if (paid) await mongoose.connection.collection('rentpayments').insertOne({
+      id: 'legacy-payment', facilityId, grnId: grn.id, deliveryId: historical.id, amountPaid: paid,
+      paymentDate: new Date('2026-04-06'), paymentMode: 'Cash', receiptNumber: 'RCPT-legacy',
+    });
+    const collect = () => rentService.recordPayment(facilityId, {
+      grnId: grn.id, deliveryId: historical.id, amountPaid: 50 - paid,
+      paymentDate: new Date('2026-04-10'), paymentMode: 'Cash',
+    }, userId);
+    if (paid < 50) await expect(collect()).rejects.toThrow(/exceeds remaining rent balance/);
+    const { delivery } = await createDeliveryWithRetry(facilityId, {
+      grnId: grn.id, date: new Date('2026-04-10'), smallBags: 1, bigBags: 1,
+    }, userId);
+    expect(delivery).toMatchObject({ billedHamaliAmount: 0, billedNetRentAmount: 310, rentCharge: 310 });
+    const outward = await listDeliveries(facilityId, { billScope: 'OUTWARD', page: 1, limit: 1, grnId: grn.id });
+    expect(outward.total).toBe(1);
+    expect(outward.items[0].id).toBe(delivery.id);
+    expect(await DeliveryChallanModel.findOne({ id: historical.id }).lean()).toMatchObject(historical);
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({
+      totalPaid: paid, totalDue: 360, remainingBalance: 360 - paid,
+    });
+    if (paid < 50) await collect();
+    expect(await rentService.getRentSummary(facilityId, grn.id)).toMatchObject({ totalPaid: 50, remainingBalance: 310 });
   });
 });

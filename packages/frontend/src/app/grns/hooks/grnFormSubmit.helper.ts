@@ -1,8 +1,9 @@
+import { resolveOperationDate } from '../../../lib/date-format';
 import type { BagType, Grn, LoanStatus, RentType } from '@cold-storage/contracts';
 import { requestWithAuth } from '../../../lib/api-client';
 import { parseApiResponse, requestApiJson } from '../../../lib/api-response';
 import {
-  toDateInput, buildCreateGrnPayload,
+  buildCreateGrnPayload,
   buildEditGrnPayload,
   focusField,
   GRN_FIELD_ID_MAP,
@@ -124,7 +125,7 @@ export async function handleCreateGrnSubmit(params: {
   createCommodityId: string;
   createChamber: string;
   createBags: number | '';
-  createBagType: BagType | ''; hybridRate?: number | '';
+  createBagType: BagType | '';
   createSmallBags: number | '';
   createBigBags: number | '';
   createGrnNumber: string;
@@ -169,13 +170,12 @@ export async function handleCreateGrnSubmit(params: {
   params.setModalError(null);
   params.setFieldErrors({});
   try {
-    const todayStr = toDateInput(new Date());
-    const inwardDate = params.createDate === todayStr ? new Date() : new Date(`${params.createDate}T00:00:00+05:30`);
+    const inwardDate = resolveOperationDate(params.createDate, new Date(`${params.createDate}T00:00:00+05:30`));
     const payload = buildCreateGrnPayload({
       facilityId: params.facilityId, inwardDate, grnNumber: params.createGrnNumber.trim(),
       customerId: params.createCustomerId, commodityId: params.createCommodityId,
       chamber: parsedChamber ?? params.createChamber, bags: Number(params.createBags),
-      bagType: params.createBagType, hybridRate: params.hybridRate,
+      bagType: params.createBagType,
       smallBags: typeof params.createSmallBags === 'number' ? params.createSmallBags : undefined,
       bigBags: typeof params.createBigBags === 'number' ? params.createBigBags : undefined,
       rentType: params.createRentType, partyMark: params.createPartyMark,

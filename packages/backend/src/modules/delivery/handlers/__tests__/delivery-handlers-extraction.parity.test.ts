@@ -87,7 +87,6 @@ describe('delivery extracted helpers characterization parity', () => {
           deliveryDate: new Date('2026-10-15T00:00:00Z'),
           isSeasonalEval: false,
           effectiveHamaliRate: 20,
-          bagCategory: 'Small',
           session: fakeSession,
         }),
       ).rejects.toThrow('Hybrid rate is required');
@@ -98,9 +97,7 @@ describe('delivery extracted helpers characterization parity', () => {
         withdrawnTotal: 10, deliveryDate: new Date('2026-10-15T00:00:00Z'),
         isSeasonalEval: false,
         effectiveHamaliRate: 20,
-        bagCategory: 'Hybrid',
-        seasonalBagPrice: 120,
-        monthlyBagPrice: 25,
+        bagPrice: 120,
         session: fakeSession,
       });
 
@@ -109,15 +106,14 @@ describe('delivery extracted helpers characterization parity', () => {
       expect(res.expectedRentCharge).toBe(1300);
     });
 
-    it('uses Seasonal evaluation breakdown or Monthly cycles without extra DB queries when rates provided', async () => {
+    it('uses a single Hybrid price without querying S/B rates', async () => {
       const monthly = await computeHybridDeliveryRent({
         grn: { id: 'grn-2', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Monthly', commodityId: 'com-1' } as never,
         withdrawnTotal: 4,
         deliveryDate: new Date('2026-06-20T00:00:00Z'),
         isSeasonalEval: false,
         effectiveHamaliRate: null,
-        bagCategory: 'Small',
-        monthlyBagPrice: 30,
+        bagPrice: 30,
         session: fakeSession,
       });
 
@@ -130,9 +126,7 @@ describe('delivery extracted helpers characterization parity', () => {
         deliveryDate: new Date('2026-05-01T00:00:00Z'),
         isSeasonalEval: true,
         effectiveHamaliRate: 15,
-        seasonalBagPrice: 115,
-        monthlyBagPrice: 25,
-        isRatesInclusiveOfHamali: true,
+        bagPrice: 115,
         session: fakeSession,
       });
       expect(seasonal.effectiveRates).toEqual({ small: 115, big: 115 });
