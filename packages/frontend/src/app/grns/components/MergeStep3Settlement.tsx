@@ -3,7 +3,6 @@
 import React, { useMemo } from 'react';
 import { resolveMovementBillingClassification, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import { deriveStep3SourceContext, deriveStep3TargetContext } from './mergeStep3.helper';
@@ -29,7 +28,7 @@ export function MergeStep3Settlement({
   targetGrn, targetConfirmation, selectedSources, sourceConfirmations, sourceRentSummaries,
   movementDate, commodities, commodityHamaliRate = 0, submitting, onBack, onNext,
 }: MergeStep3SettlementProps) {
-  const { targetSummary, preview: targetPreview, targetCalc } = useMemo(
+  const { targetSummary, targetCalc } = useMemo(
     () => deriveStep3TargetContext({
       targetGrn, targetConfirmation, sourceRentSummaries, movementDate, commodities, commodityHamaliRate,
     }),
@@ -42,7 +41,6 @@ export function MergeStep3Settlement({
         <MergeTargetSettlementCard
           targetGrn={targetGrn}
           targetCalc={targetCalc}
-          preview={targetPreview}
           movementDate={movementDate}
           targetSummary={targetSummary}
         />
@@ -50,7 +48,7 @@ export function MergeStep3Settlement({
         {selectedSources.map((source) => {
           const conf = sourceConfirmations[source.id];
           const summary = sourceRentSummaries?.[source.id];
-          const { rentCalc, preview } = deriveStep3SourceContext({
+          const { rentCalc } = deriveStep3SourceContext({
             source, targetGrnDate: targetGrn.date, conf, summary, movementDate, commodities, commodityHamaliRate,
           });
           const billing = resolveMovementBillingClassification({
@@ -77,7 +75,7 @@ export function MergeStep3Settlement({
                 }
               />
 
-              <OutwardRentBreakdown {...preview} />
+              <strong>Completed Rent ₹{rentCalc.totalRent.toLocaleString('en-IN')}</strong>
             </div>
           );
         })}

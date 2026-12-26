@@ -1,3 +1,4 @@
+import { hybridRenewalSchema } from './hybrid-subscription.js';
 import { z } from 'zod';
 import {
   bagCompositionConsistent,
@@ -144,7 +145,6 @@ export const createGrnSchema = z
 export type CreateGrnInput = z.infer<typeof createGrnSchema>;
 
 export const grnSchema = z.object({
-  completedRentThrough: z.date().optional(),
   id: z.string().min(1),
   facilityId: z.string().min(1),
   grnNumber: grnNumberSchema,
@@ -165,6 +165,9 @@ export const grnSchema = z.object({
   /** Informational only; monthly subscription/rent is finalized per subscription/rent rules. */
   rentMonths: z.number().int().nullable().optional(),
   rentAmount: rentalAmountSchema,
+  hybridRenewals: z.array(hybridRenewalSchema).optional(),
+  activeNetRent: rentalAmountSchema.nullish(),
+  completedRentThrough: z.coerce.date().nullish(),
   bagPrice: z.number().nullable().optional(),
   smallBagPrice: bagPriceSchema.nullish(),
   bigBagPrice: bagPriceSchema.nullish(),

@@ -23,12 +23,15 @@ export interface RepackingHamaliSectionProps {
   onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | '';
   onRepackQuantityChange: (val: number | '') => void;
-  repackBagPrice: number | '';
-  onRepackBagPriceChange: (val: number | '') => void;
+  repackSeasonalBagPrice?: number | '';
+  onRepackSeasonalBagPriceChange?: (val: number | '') => void;
+  repackMonthlyBagPrice?: number | '';
+  onRepackMonthlyBagPriceChange?: (val: number | '') => void;
   targetSmallRate: number;
   targetBigRate: number;
   targetGrnRentType: RentType;
   nonRepackBags: number;
+  commodityHamaliRate?: number;
   grnNumber?: string;
   submitting: boolean;
   alwaysShowBagInputs?: boolean;
@@ -44,8 +47,8 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
     idPrefix = 'repack',
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
-    repackQuantity, onRepackQuantityChange, repackBagPrice, onRepackBagPriceChange,
-     targetSmallRate, targetBigRate,
+    repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
+    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange, targetSmallRate, targetBigRate,
     targetGrnRentType, nonRepackBags, grnNumber, submitting,
     alwaysShowBagInputs = false,
     stockLabelPrefix = 'New Bags On GRN',
@@ -86,8 +89,10 @@ export function RepackingHamaliSection(props: RepackingHamaliSectionProps) {
             onRepackBigChange={onRepackBigChange}
             repackQuantity={repackQuantity}
             onRepackQuantityChange={onRepackQuantityChange}
-            repackBagPrice={repackBagPrice}
-            onRepackBagPriceChange={onRepackBagPriceChange}
+            repackSeasonalBagPrice={repackSeasonalBagPrice ?? ''}
+            onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange ?? (() => {})}
+            repackMonthlyBagPrice={repackMonthlyBagPrice ?? ''}
+            onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange ?? (() => {})}
             targetSmallRate={targetSmallRate}
             targetBigRate={targetBigRate}
             targetGrnRentType={targetGrnRentType}

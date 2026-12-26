@@ -61,7 +61,7 @@ describe('End-to-End Rent Movement Lifecycle (Merge & Ownership Transfer)', { ti
       id: 'rate-e2e-01',
       facilityId,
       commodityId,
-      rentType: 'Seasonal',
+      rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'),
       smallRate: 30,
       bigRate: 35,
       isActive: true,
@@ -73,7 +73,7 @@ describe('End-to-End Rent Movement Lifecycle (Merge & Ownership Transfer)', { ti
     opts: {
       customerId?: string;
       inwardDate?: Date;
-      rentType?: 'Seasonal' | 'Monthly';
+      rentType?: 'Seasonal' | 'Monthly' | 'Seasonal_3M';
       rentAmount?: number;
       isCompositionVerified?: boolean;
     } = {},
@@ -152,7 +152,11 @@ describe('End-to-End Rent Movement Lifecycle (Merge & Ownership Transfer)', { ti
 
   it('Stage 5: Ownership transfer assesses accrued rent and safely transfers consignment without duplicate bills', async () => {
     // GRN owned by Customer A with stored rent agreement
-    const grn = await createTestGrn(60, { rentAmount: 1800 });
+    await CommodityRateModel.create({
+      id: 'rate-e2e-m', commodityId, rentType: 'Monthly', effectiveFrom: new Date('2026-07-01'), smallRate: 30, bigRate: 35, isActive: true,
+    });
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal_3M' } });
+    const grn = await createTestGrn(60, { rentAmount: 0, rentType: 'Seasonal_3M', inwardDate: new Date('2026-04-01') });
 
     // Transfer ownership to Customer B with SETTLE_NOW
     const { grn: transferredGrn, movement } = await internalMovementService.transferOwnership(

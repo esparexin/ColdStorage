@@ -1,4 +1,3 @@
-import { commodityService } from '../modules/commodities/commodity.service.js';
 import { grnService } from '../modules/grn/grn.service.js';
 import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
@@ -15,7 +14,7 @@ import { resetAllFinancialCollections, seedCommodityWithRates } from './helpers/
 import { seedCustomer, seedFacility } from './helpers/master-data-fixtures.js';
 import { connectToTestDatabase, disconnectTestDatabase } from './helpers/stock-reset.js';
 
-describe('Hybrid price ownership across physical movements', () => {
+describe('Hybrid completed rent on internal movements', () => {
   useHistoricalTestingDates();
   const app = createApp();
   const facilityId = 'fac-calendar';
@@ -40,21 +39,36 @@ describe('Hybrid price ownership across physical movements', () => {
   });
 
   const today = new Date('2026-12-14T07:00:00Z');
-  async function inward(bags = 100, number = '0410') {
-    const response = await post('grns').send({
-      commodityId, customerId, chamber: 'CH-01', rentType: 'Monthly', bags, date: today, grnNumber: number,
-    });
-    expect(response.status, JSON.stringify(response.body)).toBe(201);
-    return response.body.grn.id as string;
-  }
-
-  beforeEach(async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: today });
+  async function inward(rentType: string, start: string, numbers = ['0410']) {
+    const date = new Date(start + 'T07:00:00Z');
+    vi.useFakeTimers({ toFake: ['Date'], now: date });
     await seedCommodityWithRates({
-      id: commodityId, name: 'Potato', seasonDuration: 'Seasonal_3M',
+      id: commodityId, name: 'Potato', seasonDuration: rentType === 'Seasonal' ? 'Seasonal' : 'Seasonal_3M',
       hamaliApplicable: true, hamaliRate: 5, monthly: { small: 21, big: 31 }, seasonal: { small: 75, big: 80 },
     });
-  });
+    const ids: string[] = [];
+    for (const grnNumber of numbers) {
+      const { body, status } = await post('grns').send({
+        commodityId, customerId, chamber: 'CH-01', bagType: 'S/B', rentType, bags: 12,
+        date, grnNumber, smallBags: 12, bigBags: 0,
+      });
+      expect(status, body.error).toBe(201);
+      const rpk = await post('internal-movements/repack').send({
+        grnId: body.grn.id, movementDate: date,
+        confirmation: { grnId: body.grn.id, confirmedBagType: 'S/B', confirmedBags: 12, confirmedSmallBags: 12, confirmedBigBags: 0 },
+        resultingBagType: 'Hybrid', repackedQuantity: 12, repackBagPrice: 25, remarks: 'Confirm Hybrid via repack',
+      });
+      expect(rpk.status, rpk.body.error).toBe(200);
+      ids.push(body.grn.id);
+    }
+    vi.setSystemTime(today);
+    return ids;
+  }
+
+  async function confirm(id: string, start: string, rate: number) {
+    const { body, status } = await post(`grns/${id}/hybrid-renewals`).send({ start, rate });
+    expect(status, body.error).toBe(200);
+  }
 
   async function snapshot() {
     return {
@@ -66,77 +80,91 @@ describe('Hybrid price ownership across physical movements', () => {
     };
   }
 
-  const repack = (grnId: string, repackedQuantity: number, repackBagPrice?: number) =>
-    post('internal-movements/repack').send({
-      grnId, resultingBagType: 'Hybrid', remarks: 'Physical repack', repackedQuantity, repackBagPrice,
+  it.each([
+    ['Monthly', '2026-10-10', '2026-11-10', '2026-12-10'],
+    ['Seasonal_3M', '2026-08-10', '2026-11-10', '2026-12-10'],
+    ['Seasonal', '2026-01-10', '2026-02-01', '2026-03-01'],
+  ])('%s blocks missing history, bills once and preserves the active agreement', async (type, start, past, current) => {
+    const [grnId] = await inward(type, start);
+    const newCustomerId = await seedCustomer({ id: 'buyer', facilityId, name: 'Buyer' });
+    const repack = (bags: number) => post('internal-movements/repack').send({
+      grnId, confirmation: { grnId, confirmedBagType: 'Hybrid', confirmedBags: bags, monthlyBagPrice: 999, seasonalBagPrice: 999 },
+      resultingBagType: 'Hybrid', remarks: 'Physical repack', repackedQuantity: bags - 1, repackBagPrice: 999,
     });
-
-  const transfer = (grnId: string, newCustomerId: string, sourceQuantity: number, physical: boolean) =>
-    post('internal-movements/transfer-ownership').send({
+    const transfer = (sourceQuantity: number) => post('internal-movements/transfer-ownership').send({
       grnId, newCustomerId, movementDate: today, sourceBagCategory: 'Hybrid', sourceQuantity,
-      paymentDecision: 'AGREED_PENDING', remarks: 'Transfer', isRepackSelected: physical,
-      ...(physical ? { destinationChamber: 'CH-01', resultingBagType: 'Hybrid', repackedQuantity: 90, repackBagPrice: 40 } : { sourceBagPrice: 999 }),
+      sourceMonthlyBagPrice: 999, sourceSeasonalBagPrice: 999, paymentDecision: 'AGREED_PENDING', remarks: 'Transfer',
     });
-
-  const merge = (targetGrnId: string, source: string, physical: boolean) => post('internal-movements/merge').send({
-    targetGrnId, sourceGrnIds: [source], movementDate: today, destinationChamber: 'CH-01',
-    remarks: 'Hybrid merge', targetBagType: 'Hybrid', targetQuantity: 50, sourceBagCategory: 'Hybrid', sourceQuantity: 50,
-    isRepackSelected: physical, idempotencyKey: 'hybrid-merge-unique-key',
-    ...(physical ? { repackedBagCount: 90, repackBagPrice: 40 } : { targetBagPrice: 999, sourceBagPrice: 999 }),
-  });
-
-  it.each(['sorting', 'transfer', 'merge'])('%s binds the final price to exactly 90 resulting bags', async kind => {
-    const grnId = await inward(kind === 'merge' ? 50 : 100);
-    const buyer = await seedCustomer({ id: 'buyer', facilityId, name: 'Buyer' });
-    const result = kind === 'sorting' ? await repack(grnId, 90, 40)
-      : kind === 'transfer' ? await transfer(grnId, buyer, 100, true) : await merge(grnId, await inward(50, '0411'), true);
-    expect(result.status, JSON.stringify(result.body)).toBe(200);
-    const lot = await GrnModel.findOne({ id: grnId }).lean().orFail();
-    expect(lot).toMatchObject({ bagPrice: 40, bags: 90, bagType: 'Hybrid', smallBagPrice: null, bigBagPrice: null });
-    expect(lot.activeMovementId).toBe(result.body.movement.id);
-    if (kind === 'transfer') expect(lot.customerId).toBe(buyer);
-    expect(await DeliveryChallanModel.countDocuments({ facilityId, rentCharge: { $gt: 0 } })).toBe(0);
-    for (const [quantity, amount, remaining] of [[20, 800, 70], [30, 1200, 40], [40, 1600, 0]]) {
-      if (quantity === 30) await commodityService.updateCommodity(commodityId, { hamaliRate: 8, effectiveFrom: today });
-      const out = await post('deliveries').send({ grnId, date: today, quantity, bagCategory: 'Hybrid',
-        vehicleNumber: 'AP 26 TA 1234', gpNumber: 'GP-' + quantity, driverName: 'Ramu' });
-      expect(out.status, JSON.stringify(out.body)).toBe(201);
-      expect(out.body.delivery).toMatchObject({ bagPrice: 40, rentCharge: amount, billedHamaliAmount: (quantity === 20 ? 5 : 8) * quantity });
-      expect((await grnService.getGrnById(grnId))?.closingBags).toBe(remaining);
-    }
-  });
-
-  it('rolls back invalid repacks, reprices new stock and retains its price on ownership-only transfer', async () => {
-    const id = await inward();
-    const buyer = await seedCustomer({ id: 'buyer', facilityId, name: 'Buyer' });
     const before = await snapshot();
-    expect((await repack(id, 90)).status).toBeGreaterThanOrEqual(400);
-    expect(await snapshot()).toEqual(before);
-    expect((await repack(id, 90, 40)).status).toBe(200);
-    expect((await repack(id, 85, 45)).status).toBe(200);
-    const stock = await GrnModel.findOne({ id }).lean().orFail();
-    expect(stock.bagPrice).toBe(45);
-    const result = await transfer(id, buyer, 85, false);
+    for (const activity of [repack, transfer]) {
+      const rejected = await activity(12);
+      expect(rejected.status).toBe(400);
+      expect(rejected.body.error).toContain(past);
+      expect(await snapshot()).toEqual(before);
+    }
+    await confirm(grnId, past, 35);
+    expect((await repack(12)).body.error).toContain(current);
+    await confirm(grnId, current, 105);
+    const original = await GrnModel.findOne({ id: grnId }).lean();
+    for (const bags of [12, 11]) {
+      const result = await repack(bags);
+      expect(result.status, result.body.error).toBe(200);
+      expect(await grnService.getGrnById(grnId)).toMatchObject({
+        closingBags: bags - 1, activeNetRent: (bags - 1) * 100,
+      });
+    }
+    const result = await transfer(10);
     expect(result.status, result.body.error).toBe(200);
-    expect(await GrnModel.findOne({ id }).lean()).toMatchObject({ bagPrice: 45, activeMovementId: stock.activeMovementId });
+    expect(result.body.grn.activeNetRent).toBe(1000);
+    expect(await GrnModel.findOne({ id: grnId }).lean()).toMatchObject({
+      date: original!.date, hybridRenewals: original!.hybridRenewals,
+    });
+    expect(await DeliveryChallanModel.find({ grnId }).lean()).toMatchObject([
+      { rentCharge: 600, billedHamaliAmount: 0, billScope: 'PRIOR_STOCK' },
+    ]);
+    const outward = await post('deliveries').send({
+      grnId, date: today, quantity: 2, bagCategory: 'Hybrid', monthlyBagPrice: 999, seasonalBagPrice: 999,
+      vehicleNumber: 'AP 26 TA 1234', gpNumber: 'GP-A', driverName: 'Ramu',
+    });
+    expect(outward.status, outward.body.error).toBe(201);
+    expect(outward.body.delivery).toMatchObject({ rentCharge: 210, billedNetRentAmount: 200, billedHamaliAmount: 10 });
   });
 
-  it('rolls back a late merge failure and leaves unpriced stock unpriced on retry', async () => {
-    const id = await inward(50);
-    const source = await inward(50, '0411');
+  it('validates both sides before merge, rolls back late failure and bills each GRN once on retry', async () => {
+    const [targetGrnId, source] = await inward('Monthly', '2026-10-10', ['0410', '0411']);
+    const merge = () => post('internal-movements/merge').send({
+      targetGrnId, sourceGrnIds: [source], movementDate: today, destinationChamber: 'CH-01',
+      remarks: 'Hybrid merge', targetBagPrice: 888, targetBagType: 'Hybrid', targetQuantity: 12,
+      sourceBagCategory: 'Hybrid', sourceQuantity: 12, sourceMonthlyBagPrice: 888,
+      idempotencyKey: 'hybrid-merge-unique-key',
+    });
+    for (const id of [targetGrnId, source]) {
+      const before = await snapshot();
+      const rejected = await merge();
+      expect(rejected.status).toBe(400);
+      expect(rejected.body.error).toContain('2026-11-10');
+      expect(await snapshot()).toEqual(before);
+      await confirm(id, '2026-11-10', id === source ? 35 : 45);
+      await confirm(id, '2026-12-10', id === source ? 105 : 125);
+    }
     const before = await snapshot();
     const fail = vi.spyOn(InternalMovementModel, 'create').mockRejectedValueOnce(new Error('Late merge failure'));
     try {
-      expect((await merge(id, source, false)).status).toBeGreaterThanOrEqual(400);
+      const failed = await merge();
       expect(fail).toHaveBeenCalledOnce();
-    } finally { fail.mockRestore(); }
+      expect(failed.status).toBeGreaterThanOrEqual(400);
+    } finally {
+      fail.mockRestore();
+    }
     expect(await snapshot()).toEqual(before);
     for (let i = 0; i < 2; i++) {
-      const result = await merge(id, source, false);
+      const result = await merge();
       expect(result.status, result.body.error).toBe(200);
-      expect(result.body.targetGrn).toMatchObject({ bags: 100 });
+      expect(result.body.targetGrn).toMatchObject({ bags: 24, activeNetRent: 2880 });
     }
-    expect((await GrnModel.findOne({ id }).lean().orFail()).bagPrice).toBeNull();
-    expect(await DeliveryChallanModel.countDocuments({ facilityId, rentCharge: { $gt: 0 } })).toBe(0);
+    const bills = await DeliveryChallanModel.find({ facilityId }).lean();
+    expect(bills).toHaveLength(2);
+    expect(bills).toContainEqual(expect.objectContaining({ grnId: source, rentCharge: 600, billedHamaliAmount: 0 }));
+    expect(bills).toContainEqual(expect.objectContaining({ grnId: targetGrnId, rentCharge: 720, billedHamaliAmount: 0 }));
   });
 });

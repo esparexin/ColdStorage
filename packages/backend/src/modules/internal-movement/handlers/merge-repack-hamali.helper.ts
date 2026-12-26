@@ -1,7 +1,6 @@
 import type mongoose from 'mongoose';
 import {
-  calculateRepackHamaliSummary,
-  resolveCommodityHamaliRate,
+  resolveEffectiveHamaliRate,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 
@@ -13,10 +12,9 @@ export interface RepackHamaliResolution {
   repackHamaliCharge: number;
 }
 
-/** Capture the rate for the new bag lifecycle. No internal Hamali receivable. */
 export async function resolveMergeRepackHamali(params: {
   commodityId: string;
-  targetHamaliRate?: number | null;
+  movementDate?: Date; targetHamaliRate?: number | null;
   isRepackSelected?: boolean;
   hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
   repackedSmallBags?: number | null;
@@ -46,21 +44,9 @@ export async function resolveMergeRepackHamali(params: {
   }
 
   const commodity = await CommodityModel.findOne({ id: commodityId }, null, { session }).lean().exec();
-  const rate = resolveCommodityHamaliRate(commodity, targetHamaliRate);
-  const effectiveMode = 'DEFER';
-  const summary = calculateRepackHamaliSummary({
-    isRepackSelected: true,
-    bagType: 'S/B',
-    smallBags: actualRepackedBags,
-    bigBags: 0,
-    hamaliRate: rate,
-  });
-
+  const rate = resolveEffectiveHamaliRate(targetHamaliRate, commodity);
   return {
-    isRepackingSelected: summary.isRepackSelected,
-    hamaliGenerationMode: effectiveMode,
-    repackHamaliBags: summary.totalBags,
-    repackHamaliRate: summary.hamaliRate,
-    repackHamaliCharge: summary.hamaliCharge,
+    isRepackingSelected: true, hamaliGenerationMode: 'DEFER',
+    repackHamaliBags: actualRepackedBags, repackHamaliRate: rate, repackHamaliCharge: 0,
   };
 }

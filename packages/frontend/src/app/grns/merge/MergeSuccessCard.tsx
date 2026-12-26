@@ -31,7 +31,9 @@ export function MergeSuccessCard({
 }: MergeSuccessCardProps) {
   const receipts = (mergedPayments.length > 0 ? mergedPayments : mergedPayment ? [mergedPayment] : [])
     .filter((p) => Boolean(p.receiptNumber) && !isRepackLaborBillId(p.deliveryId));
-  const { oldBagsBill } = findRepackBillPair(mergedTargetSummary);
+  const { oldBagsBill } = findRepackBillPair(mergedTargetSummary && {
+    ...mergedTargetSummary, deliveryBills: mergedTargetSummary.deliveryBills?.filter((b) => b.movementId === mergedMovement?.id),
+  });
 
   return (
     <div className={styles.successCard}>
@@ -72,7 +74,7 @@ export function MergeSuccessCard({
         <div><span>Commodity: </span><strong>{mergedTarget.commodityName} (Chamber {mergedTarget.chamber})</strong></div>
         <div><span>Consolidated Remaining Bags: </span><strong>{mergedTarget.closingBags ?? mergedTarget.bags} Bags</strong></div>
         <div><span>Resulting Bag Type: </span><strong>{mergedTarget.bagType}</strong></div>
-        <div><span>Updated Rent Obligation: </span><strong>₹{(mergedTarget.rentAmount ?? 0).toLocaleString('en-IN')}</strong></div>
+        <div><span>Active Rent (Unbilled): </span><strong>₹{(mergedTarget.activeNetRent ?? 0).toLocaleString('en-IN')}</strong></div>
       </div>
       <div className={styles.successActions}>
         <Button variant="primary" onClick={onViewInward}>View Surviving GRN in Inward</Button>

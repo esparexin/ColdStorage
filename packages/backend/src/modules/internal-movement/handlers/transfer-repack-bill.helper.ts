@@ -1,8 +1,7 @@
+import { resolveActiveStorageRent } from '../movement-historical-rent.helper.js';
 import type mongoose from 'mongoose';
 import {
-  computeRepackedProspectiveRent,
   resolveEffectiveGrnRentType,
-  seasonYearForInwardDate,
   type BagType,
   type RentType,
   type TransferOwnershipInput,
@@ -10,12 +9,9 @@ import {
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
 import {
-  createTargetOldBagsBill,
-  resolveOrZeroOldBagsBill,
   resolveRepackFallbackRates,
 } from '../target-prior-stock-bill.helper.js';
 
-/** Issues `del-rpk-old-` (assigned to Old Customer if `SETTLE_NOW`, New Customer if `AGREED_PENDING`) and computes repacked rent for Transfer + Repack. */
 export async function applyTransferRepackTwoBillUpdates(params: {
   facilityId: string;
   grn: {
@@ -37,53 +33,20 @@ export async function applyTransferRepackTwoBillUpdates(params: {
   fallbackRates: { smallRate: number; bigRate: number } | null;
 }> {
   const {
-    facilityId, grn, newCustomer, balTotal, confSmall, confBig, isHybrid, isRepackedHybrid,
+    grn, isRepackedHybrid,
     resultingBagType, finalSmall, finalBig, transferHamaliRate, newRepackHamaliRate = transferHamaliRate,
-    settlementBilledAmount, movementId = null, hamaliGenerationMode = 'GENERATE',
-    input, movementDate, userId, session,
+    input, movementDate,
   } = params;
 
   const effectiveOldRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,
   });
-  const originSeason = seasonYearForInwardDate(grn.date);
-  const currentSeason = seasonYearForInwardDate(movementDate);
-  const extraExcludePeriodKeys = originSeason < currentSeason ? [`SEASON_${originSeason}`] : [];
-
-  const oldBagsBill = await resolveOrZeroOldBagsBill({
-    facilityId,
-    targetGrn: grn,
-    input: {
-      targetBagPrice: input.sourceBagPrice,
-      targetSeasonalBagPrice: input.sourceSeasonalBagPrice,
-      targetMonthlyBagPrice: input.sourceMonthlyBagPrice,
-    },
-    effectiveTargetRentType: effectiveOldRentType,
-    effectiveBagType: isHybrid ? 'Hybrid' : 'S/B',
-    isTargetHybrid: isHybrid,
-    confirmedTotalBags: balTotal,
-    snapshotSmallBags: isHybrid ? balTotal : confSmall,
-    snapshotBigBags: isHybrid ? 0 : confBig,
-    effectiveTargetHamaliRate: transferHamaliRate,
-    moveDate: movementDate,
-    alreadyBilledAmount: effectiveOldRentType === 'Monthly' ? settlementBilledAmount : 0,
-    extraExcludePeriodKeys,
-    session,
-  });
-
-  const billedCustomer = input.paymentDecision === 'SETTLE_NOW'
-    ? { id: grn.customerId, name: grn.customerName }
-    : { id: newCustomer.id, name: newCustomer.name };
-  const oldBagsCreated = oldBagsBill
-    ? await createTargetOldBagsBill({ facilityId, targetGrn: grn, billedCustomer, moveDate: movementDate, movementId, oldBagsBill, userId, session })
-    : null;
-
   const fallbackRates = await resolveRepackFallbackRates({
-    commodityId: grn.commodityId, effectiveRentType: effectiveOldRentType, isHybrid: isRepackedHybrid,
+    date: grn.date, commodityId: grn.commodityId, session: params.session, effectiveRentType: effectiveOldRentType, isHybrid: isRepackedHybrid,
     smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice,
   });
 
-  const updatedRentAmount = computeRepackedProspectiveRent({
+  const updatedRentAmount = await resolveActiveStorageRent(grn, movementDate, {
     rentType: effectiveOldRentType,
     resultingBagType: resultingBagType as BagType,
     newTotalBags: finalSmall + finalBig,
@@ -92,15 +55,17 @@ export async function applyTransferRepackTwoBillUpdates(params: {
     previousRentAmount: grn.rentAmount,
     previousBagsForDerive: grn.bags,
     bagPrice: grn.bagPrice,
-    smallBagPrice: grn.smallBagPrice,
-    bigBagPrice: grn.bigBagPrice,
+    smallBagPrice: grn.smallBagPrice ?? fallbackRates?.smallRate,
+    bigBagPrice: grn.bigBagPrice ?? fallbackRates?.bigRate,
     fallbackRates,
-    repackBagPrice: input.repackBagPrice,
+    repackBagPrice: input.repackBagPrice ?? input.sourceBagPrice,
+    repackSeasonalBagPrice: input.repackSeasonalBagPrice ?? input.sourceSeasonalBagPrice,
+    repackMonthlyBagPrice: input.repackMonthlyBagPrice ?? input.sourceMonthlyBagPrice,
     hamaliRate: newRepackHamaliRate,
-    hamaliGenerationMode: hamaliGenerationMode ?? 'GENERATE',
-  });
+    storageOnly: true,
+  }, params.session);
 
-  return { updatedRentAmount, zeroHamali: Boolean(oldBagsCreated) || (grn.hamaliAmount === 0), fallbackRates };
+  return { updatedRentAmount, zeroHamali: true, fallbackRates };
 }
 
 /** Recomputes snapshot RentBalance after Transfer+Repack challan issuance & rentAmount update. */

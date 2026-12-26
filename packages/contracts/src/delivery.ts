@@ -95,6 +95,8 @@ export const createDeliverySchema = z
     bagType: bagTypeSchema.nullish(),
     bagCategory: outwardBagCategorySchema.nullish(),
     bagPrice: bagPriceSchema.nullish(),
+    seasonalBagPrice: bagPriceSchema.nullish(),
+    monthlyBagPrice: bagPriceSchema.nullish(),
     rentCharge: z.number().min(0).nullish(),
     paymentAmount: z.number().min(0, 'Payment amount cannot be negative').nullish(),
     paymentMode: paymentModeSchema.nullish(),

@@ -1,5 +1,5 @@
 import {
-  chamberTextSchema, grnNumberInputSchema, indianVehicleSchema,
+  toKolkataDateParts, chamberTextSchema, grnNumberInputSchema, indianVehicleSchema,
   INDIAN_VEHICLE_ERROR_MESSAGE, normalizeIndianVehicleNumber,
   type BagType, type Grn, type LoanStatus, type RentType,
 } from '@cold-storage/contracts';
@@ -100,9 +100,6 @@ export function buildCreateGrnPayload(params: {
     } else if (params.bagType === 'S+B') {
       if (params.smallBags != null) p.smallBags = params.smallBags;
       if (params.bigBags != null) p.bigBags = params.bigBags;
-    } else if (params.bagType === 'Hybrid') {
-      p.smallBags = params.bags;
-      p.bigBags = 0;
     }
   }
   if (params.partyMark?.trim()) p.partyMark = params.partyMark.trim();
@@ -116,10 +113,7 @@ export function buildCreateGrnPayload(params: {
 }
 
 export function toDateInput(d?: Date | string | null): string {
-  if (!d) return '';
-  const dt = new Date(d);
-  if (Number.isNaN(dt.getTime())) return '';
-  return dt.toISOString().split('T')[0];
+  return toKolkataDateParts(d)?.ymd ?? '';
 }
 
 export function buildEditGrnPayload(params: {
@@ -173,7 +167,7 @@ export function buildEditGrnPayload(params: {
     }
     const dStr = toDateInput(initialGrn.date);
     if (params.createDate && params.createDate !== dStr) {
-      pushIf('date', new Date(`${params.createDate}T00:00:00`).toISOString(), initialGrn.date);
+      pushIf('date', new Date(`${params.createDate}T00:00:00+05:30`).toISOString(), initialGrn.date);
     }
     if (params.createCommodityId && params.createCommodityId !== initialGrn.commodityId) {
       pushIf('commodityId', params.createCommodityId, initialGrn.commodityId);

@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Edit2 } from 'lucide-react';
-import { type Grn, type InternalMovementRecord } from '@cold-storage/contracts';
+import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
+import { hybridSubscriptions, isHybridBagCategory } from '@cold-storage/contracts';
 import { Badge, Button, Modal } from '@/components/ui';
 import { requestApiJson } from '@/lib/api-response';
 import { GrnDetailAttributesGrid } from './GrnDetailAttributesGrid';
@@ -15,7 +16,7 @@ interface GrnDetailModalProps {
   grn: Grn;
   allGrns?: Grn[];
   onClose: () => void;
-  canPrint: boolean;
+  canPrint: boolean; onRenewed?: (grn: Grn) => void;
   canCorrect?: boolean;
   canCreateChallan?: boolean;
   canInternalMove?: boolean;
@@ -29,7 +30,10 @@ interface GrnDetailModalProps {
 }
 
 export function GrnDetailModal({
-  grn, allGrns = [], onClose, canPrint,
+  grn, onRenewed,
+  allGrns = [],
+  onClose,
+  canPrint,
   canCorrect = false,
   canCreateChallan = false,
   canInternalMove = false,
@@ -108,10 +112,39 @@ export function GrnDetailModal({
       }
     >
       <div className={styles.modalBody}>
+        {onRenewed && grn.status === 'OPEN' && isHybridBagCategory(grn.bagType) &&
+          <HybridRenewalForm key={grn.id} grn={grn} onRenewed={onRenewed} />}
         <GrnDetailAttributesGrid grn={grn} allGrns={allGrns} movements={movements} />
         <GrnMergedDetailsTable currentGrn={grn} allGrns={allGrns} movements={movements} />
         <GrnOutwardDetailsTable currentGrn={grn} />
       </div>
     </Modal>
   );
+}
+
+function HybridRenewalForm({ grn, onRenewed }: { grn: Grn; onRenewed: (grn: Grn) => void }) {
+  const [rate, setRate] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const { pending } = hybridSubscriptions(grn, new Date());
+  if (!pending?.renewal) return null;
+  return <form className={styles.formGrid} onSubmit={async e => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const result = await requestApiJson<{ grn: Grn }>(
+        `/api/facilities/${encodeURIComponent(grn.facilityId)}/grns/${encodeURIComponent(grn.id)}/hybrid-renewals`,
+        { method: 'POST', jsonBody: { start: pending.start, rate: Number(rate) } });
+      setRate(''); setError(''); onRenewed(result.grn);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Hybrid renewal failed'); }
+    finally { setSaving(false); }
+  }}>
+    <div className={styles.fieldGroup}>
+      <label htmlFor="hybrid-renewal-rate" className={styles.fieldLabel}>Hybrid Rate · {pending.start} (₹/bag)</label>
+      <input id="hybrid-renewal-rate" type="number" min="0.01" step="0.01" required className={styles.fieldInput} value={rate} onChange={e => setRate(e.target.value)} disabled={saving} />
+    </div>
+    <Button type="submit" isLoading={saving} disabled={saving || !rate}>Confirm Renewal</Button>
+    {error && <span className={styles.fieldErrorText} role="alert">{error}</span>}
+  </form>;
 }

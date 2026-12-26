@@ -15,6 +15,7 @@ export interface CreateMergeSourceSettlementBillParams {
   facilityId: string;
   sourceGrn: MergeSourceGrn;
   targetGrnNumber: string;
+  movementId?: string;
   movementDate: Date;
   ledgerBalance: LedgerBalance;
   rentResolution: SourceRentResolution;
@@ -51,9 +52,9 @@ export async function createMergeSourceSettlementBill(
       ? rentResolution.incrementalBillAmount
       : Math.max(rentResolution.sourceTotalDue, rentResolution.effectiveRentAmount);
 
-  if (smallBags + bigBags <= 0 || billAmount < 0 || (rentResolution.hybridSource && !billAmount)) return null;
+  if (smallBags + bigBags <= 0 || billAmount <= 0) return null;
   const created = await insertInternalMovementChallanBill({
-    idPrefix: 'del-mrg',
+    idPrefix: 'del-mrg', movementId: params.movementId,
     facilityId,
     grnId: sourceGrn.id,
     grnNumber: sourceGrn.grnNumber,
@@ -66,7 +67,7 @@ export async function createMergeSourceSettlementBill(
     smallBags,
     bigBags,
     marks: sourceGrn.remarks || null,
-    rentCharge: billAmount,
+    rentCharge: billAmount, billScope: 'PRIOR_STOCK', billedNetRentAmount: billAmount, billedHamaliAmount: 0,
     remarks: `Consignment Merge Settlement into GRN ${targetGrnNumber}`,
     date: movementDate,
     userId,

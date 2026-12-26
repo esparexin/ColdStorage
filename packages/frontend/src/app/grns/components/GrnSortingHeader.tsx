@@ -1,29 +1,26 @@
 'use client';
 
-import { isHybridBagCategory } from '@cold-storage/contracts';
 import React from 'react';
-import { SORTING_REPACK_STEP_LABELS, type Grn, type SortGrnResult } from '@cold-storage/contracts';
+import { SORTING_REPACK_STEP_LABELS, type Grn } from '@cold-storage/contracts';
 import { formatDisplayDate } from '@/lib/date-format';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingHeaderProps {
   currentGrn: Grn;
   activeStep: 1 | 2;
-  sortingResult: SortGrnResult | null;
   availableBags: number;
 }
 
 export function GrnSortingHeader({
   currentGrn,
   activeStep,
-  sortingResult,
   availableBags,
 }: GrnSortingHeaderProps) {
-  const isStep1Done = Boolean(sortingResult?.isSortingComplete);
+  const isStep1Done = activeStep === 2;
 
   return (
     <>
-      {!isHybridBagCategory(currentGrn.bagType) && <div className={styles.stepperHeader}>
+      <div className={styles.stepperHeader}>
         <div
           className={`${styles.stepItem} ${activeStep === 1 ? styles.stepItemActive : ''} ${
             isStep1Done ? styles.stepItemCompleted : ''
@@ -47,7 +44,7 @@ export function GrnSortingHeader({
           </span>
           <span>{SORTING_REPACK_STEP_LABELS.step2}</span>
         </div>
-      </div>}
+      </div>
 
       <div className={styles.lotSummaryCard}>
         <div className={styles.summaryHeader}>Current Lot State (Read-Only)</div>

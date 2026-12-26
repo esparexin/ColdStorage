@@ -1,24 +1,22 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
+import { resolveTargetOldBagsBill } from '../target-prior-stock-bill.helper.js';
 import { rentRepository, toPaymentEntity } from '../../rent/rent.repository.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
 import { counterService } from '../../common/counter.service.js';
 import {
-  canCalculateAuthoritativeRent, isHybridBagCategory, seasonYearForInwardDate,
+  resolveEffectiveGrnRentType, canCalculateAuthoritativeRent, isHybridBagCategory, seasonYearForInwardDate,
   type BagType, type PaymentMode, type RentPayment, type RentType,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
-import { computeFirstSeasonHamali, resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
-import { computeMergeSourceEffectiveRent } from '../merge-persistence.helper.js';
-import { resolveUnbilledSettlementDelta } from '../movement-challan.helper.js';
-
+import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 export interface MergeSourceGrn {
   id: string; grnNumber: string; inwardReceiptNumber: string; date: Date; customerId?: string; customerName: string;
   chamber: string; commodityId: string; commodityName?: string | null; bagType: BagType; rentType: RentType; rentAmount: number;
   bags: number; closingBags?: number | null; smallBags: number; bigBags: number; bagPrice?: number | null;
   smallBagPrice?: number | null; bigBagPrice?: number | null; remarks?: string | null;
-  hamaliRate?: number | null; hamaliAmount?: number | null;
+  hamaliRate?: number | null; hamaliAmount?: number | null; activeHamaliRate?: number | null;
   isCompositionVerified?: boolean | null; status?: string; loanStatus?: string | null;
 }
 
@@ -46,30 +44,24 @@ export async function resolveSourceRentObligation(
   const targetSeason = seasonYearForInwardDate(targetGrnDate);
   const sourceSeason = seasonYearForInwardDate(sourceGrn.date);
   const isSameSeason = sourceSeason === targetSeason;
-  const isHybrid = params.sourceBagType === 'Hybrid' || isHybridBagCategory(params.sourceBagCategory);
+  const isHybrid = isHybridBagCategory(sourceGrn.bagType) || params.sourceBagType === 'Hybrid' || isHybridBagCategory(params.sourceBagCategory);
 
   const commodity = await CommodityModel.findOne({ id: sourceGrn.commodityId }, null, { session }).lean().exec();
-  const resolvedHamaliRate = resolveEffectiveHamaliRate(sourceGrn.hamaliRate, commodity);
-  const resolvedHamaliShare = computeFirstSeasonHamali(
-    sourceGrn.bags, commodity, sourceGrn.hamaliRate, sourceGrn.hamaliAmount,
-  );
-  const hybridSource = isHybrid || isHybridBagCategory(sourceGrn.bagType);
-  const rentComputation = hybridSource ? { effectiveRentAmount: sourceGrn.rentAmount, effectiveSourceRentType: sourceGrn.rentType } : await computeMergeSourceEffectiveRent({
-    facilityId, sourceGrn, targetGrnDate, movementDate, isHybrid,
-    sourceBagCategory: params.sourceBagCategory, sourceQuantity: params.sourceQuantity,
-    sourceBagPrice: params.sourceBagPrice, sourceSeasonalBagPrice: params.sourceSeasonalBagPrice,
-    sourceMonthlyBagPrice: params.sourceMonthlyBagPrice,
-    confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags,
-    sourceHamaliRate: resolvedHamaliRate, sourceHamaliShare: resolvedHamaliShare, session,
+  const resolvedHamaliRate = resolveEffectiveHamaliRate(sourceGrn.activeHamaliRate ?? sourceGrn.hamaliRate, commodity);
+  const effectiveSourceRentType = resolveEffectiveGrnRentType({ rentType: sourceGrn.rentType, inwardDate: sourceGrn.date, asOfDate: movementDate });
+  const effectiveRentAmount = sourceGrn.rentAmount;
+  const total = sourceGrn.closingBags ?? sourceGrn.bags;
+  const bill = await resolveTargetOldBagsBill({
+    facilityId, targetGrn: sourceGrn, mergingSource: true, effectiveTargetRentType: effectiveSourceRentType,
+    effectiveBagType: isHybrid ? 'Hybrid' : 'S/B', isTargetHybrid: isHybrid, confirmedTotalBags: total,
+    snapshotSmallBags: isHybrid ? total : params.confirmedSmallBags ?? sourceGrn.smallBags,
+    snapshotBigBags: isHybrid ? 0 : params.confirmedBigBags ?? sourceGrn.bigBags,
+    effectiveTargetHamaliRate: resolvedHamaliRate, moveDate: movementDate, session, storageOnly: true,
+    input: { targetBagPrice: params.sourceBagPrice, targetSeasonalBagPrice: params.sourceSeasonalBagPrice, targetMonthlyBagPrice: params.sourceMonthlyBagPrice },
   });
-  const effectiveRentAmount = rentComputation.effectiveRentAmount;
-  const { effectiveSourceRentType } = rentComputation;
-
-
-
+  const incrementalBillAmount = bill?.amount ?? 0;
   const existingPayments = await rentRepository.findPaymentsByGrnId(facilityId, sourceGrn.id, session);
   let totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
-  // A historical payment must not be rewritten as storage rent.
   // Bag composition verification guard:
   // If no existing billed rent and no payments exist, check if bag quantities are verified.
   // Never assume or fabricate an estimated historical bill when small/big counts are unverified.
@@ -79,27 +71,17 @@ export async function resolveSourceRentObligation(
   });
 
   const isCompositionUnverified = effectiveRentAmount === 0 && totalPaid === 0 && !canCalc.canCalculate;
-  const isLegacyUnverifiedHamali =
-    sourceGrn.hamaliRate == null && sourceGrn.hamaliAmount == null && resolvedHamaliShare > 0 && totalPaid === 0;
-  const isPendingVerification = isCompositionUnverified || isLegacyUnverifiedHamali;
-
-  const sourceTotalDue = await resolveMovementObligation(
+  const isPendingVerification = isCompositionUnverified && incrementalBillAmount === 0;
+  const sourceTotalDue = incrementalBillAmount + await resolveMovementObligation(
     facilityId,
     {
       id: sourceGrn.id, rentAmount: effectiveRentAmount, rentType: effectiveSourceRentType,
-      remainingBags: sourceGrn.closingBags ?? sourceGrn.bags, totalBags: sourceGrn.bags,
+      hamaliShare: effectiveRentAmount > 0 ? sourceGrn.hamaliAmount ?? 0 : 0, remainingBags: sourceGrn.closingBags ?? sourceGrn.bags, totalBags: sourceGrn.bags,
     },
     session,
   );
 
   const remainingSourceBalance = Math.max(0, Number((sourceTotalDue - totalPaid).toFixed(2)));
-  const incrementalBillAmount = hybridSource ? 0 : await resolveUnbilledSettlementDelta({
-    facilityId,
-    grnId: sourceGrn.id,
-    totalObligation: sourceTotalDue,
-    session,
-  });
-
   let paidAmount = 0;
   // Compute planned payment; persisted after closing the source lot so deliveryId/challanNumber link to del-mrg-.
   if (sourcePaymentAmount != null && sourcePaymentAmount > 0) {
@@ -108,7 +90,7 @@ export async function resolveSourceRentObligation(
         `Requested payment ₹${sourcePaymentAmount} exceeds remaining rent balance of ₹${remainingSourceBalance} for source GRN '${sourceGrn.grnNumber}'`,
       );
     }
-    const payThisSource = Math.min(sourcePaymentAmount, remainingSourceBalance);
+    const payThisSource = Math.min(sourcePaymentAmount, remainingSourceBalance, incrementalBillAmount);
     if (payThisSource > 0) {
       totalPaid += payThisSource;
       paidAmount = payThisSource;
@@ -124,7 +106,7 @@ export async function resolveSourceRentObligation(
     : null;
 
   return {
-    effectiveRentAmount,
+    effectiveRentAmount: Math.max(sourceTotalDue, totalPaid),
     totalPaid,
     sourceTotalDue,
     rentBal,
@@ -132,7 +114,7 @@ export async function resolveSourceRentObligation(
     isPendingVerification,
     verificationReason,
     paidAmount,
-    incrementalBillAmount, hybridSource,
+    incrementalBillAmount, hybridSource: isHybrid,
   };
 }
 

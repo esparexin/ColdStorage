@@ -4,7 +4,7 @@ import {
   type CreateDeliveryInput,
   type DeliveryChallan,
   type DeliverySummary,
-  toExcludedPeriodKeys,
+  toExcludedPeriodKeys, toKolkataDateParts,
 } from '@cold-storage/contracts';
 import { ConcurrencyConflictError } from '../../inventory/inventory.service.js';
 import { counterService } from '../../common/counter.service.js';
@@ -14,7 +14,7 @@ import { assertRentAllowedForOutward } from '../../common/rent-gate.service.js';
 import { rentExtensionRepository } from '../../rent/rent-extension.repository.js';
 import { isTransientError, toChallanEntity } from '../delivery.mappers.js';
 import { getDeliverySummary } from '../queries/delivery.queries.js';
-import { legacyHamaliRate, resolveFirstSeasonOutwardShare } from './delivery-hamali.helper.js';
+import { loadOutwardRates, resolveFirstSeasonOutwardShare } from './delivery-hamali.helper.js';
 import { validateDeliveryDate } from './delivery-validation.helper.js';
 import { resolveDeliveryPlan } from './delivery-plan.helper.js';
 import { resolveDeliveryConflict, checkPreTransactionReplay, resolveIdempotentDeliveryTx } from './delivery-idempotency.helper.js';
@@ -89,11 +89,13 @@ async function executeDeliveryTransaction(
       }
 
       const deliveryDate = validateDeliveryDate(input.date, grn.date);
-      const billedPeriods = toExcludedPeriodKeys(await rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session));
-      // Use the same rate for legacy bundled pricing and the release snapshot.
-      if (!grn.activeMovementId && grn.hamaliRate == null && grn.hamaliAmount == null) {
-        grn.hamaliRate = await legacyHamaliRate(grn.commodityId, session);
+      const cutoff = toKolkataDateParts(grn.completedRentThrough);
+      if (cutoff && (toKolkataDateParts(deliveryDate)?.ymd ?? '') < cutoff.ymd) {
+        throw new Error('Delivery date cannot precede the last rent settlement');
       }
+      const billedPeriods = toExcludedPeriodKeys(await rentExtensionRepository.findExtensionsByGrn(facilityId, grn.id, session));
+      const { intake, configuredHamali } = await loadOutwardRates(grn, deliveryDate, session);
+      grn.hamaliRate ??= intake;
       const plan = await resolveDeliveryPlan({
         facilityId, grn, input, deliveryDate, session, billedPeriods,
       });
@@ -102,18 +104,13 @@ async function executeDeliveryTransaction(
         available, hasUnclassifiedGenesis, hamaliIncludedInExpectedRent, hamaliAlreadySettled,
       } = plan;
 
-      if (input.rentCharge != null && input.rentCharge >= 0) {
-        if (Math.abs(input.rentCharge - expectedRentCharge) > 0.01) {
-          throw new Error(
-            `rentCharge mismatch: expected ₹${expectedRentCharge.toLocaleString('en-IN')}, received ₹${input.rentCharge.toLocaleString('en-IN')}`,
-          );
-        }
-      }
-      // Only a validated physical release may add a charge outside the agreed rate.
-      const { share: hamaliShare } = await resolveFirstSeasonOutwardShare({
-        facilityId, grn, withdrawnTotal, expectedRentCharge, hamaliIncludedInExpectedRent, hamaliAlreadySettled, session,
+      const { share: hamaliShare, outwardSnapshot } = await resolveFirstSeasonOutwardShare({
+        facilityId, grn, configuredHamali, withdrawnTotal, expectedRentCharge, hamaliIncludedInExpectedRent, hamaliAlreadySettled, session,
       });
       const deliveryRentCharge = Number((expectedRentCharge + hamaliShare).toFixed(2));
+      if (input.rentCharge != null && Math.abs(input.rentCharge - deliveryRentCharge) > 0.01) {
+        throw new Error(`rentCharge mismatch: expected ₹${deliveryRentCharge.toLocaleString('en-IN')}, received ₹${input.rentCharge.toLocaleString('en-IN')}`);
+      }
       // The full obligation input (W2): the gate cannot resolve a correct
       // balance from rentAmount alone, because rent for many GRNs is carried
       // on the outward challans rather than stored.
@@ -125,7 +122,7 @@ async function executeDeliveryTransaction(
 
       createdChallanDoc = await persistOutwardChallanAndLedger({
         facilityId, grn, input, deliveryDate, challanNumber, deliveryId, gpNumber,
-        deliveryRentCharge, isHybrid, finalSmall, finalBig, withdrawnTotal,
+        deliveryRentCharge, outwardSnapshot, isHybrid, finalSmall, finalBig, withdrawnTotal,
         available, hasUnclassifiedGenesis, rentBalanceTotalPaid: rentBalance.totalPaid,
         idemKey, userId, session,
       });

@@ -27,7 +27,7 @@ describe('validateStep3Proceed Hybrid Rate Validations', () => {
     ).toBe("Source GRN '2001': Hybrid bags must match 50 bags.");
   });
 
-  it('allows source selection if seasonalBagPrice is missing or <= 0', () => {
+  it('rejects Hybrid confirmation if seasonalBagPrice is missing or <= 0', () => {
     const seasonalSource = {
       ...sampleSource,
       rentType: 'Seasonal',
@@ -46,10 +46,10 @@ describe('validateStep3Proceed Hybrid Rate Validations', () => {
           },
         },
       }),
-    ).toBeNull();
+    ).toBe("Source GRN '2001': Seasonal Rate is required and must be greater than 0.");
   });
 
-  it('allows source selection if monthlyBagPrice is missing or <= 0 when multi-year extension applies', () => {
+  it('rejects Hybrid confirmation if monthlyBagPrice is missing or <= 0 when multi-year extension applies', () => {
     const extendedSource = {
       ...sampleSource,
       rentType: 'Seasonal',
@@ -69,7 +69,7 @@ describe('validateStep3Proceed Hybrid Rate Validations', () => {
           },
         },
       }),
-    ).toBeNull();
+    ).toBe("Source GRN '2001': Monthly Rate is required and must be greater than 0.");
   });
 
   it('accepts Hybrid confirmation when all required rates are positive', () => {

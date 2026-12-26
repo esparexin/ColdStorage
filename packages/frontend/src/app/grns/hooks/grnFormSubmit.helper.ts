@@ -170,7 +170,7 @@ export async function handleCreateGrnSubmit(params: {
   params.setModalError(null);
   params.setFieldErrors({});
   try {
-    const inwardDate = resolveOperationDate(params.createDate, new Date(`${params.createDate}T00:00:00`));
+    const inwardDate = resolveOperationDate(params.createDate, new Date(`${params.createDate}T00:00:00+05:30`));
     const payload = buildCreateGrnPayload({
       facilityId: params.facilityId, inwardDate, grnNumber: params.createGrnNumber.trim(),
       customerId: params.createCustomerId, commodityId: params.createCommodityId,

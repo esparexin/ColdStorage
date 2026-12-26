@@ -1,19 +1,10 @@
 import {
-  calculateRentAmount,
-  calculateHamaliAmount,
-  resolveInclusiveNetStorageRent,
-  isEligibleCurrentLiveSubscriptionGrn,
-  isHybridBagCategory,
-  resolveEffectiveHamaliRate,
-  resolveMergeExcludedPeriodKeys,
-  resolveSeasonalElapsedPeriods,
-  resolveUncompletedPeriodKeys,
+  resolveHybridAgreement, computeRepackPriorStockBill, isHybridBagCategory, resolveEffectiveGrnRentType, resolveEffectiveHamaliRate,
+  resolveUncompletedPeriodKeys, settledStoragePeriods, toExcludedPeriodKeys,
   type Commodity,
   type Grn,
-  type OutwardBagCategory,
   type RentSummaryDto,
 } from '@cold-storage/contracts';
-import { computeOutwardRentCharge } from '../../deliveries/hooks/deliveryRent.helper';
 import { resolveTransferRates } from './transferRentRates.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { deriveMergeRentAssessment, type DerivedMergeRentAssessment } from './mergeRentObligation.helper';
@@ -44,13 +35,13 @@ export function calculateMergeSourceRentSummary(params: {
   summary?: RentSummaryDto | null;
   commodity?: Pick<Commodity, 'rates'> | null;
   resetRentState?: boolean;
+  rates?: ReturnType<typeof resolveTransferRates>;
   isTargetGrn?: boolean;
   isTransfer?: boolean;
 }): MergeSourceRentCalculation {
   const {
     source, confirmation, movementDate, commodityHamaliRate = 0,
-    targetGrnDate, summary, commodity, resetRentState = false,
-    isTargetGrn = false, isTransfer = false,
+    summary, commodity,
   } = params;
 
   const sourceBags = source.closingBags ?? source.bags;
@@ -68,99 +59,36 @@ export function calculateMergeSourceRentSummary(params: {
 
   const smallBags = isHybrid ? sourceBags : confirmedSmall;
   const bigBags = isHybrid ? 0 : confirmedBig;
-  const bagCategory = (isHybrid ? 'Hybrid' : (confirmation?.category || 'S/B')) as OutwardBagCategory;
+  const excludePeriodKeys = [
+    ...resolveUncompletedPeriodKeys(source.date, movementDate),
+    ...settledStoragePeriods(source.date, source.completedRentThrough),
+    ...toExcludedPeriodKeys(summary?.extensions ?? []),
+  ];
+  const manualBagPrice = typeof confirmation?.bagPrice === 'number' && confirmation.bagPrice > 0 ? confirmation.bagPrice : undefined;
+  const seasonalBagPrice = typeof confirmation?.seasonalBagPrice === 'number' && confirmation.seasonalBagPrice > 0 ? confirmation.seasonalBagPrice : undefined;
+  const monthlyBagPrice = typeof confirmation?.monthlyBagPrice === 'number' && confirmation.monthlyBagPrice > 0 ? confirmation.monthlyBagPrice : undefined;
 
-  const excludePeriodKeys = source.date
-    ? (isTargetGrn || isTransfer
-        ? resolveUncompletedPeriodKeys(source.date, movementDate)
-        : (targetGrnDate
-            ? resolveMergeExcludedPeriodKeys({ inwardDate: source.date, movementDate, targetGrnDate })
-            : []))
-    : [];
-
-  const elapsed = source.date ? resolveSeasonalElapsedPeriods(source.date, movementDate) : [];
-  const completedPeriods = elapsed.filter((p) => !excludePeriodKeys.includes(p.key));
-  const hasCompletedPeriods = completedPeriods.length > 0;
-
-  const isLiveSubTarget = isTargetGrn && isEligibleCurrentLiveSubscriptionGrn({
-    inwardDate: source.date,
-    asOfDate: movementDate,
-    rentType: source.rentType,
-  });
-
-  const manualBagPrice = typeof confirmation?.bagPrice === 'number' && confirmation.bagPrice > 0 ? confirmation.bagPrice : source.bagPrice;
-
-  const { seasonalRates, monthlyRates } = resolveTransferRates(source, commodity);
+  const { seasonalRates, monthlyRates } = params.rates ?? resolveTransferRates(source, commodity);
   const effectiveHamaliRate = resolveEffectiveHamaliRate(
     source.hamaliRate,
     commodityHamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate: commodityHamaliRate } : null,
   );
 
-  let calculatedRent = 0;
-  if (!isHybrid && isConfirmed && !(isLiveSubTarget && !hasCompletedPeriods)) {
-    calculatedRent = computeOutwardRentCharge({
-      rentType: source.rentType,
-      bagCategory,
-      smallBags,
-      bigBags,
-      quantity: isHybrid ? sourceBags : undefined,
-      manualBagPrice: typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
-      inwardDate: source.date,
-      deliveryDate: movementDate,
-      smallBagPrice: source.smallBagPrice ?? seasonalRates.small,
-      bigBagPrice: source.bigBagPrice ?? seasonalRates.big,
-      monthlySmallBagPrice: monthlyRates.small,
-      monthlyBigBagPrice: monthlyRates.big,
-      bagPrice: source.bagPrice,
-      excludePeriodKeys,
-      hamaliRate: effectiveHamaliRate,
-      // Select storage rates from the first period. This preview never settles a handling charge.
-      hamaliAlreadySettled: !isTransfer,
-    });
-  }
-
-  const { historicalObligation } = deriveMergeRentAssessment({
-    source,
-    summary,
-    calculatedRent,
-  });
-
-  const storedRent = summary?.rentAmount ?? source.rentAmount ?? 0;
-  const hasManualRateOverride = (typeof confirmation?.bagPrice === 'number' && confirmation.bagPrice > 0) ||
-    (typeof confirmation?.seasonalBagPrice === 'number' && confirmation.seasonalBagPrice > 0) ||
-    (typeof confirmation?.monthlyBagPrice === 'number' && confirmation.monthlyBagPrice > 0);
-
-  let totalRent: number;
-  if (isLiveSubTarget && !hasCompletedPeriods) {
-    totalRent = 0;
-  } else if (!hasCompletedPeriods) {
-    totalRent = isTransfer && storedRent > 0 ? storedRent : 0;
-  } else if (isHybrid) {
-    totalRent = storedRent;
-  } else if (resetRentState || hasManualRateOverride) {
-    totalRent = calculatedRent;
-  } else if (storedRent > 0) {
-    // A single-period GRN can store the agreed inclusive quote. It is not a second rent floor.
-    const matchesQuote = !isTransfer && calculatedRent > 0 && storedRent > calculatedRent &&
-      source.rentType === 'Seasonal' && completedPeriods.length === 1 &&
-      completedPeriods[0].period === 'SEASON' && storedRent === calculateRentAmount({
-        rentType: source.rentType, bags: sourceBags, bagType: isHybrid ? 'Hybrid' : 'S/B',
-        bagPrice: source.bagPrice, smallBags, bigBags,
-        smallBagPrice: seasonalRates.small, bigBagPrice: seasonalRates.big,
-      });
-    totalRent = matchesQuote ? calculatedRent : Math.max(storedRent, calculatedRent);
-  } else {
-    totalRent = calculatedRent > 0 ? calculatedRent : (historicalObligation > 0 ? historicalObligation : 0);
-  }
-
-  // Transfer shares this helper but retains its existing inclusive assessment.
-  let netStorageRent = totalRent;
-  if (isTransfer && calculatedRent > 0 && (resetRentState || hasManualRateOverride || storedRent <= calculatedRent)) {
-    const share = typeof source.hamaliAmount === 'number' && source.hamaliAmount >= 0
-      ? source.hamaliAmount : calculateHamaliAmount(source.bags, effectiveHamaliRate);
-    netStorageRent = resolveInclusiveNetStorageRent(totalRent, share, true);
-  }
-
+  const { seasonalRate: seasonal, monthlyRate: monthly } = resolveHybridAgreement(source, { seasonalBagPrice, monthlyBagPrice, bagPrice: manualBagPrice });
+  const bill = isConfirmed && movementDate ? computeRepackPriorStockBill({
+    hybridRenewals: source.hybridRenewals,
+    seasonalRateDoc: commodity?.rates?.find(r => r.rentType === 'Seasonal' && r.isActive !== false),
+    monthlyRateDoc: commodity?.rates?.find(r => r.rentType === 'Monthly' && r.isActive !== false),
+    storedRentAmount: source.rentAmount, intakeHamaliRate: source.hamaliRate,
+    inwardDate: source.date, movementDate, completedRentThrough: source.completedRentThrough,
+    effectiveRentType: resolveEffectiveGrnRentType({ rentType: source.rentType, inwardDate: source.date, asOfDate: movementDate }),
+    bagType: isHybrid ? 'Hybrid' : 'S/B', isHybrid, oldTotalBags: sourceBags, oldSmallBags: smallBags, oldBigBags: bigBags,
+    seasonalRates: isHybrid ? { small: seasonal ?? 0, big: seasonal ?? 0 } : seasonalRates,
+    monthlyRates: isHybrid ? { small: monthly ?? 0, big: monthly ?? 0 } : monthlyRates,
+    smallBagPrice: source.smallBagPrice, bigBagPrice: source.bigBagPrice, bagPrice: source.bagPrice,
+    hamaliRate: source.activeHamaliRate ?? effectiveHamaliRate, storageOnly: true, excludePeriodKeys,
+  }) : null;
+  const totalRent = bill?.amount ?? 0;
   let bagCountLabel = `${sourceBags} Bags`;
   if (!isHybrid) {
     if (!isConfirmed) bagCountLabel = 'Pending Split';
@@ -176,10 +104,10 @@ export function calculateMergeSourceRentSummary(params: {
     bigBags,
     totalBags: sourceBags,
     totalRent,
-    netStorageRent,
+    netStorageRent: totalRent,
     hamaliRate: effectiveHamaliRate,
     hamaliAmount: 0,
-    totalAmountToPay: netStorageRent,
+    totalAmountToPay: totalRent,
     isConfirmed,
     bagCountLabel,
     excludePeriodKeys,

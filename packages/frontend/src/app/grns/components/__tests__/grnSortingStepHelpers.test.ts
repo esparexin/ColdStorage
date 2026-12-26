@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { Commodity, Grn } from '@cold-storage/contracts';
 import {
   computeRepackCharges,
   computeSortStep1Values,
+  resolveSortingHybridPrefill,
   validateRepackOperation,
-  validateSortConfirmation,
 } from '../grnSorting.helper';
 
 describe('grnSorting.helper - step computation helpers', () => {
@@ -51,9 +52,9 @@ describe('grnSorting.helper - step computation helpers', () => {
   });
 
   describe('computeRepackCharges', () => {
-    it('retains the rate but ignores legacy charge selection', () => {
+    it('defers physical labour even when the customer confirms repacking', () => {
       expect(computeRepackCharges(true, '5', 100)).toEqual({
-        parsedLaborRate: 5,
+        parsedLaborRate: 0,
         sortingLaborCharge: 0,
         totalServiceCharge: 0,
       });
@@ -69,8 +70,44 @@ describe('grnSorting.helper - step computation helpers', () => {
   });
 
   describe('centralized #332 PR 2 UI helpers', () => {
-    it('accepts a Hybrid count before repacking without a price', () => {
-      expect(validateSortConfirmation({ confirmedBagType: 'Hybrid', confirmedBags: 50 }, 'S/B', 50, false)).toBeNull();
+    const baseGrn = {
+      id: 'grn-0006',
+      facilityId: 'fac-1',
+      grnNumber: '0006',
+      inwardReceiptNumber: 'RCPT-0006',
+      date: new Date('2026-12-01'),
+      customerId: 'cust-1',
+      customerName: 'Balaji',
+      commodityId: 'cmd-mirchi',
+      commodityName: 'Mirchi',
+      chamber: 'CH-01',
+      bags: 50,
+      bagType: 'S/B',
+      smallBags: 30,
+      bigBags: 20,
+      rentType: 'Seasonal',
+      rentAmount: 6250,
+      smallBagPrice: 125,
+      bigBagPrice: 205,
+      status: 'OPEN',
+    } as Grn;
+    const mirchi = {
+      id: 'cmd-mirchi',
+      name: 'Mirchi',
+      isHamaliApplicable: true,
+      hamaliRate: 10,
+      rates: [
+        { id: 'r-s', commodityId: 'cmd-mirchi', rentType: 'Seasonal', smallRate: 125, bigRate: 205, isActive: true },
+        { id: 'r-m', commodityId: 'cmd-mirchi', rentType: 'Monthly', smallRate: 30, bigRate: 40, isActive: true },
+      ],
+    } as Commodity;
+
+    it('requires manual Hybrid prices when converting S/B stock', () => {
+      expect(resolveSortingHybridPrefill(baseGrn, mirchi)).toEqual({
+        bagPrice: '',
+        seasonalBagPrice: '',
+        monthlyBagPrice: '',
+      });
     });
 
     it('requires an operator price at physical repacking', () => {

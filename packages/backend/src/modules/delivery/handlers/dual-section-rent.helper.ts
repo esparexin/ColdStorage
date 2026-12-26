@@ -23,9 +23,8 @@ export interface ComputeDualSectionRentParams {
 
 export async function computeDualSectionRent(
   params: ComputeDualSectionRentParams,
-): Promise<{ expectedRentCharge: number; unclassifiedRent: number; confirmedRent: number; hamaliAlreadySettled?: boolean; hamaliIncludedInExpectedRent: boolean }> {
+): Promise<{ expectedRentCharge: number; unclassifiedRent: number; confirmedRent: number; hamaliIncludedInExpectedRent: boolean }> {
   const { grn, deliveryDate, input, session, excludePeriodKeys } = params;
-  let hamaliAlreadySettled: boolean | undefined;
   let unclassifiedRent = 0;
   let confirmedRent = 0;
   let unclassifiedHamaliIncluded = false;
@@ -40,7 +39,7 @@ export async function computeDualSectionRent(
 
     if (qty > 0) {
       const res = await computeExpectedDeliveryRent({
-        grn, unclassifiedDispatch: isHybrid,
+        grn,
         withdrawal: { smallBags: s, bigBags: b },
         quantity: isHybrid ? qty : undefined,
         deliveryDate,
@@ -48,9 +47,10 @@ export async function computeDualSectionRent(
         bagType: u.bagType,
         bagCategory: isHybrid ? 'Hybrid' : 'S/B',
         bagPrice: u.bagPrice,
+        seasonalBagPrice: u.seasonalBagPrice,
+        monthlyBagPrice: u.monthlyBagPrice,
         excludePeriodKeys,
       });
-      hamaliAlreadySettled = res.hamaliAlreadySettled;
       unclassifiedRent = res.expectedRentCharge;
       unclassifiedHamaliIncluded = res.hamaliIncludedInExpectedRent;
     }
@@ -73,9 +73,10 @@ export async function computeDualSectionRent(
         bagType: c.bagType,
         bagCategory: isHybrid ? 'Hybrid' : 'S/B',
         bagPrice: c.bagPrice,
+        seasonalBagPrice: c.seasonalBagPrice,
+        monthlyBagPrice: c.monthlyBagPrice,
         excludePeriodKeys,
       });
-      hamaliAlreadySettled = res.hamaliAlreadySettled;
       confirmedRent = res.expectedRentCharge;
       confirmedHamaliIncluded = res.hamaliIncludedInExpectedRent;
     }
@@ -87,6 +88,6 @@ export async function computeDualSectionRent(
     expectedRentCharge,
     unclassifiedRent,
     confirmedRent,
-    hamaliIncludedInExpectedRent, hamaliAlreadySettled,
+    hamaliIncludedInExpectedRent,
   };
 }

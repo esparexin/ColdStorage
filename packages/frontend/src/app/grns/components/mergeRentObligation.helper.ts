@@ -52,7 +52,6 @@ export function deriveMergeRentAssessment(params: {
 
   const isSettled = outstandingBalance === 0 && (historicalObligation === 0 || amountPaid >= historicalObligation);
   const carriedRent = outstandingBalance;
-
   const inwardDateStr = source.date ? new Date(source.date).toLocaleDateString('en-IN') : '—';
 
   return {

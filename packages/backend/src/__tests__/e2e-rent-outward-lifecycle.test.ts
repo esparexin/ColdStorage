@@ -45,7 +45,7 @@ describe('End-to-End Rent Outward & Billing Lifecycle', { timeout: 35000 }, () =
       seasonDuration: 'Seasonal', isHamaliApplicable: false, isActive: true,
     });
     await CommodityRateModel.create({
-      id: 'rate-e2e-01', facilityId, commodityId, rentType: 'Seasonal', smallRate: 30, bigRate: 35, isActive: true,
+      id: 'rate-e2e-01', facilityId, commodityId, rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'), smallRate: 30, bigRate: 35, isActive: true,
     });
   });
 

@@ -1,22 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  deriveHybridRateVisibility,
   toOperationalBagType,
   type Commodity,
   type Grn,
   type OperationalBagType,
-  type SortGrnInput,
+  type RepackConfirmation,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { deriveAutoInheritedBagComposition } from '../components/bagConfirmation.helper';
 import {
   clampSortBagAllocation,
   computeSortStep1Values,
+  resolveSortingHybridPrefill,
   validateSortConfirmation,
 } from '../components/grnSorting.helper';
 
 export function useGrnSortingStep1Form(
   grn: Grn,
-  onConfirmAndBill: (input: SortGrnInput) => Promise<void>,
+  onContinue: (input: RepackConfirmation) => Promise<void>,
   commodity?: Commodity | null,
   facilityId?: string,
 ) {
@@ -41,17 +43,20 @@ export function useGrnSortingStep1Form(
 
   const [confirmedSmallBags, setConfirmedSmallBags] = useState<string>(initialSmall);
   const [confirmedBigBags, setConfirmedBigBags] = useState<string>(initialBig);
+  const initialHybridRates = resolveSortingHybridPrefill(grn, commodity);
+  const [seasonalBagPrice, setSeasonalBagPrice] = useState<string>(
+    initialHybridRates.seasonalBagPrice !== '' ? String(initialHybridRates.seasonalBagPrice) : '',
+  );
+  const [monthlyBagPrice, setMonthlyBagPrice] = useState<string>(
+    initialHybridRates.monthlyBagPrice !== '' ? String(initialHybridRates.monthlyBagPrice) : '',
+  );
+  const rateVisibility = deriveHybridRateVisibility({ rentType: grn.rentType, inwardDate: grn.date, deliveryDate: new Date() });
   const [totalWeight, setTotalWeight] = useState<string>(
     grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '',
   );
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [physicalActivityConfirmed, setPhysicalActivityConfirmed] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const idempotencyKeyRef = useRef(
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? `srt-${crypto.randomUUID()}`
-      : `srt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  );
 
   const handleBagChange = (isSmall: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.trim();
@@ -69,6 +74,8 @@ export function useGrnSortingStep1Form(
       isHybrid, confirmedSmallBags, confirmedBigBags, totalWeight, availableBags,
     });
 
+  const parsedSeasonalPrice = seasonalBagPrice.trim() ? Number(seasonalBagPrice) : undefined;
+  const parsedMonthlyPrice = monthlyBagPrice.trim() ? Number(monthlyBagPrice) : undefined;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,30 +87,34 @@ export function useGrnSortingStep1Form(
     const error = validateSortConfirmation(
       {
         confirmedBagType, confirmedBags: parsedBags, confirmedSmallBags: parsedSmall,
-        confirmedBigBags: parsedBig,
+        confirmedBigBags: parsedBig, seasonalBagPrice: parsedSeasonalPrice,
+        monthlyBagPrice: parsedMonthlyPrice, bagPrice: parsedSeasonalPrice ?? parsedMonthlyPrice,
         totalBagsWeight: parsedWeight,
       },
       grn.bagType, availableBags, isAlreadyVerified,
+      { rentType: grn.rentType, inwardDate: grn.date, requireHybridRates: true },
     );
     if (error) return setValidationError(error);
 
-    await onConfirmAndBill({
+    await onContinue({
       grnId: grn.id,
       confirmedBagType,
       confirmedBags: parsedBags,
       confirmedSmallBags: parsedSmall,
       confirmedBigBags: parsedBig,
+      seasonalBagPrice: isHybrid && parsedSeasonalPrice != null && parsedSeasonalPrice > 0 ? parsedSeasonalPrice : undefined,
+      monthlyBagPrice: isHybrid && parsedMonthlyPrice != null && parsedMonthlyPrice > 0 ? parsedMonthlyPrice : undefined,
+      bagPrice: isHybrid ? (parsedSeasonalPrice ?? parsedMonthlyPrice) : undefined,
       totalBagsWeight: parsedWeight,
-      paymentDecision: 'AGREED_PENDING',
-      paymentMode: 'Cash',
       paymentNotes: paymentNotes.trim() || undefined,
-      idempotencyKey: idempotencyKeyRef.current,
     });
   };
 
   return {
     availableBags, isAlreadyVerified, confirmedBagType, setConfirmedBagType, isHybrid,
-    confirmedSmallBags, confirmedBigBags,
+    confirmedSmallBags, confirmedBigBags, seasonalBagPrice, setSeasonalBagPrice,
+    monthlyBagPrice, setMonthlyBagPrice, parsedSeasonalPrice, parsedMonthlyPrice,
+    showSeasonalRate: rateVisibility.showSeasonalRate, showMonthlyRate: rateVisibility.showMonthlyRate,
     rentSummary, totalWeight, setTotalWeight,
     paymentNotes, setPaymentNotes, physicalActivityConfirmed, setPhysicalActivityConfirmed,
     validationError, handleBagChange,

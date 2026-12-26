@@ -59,7 +59,7 @@ describe('Integration: Internal Merge with Repacking Flow (GRN 23 = 150 bags, GR
     const tBagType = opts?.targetBagType ?? 'S+B';
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Ramesh', commodityId, commodityName: 'Cold Storage Potato',
-      chamber: 'CH-NORTH-01', bags: 150, bagType: tBagType, smallBags: tBagType === 'Hybrid' ? 150 : 90, bigBags: tBagType === 'Hybrid' ? 0 : 60,
+      chamber: 'CH-NORTH-01', bags: 150, bagType: tBagType, bagPrice: tBagType === 'Hybrid' ? 20 : null, smallBags: tBagType === 'Hybrid' ? 150 : 90, bigBags: tBagType === 'Hybrid' ? 0 : 60,
       rentType: opts?.targetRentType ?? 'Seasonal', rentAmount: opts?.targetRentAmount ?? 3000, grnNumber: `GRN-23${suffix}`,
     });
     const sBagType = opts?.sourceBagType ?? 'S+B';
@@ -93,8 +93,7 @@ describe('Integration: Internal Merge with Repacking Flow (GRN 23 = 150 bags, GR
     expect(updatedTarget?.smallBags).toBe(35);
     expect(updatedTarget?.bigBags).toBe(15);
     expect(updatedTarget?.isCompositionVerified).toBe(true);
-    // Old 150-bag stock unbilled Hamali settled via del-rpk-old-, while Target updates to 50 repacked bags net of Immediate Hamali (35*(20-3) + 15*(25-3) = 925)
-    expect(updatedTarget?.rentAmount).toBe(925);
+    expect(updatedTarget).toMatchObject({ rentAmount: 3000, activeNetRent: 925 });
 
     const updatedSource = await GrnModel.findOne({ id: sourceGrnId }).lean();
     expect(updatedSource?.status).toBe('CLOSED');

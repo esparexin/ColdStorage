@@ -1,24 +1,16 @@
-import { hybridPriceError } from './pricing.js';
 import { z } from 'zod';
 import { isHybridBagCategory, toOperationalBagType, type OperationalBagType } from './bags.js';
 import { chamberTextSchema } from './common.js';
-import { HYBRID_RATE_REQUIRED_MESSAGE } from './internal-movement.js';
-
-export function hybridRepackTerms(price: number | null | undefined, hamaliRate?: number | null) {
-  if (price == null) throw new Error('Hybrid price is required for physical repacking');
-  const error = hybridPriceError(price, hamaliRate);
-  if (error) throw new Error(error);
-  return { bagPrice: price, smallBagPrice: null, bigBagPrice: null };
-}
+import { hasPositiveHybridRate, HYBRID_RATE_REQUIRED_MESSAGE } from './internal-movement.js';
 
 export const repackBillingDecisionSchema = z.enum(['GENERATE', 'DEFER']);
 export type RepackBillingDecision = z.infer<typeof repackBillingDecisionSchema>;
 
 /** Canonical UI button & notice copy shared across Merge, Ownership Transfer, and Standalone Repacking. */
 export const REPACK_DECISION_COPY = {
-  sectionLabel: 'Physical repacking *',
-  generateLabel: 'Repack bags',
-  deferLabel: 'Keep existing bags',
+  sectionLabel: 'Repacking *',
+  generateLabel: 'Repack',
+  deferLabel: 'No Repacking',
 } as const;
 
 export interface RepackBagCountInput {
@@ -78,19 +70,7 @@ export function calculateRepackHamaliSummary(input: RepackHamaliSummaryInput): R
     };
   }
   const totalBags = resolveRepackedBagCount(input);
-  const effectiveRate = typeof input.hamaliRate === 'number' && Number.isFinite(input.hamaliRate) && input.hamaliRate > 0
-    ? Number(input.hamaliRate.toFixed(2))
-    : 0;
-  // Repacking retains the agreed rate for a future physical release only.
-
-  return {
-    isRepackSelected: true,
-    decision: 'DEFER',
-    bagType,
-    totalBags,
-    hamaliRate: effectiveRate,
-    hamaliCharge: 0,
-  };
+  return { isRepackSelected: true, decision: 'DEFER', bagType, totalBags, hamaliRate: 0, hamaliCharge: 0 };
 }
 
 export interface RepackingValidationInput {
@@ -130,8 +110,12 @@ export function validateRepackingInputs(input: RepackingValidationInput): string
       return 'Repacked Hybrid bag count is required and must be greater than zero.';
     }
     if (input.requireHybridRates !== false) {
-      if (!input.bagPrice) return HYBRID_RATE_REQUIRED_MESSAGE;
-      return hybridPriceError(input.bagPrice) ?? null;
+      const hasRate = hasPositiveHybridRate({
+        bagPrice: typeof input.bagPrice === 'number' ? input.bagPrice : undefined,
+        seasonalBagPrice: typeof input.seasonalBagPrice === 'number' ? input.seasonalBagPrice : undefined,
+        monthlyBagPrice: typeof input.monthlyBagPrice === 'number' ? input.monthlyBagPrice : undefined,
+      });
+      if (!hasRate) return HYBRID_RATE_REQUIRED_MESSAGE;
     }
     return null;
   }

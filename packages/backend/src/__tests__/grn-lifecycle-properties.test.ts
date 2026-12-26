@@ -48,6 +48,7 @@ describe('GRN lifecycle properties: cumulative, concurrency, frozen dates', () =
 
   it('three-way split conserves rent, hamali and stock exactly', async () => {
     const gid = await seedGrn({ facilityId: FAC, customerId: cust, customerName: 'Props Farmer', commodityId: hamCmd, commodityName: 'Ham Potato', chamber: 'CH-01', bags: 100, bagType: 'S', smallBags: 100, bigBags: 0, rentType: 'Seasonal', rentAmount: 0, grnNumber: '0701', date: new Date('2026-06-01') });
+    await GrnModel.updateOne({ id: gid }, { $set: { hamaliRate: 4, activeHamaliRate: 4, hamaliAmount: 0 } });
     // Inclusive seasonal rate ₹10/bag includes ₹4/bag hamali:
     // 30 bags -> 300, 30 bags -> 300, 40 bags -> 400 (total 1,000 = 600 net + 400 hamali).
     const expected = [300, 300, 400];

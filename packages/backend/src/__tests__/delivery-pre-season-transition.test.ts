@@ -25,7 +25,7 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
     await CommodityRateModel.create({
       id: 'rate-seasonal-0005',
       commodityId,
-      rentType: 'Seasonal',
+      rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'),
       smallRate: 100,
       bigRate: 180,
       isActive: true,
@@ -35,7 +35,7 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
     await CommodityRateModel.create({
       id: 'rate-monthly-0005',
       commodityId,
-      rentType: 'Monthly',
+      rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'),
       smallRate: 45,
       bigRate: 65,
       isActive: true,
@@ -114,13 +114,15 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
     }
   });
 
-  it('GRN 0005 Hybrid: uses one price across the Jan to March transition', async () => {
+  it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb (2mo) + Mar-Dec Seasonal (₹950)', async () => {
     const session = await mongoose.startSession();
     try {
       const res = await computeExpectedDeliveryRent({
         grn: {
           id: 'grn-0005-hybrid',
           grnNumber: '0005-H',
+          hybridRenewals: ['2026-02-01', '2026-03-01'].map(start => ({ start, rate: start === '2026-02-01' ? 45 : 100,
+            hamaliRate: 0, confirmedBy: 'admin', confirmedAt: new Date(start) })),
           date: new Date('2026-01-01T00:00:00Z'),
           rentType: 'Monthly',
           commodityId,
@@ -129,12 +131,16 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
         bagType: 'Hybrid',
         bagCategory: 'Hybrid',
         quantity: 5,
-        bagPrice: 100,
+        seasonalBagPrice: 100,
+        monthlyBagPrice: 45,
         deliveryDate: new Date('2026-11-02T00:00:00Z'),
         session,
       });
 
-      expect(res.expectedRentCharge).toBe(500);
+      // Jan-Feb = 5 bags * 45 * 2 = 450
+      // Mar-Dec = 5 bags * 100 = 500
+      // Total = 950 (NOT 5 * 45 * 11 = 2,475; requires explicit Hybrid rates with zero S/B fallback)
+      expect(res.expectedRentCharge).toBe(950);
       expect(res.effectiveRates).toEqual({ small: 100, big: 100 });
     } finally {
       await session.endSession();

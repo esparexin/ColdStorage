@@ -28,7 +28,7 @@ describe('Monthly Storage Rent Occupancy Calculation Tests', () => {
     await resetStockCollections();
     await CommodityModel.findOneAndUpdate({ id: 'cmd-occ' }, { $set: { name: 'Test Commodity', normalizedName: 'test commodity', isActive: true } }, { upsert: true, new: true }).exec();
     await CommodityRateModel.deleteMany({ commodityId: 'cmd-occ' }).exec();
-    await CommodityRateModel.create([{ id: 'crt-cmdocc-s', commodityId: 'cmd-occ', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmdocc-m', commodityId: 'cmd-occ', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmdocc-s', commodityId: 'cmd-occ', rentType: 'Seasonal', smallRate: 10, bigRate: 15, effectiveFrom: new Date('2025-01-01'), isActive: true }, { id: 'crt-cmdocc-m', commodityId: 'cmd-occ', rentType: 'Monthly', smallRate: 10, bigRate: 15, effectiveFrom: new Date('2025-01-01'), isActive: true }]);
     facilityId = await seedFacility({ name: 'Rent Test Facility' });
     customerId = await seedCustomer({ facilityId, name: 'Farmer Cooperative' });
     grnId = await seedGrn({

@@ -9,18 +9,7 @@ import {
 } from '../monthly-boundary-pricing.js';
 
 describe('repack-two-bill contracts SSOT', () => {
-  it.each(['Seasonal', 'Seasonal_3M'] as const)('keeps net %s rent through repeated repacks', (rentType) => {
-    const base = { rentType, resultingBagType: 'S' as const, hamaliRate: 5,
-      newSmallBags: 100, newBigBags: 0, newTotalBags: 100, previousBagsForDerive: 100 };
-    const first = computeRepackedProspectiveRent({ ...base, bagPrice: 100 });
-    expect(first).toBe(9500);
-    const second = computeRepackedProspectiveRent({ ...base, previousRentAmount: first });
-    expect(second).toBe(9500);
-    expect(computeRepackedProspectiveRent({ ...base, previousRentAmount: second,
-      newTotalBags: 80, newSmallBags: 80 })).toBe(7600);
-  });
-
-  it('issues no charge on live-season prior stock', () => {
+  it('charges ₹0 completed rent and only unbilled inward hamali on live-season prior stock', () => {
     const bill = computeRepackPriorStockBill({
       inwardDate: '2026-04-01',
       movementDate: '2026-06-15',
@@ -36,7 +25,16 @@ describe('repack-two-bill contracts SSOT', () => {
       storedRentAmount: 4860,
     });
 
-    expect(bill).toBeNull();
+    expect(bill).toEqual({
+      amount: 720,
+      netRentAmount: 0,
+      hamaliAmount: 720,
+      hamaliBags: 36,
+      hamaliRate: 20,
+      smallBags: 36,
+      bigBags: 0,
+      bagType: 'S/B',
+    });
   });
 
   it('settles completed prior season less alreadyBilledAmount and returns null when all completed periods are excluded', () => {
@@ -54,7 +52,7 @@ describe('repack-two-bill contracts SSOT', () => {
       excludePeriodKeys: ['JANUARY_2026', 'FEBRUARY_2026'],
       alreadyBilledAmount: 350,
     });
-    expect(completedSeasonBill?.amount).toBe(800);
+    expect(completedSeasonBill?.amount).toBe(1000);
 
     const allCompletedExcluded = computeRepackPriorStockBill({
       inwardDate: '2025-04-01',
@@ -108,10 +106,11 @@ describe('repack-two-bill contracts SSOT', () => {
       hamaliRate: 25,
       hamaliGenerationMode: 'DEFER',
     });
-    expect(grn0005Old).toBeNull();
+    expect(grn0005Old?.amount).toBe(200);
     expect(grn0005ImmediateNet).toBe(1000);
-    expect(grn0005ImmediateNet + 10 * 25).toBe(1250);
-    expect(grn0005DeferredInclusive).toBe(grn0005ImmediateNet);
+    expect(grn0005Old!.amount + grn0005ImmediateNet + 10 * 25).toBe(1450);
+    expect(grn0005DeferredInclusive).toBe(1250);
+    expect(grn0005Old!.amount + grn0005DeferredInclusive).toBe(1450);
 
     const grn0002Old = computeRepackPriorStockBill({
       inwardDate: '2026-04-01',
@@ -147,10 +146,11 @@ describe('repack-two-bill contracts SSOT', () => {
       hamaliRate: 25,
       hamaliGenerationMode: 'DEFER',
     });
-    expect(grn0002Old).toBeNull();
+    expect(grn0002Old?.amount).toBe(200);
     expect(grn0002ImmediateNet).toBe(1900);
-    expect(grn0002ImmediateNet + 20 * 25).toBe(2400);
-    expect(grn0002DeferredInclusive).toBe(grn0002ImmediateNet);
+    expect(grn0002Old!.amount + grn0002ImmediateNet + 20 * 25).toBe(2600);
+    expect(grn0002DeferredInclusive).toBe(2400);
+    expect(grn0002Old!.amount + grn0002DeferredInclusive).toBe(2600);
   });
 
   it('computes updated prospective rent even when prior stored rentAmount is 0 using fallback commodity rates', () => {
@@ -210,4 +210,16 @@ describe('repack-two-bill contracts SSOT', () => {
     expect(deferred.cycles).toHaveLength(1);
     expect(deferred.totalRent).toBe(4050); // 135 * 30 inclusive on first eligible post-repack cycle
   });
+});
+
+it('settles the three-month base once and only completed extra months, net of Hamali', () => {
+  const at = (movementDate: string, completedRentThrough?: string) => computeRepackPriorStockBill({
+    inwardDate: '2026-04-01', movementDate, completedRentThrough, effectiveRentType: 'Seasonal_3M',
+    bagType: 'S', oldTotalBags: 10, oldSmallBags: 10, oldBigBags: 0, storageOnly: true,
+    seasonalRates: { small: 62, big: 80 }, monthlyRates: { small: 10, big: 12 }, hamaliRate: 4,
+  });
+  expect(at('2026-06-15')).toBeNull();
+  expect(at('2026-07-15')).toMatchObject({ amount: 580, hamaliAmount: 0 });
+  expect(at('2026-07-25', '2026-07-15')).toBeNull();
+  expect(at('2026-08-15', '2026-07-15')).toMatchObject({ amount: 60, hamaliAmount: 0 });
 });

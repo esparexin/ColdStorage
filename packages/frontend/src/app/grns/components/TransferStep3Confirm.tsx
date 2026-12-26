@@ -3,14 +3,14 @@
 import React from 'react';
 import { UserCheck } from 'lucide-react';
 import {
-  isHybridBagCategory, resolveEffectiveGrnRentType,
+  isHybridBagCategory, resolveActiveGrnRateType, resolveEffectiveGrnRentType,
   type Commodity, type Customer, type Grn, type OperationalBagType,
   type OutwardBagCategory, type TransferPaymentDecision,
 } from '@cold-storage/contracts';
 import { Badge, Input } from '@/components/ui';
 import { MovementSettlementDecisionSection } from './MovementSettlementDecisionSection';
 import { TransferStep4RepackSection } from './TransferStep4RepackSection';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { resolveTransferRates, runningStorageRates } from './transferRentRates.helper';
 import { WizardStepActions } from './WizardStepActions';
 import { buildTransferOverviewRows } from './transferStep3Summary.helper';
 import styles from './InternalMovementModal.module.css';
@@ -25,9 +25,11 @@ interface TransferStep3ConfirmProps {
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
   repackBig: number | ''; onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
-  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
+  repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
+  repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
   referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   movementDate: string; onMovementDateChange: (val: string) => void;
+  hamaliRate?: number | null; hamaliAmount?: number; commodityHamaliRate?: number;
   assessedRent: number; totalPaid: number; effectiveDue: number; decision: TransferPaymentDecision;
   onDecisionChange?: (d: TransferPaymentDecision) => void;
   reason: string; onReasonChange: (r: string) => void;
@@ -41,18 +43,19 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
     sourceBagCategory, destinationChamber, onDestinationChamberChange, partyMark, onPartyMarkChange,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange, repackQuantity, onRepackQuantityChange,
-    repackBagPrice, onRepackBagPriceChange,
+    repackSeasonalBagPrice, onRepackSeasonalBagPriceChange, repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
-    assessedRent, totalPaid, effectiveDue, decision,
+    commodityHamaliRate = 0, assessedRent, totalPaid, effectiveDue, decision,
     onDecisionChange, reason, onReasonChange, remarks, onRemarksChange, submitting, onBack,
   } = props;
   const isHybrid = isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType);
   const resolvedChamber = (destinationChamber || currentGrn.chamber).trim() || currentGrn.chamber;
-  const effectiveRentType = resolveEffectiveGrnRentType({
+  const agreement = resolveEffectiveGrnRentType({
     rentType: currentGrn.rentType, inwardDate: currentGrn.date, asOfDate: movementDate,
   });
   const { seasonalRates, monthlyRates } = resolveTransferRates(currentGrn, commodity);
-  const effectiveRates = effectiveRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const activeType = resolveActiveGrnRateType({ rentType: agreement, asOfDate: movementDate });
+  const effectiveRates = runningStorageRates(currentGrn, commodity, movementDate) ?? (activeType === 'Monthly' ? monthlyRates : seasonalRates);
   const overviewRows = buildTransferOverviewRows({
     currentGrn, newCustomerName: selectedNewCustomer?.name, remainingBags,
     confirmedSmallBags, confirmedBigBags, isHybrid, resolvedChamber,
@@ -68,12 +71,13 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
         repackMode={repackMode} onRepackModeChange={onRepackModeChange} repackBagType={repackBagType} onRepackBagTypeChange={onRepackBagTypeChange}
         repackSmall={repackSmall} onRepackSmallChange={onRepackSmallChange} repackBig={repackBig} onRepackBigChange={onRepackBigChange}
         repackQuantity={repackQuantity} onRepackQuantityChange={onRepackQuantityChange}
-        repackBagPrice={repackBagPrice} onRepackBagPriceChange={onRepackBagPriceChange}
+        repackSeasonalBagPrice={repackSeasonalBagPrice} onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
+        repackMonthlyBagPrice={repackMonthlyBagPrice} onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
         referenceWeight={referenceWeight} onReferenceWeightChange={onReferenceWeightChange}
         movementDate={movementDate} onMovementDateChange={onMovementDateChange}
         targetSmallRate={effectiveRates.small} targetBigRate={effectiveRates.big}
-        targetGrnRentType={effectiveRentType} remainingBags={remainingBags}
-        submitting={submitting}
+        targetGrnRentType={agreement} remainingBags={remainingBags}
+        commodityHamaliRate={commodityHamaliRate} submitting={submitting}
       />
       {repackMode && effectiveDue <= 0 && onDecisionChange && (
         <MovementSettlementDecisionSection
@@ -83,7 +87,7 @@ export function TransferStep3Confirm(props: TransferStep3ConfirmProps) {
           disabled={submitting}
           transfereeOrTargetName={selectedNewCustomer?.name}
           forceShowDecision
-          decisionHint="Choose who pays the old bags’ storage rent before repacking:"
+          decisionHint="Choose who is billed for the prior stock's Old-Bags Bill prior to Repack (Repacking Bill and new stock rent stay with New Customer):"
         />
       )}
       <div className={styles.reviewGrid}>

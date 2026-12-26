@@ -109,7 +109,6 @@ export function useRentBillingCharges(
     Boolean(account.deliveryBills && account.deliveryBills.length > 0) || activeDeliveries.length > 0;
   const effectiveStorageAmount = isBilledAtOutward ? outwardCharges : account.rentAmount;
   const storageRentTotal = effectiveStorageAmount + account.extensions.reduce((sum, e) => sum + e.finalAmount, 0) + hamaliDue;
-  const unsettledCount = useMemo(() => activeDeliveries.filter((d) => (d.rentRemainingBalance ?? d.rentCharge ?? 0) > 0).length, [activeDeliveries]);
   const rows = useMemo(
     () => (isBilledAtOutward ? [] : buildRentCalculationRows({ account, originSeason, effectiveStorageAmount, hamaliDue, hamaliRate })),
     [isBilledAtOutward, account, originSeason, effectiveStorageAmount, hamaliDue, hamaliRate],
@@ -117,6 +116,6 @@ export function useRentBillingCharges(
 
   return {
     loading, activeDeliveries, excludePeriodKeys, agreedRates, monthlyRates, hamaliRate,
-    commodityHamaliRate, isBilledAtOutward, storageRentTotal, unsettledCount, rows,
+    commodityHamaliRate, isBilledAtOutward, storageRentTotal, rows,
   };
 }

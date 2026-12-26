@@ -29,7 +29,7 @@ describe('GRN Movement History SSOT tests', () => {
     await resetStockCollections();
     await CommodityModel.findOneAndUpdate({ id: 'cmd-mvhist' }, { $set: { name: 'Test Commodity', normalizedName: 'test commodity', isActive: true } }, { upsert: true, new: true }).exec();
     await CommodityRateModel.deleteMany({ commodityId: 'cmd-mvhist' }).exec();
-    await CommodityRateModel.create([{ id: 'crt-cmdmvhist-s', commodityId: 'cmd-mvhist', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmdmvhist-m', commodityId: 'cmd-mvhist', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmdmvhist-s', commodityId: 'cmd-mvhist', rentType: 'Seasonal', smallRate: 10, bigRate: 15, effectiveFrom: new Date('2025-01-01'), isActive: true }, { id: 'crt-cmdmvhist-m', commodityId: 'cmd-mvhist', rentType: 'Monthly', smallRate: 10, bigRate: 15, effectiveFrom: new Date('2025-01-01'), isActive: true }]);
     facilityId = await seedFacility({ name: 'Movement Test Facility' });
     customerId = await seedCustomer({ facilityId, name: 'Sardar Patel Agro' });
     grnId = await seedGrn({

@@ -212,11 +212,11 @@ describe('deliveryRent.helper', () => {
       expect(rent).toBe(61200);
     });
 
-    it('calculates Monthly rent for Hybrid once across months', () => {
+    it('calculates Monthly rent for Hybrid with explicit monthly rate and months', () => {
       const rent = computeOutwardRentCharge({
-        rentType: 'Monthly', bagCategory: 'Hybrid', quantity: 50, manualBagPrice: 15, rentMonths: 2,
+        rentType: 'Monthly', bagCategory: 'Hybrid', quantity: 50, monthlyBagPrice: 15, rentMonths: 2,
       });
-      expect(rent).toBe(750);
+      expect(rent).toBe(1500);
     });
 
     it('does not silently fall back to monthlySmallBagPrice for Hybrid when Hybrid rate is omitted', () => {
@@ -228,7 +228,7 @@ describe('deliveryRent.helper', () => {
 
     it('formats Monthly formula for Hybrid correctly', () => {
       const text = formatOutwardRentFormula('Monthly', 'Hybrid', 25, 25, 12, 12, 3);
-      expect(text).toBe('50 Hybrid bags × ₹12/bag');
+      expect(text).toBe('50 Hybrid bags × ₹12/bag × 3 mo');
     });
   });
 });

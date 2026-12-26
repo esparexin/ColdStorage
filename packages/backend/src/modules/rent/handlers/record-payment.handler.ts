@@ -48,6 +48,7 @@ export async function executeRecordPayment(
               if (input.isConsolidated && (input.deliveryId || input.challanNumber)) {
                 throw new Error('Validation failed');
               }
+
               // 2. Authoritative ledger aggregation inside transaction session.
               const paymentContext = await loadPaymentObligationAndDelivery(
                 facilityId, grn, input.deliveryId, session,
@@ -142,7 +143,7 @@ export async function executeRecordPayment(
     }
     throw err;
   });
-  if (result.replay) {
+  if ('replay' in result && result.replay) {
     return { payment: toPaymentEntity(result.replay), summary: await getRentSummary(facilityId, input.grnId) };
   }
   const {

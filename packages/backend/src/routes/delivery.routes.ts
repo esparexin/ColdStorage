@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { asyncRouter } from '../utils/async-handler.js';
-import { createDeliverySchema, deliveryChallanSchema, deliverySummarySchema, deliveryQuerySchema } from '@cold-storage/contracts';
+import { createDeliverySchema, deliveryQuerySchema } from '@cold-storage/contracts';
 import { authenticate, requirePasswordChanged } from '../middleware/auth.middleware.js';
 import { requireFacilityScope } from '../middleware/facility.middleware.js';
 import { requirePermission } from '../middleware/rbac.middleware.js';
@@ -49,10 +49,7 @@ deliveryRouter.post(
         parseResult.data,
         req.user!.userId,
       );
-      res.status(201).json({
-        delivery: deliveryChallanSchema.parse(delivery),
-        summary: deliverySummarySchema.parse(summary),
-      });
+      res.status(201).json({ delivery, summary });
     } catch (err: unknown) {
       if (err instanceof ConcurrencyConflictError) {
         res.status(409).json({ error: err.message, code: err.code });
@@ -71,6 +68,10 @@ deliveryRouter.post(
               message.includes('CLOSED') ||
               message.includes('Loan outstanding') ||
               message.includes('Outward blocked') ||
+              message.startsWith('Missing historical ') ||
+              message.startsWith('Cannot price outward delivery') ||
+              message.startsWith('Confirm Hybrid renewal') || message.startsWith('Hybrid rate') ||
+              message.startsWith('Hybrid seasonal rate') || message.startsWith('Hybrid monthly rate') ||
               message.includes('belongs to chamber') ||
               message.includes('future') ||
               message.includes('Financial Year') ||

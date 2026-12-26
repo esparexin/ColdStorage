@@ -89,7 +89,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
     );
 
     const trfChallan = await DeliveryChallanModel.findOne({ grnId, id: /^del-trf-/ }).lean();
-    expect(trfChallan?.rentCharge).toBe(5000);
+    expect(trfChallan).toBeNull();
 
     const summary = await rentService.getRentSummary(facilityId, grnId);
     expect(summary.totalDue).toBe(5000);
@@ -157,7 +157,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
       {
         grnId,
         newCustomerId: customerB,
-        movementDate: new Date('2026-03-20'),
+        movementDate: new Date('2026-04-20'),
         confirmedSmallBags: 100,
         confirmedBigBags: 0,
         paymentDecision: 'AGREED_PENDING',
@@ -177,7 +177,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
       id: grnId,
       rentAmount: 0,
       rentType: 'Monthly',
-      hamaliShare: 400,
+      hamaliShare: 0,
       remainingBags: 100,
       totalBags: 100,
     });
@@ -189,7 +189,7 @@ describe('PR B1: Exclude del-trf- from delivered bag counts and avoid Hamali dou
         grnId,
         amountPaid: 2600,
         paymentMode: 'UPI',
-        paymentDate: new Date('2026-03-25'),
+        paymentDate: new Date('2026-04-25'),
       },
       userId,
     );

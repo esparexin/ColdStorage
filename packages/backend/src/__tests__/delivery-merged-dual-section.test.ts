@@ -46,7 +46,7 @@ describe('Delivery Merged Dual-Section Outward Dispatches', () => {
       {
         id: 'rate-seasonal-mirchi',
         commodityId,
-        rentType: 'Seasonal',
+        rentType: 'Seasonal', effectiveFrom: new Date('2024-01-01'),
         smallRate: 110,
         bigRate: 110,
         isActive: true,
@@ -54,7 +54,7 @@ describe('Delivery Merged Dual-Section Outward Dispatches', () => {
       {
         id: 'rate-monthly-mirchi',
         commodityId,
-        rentType: 'Monthly',
+        rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'),
         smallRate: 20,
         bigRate: 20,
         isActive: true,

@@ -69,7 +69,7 @@ describe('Phase 3: GRN Closure, Physical Stock & Financial Settlement Integrity'
         smallBagPrice: 30, bigBagPrice: 35, bagPrice: 30, rentAmount: bags * 30,
       },
       userId,
-      { requireRates: false },
+      { requireRates: false, historicalImport: true }, // Retain pre-Option A intake liabilities.
     );
     return grn;
   }
@@ -222,6 +222,7 @@ describe('Phase 3: GRN Closure, Physical Stock & Financial Settlement Integrity'
       id: 'cr-3m', facilityId, commodityId: 'cmd-closure', rentType: 'Monthly',
       bagType: 'S+B', smallRate: 10, bigRate: 12, effectiveFrom: new Date('2025-01-01'), isActive: true,
     });
+    await CommodityModel.updateOne({ id: 'cmd-closure' }, { $set: { seasonDuration: 'Seasonal_3M' } });
     const grn = await makeGrn(100, { rentType: 'Seasonal_3M', inwardDate: new Date('2025-01-05') });
     // No Hamali before a Gate Pass.
     await rentService.recordPayment(facilityId, { grnId: grn.id, amountPaid: 2600, paymentMode: 'Cash', paymentDate: new Date('2025-01-10') }, userId);

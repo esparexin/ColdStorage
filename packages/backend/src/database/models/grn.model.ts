@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from 'mongoose';
-import { type BagType, type Grn, type GrnStatus, type LoanStatus, type RentType } from '@cold-storage/contracts';
+import type { BagType, GrnStatus, LoanStatus, RentType } from '@cold-storage/contracts';
 
 export interface GrnDoc extends Document {
   id: string;
@@ -34,13 +34,15 @@ export interface GrnDoc extends Document {
   rentType: RentType;
   rentMonths: number | null;
   rentAmount: number;
+  hybridRenewals?: import('@cold-storage/contracts').HybridRenewal[];
+  activeNetRent?: number | null;
+  completedRentThrough?: Date | null;
   bagPrice: number | null;
   smallBagPrice: number | null;
   bigBagPrice: number | null;
   /** Inward hamali snapshot: written once at GRN creation, never updated after. Preferred read source in hamali-resolution. */
   hamaliRate?: number | null;
   hamaliAmount?: number | null;
-  completedRentThrough?: Grn['completedRentThrough'];
   /** Latest repacking movement ID anchoring active bag lifecycle; null at initial intake. */
   activeMovementId?: string | null;
   /** Applicable Hamali rate (₹/bag) for the active repacked bags lifecycle. */
@@ -98,6 +100,11 @@ const grnSchema = new Schema<GrnDoc>(
     rentType: { type: String, required: true, enum: ['Monthly', 'Seasonal', 'Seasonal_3M'] },
     /** Seasonal is always the fixed 10-month period; Monthly carries the operator's count. */
     rentMonths: { type: Number, default: null },
+    activeNetRent: { type: Number, min: 0 },
+    hybridRenewals: { type: [new Schema({
+      start: String, rate: Number, hamaliRate: Number, confirmedBy: String, confirmedAt: Date,
+    }, { _id: false })], default: undefined },
+    completedRentThrough: Date,
     rentAmount: { type: Number, default: null, min: 0 },
     bagPrice: { type: Number, min: 0, default: null },
     smallBagPrice: { type: Number, min: 0, default: null },
@@ -107,7 +114,6 @@ const grnSchema = new Schema<GrnDoc>(
     // source by hamali-resolution; live commodity config is the fallback.
     hamaliRate: { type: Number, min: 0 },
     hamaliAmount: { type: Number, min: 0 },
-    completedRentThrough: { type: Date, default: undefined },
     activeMovementId: { type: String, default: null },
     activeHamaliRate: { type: Number, min: 0, default: null },
     smallBags: { type: Number, required: true, min: 0 },

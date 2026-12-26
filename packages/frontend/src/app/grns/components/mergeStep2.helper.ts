@@ -1,7 +1,7 @@
 import {
   formatDisplayBagType,
   isEligibleCurrentLiveSubscriptionGrn,
-  resolveEffectiveGrnRentType,
+  resolveActiveGrnRateType, resolveEffectiveGrnRentType,
   type Commodity,
   type Grn,
 } from '@cold-storage/contracts';
@@ -26,8 +26,8 @@ export function deriveTargetStep2Summary(params: {
   const effectiveTargetRentType = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
-  const { seasonalRates, monthlyRates } = resolveTransferRates(targetGrn, targetCommodity);
-  const targetRates = effectiveTargetRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const { seasonalRates, monthlyRates } = resolveTransferRates(targetGrn, targetCommodity, movementDate);
+  const targetRates = resolveActiveGrnRateType({ rentType: effectiveTargetRentType, asOfDate: movementDate }) === 'Monthly' ? monthlyRates : seasonalRates;
 
   const isTargetLiveSubscription = isEligibleCurrentLiveSubscriptionGrn({
     inwardDate: targetGrn.date,

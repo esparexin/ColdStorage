@@ -2,7 +2,7 @@
 
 import React from 'react';
 import {
-  resolveEffectiveGrnRentType,
+  resolveActiveGrnRateType, resolveEffectiveGrnRentType,
   type Commodity,
   type Grn,
   type OperationalBagType,
@@ -10,7 +10,7 @@ import {
 import { Input } from '@/components/ui';
 import { WizardStepActions } from './WizardStepActions';
 import { MergeStep4RepackSection } from './MergeStep4RepackSection';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { resolveTransferRates, runningStorageRates } from './transferRentRates.helper';
 import styles from './InternalMovementModal.module.css';
 
 interface MergeStep4RepackConfirmProps {
@@ -22,10 +22,11 @@ interface MergeStep4RepackConfirmProps {
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
   repackBig: number | ''; onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
-  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
+  repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
+  repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
   totalConsolidatedBags?: number;
-  actualRepackedBags: number;
+  repackHamaliCharge: number; actualRepackedBags: number; commodityHamaliRate: number;
   movementDate: string; onMovementDateChange?: (val: string) => void; targetGrn: Grn;
   reason: string; onReasonChange: (r: string) => void; remarks: string; onRemarksChange: (r: string) => void;
   selectedSourcesCount: number; submitting: boolean; onBack: () => void;
@@ -39,20 +40,21 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
     partyMark, onPartyMarkChange, storageMark,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
-    repackQuantity, onRepackQuantityChange, repackBagPrice, onRepackBagPriceChange,
-
-    totalSourceBags, referenceWeight, onReferenceWeightChange,
-    actualRepackedBags, movementDate, onMovementDateChange, targetGrn,
+    repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
+    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
+    totalSourceBags, referenceWeight, onReferenceWeightChange, repackHamaliCharge,
+    actualRepackedBags, commodityHamaliRate, movementDate, onMovementDateChange, targetGrn,
     reason, onReasonChange, remarks, onRemarksChange, selectedSourcesCount,
     submitting, onBack, totalConsolidatedBags, commodities, hasMixedBagFamilies,
   } = props;
 
   const targetCommodity = commodities?.find((c) => c.id === targetGrn.commodityId);
-  const effectiveTargetRentType = resolveEffectiveGrnRentType({
+  const agreement = resolveEffectiveGrnRentType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
   const { seasonalRates, monthlyRates } = resolveTransferRates(targetGrn, targetCommodity);
-  const effectiveRates = effectiveTargetRentType === 'Monthly' ? monthlyRates : seasonalRates;
+  const activeType = resolveActiveGrnRateType({ rentType: agreement, asOfDate: movementDate });
+  const effectiveRates = runningStorageRates(targetGrn, targetCommodity, movementDate) ?? (activeType === 'Monthly' ? monthlyRates : seasonalRates);
   const targetSmallRate = effectiveRates.small;
   const targetBigRate = effectiveRates.big;
 
@@ -76,19 +78,23 @@ export function MergeStep4RepackConfirm(props: MergeStep4RepackConfirmProps) {
           onRepackBigChange={onRepackBigChange}
           repackQuantity={repackQuantity}
           onRepackQuantityChange={onRepackQuantityChange}
-          repackBagPrice={repackBagPrice}
-          onRepackBagPriceChange={onRepackBagPriceChange}
+          repackSeasonalBagPrice={repackSeasonalBagPrice}
+          onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
+          repackMonthlyBagPrice={repackMonthlyBagPrice}
+          onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
           totalSourceBags={totalSourceBags}
           totalConsolidatedBags={totalConsolidatedBags}
           referenceWeight={referenceWeight}
           onReferenceWeightChange={onReferenceWeightChange}
+          repackHamaliCharge={repackHamaliCharge}
           actualRepackedBags={actualRepackedBags}
+          commodityHamaliRate={commodityHamaliRate}
           movementDate={movementDate}
           onMovementDateChange={onMovementDateChange}
           targetSmallRate={targetSmallRate}
           targetBigRate={targetBigRate}
           submitting={submitting}
-          targetGrnRentType={effectiveTargetRentType}
+          targetGrnRentType={agreement}
           hasMixedBagFamilies={hasMixedBagFamilies}
         />
 

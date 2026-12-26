@@ -10,7 +10,7 @@ export { findRepackBillPair };
 export { oldBagsBillStatus } from './transferStep4Success.helper';
 
 /** Fetches the GRN rent summary after Repack/Transfer success so Two-Bill details can render cleanly. */
-export function useGrnRepackBills(facilityId: string, grnId?: string | null) {
+export function useGrnRepackBills(facilityId: string, grnId?: string | null, movementId?: string) {
   const [summary, setSummary] = useState<RentSummaryDto | null>(null);
   const beginRequest = useRequestGuard();
 
@@ -29,5 +29,7 @@ export function useGrnRepackBills(facilityId: string, grnId?: string | null) {
     return () => { beginRequest(); };
   }, [facilityId, grnId, beginRequest]);
 
-  return findRepackBillPair(summary);
+  return movementId && summary
+    ? findRepackBillPair({ ...summary, deliveryBills: summary.deliveryBills?.filter(b => b.movementId === movementId) })
+    : findRepackBillPair(summary);
 }

@@ -1,8 +1,9 @@
+import { calculate3MAdditionalMonths } from './pricing.js';
 import { SEASON_START_MONTH_INDEX } from './rent-extension.js';
 import { resolveSeasonalElapsedPeriods, type SeasonalElapsedPeriod } from './seasonal-periods.js';
 import { seasonYearForInwardDate } from './rent-extension.js';
 import type { RentType } from './grn-rent.js';
-import { shouldEvaluateSeasonalBreakdown } from './outward-seasonal-transition.js';
+import { resolveEffectiveGrnRentType, shouldEvaluateSeasonalBreakdown } from './outward-seasonal-transition.js';
 import { toKolkataDateParts } from './date-kolkata.js';
 import type { HybridRateVisibility } from './seasonal-periods.js';
 
@@ -19,6 +20,10 @@ export function deriveHybridRateVisibility(params: {
   deliveryDate?: Date | string | null;
   hasSeasonalRates?: boolean;
 }): HybridRateVisibility {
+  if (params.rentType === 'Seasonal_3M') {
+    return { showSeasonalRate: true, showMonthlyRate: Boolean(params.inwardDate && params.deliveryDate &&
+      calculate3MAdditionalMonths(params.inwardDate, params.deliveryDate) > 0) };
+  }
   const isSeasonal = shouldEvaluateSeasonalBreakdown(params);
   if (!isSeasonal && params.rentType === 'Monthly') {
     return {
@@ -62,6 +67,16 @@ export function resolveActiveSubscriptionPeriodKey(asOfDate: Date | string): str
     return `FEBRUARY_${year}`;
   }
   return null;
+}
+
+// Select the running rate without changing the agreement used for historical periods.
+export function resolveActiveGrnRateType(params: Parameters<typeof resolveEffectiveGrnRentType>[0]): RentType {
+  const asOfDate = params.asOfDate ?? new Date();
+  const agreement = resolveEffectiveGrnRentType({ ...params, asOfDate });
+  if (agreement === 'Seasonal_3M' && params.inwardDate && calculate3MAdditionalMonths(params.inwardDate, asOfDate) > 0) return 'Monthly';
+  if (agreement !== 'Seasonal') return agreement;
+  const period = resolveActiveSubscriptionPeriodKey(asOfDate);
+  return period && !period.startsWith('SEASON_') ? 'Monthly' : 'Seasonal';
 }
 
 /**

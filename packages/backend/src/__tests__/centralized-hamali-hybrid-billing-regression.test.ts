@@ -1,11 +1,12 @@
 import { seedOrganizationSettings } from './helpers/rent-fixtures.js';
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
+import { confirmHybridRate } from '../modules/grn/handlers/confirm-hybrid-rate.handler.js';
 import { createGrn } from '../modules/grn/handlers/create-grn.handler.js';
 import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
@@ -61,7 +62,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const bags = opts.bags ?? ((opts.smallBags ?? 1) + (opts.bigBags ?? 1));
     const rates = opts.rentType === 'Monthly' ? { smallBagPrice: 40, bigBagPrice: 60 } : { smallBagPrice: 135, bigBagPrice: 225 };
     const { grn } = await createGrn(facilityId, {
-      grnNumber: `00${seq}`, date: new Date(opts.date), customerId, commodityId: opts.rentType === 'Seasonal_3M' ? commodity3mId : commodityId,
+      grnNumber: `00${seq}`, date: new Date(opts.date), customerId, commodityId: opts.rentType === 'Seasonal' ? commodityId : commodity3mId,
       chamber: 'CH-1', bags, bagType: 'S/B', smallBags: opts.smallBags ?? 1, bigBags: opts.bigBags ?? 1,
       rentType: opts.rentType, rentAmount: 0, ...rates,
     }, userId, { requireRates: true });
@@ -103,54 +104,60 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     expect(summary.totalDue).toBe(350);
   });
 
-  it('charges each Hybrid price once, rejects <= Hamali and avoids S/B fallback', async () => {
+  it('prices Multiple renewals Hybrid (₹225/₹100, Hamali ₹25) at ₹1,075, rejects <= Hamali, and avoids S/B fallback', async () => {
     seq += 1;
-    const { grn } = await createGrn(facilityId, {
-      grnNumber: `H-${seq}`, date: new Date('2024-01-02'), customerId, commodityId,
-      chamber: 'CH-1', bags: 2, rentType: 'Seasonal', rentAmount: 0,
-    }, userId, { requireRates: false });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2024-01-02T08:00:00Z') });
+    let grn: Awaited<ReturnType<typeof createGrn>>['grn'];
+    try {
+      ({ grn } = await createGrn(facilityId, {
+        grnNumber: `H-${seq}`, date: new Date('2024-01-02'), customerId, commodityId,
+        chamber: 'CH-1', bags: 2, bagType: 'S/B', smallBags: 2, bigBags: 0, rentType: 'Seasonal', rentAmount: 0,
+      }, userId, { requireRates: false }));
+      await internalMovementService.repackGrn(facilityId, {
+        grnId: grn.id,
+        confirmation: { grnId: grn.id, confirmedBagType: 'S/B', confirmedBags: 2, confirmedSmallBags: 2, confirmedBigBags: 0 },
+        resultingBagType: 'Hybrid', repackedQuantity: 2, repackBagPrice: 100, isCustomerAgreed: false, remarks: 'Confirm Hybrid after inward',
+      }, userId);
+    } finally {
+      vi.useRealTimers();
+    }
 
     await expect(
       createDeliveryWithRetry(facilityId, { grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1 }, userId),
-    ).rejects.toThrow(/Hybrid seasonal rate|per-bag rate|required/);
-
-    await expect(
-      createDeliveryWithRetry(facilityId, {
-        grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 25,
-      }, userId),
-    ).rejects.toThrow(/must exceed the Hamali rate/);
+    ).rejects.toThrow(/Confirm Hybrid renewal rate/);
+    await CommodityRateModel.updateMany({ commodityId }, { $set: { hamaliSnapshot: 25 } });
+    await expect(confirmHybridRate(facilityId, grn.id, { start: '2024-02-01', rate: 25 }, userId)).rejects.toThrow(/must exceed/);
+    for (const start of ['2024-02-01', '2024-03-01', '2025-01-01', '2025-02-01', '2025-03-01', '2026-01-01', '2026-02-01', '2026-03-01']) {
+      await confirmHybridRate(facilityId, grn.id, { start, rate: start.endsWith('03-01') ? 225 : 100 }, userId);
+    }
 
     const out = await createDeliveryWithRetry(facilityId, {
-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 225,
+      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 100,
     }, userId);
-    expect(out.delivery.rentCharge).toBe(225);
+    expect(out.delivery.rentCharge).toBe(1075);
 
     const paid = await rentService.recordPayment(facilityId, {
-      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 225, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
+      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 1075, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
     }, userId);
     const hybridReceipt = await rentService.renderReceipt(facilityId, paid.payment.receiptNumber, userId);
-    expect(hybridReceipt).toContain('₹225.00');
+    expect(hybridReceipt).toContain('₹1075.00');
 
-    // Changing valid agreed/manual Hybrid rate immediately produces matching backend obligation
+    // A subsequent withdrawal cannot rewrite any confirmed period.
     const outUpdated = await createDeliveryWithRetry(facilityId, {
-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 250,
+      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 250, monthlyBagPrice: 110,
     }, userId);
-    expect(outUpdated.delivery.rentCharge).toBe(250);
-    expect(outUpdated.delivery.bagPrice).toBe(250);
-    expect(out.delivery.bagPrice).toBe(225);
+    expect(outUpdated.delivery.rentCharge).toBe(1075);
   });
-
-  it('keeps sorting rent-only and charges at release despite a stale transfer GENERATE input', async () => {
+  it('defers Hamali across a combined repack and a transfer with a legacy GENERATE flag', async () => {
     const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });
-    const sorted = await internalMovementService.sortGrn(facilityId, {
-      grnId: grn.id, confirmedBags: 4, confirmedBagType: 'S/B', confirmedSmallBags: 2, confirmedBigBags: 2,
-      paymentDecision: 'AGREED_PENDING', paymentMode: 'Cash', paymentNotes: 'Sort only',
+    const sorted = await internalMovementService.repackGrn(facilityId, {
+      grnId: grn.id, confirmation: { grnId: grn.id, confirmedBags: 4, confirmedBagType: 'S/B', confirmedSmallBags: 2, confirmedBigBags: 2 },
+      resultingBagType: 'S/B', repackedSmallBags: 2, repackedBigBags: 2, remarks: 'Repack once', isCustomerAgreed: false,
     }, userId);
-    expect(sorted.grn.hamaliAmount).toBe(100);
+    expect(sorted.grn.hamaliAmount).toBe(0);
     const rpkChallans = await DeliveryChallanModel.find({ facilityId, grnId: grn.id, id: /^del-rpk-/ }).lean().exec();
     expect(rpkChallans).toHaveLength(0);
 
-    // A stale GENERATE payload must leave the full charge for the physical release.
     const target = await seedSbGrn({ date: '2026-04-02', rentType: 'Monthly', bags: 2, smallBags: 2, bigBags: 0 });
     const buyerId = `${customerId}-buyer`;
     await CustomerModel.create({ id: buyerId, name: 'Buyer Farmer', facilityIds: [facilityId], isActive: true });
@@ -162,7 +169,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const outAfterUnpaid = await createDeliveryWithRetry(facilityId, {
       grnId: target.id, date: new Date('2026-04-20'), smallBags: 2, bigBags: 0, bagCategory: 'S/B',
     }, userId);
-    expect(outAfterUnpaid.delivery).toMatchObject({ rentCharge: 80, billedHamaliAmount: 50, billedNetRentAmount: 30 });
+    expect(outAfterUnpaid.delivery).toMatchObject({ rentCharge: 80, billedNetRentAmount: 30, billedHamaliAmount: 50 });
   });
 
   it('charges only the 20 released bags at ₹5 and replays the Gate Pass without collecting twice', async () => {

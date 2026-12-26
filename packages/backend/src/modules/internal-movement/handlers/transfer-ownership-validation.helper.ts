@@ -1,5 +1,6 @@
 import {
   chamberTextSchema,
+  hasPositiveHybridRate,
   isHybridBagCategory,
   validateHybridQuantityInput,
   validateRepackingInputs,
@@ -24,6 +25,8 @@ export function validateTransferRepack(
     bigBags: input.repackedBigBags,
     quantity: input.repackedQuantity,
     bagPrice: input.repackBagPrice,
+    seasonalBagPrice: input.repackSeasonalBagPrice,
+    monthlyBagPrice: input.repackMonthlyBagPrice,
     destinationChamber: input.destinationChamber,
     requireChamberWhenRepacking: Boolean(input.isRepackSelected),
     requireHybridRates: false,
@@ -72,6 +75,13 @@ export function validateTransferBagConfirmation(
 
   if (hasHybrid) {
     assertQty(quantity, ledgerTotal, grnNumber);
+    if (!hasPositiveHybridRate({
+      bagPrice: input.sourceBagPrice,
+      seasonalBagPrice: input.sourceSeasonalBagPrice,
+      monthlyBagPrice: input.sourceMonthlyBagPrice,
+    })) {
+      throw new Error('Confirmed Hybrid lots require a per-bag rate (Each Bag Price, or Seasonal/Monthly rates)');
+    }
     return;
   }
 

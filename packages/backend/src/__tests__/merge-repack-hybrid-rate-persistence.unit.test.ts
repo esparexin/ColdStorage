@@ -10,7 +10,8 @@ function baseParams(overrides: Partial<Parameters<typeof buildMergeTargetUpdates
     additionalRentAmount: 0,
     isRepackSelected: true,
     repackedBagCount: 135,
-    repackBagPrice: 120,
+    repackSeasonalBagPrice: 120,
+    repackMonthlyBagPrice: 35,
     remarks: 'Hybrid repack persistence',
   };
   return {
@@ -42,23 +43,23 @@ function baseParams(overrides: Partial<Parameters<typeof buildMergeTargetUpdates
 }
 
 describe('buildMergeTargetUpdates — Hybrid rate persistence parity', () => {
-  it('persists one price on Seasonal Merge+Repack', () => {
+  it('persists Seasonal (smallBagPrice) & Monthly (bigBagPrice) rates on Seasonal Merge+Repack instead of clearing to null', () => {
     const { targetUpdateFields } = buildMergeTargetUpdates(baseParams());
     expect(targetUpdateFields.bagPrice).toBe(120);
-    expect(targetUpdateFields.smallBagPrice).toBeNull();
-    expect(targetUpdateFields.bigBagPrice).toBeNull();
+    expect(targetUpdateFields.smallBagPrice).toBe(120);
+    expect(targetUpdateFields.bigBagPrice).toBe(35);
   });
 
-  it('keeps the same final price on Monthly Merge+Repack', () => {
+  it('prefers Monthly rate for bagPrice while keeping both Seasonal & Monthly Hybrid rates on Monthly Merge+Repack', () => {
     const { targetUpdateFields } = buildMergeTargetUpdates(
       baseParams({
         effectiveTargetRentType: 'Monthly',
         targetGrn: { bagType: 'S/B', rentType: 'Monthly' },
       }),
     );
-    expect(targetUpdateFields.bagPrice).toBe(120);
-    expect(targetUpdateFields.smallBagPrice).toBeNull();
-    expect(targetUpdateFields.bigBagPrice).toBeNull();
+    expect(targetUpdateFields.bagPrice).toBe(35);
+    expect(targetUpdateFields.smallBagPrice).toBe(120);
+    expect(targetUpdateFields.bigBagPrice).toBe(35);
   });
 
   it('replaces stale S/B small/big rates cleanly when only flat repackBagPrice is supplied', () => {
@@ -77,11 +78,11 @@ describe('buildMergeTargetUpdates — Hybrid rate persistence parity', () => {
       }),
     );
     expect(targetUpdateFields.bagPrice).toBe(120);
-    expect(targetUpdateFields.smallBagPrice).toBeNull();
-    expect(targetUpdateFields.bigBagPrice).toBeNull();
+    expect(targetUpdateFields.smallBagPrice).toBe(120);
+    expect(targetUpdateFields.bigBagPrice).toBe(120);
   });
 
-  it('does not write any price on a nonphysical merge', () => {
+  it('persists confirmed Hybrid rates when Merge without Repacking confirms Target as Hybrid', () => {
     const { targetUpdateFields } = buildMergeTargetUpdates(
       baseParams({
         input: {
@@ -97,8 +98,8 @@ describe('buildMergeTargetUpdates — Hybrid rate persistence parity', () => {
         },
       }),
     );
-    expect(targetUpdateFields.bagPrice).toBeUndefined();
-    expect(targetUpdateFields.smallBagPrice).toBeUndefined();
-    expect(targetUpdateFields.bigBagPrice).toBeUndefined();
+    expect(targetUpdateFields.bagPrice).toBe(120);
+    expect(targetUpdateFields.smallBagPrice).toBe(120);
+    expect(targetUpdateFields.bigBagPrice).toBe(35);
   });
 });

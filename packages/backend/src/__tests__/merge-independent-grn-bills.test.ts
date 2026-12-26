@@ -104,7 +104,6 @@ describe('Independent merge rent bills', () => {
     const summary = await rentService.getRentSummary(facilityId, targetGrnId);
     expect(summary.remainingBags).toBe(8);
     expect(summary.remainingBalance).toBe(100);
-    expect(summary.deliveryBills?.map(b => b.rentCharge).sort((a, b) => a - b)).toEqual([0, 100]);
-    expect(summary.deliveryBills?.find(b => !b.rentCharge)?.rentPaymentStatus).toBe('Settled');
+    expect(summary.deliveryBills?.map(b => b.rentCharge)).toEqual([100]);
   });
 });

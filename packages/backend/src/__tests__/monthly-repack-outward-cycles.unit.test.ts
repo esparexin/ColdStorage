@@ -9,7 +9,9 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
     rentType: 'Monthly' as const,
     commodityId: 'cmd-1',
     bagType: 'Hybrid',
-    activeMovementId: 'repack',
+    hybridRenewals: ['2026-06-01', '2026-07-01'].map(start => ({
+      start, rate: 30, hamaliRate: 10, confirmedAt: new Date(start), confirmedBy: 'admin',
+    })),
     bagPrice: 30,
     bigBagPrice: 30,
     smallBagPrice: 30,
@@ -38,6 +40,8 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
       isSeasonalEval: false,
       effectiveHamaliRate: 10,
       outwardState: immediateState,
+      bagCategory: 'Hybrid',
+      monthlyBagPrice: 30,
       session,
     });
     expect(immRes.expectedRentCharge).toBe(2700); // June net 20 * 135; Apr & May excluded
@@ -49,6 +53,8 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
       isSeasonalEval: false,
       effectiveHamaliRate: 10,
       outwardState: deferredState,
+      bagCategory: 'Hybrid',
+      monthlyBagPrice: 30,
       session,
     });
     expect(defRes.expectedRentCharge).toBe(4050); // June inclusive 30 * 135 (1350 deferred Hamali + 2700 net)
@@ -61,9 +67,11 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
       isSeasonalEval: false,
       effectiveHamaliRate: 10,
       outwardState: immediateState,
+      bagCategory: 'Hybrid',
+      monthlyBagPrice: 30,
       session,
     });
-    expect(julyImmRes.expectedRentCharge).toBe(2700); // same stock price, one settled Hamali deduction
+    expect(julyImmRes.expectedRentCharge).toBe(5400); // June (2700) + July (2700)
   });
 
   it('preserves cycle 0 when repacked in Month 1 (0 completed cycles)', async () => {
@@ -83,6 +91,8 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
       isSeasonalEval: false,
       effectiveHamaliRate: 10,
       outwardState: month1State,
+      bagCategory: 'Hybrid',
+      monthlyBagPrice: 30,
       session,
     });
     expect(res.expectedRentCharge).toBe(200); // 10 * 30 - 10 * 10

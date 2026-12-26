@@ -18,9 +18,9 @@ describe('Repacking SSOT Contracts', () => {
     expect(resolveRepackedBagCount({ bagType: 'S/B', smallBags: '', bigBags: '', fallbackBags: 10 })).toBe(10);
   });
 
-  it('retains the rate without charging for repacking', () => {
-    expect(REPACK_DECISION_COPY.generateLabel).toBe('Repack bags');
-    expect(REPACK_DECISION_COPY.deferLabel).toBe('Keep existing bags');
+  it('calculates repacking hamali only when Generate Hamali Charge is active', () => {
+    expect(REPACK_DECISION_COPY.generateLabel).toBe('Repack');
+    expect(REPACK_DECISION_COPY.deferLabel).toBe('No Repacking');
 
     const generated = calculateRepackHamaliSummary({
       isRepackSelected: true,
@@ -34,7 +34,7 @@ describe('Repacking SSOT Contracts', () => {
       decision: 'DEFER',
       bagType: 'S/B',
       totalBags: 55,
-      hamaliRate: 25,
+      hamaliRate: 0,
       hamaliCharge: 0,
     });
 
@@ -77,7 +77,7 @@ describe('Repacking SSOT Contracts', () => {
         isRepackSelected: true,
         bagType: 'Hybrid',
         quantity: 25,
-        bagPrice: 200,
+        seasonalBagPrice: 200,
         destinationChamber: 'CH-01',
         requireChamberWhenRepacking: true,
       }),
@@ -112,11 +112,11 @@ describe('Repacking SSOT Contracts', () => {
       isRepackSelected: true,
       resultingBagType: 'Hybrid',
       repackedQuantity: 40,
-      repackBagPrice: 210,
+      repackSeasonalBagPrice: 210,
       idempotencyKey: 'trf-idem-123',
     });
     expect(parsed.isRepackSelected).toBe(true);
-    expect(parsed.repackBagPrice).toBe(210);
+    expect(parsed.repackSeasonalBagPrice).toBe(210);
     expect(parsed.idempotencyKey).toBe('trf-idem-123');
   });
 

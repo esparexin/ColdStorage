@@ -25,6 +25,11 @@ export const ledgerBagComposition = {
   big: { $ifNull: ['$bigQuantity', 0] },
 } as const;
 
+export const movementReference = /^mov-/;
+export const externalLedgerEntry = {
+  $not: [{ $regexMatch: { input: { $ifNull: ['$referenceId', ''] }, regex: movementReference.source } }],
+};
+
 export const ledgerSignedQuantity = {
   $cond: [
     { $eq: ['$transactionType', 'INWARD_PUTAWAY'] },

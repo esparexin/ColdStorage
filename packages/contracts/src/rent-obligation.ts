@@ -133,13 +133,13 @@ export function resolveTotalRentObligation(input: RentObligationInput): number {
     remainingBags,
     totalBags,
   );
+  // Issued movement settlements and physical dispatches cover distinct stock when there is no stored base.
   const rawBaseAndHamali = baseRent + hamali + releasedHamali + (input.settlementHamali ?? 0);
   const baseWithExtensions = totalRentDue(rawBaseAndHamali, extensionAmounts);
   const settlementFloor = Number((transferCharges + sortCharges + mergeCharges).toFixed(2));
-  const effectiveObligation =
-    settlementFloor > 0 && settlementFloor > Number(baseWithExtensions.toFixed(2))
-      ? settlementFloor
-      : baseWithExtensions;
+  const effectiveObligation = settlementFloor > 0
+    ? Math.max(baseWithExtensions, settlementFloor, rentAmount === 0 && sortCharges > 0 ? sortCharges + outwardRentCharges : 0)
+    : baseWithExtensions;
 
   return Number((effectiveObligation + repackCharges).toFixed(2));
 }
@@ -191,6 +191,8 @@ export const rentObligationInputSchema = z.object({
   rentType: z.enum(['Monthly', 'Seasonal', 'Seasonal_3M']),
   rentAmount: z.number().nullish(),
   outwardRentCharges: z.number().nullish(),
+  outwardHamali: z.number().nonnegative().nullish(),
+  settlementHamali: z.number().nonnegative().nullish(),
   transferCharges: z.number().nullish(),
   sortCharges: z.number().nullish(),
   mergeCharges: z.number().nullish(),

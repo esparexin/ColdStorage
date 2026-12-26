@@ -15,6 +15,27 @@ test.describe('Phase 3 — Inward Goods Receipt (GRN & Ledger)', () => {
     await mockAuthenticatedSession(page, { role: 'ADMIN' });
   });
 
+  test('Hybrid renewals require a separate blank operator entry for every month', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-06-14T10:00:00Z'));
+    const grn = { ...MOCK_GRN_OPEN, bagType: 'Hybrid', rentType: 'Monthly', closingBags: 500,
+      smallBagPrice: null, bigBagPrice: null, bagPrice: 100, hamaliRate: 5, rentAmount: 0 };
+    await page.route('**/api/commodities*', r => r.fulfill({ json: { items: MOCK_COMMODITIES } }));
+    await page.route('**/api/customers*', r => r.fulfill({ json: { items: MOCK_CUSTOMERS } }));
+    await page.route('**/api/facilities/**/grns*', r => r.fulfill({ json: { items: [grn], total: 1 } }));
+    await page.route('**/api/facilities/**/grns/*/hybrid-renewals', async r => {
+      const data = r.request().postDataJSON();
+      expect(data).toEqual({ start: '2026-05-10', rate: 120 });
+      await r.fulfill({ json: { grn: { ...grn, hybridRenewals: [{ ...data, hamaliRate: 8, confirmedBy: 'admin', confirmedAt: new Date() }] } } });
+    });
+    await page.goto('/grns');
+    await page.locator('tbody tr').filter({ hasText: '0101' }).first().click();
+    const rate = page.getByLabel(/Hybrid Rate.*2026-05-10/);
+    await expect(rate).toHaveValue('');
+    await rate.fill('120');
+    await page.getByRole('button', { name: 'Confirm Renewal' }).click();
+    await expect(page.getByLabel(/Hybrid Rate.*2026-06-10/)).toHaveValue('');
+  });
+
   test('TC-GRN-001: Standard Seasonal Inward Entry (Positive Path)', async ({ page }, testInfo) => {
     annotateTest(testInfo, {
       testId: 'TC-GRN-001',
@@ -50,7 +71,9 @@ test.describe('Phase 3 — Inward Goods Receipt (GRN & Ledger)', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ items: MOCK_COMMODITIES, total: MOCK_COMMODITIES.length }),
+        body: JSON.stringify({ items: [...MOCK_COMMODITIES,
+          { ...MOCK_COMMODITIES[0], id: 'potato-3m', name: 'Seed Potato', seasonDuration: 'Seasonal_3M' },
+        ], total: MOCK_COMMODITIES.length + 1 }),
       });
     });
 
@@ -123,16 +146,26 @@ test.describe('Phase 3 — Inward Goods Receipt (GRN & Ledger)', () => {
     await page.locator('#create-customer-search').click();
     await page.locator('#customer-combobox-listbox').getByText('Ramesh Agro Traders').click();
 
-    // Select Commodity
+    const rentType = page.locator('#create-rent-type');
+    await expect(rentType).toHaveCount(0);
+    await page.locator('select#create-commodity').selectOption('potato-3m');
+    await expect(rentType).toHaveValue('Seasonal_3M');
+    await rentType.selectOption('Monthly');
+    await expect(rentType).toHaveValue('Monthly');
     await page.locator('select#create-commodity').selectOption('comm-potato-01');
 
+    await expect(rentType).toHaveCount(0);
     // Fill GR Number, Chamber, Bags
     await page.locator('input#create-gr-number').fill('0102');
     await page.locator('input#create-chamber').fill('CH-01');
     await page.locator('input#create-bags').fill('250');
+    await expect(page.getByRole('checkbox', { name: 'Hybrid' })).toHaveCount(0);
+    await expect(page.getByLabel('Hybrid Rate (₹/bag)')).toHaveCount(0);
 
     // Submit Inward Form
+    const submitted = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/grns'));
     await page.locator('#submit-create-grn-btn').click();
+    expect((await submitted).postDataJSON().rentType).toBe('Seasonal');
 
     // Verify modal dismissed and new GRN present in table
     await expect(page.getByRole('heading', { name: 'Inward of Goods', level: 2 })).not.toBeVisible();

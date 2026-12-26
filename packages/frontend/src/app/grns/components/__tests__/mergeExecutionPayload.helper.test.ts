@@ -106,7 +106,7 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
       idempotencyKey: 'idem-ui-key-123',
       payloadParams: {
         repackMode: false, repackBagType: 'S/B', repackSmall: '', repackBig: '', repackQuantity: '',
-        repackBagPrice: '',
+        repackBagPrice: '', repackSeasonalBagPrice: '', repackMonthlyBagPrice: '',
         isRepackFilled: false, isRepackRequired: false, movedSmall: 30, movedBig: 20, totalSourceBags: 50,
         primaryConf: { ...DEFAULT_BAG_CONFIRMATION, category: 'S/B', smallBags: 30, bigBags: 20 },
       },
@@ -118,6 +118,6 @@ describe('deriveMergeWizardMetrics & target execution helpers', () => {
     expect(args[18]).toBe('CH-1');
     expect(args[26]).toBe('PM-1');
     expect(args[27]).toBe('1001');
-    expect(args[30]).toBe('idem-ui-key-123');
+    expect(args[32]).toBe('idem-ui-key-123');
   });
 });

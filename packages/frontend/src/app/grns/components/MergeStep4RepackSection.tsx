@@ -17,9 +17,10 @@ export interface MergeStep4RepackSectionProps {
   repackSmall: number | ''; onRepackSmallChange: (val: number | '') => void;
   repackBig: number | ''; onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | ''; onRepackQuantityChange: (val: number | '') => void;
-  repackBagPrice: number | ''; onRepackBagPriceChange: (val: number | '') => void;
+  repackSeasonalBagPrice: number | ''; onRepackSeasonalBagPriceChange: (val: number | '') => void;
+  repackMonthlyBagPrice: number | ''; onRepackMonthlyBagPriceChange: (val: number | '') => void;
   totalSourceBags: number; referenceWeight: number | ''; onReferenceWeightChange: (val: number | '') => void;
-  actualRepackedBags: number;
+  repackHamaliCharge: number; actualRepackedBags: number; commodityHamaliRate: number;
   movementDate: string; onMovementDateChange?: (val: string) => void; targetSmallRate: number; targetBigRate: number; submitting: boolean;
   targetGrnRentType: RentType;
   totalConsolidatedBags?: number;
@@ -32,10 +33,10 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
     destinationChamber, onDestinationChamberChange, partyMark, onPartyMarkChange, storageMark,
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
-    repackQuantity, onRepackQuantityChange, repackBagPrice, onRepackBagPriceChange,
-
+    repackQuantity, onRepackQuantityChange, repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
+    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange,
-    movementDate, onMovementDateChange, targetSmallRate,
+    commodityHamaliRate, movementDate, onMovementDateChange, targetSmallRate,
     targetBigRate, submitting, targetGrnRentType, totalConsolidatedBags, targetGrnNumber, hasMixedBagFamilies,
   } = props;
 
@@ -59,12 +60,15 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
         onRepackBigChange={onRepackBigChange}
         repackQuantity={repackQuantity}
         onRepackQuantityChange={onRepackQuantityChange}
-        repackBagPrice={repackBagPrice}
-        onRepackBagPriceChange={onRepackBagPriceChange}
+        repackSeasonalBagPrice={repackSeasonalBagPrice}
+        onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
+        repackMonthlyBagPrice={repackMonthlyBagPrice}
+        onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
         targetSmallRate={targetSmallRate}
         targetBigRate={targetBigRate}
         targetGrnRentType={targetGrnRentType}
         nonRepackBags={totalConsolidatedBags ?? props.totalSourceBags}
+        commodityHamaliRate={commodityHamaliRate}
         grnNumber={targetGrnNumber || storageMark}
         submitting={submitting}
         stockLabelPrefix="New Bags On GRN"

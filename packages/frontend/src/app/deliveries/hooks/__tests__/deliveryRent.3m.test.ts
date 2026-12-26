@@ -44,23 +44,26 @@ describe('deliveryRent Seasonal_3M parity (reuse Seasonal rates, SSOT helpers)',
       rentType: 'Seasonal_3M',
       bagCategory: 'Hybrid',
       quantity: 20,
-      manualBagPrice: 50,
+      seasonalBagPrice: 50,
+      monthlyBagPrice: 60,
       inwardDate: new Date(2026, 2, 10),
       deliveryDate: new Date(2026, 4, 20),
     });
     expect(rent).toBe(1000);
   });
 
-  it('charges 3M Hybrid extended without monthly additions (backend parity)', () => {
+  it('charges 3M Hybrid extended with manual monthly extra (backend parity)', () => {
     const rent = computeOutwardRentCharge({
       rentType: 'Seasonal_3M',
       bagCategory: 'Hybrid',
       quantity: 20,
-      manualBagPrice: 100,
+      seasonalBagPrice: 100,
+      monthlyBagPrice: 10,
       inwardDate: new Date(2026, 2, 10),
       deliveryDate: new Date(2026, 7, 15),
     });
-    expect(rent).toBe(2000);
+    // base 20*100=2000 + extra 20*10*3=600
+    expect(rent).toBe(2600);
   });
 
   it('labels 3M formula with 3-mo season total', () => {
@@ -69,12 +72,13 @@ describe('deliveryRent Seasonal_3M parity (reuse Seasonal rates, SSOT helpers)',
     );
   });
 
-  it('uses the entered price for 3M Hybrid when dates are missing', () => {
+  it('falls back to seasonal rate for 3M Hybrid when dates are missing', () => {
     const rent = computeOutwardRentCharge({
       rentType: 'Seasonal_3M',
       bagCategory: 'Hybrid',
       quantity: 10,
-      manualBagPrice: 50,
+      seasonalBagPrice: 50,
+      monthlyBagPrice: 60,
     });
     expect(rent).toBe(500);
   });

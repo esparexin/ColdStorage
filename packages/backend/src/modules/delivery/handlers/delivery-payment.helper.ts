@@ -115,7 +115,9 @@ export async function resolveEffectiveDeliveryObligation(
   return resolveTotalRentObligation({
     rentType: grn.rentType as RentType,
     rentAmount: grn.rentAmount,
-    outwardRentCharges: outwardInfo.total, outwardHamali: outwardInfo.outwardHamali, settlementHamali: outwardInfo.settlementHamali,
+    outwardRentCharges: outwardInfo.total,
+    outwardHamali: outwardInfo.outwardHamali,
+    settlementHamali: outwardInfo.settlementHamali,
     transferCharges: outwardInfo.transferTotal,
     repackCharges: outwardInfo.repackTotal,
     extensionAmounts: extensions.map((e) => e.finalAmount),

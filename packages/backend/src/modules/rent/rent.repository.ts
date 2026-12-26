@@ -1,5 +1,6 @@
 import type { ClientSession } from 'mongoose';
-import { CHALLAN_ID_REGEX_PATTERNS, classifyChallanBillKind, type RentPayment } from '@cold-storage/contracts';
+import { CHALLAN_KIND_REGEX_EXPRS, NON_DELIVERY_CHALLAN_ID_EXPR } from '../grn/grn-list-query.helper.js';
+import { classifyChallanBillKind, type RentPayment } from '@cold-storage/contracts';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import { RentPaymentModel, type RentPaymentDoc } from '../../database/models/rent-payment.model.js';
 
@@ -23,29 +24,21 @@ export interface OutwardRentInfo {
   earliestCreatedAt: Date | null;
 }
 
-const isRepackChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } };
-const isTransferChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.transfer } };
-const isSortChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } };
-const isMergeChallanExpr = { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } };
+const { isRepackId, isTransferId, isSortId, isMergeId } = CHALLAN_KIND_REGEX_EXPRS;
 
-export const settlementHamaliSum = { $sum: { $cond: [
-  { $eq: ['$billScope', 'MOVEMENT_SETTLEMENT'] }, '$billedHamaliAmount', 0,
-] } };
-export const releasedHamaliSum = { $sum: { $cond: [
-  { $and: [{ $eq: ['$billScope', 'OUTWARD'] }, { $gt: ['$gpNumber', ''] }] }, '$billedHamaliAmount', 0,
-] } };
+export const settlementHamaliSum = { $sum: { $cond: [{ $eq: ['$billScope', 'MOVEMENT_SETTLEMENT'] }, '$billedHamaliAmount', 0] } };
+export const releasedHamaliSum = { $sum: { $cond: [{ $and: [{ $eq: ['$billScope', 'OUTWARD'] }, { $gt: ['$gpNumber', ''] }] }, '$billedHamaliAmount', 0] } };
 function buildOutwardRentGroupStage(idExpr: string | null) {
   return {
     $group: {
       _id: idExpr,
-      total: { $sum: { $cond: [
-        { $or: [isRepackChallanExpr, isTransferChallanExpr, isSortChallanExpr, isMergeChallanExpr] }, 0, '$rentCharge',
-      ] } },
-      outwardHamali: releasedHamaliSum, settlementHamali: settlementHamaliSum,
-      repackTotal: { $sum: { $cond: [isRepackChallanExpr, '$rentCharge', 0] } },
-      transferTotal: { $sum: { $cond: [isTransferChallanExpr, '$rentCharge', 0] } },
-      sortTotal: { $sum: { $cond: [isSortChallanExpr, '$rentCharge', 0] } },
-      mergeTotal: { $sum: { $cond: [isMergeChallanExpr, '$rentCharge', 0] } },
+      total: { $sum: { $cond: [NON_DELIVERY_CHALLAN_ID_EXPR, 0, '$rentCharge'] } },
+      outwardHamali: releasedHamaliSum,
+      settlementHamali: settlementHamaliSum,
+      repackTotal: { $sum: { $cond: [isRepackId, '$rentCharge', 0] } },
+      transferTotal: { $sum: { $cond: [isTransferId, '$rentCharge', 0] } },
+      sortTotal: { $sum: { $cond: [isSortId, '$rentCharge', 0] } },
+      mergeTotal: { $sum: { $cond: [isMergeId, '$rentCharge', 0] } },
       earliestCreatedAt: {
         $min: { $cond: [{ $gt: ['$rentCharge', 0] }, '$createdAt', null] },
       },
@@ -79,7 +72,7 @@ export function summarizeOutwardRentFromChallans(challans: readonly DeliveryChal
     const charge = c.rentCharge ?? 0;
     if (c.billScope === 'MOVEMENT_SETTLEMENT') info.settlementHamali += c.billedHamaliAmount ?? 0;
     const kind = classifyChallanBillKind(c.id);
-    if (kind === 'REPACK_LABOR' || kind === 'REPACK_OLD_BAGS') info.repackTotal += charge;
+    if (c.billScope === 'PRIOR_STOCK' || kind === 'REPACK_LABOR' || kind === 'REPACK_OLD_BAGS') info.repackTotal += charge;
     else if (kind === 'TRANSFER') info.transferTotal += charge;
     else if (kind === 'SORTING') info.sortTotal += charge;
     else if (kind === 'MERGE') info.mergeTotal += charge;

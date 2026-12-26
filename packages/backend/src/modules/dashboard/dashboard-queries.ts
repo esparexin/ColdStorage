@@ -2,8 +2,7 @@ import { CommodityModel } from '../../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
-import { physicalReferenceExpr, physicalReferenceFilter } from '../inventory/ledger-balance.js';
-import { ledgerBagQuantity, ledgerSignedQuantity } from '../inventory/ledger-polarity.js';
+import { externalLedgerEntry, movementReference, ledgerBagQuantity, ledgerSignedQuantity } from '../inventory/ledger-polarity.js';
 
 export function getIstMonthlyWindow(date: Date = new Date()): {
   startOfMonth: Date;
@@ -39,12 +38,7 @@ export const APPROVED_RECENT_TYPES = [
 function monthlyLedgerCond(type: string, start: Date, end: Date) {
   return {
     $cond: [
-      { $and: [
-        { $eq: ['$transactionType', type] },
-        { $gte: ['$createdAt', start] },
-        { $lt: ['$createdAt', end] },
-        physicalReferenceExpr,
-      ] },
+      { $and: [externalLedgerEntry, { $eq: ['$transactionType', type] }, { $gte: ['$createdAt', start] }, { $lt: ['$createdAt', end] }] },
       ledgerBagQuantity,
       0,
     ],
@@ -142,8 +136,8 @@ export async function fetchGrnCounts(facilityId: string) {
 export async function fetchRecentActivityData(facilityId: string) {
   const recentTxns = await InventoryTransactionModel.find({
     facilityId,
+    referenceId: { $not: movementReference },
     transactionType: { $in: [...APPROVED_RECENT_TYPES] },
-    referenceId: physicalReferenceFilter,
   })
     .sort({ createdAt: -1 })
     .limit(10)

@@ -4,15 +4,12 @@ import type {
   Grn,
   InternalMovementRecord,
   RentPayment,
-  SortGrnInput,
-  SortGrnResult,
   RepackGrnInput,
   RepackGrnResult,
 } from '@cold-storage/contracts';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
 import { mergeGrn } from './handlers/merge-grn.handler.js';
 import { transferOwnership } from './handlers/transfer-ownership.handler.js';
-import { executeSortGrn } from './handlers/sort-grn.handler.js';
 import { executeRepackGrn } from './handlers/repack-grn.handler.js';
 
 function sortMovementsDesc(
@@ -31,14 +28,6 @@ function sortMovementsDesc(
 }
 
 export class InternalMovementService {
-  public async sortGrn(
-    facilityId: string,
-    input: SortGrnInput,
-    userId: string,
-  ): Promise<SortGrnResult> {
-    return executeSortGrn(facilityId, input, userId);
-  }
-
   public async repackGrn(
     facilityId: string,
     input: RepackGrnInput,

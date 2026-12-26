@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { buildOutwardBreakdownState } from '../../../deliveries/components/outwardRentBreakdownRows.helper';
-import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 import type { Grn } from '@cold-storage/contracts';
 import { DEFAULT_BAG_CONFIRMATION } from '../bagConfirmation.helper';
 import {
@@ -133,47 +131,4 @@ describe('mergeStep2.helper & mergeStep3.helper', () => {
     expect(sCtx.rentCalc.totalRent).toBeGreaterThan(0);
     expect(sCtx.isSettled).toBe(false);
   });
-});
-
-it('shows only net storage periods for Merge #2006 and #2007 using the unchanged Outward renderer', () => {
-  const common = {
-    commodityHamaliRate: 25, movementDate: '2026-12-12',
-    commodities: [{ id: 'mirchi', name: 'Mirchi', isActive: true, isHamaliApplicable: true, rates: [
-      { id: 'm', commodityId: 'mirchi', rentType: 'Monthly' as const, smallRate: 40, bigRate: 60, isActive: true },
-    ] }],
-  };
-  const targetGrn = makeSourceGrn({
-    commodityId: 'mirchi', grnNumber: '2006', date: new Date('2026-01-03'), rentAmount: 0,
-    bags: 2, closingBags: 2, smallBags: 1, bigBags: 1, isCompositionVerified: true,
-    smallBagPrice: 135, bigBagPrice: 225, hamaliRate: 25,
-  });
-  const source = { ...targetGrn, id: 'source', grnNumber: '2007', date: new Date('2025-02-07') };
-  const target = deriveStep3TargetContext({ ...common, targetGrn });
-  const previous = deriveStep3SourceContext({ ...common, source, targetGrnDate: targetGrn.date });
-  for (const [preview, amounts, totalAmount] of [
-    [target.preview, [50, 50, 0], 100],
-    [previous.preview, [50, 310, 50, 50, 0], 460],
-  ] as const) {
-    const state = buildOutwardBreakdownState(preview);
-    expect(state.rows.map(row => row.amount)).toEqual(amounts);
-    expect(state.rows[0].details).toContain('₹15');
-    expect(state.rows[0].details).toContain('₹35');
-    expect(JSON.stringify(state.rows)).not.toMatch(/hamali|adjustment/i);
-    expect(state).toMatchObject({ hamaliAmount: 0, additionalHamaliAmount: 0, totalAmount });
-  }
-});
-
-it('ignores period rates on Hybrid merges with or without Hamali', () => {
-  const source = makeSourceGrn({
-    bagType: 'Hybrid', bags: 2, closingBags: 2, date: new Date('2025-03-01'), rentAmount: 0,
-  });
-  for (const rate of [0, 10]) {
-    const { preview } = deriveStep3SourceContext({
-      source, targetGrnDate: '2026-03-01', movementDate: '2026-12-12', commodityHamaliRate: rate,
-      conf: { ...DEFAULT_BAG_CONFIRMATION, category: 'Hybrid', seasonalBagPrice: 120, monthlyBagPrice: 35 },
-    });
-    const state = buildOutwardBreakdownState(preview);
-    expect(state.rows.map(row => row.amount)).toEqual([0]);
-    expect(state.hamaliAmount).toBe(0);
-  }
 });

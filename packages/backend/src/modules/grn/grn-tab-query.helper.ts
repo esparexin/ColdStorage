@@ -180,6 +180,8 @@ export async function resolveGrnFacilityTabSummaries(
     const paymentStatus: 'Settled' | 'Not Settled' = remainingLiability === 0 ? 'Settled' : 'Not Settled';
     rentBalanceMap.set(grn.id, { remainingBalance: remainingLiability, paymentStatus });
 
+    if (remainingLiability > 0 && (delivered > 0 || repackCharges > 0)) pendingPaymentIds.push(grn.id);
+
     // Self-healing: merged source lots or settled zero-balance lots should be marked CLOSED in DB
     if (((isMergedSource && closing === 0) || (closing === 0 && remainingLiability === 0)) && grn.status !== 'CLOSED') {
       zeroBalanceIdsToClose.push(grn.id);
@@ -194,9 +196,6 @@ export async function resolveGrnFacilityTabSummaries(
     // Closed tab: once balance reaches 0 bags, or status is CLOSED, or merged source lot, it belongs in Closed.
     if (grn.status === 'CLOSED' || closing === 0 || isMergedSource) {
       closedIds.push(grn.id);
-      if (remainingLiability > 0 && delivered > 0 && !isMergedSource) {
-        pendingPaymentIds.push(grn.id);
-      }
       continue;
     }
 
@@ -206,9 +205,6 @@ export async function resolveGrnFacilityTabSummaries(
     } else {
       if (closing > 0) {
         partialIds.push(grn.id);
-      }
-      if (remainingLiability > 0) {
-        pendingPaymentIds.push(grn.id);
       }
     }
   }

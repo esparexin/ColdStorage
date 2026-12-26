@@ -1,5 +1,5 @@
 import {
-  appendGrnRemarks, hybridRepackTerms,
+  appendGrnRemarks,
   isHybridBagCategory,
   type BagType,
   type MergeGrnInput,
@@ -14,12 +14,13 @@ export interface BuildMergeTargetUpdatesParams {
   repackHamaliCharge: number; repackHamaliBags: number; repackHamaliRate: number;
   lockTargetHamaliRate?: number; lockTargetHamaliAmount?: number; effectiveTargetRentType?: string | null;
   repackFallbackRates?: { smallRate: number; bigRate: number } | null;
+  oldBagsBillAmount?: number;
   movementId?: string;
   finalCarriedRent: number; totalSourcePendingRent: number; sourceSummaries: string[]; mergeInvoiceNumber: string;
   targetGrn: {
     remarks?: string | null; storageMark?: string | null; partyMark?: string | null;
     hamaliAmount?: number | null; hamaliRate?: number | null; bags?: number | null; rentType?: string | null;
-    bagType?: string | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
+    bagType?: string | null; bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
   };
   input: MergeGrnInput;
 }
@@ -33,7 +34,7 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
     newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig,
     repackVariance, repackHamaliCharge, repackHamaliBags, repackHamaliRate,
-    lockTargetHamaliRate, lockTargetHamaliAmount, repackFallbackRates, movementId, finalCarriedRent,
+    lockTargetHamaliRate, lockTargetHamaliAmount, effectiveTargetRentType, repackFallbackRates, oldBagsBillAmount = 0, movementId, finalCarriedRent,
     totalSourcePendingRent,
     sourceSummaries,
     mergeInvoiceNumber,
@@ -64,7 +65,7 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
       ? `. Source pending rent: ₹${totalSourcePendingRent} kept as separate pending bills`
       : '';
   const activeSubNote = '. Active subscription continued for consolidated stock';
-  const inwardHistoryNote = params.preserveAgreement ? '' : `. Consolidated stock new inward date: ${moveDateStr}`;
+  const inwardHistoryNote = `. Consolidated stock movement date: ${moveDateStr}`;
   const invoiceRef = mergeInvoiceNumber ? ` (#${mergeInvoiceNumber})` : '';
 
   const targetNote = `[MERGE RECEIVED on ${moveDateStr}${invoiceRef}: +${actualMovedBags} bags${repackedNote}${repackHamaliNote}${categoryNote} from ${sourceSummaries.join('; ')}${carriedRentNote}${sourceBillsNote}${activeSubNote}${inwardHistoryNote}. Reason: ${input.remarks.trim()}]`;
@@ -89,17 +90,35 @@ export function buildMergeTargetUpdates(params: BuildMergeTargetUpdatesParams): 
     (input.repackedSmallBags != null || input.repackedBigBags != null || input.repackedBagCount != null || input.sourceQuantity != null),
   );
   if (hasExplicitRepackCounts) {
-    targetUpdateFields.hamaliAmount = 0;
+    if (!newRentAmount) targetUpdateFields.hamaliAmount = 0;
     if (movementId) targetUpdateFields.activeMovementId = movementId;
-    targetUpdateFields.activeHamaliRate = repackHamaliRate;
+    if (repackHamaliRate >= 0) targetUpdateFields.activeHamaliRate = repackHamaliRate;
     if (lockTargetHamaliRate != null && targetGrn.hamaliRate == null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
+  } else if (oldBagsBillAmount > 0 || (targetGrn.hamaliAmount == null && lockTargetHamaliAmount == null && lockTargetHamaliRate != null)) {
+    targetUpdateFields.activeHamaliRate = lockTargetHamaliRate;
   } else if (lockTargetHamaliAmount != null && targetGrn.hamaliAmount == null) {
     targetUpdateFields.hamaliAmount = lockTargetHamaliAmount;
     if (lockTargetHamaliRate != null) targetUpdateFields.hamaliRate = lockTargetHamaliRate;
   }
 
-  if (hasExplicitRepackCounts && isHybrid) {
-    Object.assign(targetUpdateFields, hybridRepackTerms(input.repackBagPrice, repackHamaliRate));
+  const preserve = isHybridBagCategory(targetGrn.bagType) && (targetGrn.bagPrice || targetGrn.smallBagPrice || targetGrn.bigBagPrice);
+  if (!preserve && input.isRepackSelected && isHybrid) {
+    const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
+    const sPrice = input.repackSeasonalBagPrice ?? input.repackBagPrice;
+    const mPrice = input.repackMonthlyBagPrice ?? input.repackBagPrice;
+    const hybridRate = activeRentType === 'Monthly' ? (mPrice ?? sPrice) : (sPrice ?? mPrice);
+    if (typeof hybridRate === 'number' && hybridRate > 0) targetUpdateFields.bagPrice = hybridRate;
+    const prevWasHybrid = targetGrn.bagType === 'Hybrid' || isHybridBagCategory(targetGrn.bagType);
+    targetUpdateFields.smallBagPrice = typeof sPrice === 'number' && sPrice > 0 ? sPrice : (prevWasHybrid ? (targetGrn.smallBagPrice ?? null) : null);
+    targetUpdateFields.bigBagPrice = typeof mPrice === 'number' && mPrice > 0 ? mPrice : (prevWasHybrid ? (targetGrn.bigBagPrice ?? null) : null);
+  } else if (!preserve && isHybrid) {
+    const activeRentType = effectiveTargetRentType ?? targetGrn.rentType;
+    const sPrice = input.targetSeasonalBagPrice ?? input.targetBagPrice;
+    const mPrice = input.targetMonthlyBagPrice ?? input.targetBagPrice;
+    const hybridRate = activeRentType === 'Monthly' ? (mPrice ?? sPrice) : (sPrice ?? mPrice);
+    if (typeof hybridRate === 'number' && hybridRate > 0) targetUpdateFields.bagPrice = hybridRate;
+    if (typeof sPrice === 'number' && sPrice > 0) targetUpdateFields.smallBagPrice = sPrice;
+    if (typeof mPrice === 'number' && mPrice > 0) targetUpdateFields.bigBagPrice = mPrice;
   } else if (input.isRepackSelected && !isHybrid && repackFallbackRates) {
     targetUpdateFields.smallBagPrice = repackFallbackRates.smallRate;
     targetUpdateFields.bigBagPrice = repackFallbackRates.bigRate;

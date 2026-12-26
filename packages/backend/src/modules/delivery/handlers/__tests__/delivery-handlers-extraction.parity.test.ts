@@ -89,12 +89,12 @@ describe('delivery extracted helpers characterization parity', () => {
           effectiveHamaliRate: 20,
           session: fakeSession,
         }),
-      ).rejects.toThrow('Hybrid price is required');
+      ).rejects.toThrow('Hybrid rate is required');
 
       const res = await computeHybridDeliveryRent({
-        grn: { id: 'grn-1', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Seasonal_3M', commodityId: 'com-1' } as never,
-        withdrawnTotal: 10,
-        deliveryDate: new Date('2026-10-15T00:00:00Z'),
+        grn: { id: 'grn-1', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Seasonal_3M', commodityId: 'com-1',
+          hybridRenewals: ['2026-09-01', '2026-10-01'].map(start => ({ start, rate: 25, hamaliRate: 20, confirmedBy: 'admin', confirmedAt: new Date(start) })) } as never,
+        withdrawnTotal: 10, deliveryDate: new Date('2026-10-15T00:00:00Z'),
         isSeasonalEval: false,
         effectiveHamaliRate: 20,
         bagPrice: 120,
@@ -103,7 +103,7 @@ describe('delivery extracted helpers characterization parity', () => {
 
       expect(mocks.rateFindOne).not.toHaveBeenCalled();
       expect(res.effectiveRates).toEqual({ small: 120, big: 120 });
-      expect(res.expectedRentCharge).toBe(1200);
+      expect(res.expectedRentCharge).toBe(1300);
     });
 
     it('uses a single Hybrid price without querying S/B rates', async () => {
@@ -166,6 +166,7 @@ describe('delivery extracted helpers characterization parity', () => {
         deliveryId: 'del-10',
         gpNumber: 'GP-10',
         deliveryRentCharge: 500,
+        outwardSnapshot: { movementId: null, billScope: 'OUTWARD', hamaliGenerationMode: null, billedHamaliRate: null, billedHamaliBags: 0, billedNetRentAmount: 500, billedHamaliAmount: 0 },
         isHybrid: false,
         finalSmall: 5,
         finalBig: 0,
@@ -197,6 +198,7 @@ describe('delivery extracted helpers characterization parity', () => {
         deliveryId: 'del-11',
         gpNumber: null,
         deliveryRentCharge: 500,
+        outwardSnapshot: { movementId: null, billScope: 'OUTWARD', hamaliGenerationMode: null, billedHamaliRate: null, billedHamaliBags: 0, billedNetRentAmount: 500, billedHamaliAmount: 0 },
         isHybrid: false,
         finalSmall: 5,
         finalBig: 0,

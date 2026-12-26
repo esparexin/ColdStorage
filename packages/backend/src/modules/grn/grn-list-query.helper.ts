@@ -6,11 +6,13 @@ import { DeliveryChallanModel } from '../../database/models/delivery-challan.mod
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
 
+// Completed stock bills are additive to outward rent. Legacy settlement totals remain floors.
+const priorStock = { $eq: ['$billScope', 'PRIOR_STOCK'] };
 export const CHALLAN_KIND_REGEX_EXPRS = {
-  isRepackId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } },
-  isTransferId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.transfer } },
-  isSortId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } },
-  isMergeId: { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } },
+  isRepackId: { $or: [priorStock, { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.repackFamily } }] },
+  isTransferId: { $and: [{ $not: [priorStock] }, { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.transfer } }] },
+  isSortId: { $and: [{ $not: [priorStock] }, { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.sorting } }] },
+  isMergeId: { $and: [{ $not: [priorStock] }, { $regexMatch: { input: '$id', regex: CHALLAN_ID_REGEX_PATTERNS.merge } }] },
 };
 
 export const NON_DELIVERY_CHALLAN_ID_EXPR = {

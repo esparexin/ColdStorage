@@ -166,6 +166,7 @@ export async function resolveBoundaryExtensionPair(input: {
     CommodityModel.findOne({ id: toEqId(input.commodityId) }).lean().exec(),
   ]);
   const resolved = resolveCommodityRateAtDate(rateDoc, input.snapshotDate);
+  if (rateDoc && !resolved) return null;
   const seasonalResolved = seasonalDoc ? resolveCommodityRateAtDate(seasonalDoc, input.snapshotDate) : null;
   const boundaryHamali = (input.deductHamali ?? true) && (input.isRatesInclusiveOfHamali ?? true) && commodity?.isHamaliApplicable
     ? (resolved?.hamaliRate ?? seasonalResolved?.hamaliRate ?? commodity.hamaliRate ?? 0)

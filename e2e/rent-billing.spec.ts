@@ -211,6 +211,14 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
       payments: [...MOCK_RENT_SUMMARY_OPEN.payments],
     };
 
+    await page.route('**/grns/grn-0101/deliveries', (route) => route.fulfill({
+      json: { deliveries: [{
+        id: 'del-final', challanNumber: 'CHL-25-26-0003', date: '2026-01-02',
+        status: 'ISSUED', totalBags: 5, smallBags: 5, bigBags: 0,
+        rentCharge: 5000, rentRemainingBalance: rentAccount.remainingBalance,
+      }] },
+    }));
+
     await page.route(/\/api\/facilities\/[^/]+\/rent\/summaries/, async (route) => {
       await route.fulfill({
         status: 200,
@@ -219,11 +227,9 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
       });
     });
 
-    await page.route('**/grns/grn-0101/deliveries', (route) =>
-      route.fulfill({ json: { deliveries: [] } }));
-
     await page.route(/\/api\/facilities\/[^/]+\/rent\/collect/, async (route) => {
       const payload = JSON.parse(route.request().postData() || '{}');
+      expect(payload).toMatchObject({ grnId: 'grn-0101', deliveryId: 'del-final', amountPaid: 5000 });
       const finalPayment = {
         id: `rp-${Date.now()}`,
         facilityId: DEFAULT_FACILITY.id,
@@ -263,12 +269,13 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
     await collectBtn.click();
 
     // Modal opens
-    const modalDialog = page.getByRole('dialog', { name: 'Collect Rent & Issue Cash Memo' });
+    const modalDialog = page.getByRole('dialog', { name: 'Collect Rent · Challan CHL-25-26-0003' });
     await expect(modalDialog).toBeVisible();
 
     // Enter exact remaining balance
     const amountInput = page.locator('#collect-amount');
-    await amountInput.fill('5000');
+    await expect(amountInput).toHaveValue('5000');
+    await expect(amountInput).not.toBeEditable();
 
     // Submit payment
     const confirmBtn = page.locator('#confirm-collect-payment-btn');

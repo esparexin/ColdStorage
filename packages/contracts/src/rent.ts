@@ -25,6 +25,7 @@ export const recordRentPaymentInputSchema = z
     notes: z.string().trim().max(500, 'Notes cannot exceed 500 characters').nullish(),
     deliveryId: z.string().trim().min(1).nullish(),
     challanNumber: z.string().trim().min(1).nullish(),
+    isConsolidated: z.boolean().optional(),
   })
   .refine(
     (data) => !data.paymentDate || data.paymentDate <= new Date(Date.now() + 5 * 60 * 1000), // 5-minute future tolerance for clock skew

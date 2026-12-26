@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import {
+  resolveCommodityHamaliRate,
+  resolveActiveGrnRateType,
   resolveRepackedBagCount,
   toOperationalBagType,
   type Commodity,
@@ -7,7 +9,7 @@ import {
   type OperationalBagType,
   type RepackGrnInput,
 } from '@cold-storage/contracts';
-import { validateRepackOperation } from '../components/grnSorting.helper';
+import { computeRepackCharges, resolveSortingHybridPrefill, validateRepackOperation } from '../components/grnSorting.helper';
 
 export function useGrnSortingStep2Form(
   grn: Grn,
@@ -26,7 +28,9 @@ export function useGrnSortingStep2Form(
     initialIsHybrid ? 0 : (grn.bigBags ?? 0),
   );
   const [repackQuantity, setRepackQuantity] = useState<number | ''>(originalBags);
-  const [repackBagPrice, setRepackBagPrice] = useState<number | ''>('');
+  const initialRates = resolveSortingHybridPrefill(grn, commodity);
+  const [repackSeasonalBagPrice, setRepackSeasonalBagPrice] = useState<number | ''>(initialRates.seasonalBagPrice);
+  const [repackMonthlyBagPrice, setRepackMonthlyBagPrice] = useState<number | ''>(initialRates.monthlyBagPrice);
 
   const [destinationChamber, setDestinationChamber] = useState<string>(grn.chamber || '');
   const [partyMark, setPartyMark] = useState<string>(grn.partyMark || '');
@@ -35,6 +39,7 @@ export function useGrnSortingStep2Form(
   );
   const [remarks, setRemarks] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [isCustomerAgreed, setIsCustomerAgreed] = useState<boolean>(false);
   const [physicalRepackConfirmed, setPhysicalRepackConfirmed] = useState<boolean>(false);
   const idempotencyKeyRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -42,6 +47,8 @@ export function useGrnSortingStep2Form(
       : `rpk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   );
 
+  const centralizedHamaliRate = resolveCommodityHamaliRate(commodity, grn.hamaliRate);
+  const laborRate = String(centralizedHamaliRate);
 
   const totalRepacked = resolveRepackedBagCount({
     bagType: repackBagType,
@@ -49,6 +56,12 @@ export function useGrnSortingStep2Form(
     bigBags: repackBig,
     quantity: repackQuantity,
   });
+
+  const { parsedLaborRate, sortingLaborCharge, totalServiceCharge } = computeRepackCharges(
+    isCustomerAgreed,
+    laborRate,
+    totalRepacked,
+  );
 
   const isHybrid = repackBagType === 'Hybrid';
 
@@ -62,12 +75,15 @@ export function useGrnSortingStep2Form(
     const smallVal = isHybrid ? null : (typeof repackSmall === 'number' ? repackSmall : null);
     const bigVal = isHybrid ? null : (typeof repackBig === 'number' ? repackBig : null);
     const qtyVal = isHybrid ? (typeof repackQuantity === 'number' ? repackQuantity : null) : null;
-    const flatRateNum = typeof repackBagPrice === 'number' ? repackBagPrice : undefined;
+    const seasonalNum = typeof repackSeasonalBagPrice === 'number' && repackSeasonalBagPrice > 0 ? repackSeasonalBagPrice : undefined;
+    const monthlyNum = typeof repackMonthlyBagPrice === 'number' && repackMonthlyBagPrice > 0 ? repackMonthlyBagPrice : undefined;
+    const effectiveRentType = resolveActiveGrnRateType({ rentType: grn.rentType, inwardDate: grn.date });
+    const flatRateNum = effectiveRentType === 'Monthly' ? (monthlyNum ?? seasonalNum) : (seasonalNum ?? monthlyNum);
 
     const error = validateRepackOperation({
       resultingBagType: repackBagType, destinationChamber: destinationChamber.trim(),
       repackedSmallBags: smallVal, repackedBigBags: bigVal, repackedQuantity: qtyVal,
-      repackBagPrice: flatRateNum,
+      repackBagPrice: flatRateNum, repackSeasonalBagPrice: seasonalNum, repackMonthlyBagPrice: monthlyNum,
       rentType: grn.rentType, inwardDate: grn.date, requireHybridRates: true, remarks: remarks.trim(),
     });
     if (error) {
@@ -77,7 +93,8 @@ export function useGrnSortingStep2Form(
 
     await onExecuteRepack({
       grnId: grn.id,
-      isCustomerAgreed: false,
+      isCustomerAgreed,
+      hamaliGenerationMode: 'DEFER',
       resultingBagType: repackBagType,
       destinationChamber: destinationChamber.trim(),
       partyMark: partyMark.trim() || undefined,
@@ -85,11 +102,13 @@ export function useGrnSortingStep2Form(
       repackedBigBags: bigVal ?? undefined,
       repackedQuantity: qtyVal ?? undefined,
       repackBagPrice: isHybrid ? flatRateNum : undefined,
+      repackSeasonalBagPrice: isHybrid ? seasonalNum : undefined,
+      repackMonthlyBagPrice: isHybrid ? monthlyNum : undefined,
       referenceWeight: referenceWeight.trim() ? Number(referenceWeight) : undefined,
       remarks: remarks.trim(),
-      sortingLaborRatePerBag: 0,
-      totalSortingLaborCharge: 0,
-      totalServiceCharge: 0,
+      sortingLaborRatePerBag: isCustomerAgreed ? parsedLaborRate : 0,
+      totalSortingLaborCharge: isCustomerAgreed ? sortingLaborCharge : 0,
+      totalServiceCharge: isCustomerAgreed ? totalServiceCharge : 0,
       idempotencyKey: idempotencyKeyRef.current,
     });
   };
@@ -97,10 +116,10 @@ export function useGrnSortingStep2Form(
   return {
     originalBags, totalRepacked, repackBagType, setRepackBagType,
     repackSmall, setRepackSmall, repackBig, setRepackBig, repackQuantity, setRepackQuantity,
-    repackBagPrice, setRepackBagPrice,
+    repackSeasonalBagPrice, setRepackSeasonalBagPrice, repackMonthlyBagPrice, setRepackMonthlyBagPrice,
     destinationChamber, setDestinationChamber, partyMark, setPartyMark,
     referenceWeight, setReferenceWeight, remarks, setRemarks, validationError,
-    physicalRepackConfirmed, setPhysicalRepackConfirmed,
-    handleSubmit,
+    isCustomerAgreed, setIsCustomerAgreed, physicalRepackConfirmed, setPhysicalRepackConfirmed,
+    centralizedHamaliRate, sortingLaborCharge, totalServiceCharge, handleSubmit,
   };
 }

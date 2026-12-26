@@ -83,10 +83,10 @@ describe('Merge bag-category confirmation contracts', () => {
   });
 
   describe('Hybrid validation helpers and appendGrnRemarks SSOT', () => {
-    it('hasPositiveHybridRate returns true only for a positive final price', () => {
+    it('hasPositiveHybridRate returns true if any rate is positive', () => {
       expect(hasPositiveHybridRate({ bagPrice: 10 })).toBe(true);
-      expect(hasPositiveHybridRate({ seasonalBagPrice: 20 })).toBe(false);
-      expect(hasPositiveHybridRate({ monthlyBagPrice: 5 })).toBe(false);
+      expect(hasPositiveHybridRate({ seasonalBagPrice: 20 })).toBe(true);
+      expect(hasPositiveHybridRate({ monthlyBagPrice: 5 })).toBe(true);
       expect(hasPositiveHybridRate({})).toBe(false);
       expect(hasPositiveHybridRate({ bagPrice: 0 })).toBe(false);
       expect(hasPositiveHybridRate({ bagPrice: null, seasonalBagPrice: undefined })).toBe(false);

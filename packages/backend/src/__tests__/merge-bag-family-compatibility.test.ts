@@ -62,7 +62,7 @@ describe('Merge without repacking: Hybrid vs S/B bag-type family compatibility',
   it('blocks mixing Hybrid target with S/B source without repacking, and allows Consolidated Repack', async () => {
     const hybridTarget = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Family', commodityId,
-      commodityName: 'Family Chilli', chamber: 'CH-01', bags: 100, bagType: 'Hybrid',
+      commodityName: 'Family Chilli', chamber: 'CH-01', bags: 100, bagType: 'Hybrid', bagPrice: 20,
       smallBags: 100, bigBags: 0, rentAmount: 2000, grnNumber: 'GRN-MBF-H1',
     });
     const sbSource = await seedGrn({
@@ -92,20 +92,27 @@ describe('Merge without repacking: Hybrid vs S/B bag-type family compatibility',
   it('allows merging homogeneous Hybrid + Hybrid without repacking', async () => {
     const hybridTarget = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Family', commodityId,
-      commodityName: 'Family Chilli', chamber: 'CH-01', bags: 80, bagType: 'Hybrid',
+      commodityName: 'Family Chilli', chamber: 'CH-01', bags: 80, bagType: 'Hybrid', bagPrice: 20,
       smallBags: 80, bigBags: 0, rentAmount: 1600, grnNumber: 'GRN-MBF-H2',
     });
     const hybridSource = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Family', commodityId,
-      commodityName: 'Family Chilli', chamber: 'CH-02', bags: 40, bagType: 'Hybrid',
+      commodityName: 'Family Chilli', chamber: 'CH-02', bags: 40, bagType: 'Hybrid', bagPrice: 30,
       smallBags: 40, bigBags: 0, rentAmount: 800, grnNumber: 'GRN-MBF-H3',
     });
 
+    await GrnModel.updateOne({ id: hybridTarget }, { $unset: { bagPrice: 1 } });
+    const missing = await postMerge({
+      targetGrnId: hybridTarget, sourceGrnIds: [hybridSource], movementDate: new Date(), remarks: 'Missing target agreement',
+    });
+    expect(missing.status).toBe(400);
+    expect((await GrnModel.findOne({ id: hybridSource }).lean())?.status).toBe('OPEN');
+    await GrnModel.updateOne({ id: hybridTarget }, { $set: { bagPrice: 20 } });
     const merged = await postMerge({
       targetGrnId: hybridTarget, sourceGrnIds: [hybridSource], movementDate: new Date(),
-      remarks: 'Homogeneous Hybrid merge without repack',
+      remarks: 'Homogeneous Hybrid merge without repack', targetBagPrice: 99,
     });
     expect(merged.status).toBe(200);
-    expect(merged.body.targetGrn).toMatchObject({ bags: 120, bagType: 'Hybrid' });
+    expect(merged.body.targetGrn).toMatchObject({ bags: 120, bagType: 'Hybrid', bagPrice: 20, activeNetRent: 2400 });
   });
 });

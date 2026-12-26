@@ -1,7 +1,25 @@
-import type { BagType } from './bags.js';
+import { isHybridBagCategory, type BagType } from './bags.js';
 import { resolveCommodityRateAtDate, type RateVersionSnapshot } from './commodity-rate.js';
 import { deriveNetStorageRate } from './hamali.js';
 import { calculateMonthlyElapsedCycles, calculateRentAmount, resolveMonthlyCycleBoundaryDates } from './pricing.js';
+
+// Automatic prices preserve dated storage. The current bag lifecycle supplies dispatch labour.
+function subscriptionPrice(rate: number, boundary: number, dispatch: number): number {
+  return boundary === dispatch ? rate : Number((deriveNetStorageRate(rate, boundary) + dispatch).toFixed(2));
+}
+
+export function resolveInitialSubscriptionRates(
+  grn: { date: Date | string; hamaliRate?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null; bagPrice?: number | null },
+  doc: RateVersionSnapshot | null | undefined, dispatch: number | null | undefined, inclusive = true,
+) {
+  const version = resolveCommodityRateAtDate(doc, grn.date);
+  const labour = dispatch ?? grn.hamaliRate ?? version?.hamaliRate ?? 0;
+  const boundary = version?.hamaliRate ?? grn.hamaliRate ?? labour;
+  const price = (rate?: number) => rate == null || !inclusive ? rate : subscriptionPrice(rate, boundary, labour);
+  const small = grn.smallBagPrice ?? grn.bagPrice ?? price(version?.smallRate);
+  const big = grn.bigBagPrice ?? grn.bagPrice ?? price(version?.bigRate);
+  return small == null || big == null ? undefined : { small, big };
+}
 
 export interface MonthlySubscriptionCycleDetail {
   cycleIndex: number;
@@ -66,19 +84,21 @@ export function calculateBoundaryMonthlySubscription(
   const cycles: MonthlySubscriptionCycleDetail[] = boundaries.map((boundaryDate, idx) => {
     const absIdx = startIdx + idx;
     const isFirstEligible = !input.hamaliAlreadySettled && absIdx === firstEligibleIdx;
-    const resolved = absIdx > 0 && input.monthlyRateDoc && boundaryDate
+    const version = absIdx > 0 && input.monthlyRateDoc && boundaryDate
       ? resolveCommodityRateAtDate(input.monthlyRateDoc, boundaryDate)
       : null;
+    const resolved = input.bagType === 'Hybrid' || isHybridBagCategory(input.bagCategory) ? null : version;
     const rawSmall = resolved ? resolved.smallRate : input.cycle0Rates.small;
     const rawBig = resolved ? (resolved.bigRate ?? resolved.smallRate) : input.cycle0Rates.big;
     const rawSingle = resolved
       ? (input.bagType === 'B' ? (resolved.bigRate ?? resolved.smallRate) : resolved.smallRate)
       : (input.cycle0Rates.single ?? (input.bagType === 'B' ? input.cycle0Rates.big : input.cycle0Rates.small));
-    const effHamali = hamaliEnabled ? (resolved?.hamaliRate ?? input.hamaliRate ?? 0) : 0;
-    const deduct = !isFirstEligible && isInclusive && effHamali > 0;
-    const smallRate = deduct ? deriveNetStorageRate(rawSmall, effHamali) : rawSmall;
-    const bigRate = deduct ? deriveNetStorageRate(rawBig, effHamali) : rawBig;
-    const singleRate = deduct ? deriveNetStorageRate(rawSingle, effHamali) : rawSingle;
+    const effHamali = version?.hamaliRate ?? (hamaliEnabled ? input.hamaliRate ?? 0 : 0);
+    const dispatch = isFirstEligible ? (input.hamaliRate ?? effHamali) : 0;
+    const price = (rate: number) => isInclusive && (hamaliEnabled || effHamali > 0) ? subscriptionPrice(rate, effHamali, dispatch) : rate;
+    const smallRate = price(rawSmall);
+    const bigRate = price(rawBig);
+    const singleRate = price(rawSingle);
     const amount = calculateRentAmount({
       rentType: 'Monthly',
       bags: input.totalBags,
@@ -112,4 +132,22 @@ export function resolveCompletedMonthlyPreRepackCycles(
     if (repDay > delDay) return 0;
   }
   return Math.max(0, calculateMonthlyElapsedCycles(inwardDate, repackMovementDate) - 1);
+}
+
+/** The first three months form a single subscription. Only finished extra months are collectible. */
+export function completedThreeMonthStorage(
+  input: CalculateBoundaryMonthlyInput & { inwardDate: Date | string; deliveryDate: Date | string;
+    completedRentThrough?: Date | string | null; seasonalRates: { small: number; big: number } },
+): number {
+  const elapsed = calculateMonthlyElapsedCycles(input.inwardDate, input.deliveryDate) - 1;
+  if (elapsed < 3) return 0;
+  const prior = resolveCompletedMonthlyPreRepackCycles(input.inwardDate, input.completedRentThrough);
+  const startCycleIndex = Math.max(3, prior);
+  const base = prior >= 3 ? 0 :
+    input.smallBags * deriveNetStorageRate(input.seasonalRates.small, input.hamaliRate ?? 0) +
+    input.bigBags * deriveNetStorageRate(input.seasonalRates.big, input.hamaliRate ?? 0);
+  const extra = calculateBoundaryMonthlySubscription({
+    ...input, startCycleIndex, cycleCountOverride: Math.max(0, elapsed - startCycleIndex), hamaliAlreadySettled: true,
+  });
+  return Number((base + extra.totalRent).toFixed(2));
 }

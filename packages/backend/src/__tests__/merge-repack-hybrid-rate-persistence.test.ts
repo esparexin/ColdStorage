@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { config } from '../config.js';
+import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
@@ -50,7 +51,7 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
     await seedControllerRates(commodityId, { small: 100, big: 150 }, { small: 30, big: 40 });
   });
 
-  it('uses only the final stored price across calendar boundaries', async () => {
+  it('requires a January confirmation after Merge+Repack despite a stored monthly price', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId: customerBalaji, customerName: 'Balaji', commodityId, commodityName: 'Chilli',
       chamber: 'CH-01', bags: 50, smallBags: 20, bigBags: 30, bagType: 'S/B', rentType: 'Seasonal', rentAmount: 6500,
@@ -69,17 +70,22 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
         targetGrnId, sourceGrnIds: [sourceGrnId], movementDate: new Date('2025-12-03'),
         remarks: 'Persist Seasonal & Monthly Hybrid rates on Merge+Repack',
         destinationChamber: 'CH-01', isRepackSelected: true, sourceBagCategory: 'Hybrid',
-        repackedBagCount: 135, repackBagPrice: 120,
+        repackedBagCount: 135, repackSeasonalBagPrice: 120, repackMonthlyBagPrice: 35,
       });
     expect(mergeRes.status).toBe(200);
     expect(mergeRes.body.targetGrn.bagPrice).toBe(120);
-    expect(mergeRes.body.targetGrn.smallBagPrice).toBeNull();
-    expect(mergeRes.body.targetGrn.bigBagPrice).toBeNull();
+    expect(mergeRes.body.targetGrn.smallBagPrice).toBe(120);
+    expect(mergeRes.body.targetGrn.bigBagPrice).toBe(35);
 
     const persisted = await GrnModel.findOne({ id: targetGrnId }).lean().exec();
-    expect(persisted?.smallBagPrice).toBeNull();
-    expect(persisted?.bigBagPrice).toBeNull();
+    expect(persisted?.smallBagPrice).toBe(120);
+    expect(persisted?.bigBagPrice).toBe(35);
 
+    await request(app).post(`/api/facilities/${facilityId}/deliveries`).set('Authorization', `Bearer ${adminToken}`)
+      .send({ grnId: targetGrnId, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, date: new Date('2026-01-15') }).expect(400);
+    await CommodityRateModel.updateMany({ commodityId }, { $set: { hamaliSnapshot: 10 } });
+    await request(app).post(`/api/facilities/${facilityId}/grns/${targetGrnId}/hybrid-renewals`)
+      .set('Authorization', `Bearer ${adminToken}`).send({ start: '2026-01-01', rate: 35 }).expect(200);
     const janDelivRes = await request(app)
       .post(`/api/facilities/${facilityId}/deliveries`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -88,6 +94,6 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
         date: new Date('2026-01-15'), remarks: 'Jan 2026 outward via persisted Hybrid rates',
       });
     expect(janDelivRes.status).toBe(201);
-    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 16200, billedHamaliAmount: 1350, billedNetRentAmount: 14850 });
+    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 19575, billedNetRentAmount: 18225, billedHamaliAmount: 1350 });
   });
 });

@@ -1,3 +1,4 @@
+import { seedControllerRates } from './helpers/lifecycle-testkit.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -54,9 +55,10 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
       hamaliRate: 4,
     });
     commodityId = cmd.id;
+    await seedControllerRates(commodityId, { small: 45, big: 45 }, { small: 45, big: 45 });
   });
 
-  it('calculates and settles eligible completed subscriptions while excluding active season upon sorting', async () => {
+  it('bills only the unbilled portion of prior periods and retains the stored obligation', async () => {
     // GRN from previous season (2025-05-15 in Season 2025)
     const prevYearDate = new Date('2025-05-15T10:00:00.000Z');
     const grnId = await seedGrn({
@@ -67,49 +69,11 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
       date: prevYearDate, inwardReceiptNumber: 'RCPT-25-26-0045',
     });
 
-    // 1. Sorting Step: confirm lot details and settle completed season dues
-    const sortRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'S/B',
-        confirmedBags: 100,
-        confirmedSmallBags: 60,
-        confirmedBigBags: 40,
-        totalBagsWeight: 5000,
-        paymentMode: 'Cash',
-      });
-
-    expect(sortRes.status).toBe(200);
-    expect(sortRes.body.success).toBe(true);
-    expect(sortRes.body.isSortingComplete).toBe(true);
-    // Stored ₹4500 plus January and February storage of ₹4100 each.
-    // Active running subscription (Season 2026) is strictly excluded!
-    expect(sortRes.body.billedAmount).toBe(12700);
-    expect(sortRes.body.deliveryId).toMatch(/^del-srt-/);
-    expect(sortRes.body.challanNumber).toBeDefined();
-    expect(sortRes.body.receiptNumber).toBeDefined();
-
-    // Verify RentExtensionModel rows persisted and del-srt- challan linked to payment
-    const exts = await RentExtensionModel.find({ facilityId, grnId }).lean().exec();
-    expect(exts.length).toBeGreaterThanOrEqual(2);
-    const srtChallan = await DeliveryChallanModel.findOne({ id: sortRes.body.deliveryId }).lean().exec();
-    expect(srtChallan?.rentCharge).toBe(12700);
-
-    // Verify completed subscription rent obligation matches billedAmount 1:1 (12700 === 12700)
-    const rentSummary = await rentService.getRentSummary(facilityId, grnId);
-    expect(rentSummary.rentAmount).toBe(4500);
-    expect(rentSummary.totalDue).toBe(12700);
-    expect(rentSummary.totalPaid).toBe(12700);
-    expect(rentSummary.remainingBalance).toBe(0);
-    expect(rentSummary.paymentStatus).toBe('Settled');
-
-    // 2. Repacking Step: repack into 100 bags with 1:1 preservation (60 small + 40 big)
     const repackRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
+      confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 },
         grnId,
         resultingBagType: 'S/B',
         destinationChamber: 'CH-01',
@@ -122,18 +86,16 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     expect(repackRes.status).toBe(200);
     expect(repackRes.body.success).toBe(true);
     expect(repackRes.body.repackVariance).toBe(0);
-    // No new charge on repacking.
     expect(repackRes.body.hamaliCharge).toBe(0);
-
-    // Completed period settlement stays paid.
-    const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean().exec();
-    expect(movement?.financialSnapshot.remainingBalance).toBe(0);
-    expect(movement?.financialSnapshot.totalPaid).toBe(12700);
-    expect(movement?.financialSnapshot.paymentStatus).toBe('Settled');
-    expect(movement?.financialSnapshot.hamaliAmount).toBe(0);
+    expect(await RentExtensionModel.countDocuments({ grnId })).toBe(0);
+    const bill = await DeliveryChallanModel.findOne({ grnId }).lean();
+    expect(bill).toMatchObject({ billScope: 'PRIOR_STOCK', rentCharge: 7800, billedHamaliAmount: 0 });
+    expect(await rentService.getRentSummary(facilityId, grnId)).toMatchObject({ totalDue: 12300, totalPaid: 0, remainingBalance: 12300 });
+    const movement = await InternalMovementModel.findOne({ targetGrnId: grnId, movementType: 'REPACK' }).lean();
+    expect(movement?.financialSnapshot).toMatchObject({ totalPaid: 0, remainingBalance: 12300, paymentStatus: 'Not Settled' });
   });
 
-  it('issues unsettled del-srt- bill without Cash Memo on At-Outward (rentAmount=0) previous FY lot using inclusive Season 1 SSOT', async () => {
+  it('bills completed net storage without a Cash Memo on a zero-base GRN', async () => {
     const prevYearDate = new Date('2025-05-15T10:00:00.000Z');
     const grnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Gopal', commodityId,
@@ -144,21 +106,13 @@ describe('GRN Sorting & Repacking — Previous FY Rent Treatment', () => {
     });
 
     const sortRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
+      .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        grnId,
-        confirmedBagType: 'S/B',
-        confirmedBags: 100,
-        confirmedSmallBags: 60,
-        confirmedBigBags: 40,
-        paymentDecision: 'AGREED_PENDING',
-      });
+      .send({ grnId, confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 }, resultingBagType: 'S/B', repackedSmallBags: 60, repackedBigBags: 40, remarks: 'Final repack' });
 
     expect(sortRes.status).toBe(200);
-    // Three net storage periods at ₹4100 each.
-    expect(sortRes.body.billedAmount).toBe(12300);
-    expect(sortRes.body.deliveryId).toMatch(/^del-srt-/);
+    expect(sortRes.body.hamaliCharge).toBe(0);
+    expect(sortRes.body.repackDeliveryId).toMatch(/^del-rpk-old-/);
     expect(sortRes.body.receiptNumber).toBeUndefined();
 
     const rentSummary = await rentService.getRentSummary(facilityId, grnId);

@@ -25,8 +25,10 @@ export interface TransferStep4RepackSectionProps {
   onRepackBigChange: (val: number | '') => void;
   repackQuantity: number | '';
   onRepackQuantityChange: (val: number | '') => void;
-  repackBagPrice: number | '';
-  onRepackBagPriceChange: (val: number | '') => void;
+  repackSeasonalBagPrice: number | '';
+  onRepackSeasonalBagPriceChange: (val: number | '') => void;
+  repackMonthlyBagPrice: number | '';
+  onRepackMonthlyBagPriceChange: (val: number | '') => void;
   referenceWeight: number | '';
   onReferenceWeightChange: (val: number | '') => void;
   movementDate: string;
@@ -35,6 +37,7 @@ export interface TransferStep4RepackSectionProps {
   targetBigRate: number;
   targetGrnRentType: RentType;
   remainingBags: number;
+  commodityHamaliRate: number;
   submitting: boolean;
 }
 
@@ -45,11 +48,11 @@ export function TransferStep4RepackSection(props: TransferStep4RepackSectionProp
     repackMode, onRepackModeChange, repackBagType, onRepackBagTypeChange,
     repackSmall, onRepackSmallChange, repackBig, onRepackBigChange,
     repackQuantity, onRepackQuantityChange,
-    repackBagPrice, onRepackBagPriceChange,
-
+    repackSeasonalBagPrice, onRepackSeasonalBagPriceChange,
+    repackMonthlyBagPrice, onRepackMonthlyBagPriceChange,
     referenceWeight, onReferenceWeightChange, movementDate, onMovementDateChange,
     targetSmallRate, targetBigRate, targetGrnRentType,
-    remainingBags, submitting,
+    remainingBags, commodityHamaliRate, submitting,
   } = props;
 
   return (
@@ -73,12 +76,15 @@ export function TransferStep4RepackSection(props: TransferStep4RepackSectionProp
         onRepackBigChange={onRepackBigChange}
         repackQuantity={repackQuantity}
         onRepackQuantityChange={onRepackQuantityChange}
-        repackBagPrice={repackBagPrice}
-        onRepackBagPriceChange={onRepackBagPriceChange}
+        repackSeasonalBagPrice={repackSeasonalBagPrice}
+        onRepackSeasonalBagPriceChange={onRepackSeasonalBagPriceChange}
+        repackMonthlyBagPrice={repackMonthlyBagPrice}
+        onRepackMonthlyBagPriceChange={onRepackMonthlyBagPriceChange}
         targetSmallRate={targetSmallRate}
         targetBigRate={targetBigRate}
         targetGrnRentType={targetGrnRentType}
         nonRepackBags={remainingBags}
+        commodityHamaliRate={commodityHamaliRate}
         grnNumber={grnNumber}
         submitting={submitting}
       />

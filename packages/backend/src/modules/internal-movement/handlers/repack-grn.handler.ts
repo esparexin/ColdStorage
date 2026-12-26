@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-  appendGrnRemarks, isHybridBagCategory,
-  calculateHamaliAmount,
-  resolveCommodityHamaliRate,
+  appendGrnRemarks,
+  calculateRepackHamaliSummary,
   toOperationalBagType,
   type InternalMovementRecord,
   type RepackGrnInput,
@@ -17,6 +16,7 @@ import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
+import { applyRepackConfirmation } from './repack-confirmation.helper.js';
 import { applySortRepackTwoBillUpdates } from '../target-prior-stock-bill.helper.js';
 import {
   createRepackLedgerTransactions,
@@ -36,6 +36,7 @@ export async function executeRepackGrn(
     async (session) => {
       if (input.idempotencyKey) {
         const hit = await findIdempotentRepack(facilityId, input.idempotencyKey, session);
+        if (hit && (hit.grn.id !== input.grnId || hit.movement.movementType !== 'REPACK')) throw new Error('Idempotency key conflict');
         if (hit) {
           return {
             ...hit,
@@ -55,13 +56,21 @@ export async function executeRepackGrn(
       if (!grn) throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
       if (grn.status === 'CLOSED') throw new Error(`Cannot repack CLOSED GRN '${grn.grnNumber}'`);
       if (grn.loanStatus === 'TAKEN') throw new Error(`Cannot repack: Active loan hold against GRN '${grn.grnNumber}'`);
-      const hybridStock = isHybridBagCategory(grn.bagType);
-      if (!hybridStock && !grn.isSorted && input.resultingBagType !== 'Hybrid') throw new Error('PRECONDITION_FAILED: Sorting confirmation and rent bill generation must be completed before repacking');
-
       const bal = await readLedgerBalance(facilityId, grn.id, session);
       if (bal.total <= 0) throw new Error(`Cannot repack GRN '${grn.grnNumber}': No stock remaining`);
       const prevStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
+      const confirmation = input.confirmation;
+      if (!confirmation && !grn.isSorted) throw new Error('Sorting confirmation required');
+      if (confirmation) {
+        if (confirmation.grnId !== grn.id || confirmation.confirmedBags !== bal.total || grn.isSorted) {
+          throw new Error('CONFIRMATION_MISMATCH: Stock changed. Refresh the GRN.');
+        }
+        await applyRepackConfirmation(grn, bal.total, confirmation);
+        grn.sortedAt = new Date();
+        prevStock.smallBags = grn.smallBags;
+        prevStock.bigBags = grn.bigBags;
+      }
       const originalBagType = grn.bagType;
       const originalIntakeBags = grn.bags;
       const resultingBagType = toOperationalBagType(input.resultingBagType ?? grn.bagType);
@@ -70,17 +79,17 @@ export async function executeRepackGrn(
 
       const movementDate = new Date();
       const {
-        isHybrid, inSmall, inBig, actualRepackedBags,
+        isHybrid, inSmall, inBig, actualRepackedBags, resolvedHybridRates,
       } = await resolveAndValidateRepackComposition({ grn, bal, resultingBagType, input, destinationChamber, asOfDate: movementDate });
       const repackVariance = actualRepackedBags - bal.total;
 
       const commodity = await CommodityModel.findOne({ id: grn.commodityId }, null, { session }).lean().exec();
-      const centralizedRate = resolveCommodityHamaliRate(commodity, grn.hamaliRate);
-      const hamaliGenerationMode = 'DEFER' as const;
-      const sortingLaborRate = centralizedRate;
-      const sortingLaborCharge = 0;
+      if (commodity?.isHamaliApplicable && (commodity.hamaliRate ?? 0) <= 0) {
+        throw new Error(`Applicable commodity Hamali rate is not configured for '${commodity.name || grn.commodityId}'`);
+      }
+      const { decision: hamaliGenerationMode, hamaliRate: sortingLaborRate, hamaliCharge: sortingLaborCharge } =
+        calculateRepackHamaliSummary({ isRepackSelected: true, bagType: resultingBagType, smallBags: inSmall, bigBags: inBig, quantity: actualRepackedBags });
       const totalServiceCharge = sortingLaborCharge;
-
       const sortingInvoiceNumber = await counterService.generateSortingInvoiceNumber(facilityId, movementDate, session);
       if (typeof input.referenceWeight === 'number' && input.referenceWeight > 0) {
         grn.totalBagsWeight = input.referenceWeight;
@@ -89,34 +98,30 @@ export async function executeRepackGrn(
       }
 
       const movementId = `mov-${randomUUID()}`;
+      const effectiveIntakeRate = resolveEffectiveHamaliRate(grn.activeHamaliRate ?? grn.hamaliRate, commodity);
+      const old = await applySortRepackTwoBillUpdates({
+        facilityId, grn, prevStock, originalBagType, originalIntakeBags, resultingBagType,
+        isHybrid, inSmall, inBig, actualRepackedBags,
+        effectiveIntakeHamaliRate: effectiveIntakeRate, newRepackHamaliRate: effectiveIntakeRate,
+        hamaliGenerationMode, resolvedHybridRates, movementId, movementDate, input, userId, session,
+      });
       await createRepackLedgerTransactions({
-        facilityId, grn, movementId, destinationChamber, resultingBagType, isHybrid, balTotal: bal.total,
+        facilityId, grn: { id: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: originalBagType },
+        movementId, destinationChamber, resultingBagType, isHybrid, balTotal: bal.total,
         outSmall: bal.smallBags, outBig: bal.bigBags, inSmall, inBig, actualRepackedBags, userId, movementDate, session,
       });
 
-      const effectiveIntakeRate = resolveEffectiveHamaliRate(grn.hamaliRate, commodity);
-      if (grn.hamaliAmount == null) {
-        grn.hamaliRate = effectiveIntakeRate;
-        grn.hamaliAmount = calculateHamaliAmount(grn.bags, effectiveIntakeRate);
-      }
       grn.chamber = destinationChamber;
       if (input.partyMark !== undefined) grn.partyMark = input.partyMark?.trim() || null;
-      await applySortRepackTwoBillUpdates({
-        facilityId, grn, prevStock, originalBagType, originalIntakeBags, resultingBagType,
-        isHybrid, inSmall, inBig, actualRepackedBags,
-        effectiveIntakeHamaliRate: effectiveIntakeRate, newRepackHamaliRate: sortingLaborRate,
-        hamaliGenerationMode, movementId, movementDate, input, userId, session,
-      });
       grn.bags = actualRepackedBags; grn.smallBags = isHybrid ? 0 : inSmall; grn.bigBags = isHybrid ? 0 : inBig;
       grn.isCompositionVerified = true; grn.isSorted = false; grn.updatedAt = movementDate;
-      await grn.save({ session });
-
-      const rentBal = await snapshotRepackRentObligation(facilityId, grn, session);
+      const repackChallanNumber = old.oldBagsChallanNumber;
+      const rentBal = await snapshotRepackRentObligation(facilityId, grn, commodity, session);
       const dateStr = movementDate.toISOString().slice(0, 10);
       const authRemarks = formatRepackAuditRemarks({
         dateStr, previousBags: bal.total, previousSmall: bal.smallBags, previousBig: bal.bigBags, previousBagType: originalBagType,
         actualRepackedBags, repackedSmall: inSmall, repackedBig: inBig, resultingBagType, repackVariance,
-        sortingInvoiceNumber, repackChallanNumber: undefined, totalServiceCharge, sortingLaborCharge, customRemarks: input.remarks,
+        sortingInvoiceNumber, repackChallanNumber, totalServiceCharge, sortingLaborCharge, customRemarks: [confirmation?.paymentNotes, input.remarks].filter(Boolean).join(' | '),
       });
       grn.remarks = appendGrnRemarks(grn.remarks, authRemarks);
       await grn.save({ session });
@@ -142,7 +147,7 @@ export async function executeRepackGrn(
         grn: toGrnEntity(grn.toObject()),
         movement: { ...movementDoc[0].toObject(), id: movementDoc[0].id, movementDate: new Date(movementDoc[0].movementDate), createdAt: new Date(movementDoc[0].createdAt) } as InternalMovementRecord,
         repackVariance, sortingLaborCharge, totalServiceCharge, sortingInvoiceNumber,
-        repackDeliveryId: undefined, repackChallanNumber: undefined, previousStock: prevStock, wasReplayed: false,
+        repackDeliveryId: old.oldBagsDeliveryId, repackChallanNumber: old.oldBagsChallanNumber, previousStock: prevStock, wasReplayed: false,
       };
     },
     { retry: true },

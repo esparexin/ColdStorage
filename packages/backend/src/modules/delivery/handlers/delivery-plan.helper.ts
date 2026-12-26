@@ -89,7 +89,6 @@ export async function resolveDeliveryPlan(params: {
       expectedRentCharge: rentRes.expectedRentCharge,
       available,
       hasUnclassifiedGenesis,
-      hamaliAlreadySettled: rentRes.hamaliAlreadySettled,
       hamaliIncludedInExpectedRent: rentRes.hamaliIncludedInExpectedRent,
     };
   }
@@ -182,6 +181,8 @@ export async function resolveDeliveryPlan(params: {
     bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType),
     bagCategory: input.bagCategory,
     bagPrice: input.bagPrice,
+    seasonalBagPrice: input.seasonalBagPrice,
+    monthlyBagPrice: input.monthlyBagPrice,
   });
 
   return {

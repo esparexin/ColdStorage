@@ -38,7 +38,7 @@ describe('Seasonal Merge, Rent Verification & Inline Settlement Tests', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});
-    await CommodityRateModel.create([{ id: 'crt-cmd-mirchi-verif-s', commodityId: 'cmd-mirchi-verif', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-mirchi-verif-m', commodityId: 'cmd-mirchi-verif', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmd-mirchi-verif-s', commodityId: 'cmd-mirchi-verif', rentType: 'Seasonal', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-mirchi-verif-m', commodityId: 'cmd-mirchi-verif', rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }]);
     await mongoose.connection.collection('rentpayments').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'SVF', name: 'Seasonal Verif Facility' });
@@ -99,7 +99,7 @@ describe('Seasonal Merge, Rent Verification & Inline Settlement Tests', () => {
 
     const sourceGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Farmer Rama', commodityId, commodityName: 'Mirchi',
-      chamber: '1B', bags: 100, rentType: 'Seasonal', rentAmount: 12000, grnNumber: 'GRN-24-25-0100',
+      chamber: '1B', bags: 100, rentType: 'Seasonal', rentAmount: 0, smallBagPrice: 70, bigBagPrice: 70, grnNumber: 'GRN-24-25-0100',
       date: new Date('2024-05-15'),
     });
     await RentPaymentModel.create({
@@ -134,7 +134,8 @@ describe('Seasonal Merge, Rent Verification & Inline Settlement Tests', () => {
     const updatedSource = await GrnModel.findOne({ id: sourceGrnId }).lean();
     expect(updatedSource?.status).toBe('CLOSED');
     expect(updatedSource?.remarks).toContain('Paid ₹7000');
-    expect(updatedSource?.remarks).toContain('Pending ₹5000');
+    // 60 small and 40 big at four monthly and one seasonal renewal boundaries.
+    expect(updatedSource?.remarks).toContain('Pending ₹6000');
   });
 
   it('rejects negative repacked bag counts, accepts decoupled physical repacking totals, and rejects duplicate retry', async () => {

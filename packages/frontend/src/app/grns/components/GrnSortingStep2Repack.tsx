@@ -1,14 +1,13 @@
 'use client';
 
-import { isHybridBagCategory } from '@cold-storage/contracts';
 import React, { useMemo } from 'react';
-import { resolveEffectiveGrnRentType, type Commodity, type Grn, type RepackGrnInput } from '@cold-storage/contracts';
+import { resolveActiveGrnRateType, resolveEffectiveGrnRentType, type Commodity, type Grn, type RepackGrnInput } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { useGrnSortingStep2Form } from '../hooks/useGrnSortingStep2Form';
 import { GrnSortingStep2Fields } from './GrnSortingStep2Fields';
 import { RepackingHamaliSection } from './RepackingHamaliSection';
-import { resolveTransferRates } from './transferRentRates.helper';
+import { resolveTransferRates, runningStorageRates } from './transferRentRates.helper';
 import styles from './GrnSortingModal.module.css';
 
 interface GrnSortingStep2RepackProps {
@@ -16,29 +15,28 @@ interface GrnSortingStep2RepackProps {
   commodity?: Commodity | null;
   submitting: boolean;
   onExecuteRepack: (input: RepackGrnInput) => Promise<void>;
-  onBack: () => void;
+  onBack?: () => void;
 }
 
 export function GrnSortingStep2Repack({
   grn, commodity, submitting, onExecuteRepack, onBack,
 }: GrnSortingStep2RepackProps) {
-  const manual = isHybridBagCategory(grn.bagType);
   const form = useGrnSortingStep2Form(grn, commodity, onExecuteRepack);
   const resolvedRates = useMemo(() => resolveTransferRates(grn, commodity), [grn, commodity]);
-  const activeRates = grn.rentType === 'Monthly' ? resolvedRates.monthlyRates : resolvedRates.seasonalRates;
+  const agreement = resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date });
+  const activeType = resolveActiveGrnRateType({ rentType: agreement });
+  const activeRates = runningStorageRates(grn, commodity) ?? (activeType === 'Monthly' ? resolvedRates.monthlyRates : resolvedRates.seasonalRates);
 
   return (
     <form onSubmit={form.handleSubmit} className={styles.formCard}>
       {form.validationError && <Banner message={form.validationError} id="repack-validation-banner" />}
 
-      <div className={styles.formCardTitle}>{manual ? 'Sorting & Repacking' : 'Step 2: Repacking & Service Invoicing'}</div>
-      <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-        Specify repacked bag counts, target chamber, and marks.
-      </p>
+      <div className={styles.formCardTitle}>Step 2: Repacking</div>
 
       <RepackingHamaliSection
         idPrefix="sorting-repack"
-        repackMode={true}
+        repackMode={form.isCustomerAgreed}
+        onRepackModeChange={form.setIsCustomerAgreed}
         repackBagType={form.repackBagType}
         onRepackBagTypeChange={form.setRepackBagType}
         repackSmall={form.repackSmall}
@@ -47,12 +45,15 @@ export function GrnSortingStep2Repack({
         onRepackBigChange={form.setRepackBig}
         repackQuantity={form.repackQuantity}
         onRepackQuantityChange={form.setRepackQuantity}
-        repackBagPrice={form.repackBagPrice}
-        onRepackBagPriceChange={form.setRepackBagPrice}
+        repackSeasonalBagPrice={form.repackSeasonalBagPrice}
+        onRepackSeasonalBagPriceChange={form.setRepackSeasonalBagPrice}
+        repackMonthlyBagPrice={form.repackMonthlyBagPrice}
+        onRepackMonthlyBagPriceChange={form.setRepackMonthlyBagPrice}
         targetSmallRate={activeRates.small}
         targetBigRate={activeRates.big}
-        targetGrnRentType={resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date })}
+        targetGrnRentType={agreement}
         nonRepackBags={form.originalBags}
+        commodityHamaliRate={form.centralizedHamaliRate}
         grnNumber={grn.grnNumber}
         submitting={submitting}
         alwaysShowBagInputs={true}
@@ -82,9 +83,9 @@ export function GrnSortingStep2Repack({
       </label>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)' }}>
-        {!manual && <Button variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>}
+        {onBack && <Button type="button" variant="outline" size="sm" onClick={onBack} disabled={submitting}>← Back to Sorting Step</Button>}
         <Button id="execute-repack-btn" type="submit" variant="primary" size="sm" isLoading={submitting} disabled={submitting || !form.physicalRepackConfirmed}>
-          Confirm Repacking
+          Final Submit
         </Button>
       </div>
     </form>

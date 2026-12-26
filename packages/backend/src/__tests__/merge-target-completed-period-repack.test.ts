@@ -61,7 +61,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     await seedControllerRates(commodityId, { small: 100, big: 150 }, { small: 30, big: 40 });
   });
 
-  it('settles Jan-Feb rent and bills Hamali only on Hybrid release', async () => {
+  it('bills net source periods and charges Hybrid Hamali once at outward', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId: customerBalaji, customerName: 'Balaji', commodityId, commodityName: 'Chilli',
       chamber: 'CH-01', bags: 50, smallBags: 20, bigBags: 30, bagType: 'S/B', rentType: 'Seasonal', rentAmount: 6500,
@@ -85,7 +85,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
         isRepackSelected: true,
         sourceBagCategory: 'Hybrid',
         repackedBagCount: 135,
-        repackBagPrice: 120,
+        repackSeasonalBagPrice: 120,
+        repackMonthlyBagPrice: 35,
         sourceConfirmations: {
           [sourceGrnId]: {
             category: 'S/B',
@@ -98,43 +99,24 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
 
-    // 1. Repack outcome on Target (Balaji): 135 Hybrid @ ₹120 (no internal Rent or Hamali), variance 0
     expect(res.body.targetGrn.bagType).toBe('Hybrid');
     expect(res.body.targetGrn.bags).toBe(135);
     expect(res.body.targetGrn.bagPrice).toBe(120);
-    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([null, null]);
-    expect(res.body.targetGrn.rentAmount).toBe(0);
+    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([120, 35]);
+    expect(res.body.targetGrn).toMatchObject({ rentAmount: 6500, activeNetRent: 14850 });
     expect(res.body.movement.repackVariance).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(135);
     expect(res.body.movement.hamaliCharge).toBe(0);
-
-    // 2. Target GRN completed pre-merge periods finalized: Jan 2026 (first eligible inclusive = 1800) + Feb 2026 (net of ₹10 hamali = 1300)
     const targetExtensions = await RentExtensionModel.find({ facilityId, grnId: targetGrnId })
       .sort({ period: 1 })
       .lean()
       .exec();
-    expect(targetExtensions).toHaveLength(2);
-    expect(targetExtensions.map((e) => `${e.period}_${e.seasonYear}`).sort()).toEqual([
-      'FEBRUARY_2025',
-      'JANUARY_2025',
-    ]);
-    const janExt = targetExtensions.find((e) => e.period === 'JANUARY');
-    const febExt = targetExtensions.find((e) => e.period === 'FEBRUARY');
-    expect(janExt?.snapshotBags).toBe(50);
-    expect(janExt?.finalAmount).toBe(1300);
-    expect(febExt?.snapshotBags).toBe(50);
-    expect(febExt?.finalAmount).toBe(1300);
-
-    // 3. Source GRN del-mrg- bill uses First Eligible Subscription SSOT (first period inclusive + subsequent renewals net):
-    // Completed source storage excludes the one-time ₹1,000 share.
+    expect(targetExtensions).toHaveLength(0);
     const mrgChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: sourceGrnId, id: /^del-mrg-/ }).lean().exec();
     expect(mrgChallan).not.toBeNull();
-    expect(mrgChallan?.rentCharge).toBe(38000);
-
-    // Repacked bags have no separate charge.
-    const rpkChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: targetGrnId, billScope: 'REPACK_NEW_BAGS' }).lean();
+    expect(mrgChallan).toMatchObject({ rentCharge: 38000, billedHamaliAmount: 0 });
+    const rpkChallan = await DeliveryChallanModel.findOne({ facilityId, grnId: targetGrnId, id: /^del-rpk-/ }).lean().exec();
     expect(rpkChallan).toBeNull();
-
 
     // 5. Tab query filters out del-mrg- from outward delivery totals so nothing inflates totalDelivered
     const tabSummary = await resolveGrnFacilityTabSummaries(facilityId);
@@ -157,8 +139,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(delivRes.status).toBe(201);
     const afterDelivBal = await readLedgerBalance(facilityId, targetGrnId);
     expect(afterDelivBal.total).toBe(0);
-    // Outward delivery bills Season 2026 net of Immediate del-rpk- Hamali (135 * 110 = 14850); Jan-Feb 2026 excluded.
-    expect(delivRes.body.delivery).toMatchObject({ rentCharge: 16200, billedNetRentAmount: 14850, billedHamaliAmount: 1350 });
+    expect(delivRes.body.delivery).toMatchObject({ rentCharge: 16200, billedHamaliAmount: 1350 });
   });
 
   it('skips completed-period extensions when June 2026 lot merges in Dec 2026 (live Season 2026 only)', async () => {
@@ -185,7 +166,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
         isRepackSelected: true,
         sourceBagCategory: 'Hybrid',
         repackedBagCount: 135,
-        repackBagPrice: 120,
+        repackSeasonalBagPrice: 120,
+        repackMonthlyBagPrice: 35,
       });
 
     expect(res.status).toBe(200);
@@ -193,8 +175,8 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     expect(targetExtensions).toHaveLength(0);
     expect(res.body.targetGrn.bags).toBe(135);
     expect(res.body.targetGrn.bagPrice).toBe(120);
-    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([null, null]);
-    expect(res.body.targetGrn.rentAmount).toBe(0);
+    expect([res.body.targetGrn.smallBagPrice, res.body.targetGrn.bigBagPrice]).toEqual([120, 35]);
+    expect(res.body.targetGrn).toMatchObject({ rentAmount: 6500, activeNetRent: 14850 });
     expect(res.body.movement.hamaliCharge).toBe(0);
   });
 
@@ -216,14 +198,12 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
       repackedSmallBags: 30, repackedBigBags: 30, destinationChamber: 'CH-01',
     });
     expect(res.status).toBe(200);
-    expect(res.body.targetGrn.rentAmount).toBe(30 * 90 + 30 * 140);
+    expect(res.body.targetGrn).toMatchObject({ rentAmount: 6500, activeNetRent: 6900 });
     expect(res.body.targetGrn.smallBagPrice).toBe(100);
     expect(res.body.targetGrn.bigBagPrice).toBe(150);
     const targetExts = await RentExtensionModel.find({ facilityId, grnId: targetGrnId }).lean().exec();
-    const byKey = new Map(targetExts.map((e) => [`${e.period}_${e.seasonYear}`, e.finalAmount]));
-    expect(byKey.get('SEASON_2025')).toBe(6500);
-    expect(byKey.get('JANUARY_2025')).toBe(1300);
-    expect(byKey.get('FEBRUARY_2025')).toBe(1300);
+    expect(targetExts).toHaveLength(0);
+    expect(await DeliveryChallanModel.findOne({ grnId: targetGrnId })).toMatchObject({ rentCharge: 2100, billedHamaliAmount: 0 });
 
     // Monthly-to-Seasonal transitioned Target GRN (Jan 2026 Monthly merged in Dec 2026) finalizes Feb 2026
     const monthlyTargetId = await seedGrn({
@@ -242,6 +222,7 @@ describe('Merge + Repack Completed-Period Target Settlement & Hybrid Continuatio
     });
     expect(mRes.status).toBe(200);
     const mExts = await RentExtensionModel.find({ facilityId, grnId: monthlyTargetId }).lean().exec();
-    expect(mExts.some((e) => e.period === 'FEBRUARY' && e.seasonYear === 2025)).toBe(true);
+    expect(mExts).toHaveLength(0);
+    expect(await DeliveryChallanModel.findOne({ grnId: monthlyTargetId })).toMatchObject({ rentCharge: 100, billedHamaliAmount: 0 });
   });
 });

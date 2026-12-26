@@ -1,6 +1,6 @@
 import type mongoose from 'mongoose';
 import {
-  calculateHamaliAmount,
+  calculateHamaliAmount, subscriptionHamaliBasis,
   deriveNetStorageRate,
   resolveEffectiveHamaliRate,
   seasonYearForInwardDate,
@@ -115,7 +115,7 @@ export async function resolveActiveLifecycleOutwardHamaliState(params: {
 
   let totalBilledHamaliBags = 0;
   let alreadyCreditedOutwardBags = 0;
-  let billedHamaliRate = Number(movementDoc?.hamaliRate ?? 0);
+  let billedHamaliRate = 0;
   let hasImmediateBill = false;
 
   for (const c of challans) {
@@ -128,6 +128,7 @@ export async function resolveActiveLifecycleOutwardHamaliState(params: {
     }
   }
 
+  if (hasImmediateBill && !billedHamaliRate) billedHamaliRate = Number(movementDoc?.hamaliRate ?? 0);
   const generationMode = movementDoc?.hamaliGenerationMode ?? (hasImmediateBill ? 'GENERATE' : null);
   return {
     hasLifecycleContext: true, generationMode, billedHamaliAlreadySettled: hasImmediateBill,
@@ -152,9 +153,10 @@ export async function resolveOutwardLifecycleContext(params: {
     : emptyState;
   let hamaliRateOverride: number | null;
   if (activeMovementId) {
-    hamaliRateOverride = grnDoc?.activeHamaliRate ?? (outwardState.billedHamaliRate || grnDoc?.hamaliRate || 0);
+    hamaliRateOverride = subscriptionHamaliBasis(grnDoc!, outwardState.billedHamaliAlreadySettled) ??
+      (outwardState.billedHamaliRate > 0 ? outwardState.billedHamaliRate : grnDoc?.hamaliRate ?? null);
   } else {
-    hamaliRateOverride = grnDoc?.hamaliAmount === 0 ? 0 : (typeof grnDoc?.hamaliRate === 'number' ? grnDoc.hamaliRate : null);
+    hamaliRateOverride = grnDoc?.activeHamaliRate ?? (grnDoc?.hamaliAmount === 0 ? 0 : grnDoc?.hamaliRate ?? null);
     if ((hamaliRateOverride ?? 0) > 0 && grnDoc?.facilityId && typeof DeliveryChallanModel?.find === 'function') {
       const priorSettle = await DeliveryChallanModel.find(
         { facilityId: grnDoc.facilityId, grnId: params.grnId, billScope: 'MOVEMENT_SETTLEMENT', status: 'ISSUED' },
@@ -198,35 +200,4 @@ export function deductImmediateRepackMonthlyCredit(params: {
   const creditBags = Math.min(withdrawnTotal, Math.max(0, outwardState.totalBilledHamaliBags - outwardState.alreadyCreditedOutwardBags));
   const credit = calculateHamaliAmount(creditBags, hRate);
   return Math.max(0, grossRent - credit);
-}
-
-export async function buildOutwardChallanSnapshot(params: {
-  grn: { id: string; facilityId?: string | null; hamaliRate?: number | null; hamaliAmount?: number | null; activeMovementId?: string | null; activeHamaliRate?: number | null };
-  withdrawnTotal: number;
-  deliveryRentCharge: number;
-  session: mongoose.ClientSession;
-}): Promise<{
-  movementId: string | null; billScope: 'OUTWARD'; hamaliGenerationMode: RepackBillingDecision | null;
-  billedHamaliRate: number | null; billedHamaliBags: number; billedNetRentAmount: number; billedHamaliAmount: number;
-}> {
-  const ctx = await resolveOutwardLifecycleContext({
-    grnId: params.grn.id,
-    facilityId: params.grn.facilityId,
-    hamaliRate: params.grn.hamaliRate,
-    hamaliAmount: params.grn.hamaliAmount,
-    activeMovementId: params.grn.activeMovementId,
-    activeHamaliRate: params.grn.activeHamaliRate,
-    session: params.session,
-  });
-  const hRate = ctx.hamaliRateOverride ?? params.grn.hamaliRate ?? 0;
-  const billedHamaliAmount = !ctx.outwardState.billedHamaliAlreadySettled && hRate > 0 && params.deliveryRentCharge > 0
-    ? Math.min(params.deliveryRentCharge, calculateHamaliAmount(params.withdrawnTotal, hRate))
-    : 0;
-  return {
-    movementId: ctx.activeMovementId, billScope: 'OUTWARD', hamaliGenerationMode: ctx.outwardState.generationMode,
-    billedHamaliRate: ctx.outwardState.billedHamaliAlreadySettled ? 0 : (hRate > 0 ? hRate : null),
-    billedHamaliBags: billedHamaliAmount > 0 ? params.withdrawnTotal : 0,
-    billedNetRentAmount: Number(Math.max(0, params.deliveryRentCharge - billedHamaliAmount).toFixed(2)),
-    billedHamaliAmount,
-  };
 }

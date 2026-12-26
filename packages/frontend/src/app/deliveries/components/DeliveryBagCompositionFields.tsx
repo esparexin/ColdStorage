@@ -28,6 +28,12 @@ interface DeliveryBagCompositionFieldsProps {
   bagPrice?: number | null;
   manualBagPrice?: number | '';
   onManualBagPriceChange?: (value: number | '') => void;
+  seasonalBagPrice?: number | '';
+  monthlyBagPrice?: number | '';
+  onSeasonalBagPriceChange?: (value: number | '') => void;
+  onMonthlyBagPriceChange?: (value: number | '') => void;
+  showSeasonalRate?: boolean;
+  showMonthlyRate?: boolean;
   inwardDate?: Date | string | null;
   deliveryDate?: Date | string | null;
   seasonalRates?: { small: number; big: number } | null;
@@ -37,6 +43,8 @@ interface DeliveryBagCompositionFieldsProps {
   onQuantityChange?: (value: number | '') => void;
   onSmallBagsChange: (value: number | '') => void;
   onBigBagsChange: (value: number | '') => void;
+  monthlyPricing?: import('./outwardRentBreakdown.helper').MonthlyBreakdownPricing;
+  periodRatesByKey?: Record<string, { small: number; big: number }>;
   outwardRent?: number;
   fieldErrors?: Record<string, string>;
   rentSummary?: RentSummaryDto | null; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
@@ -44,15 +52,16 @@ interface DeliveryBagCompositionFieldsProps {
 
 export function DeliveryBagCompositionFields({
   summary, bagType, isCompositionVerified, rentType, rentMonths, smallBagPrice, bigBagPrice, bagPrice,
-  manualBagPrice, onManualBagPriceChange,
+  manualBagPrice, onManualBagPriceChange, seasonalBagPrice, monthlyBagPrice,
+  onSeasonalBagPriceChange, onMonthlyBagPriceChange, showSeasonalRate, showMonthlyRate,
   inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
-  onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0,
+  onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0, periodRatesByKey, monthlyPricing,
   hamaliRate, currentCommodityHamaliRate, fieldErrors = {}, rentSummary,
 }: DeliveryBagCompositionFieldsProps) {
   const { bags: bagsError, smallBags: smallError, bigBags: bigError } = fieldErrors;
   const state = deriveBagCompositionState({
     summary, bagType, isCompositionVerified, rentType, bagCategory, withdrawal, smallBagPrice, bigBagPrice, bagPrice,
-    inwardDate, deliveryDate, seasonalRates, monthlyRates,
+    inwardDate, deliveryDate, seasonalRates, monthlyRates, monthlyPricing, hamaliRate, periodRatesByKey,
   });
   const excludePeriodKeys = useMemo(
     () => toExcludedPeriodKeys(rentSummary?.extensions ?? []),
@@ -75,8 +84,14 @@ export function DeliveryBagCompositionFields({
           withdrawal={withdrawal}
           bagsError={bagsError}
           onQuantityChange={(e) => applyClampedTotalInput(e.target.value, state.availableTotal, onQuantityChange)}
+          showSeasonalRate={showSeasonalRate}
+          showMonthlyRate={showMonthlyRate}
+          seasonalBagPrice={seasonalBagPrice}
+          monthlyBagPrice={monthlyBagPrice}
           manualBagPrice={manualBagPrice}
           onRateInput={handleRateInput}
+          onSeasonalBagPriceChange={onSeasonalBagPriceChange}
+          onMonthlyBagPriceChange={onMonthlyBagPriceChange}
           onManualBagPriceChange={onManualBagPriceChange}
           fieldErrors={fieldErrors}
           remainingStock={state.remainingStock}
@@ -85,7 +100,7 @@ export function DeliveryBagCompositionFields({
         <DeliveryStandardSbFields
           summary={summary}
           rentType={state.isSeasonalTransitioned ? 'Seasonal' : rentType}
-          rates={state.effectiveSeasonalRates}
+          rates={state.displayRates}
           availableTotal={state.availableTotal}
           maxAllowedSmall={state.maxAllowedSmall}
           maxAllowedBig={state.maxAllowedBig}
@@ -118,11 +133,13 @@ export function DeliveryBagCompositionFields({
         bigBags={state.isHybrid ? 0 : state.bigQty}
         bagType={state.isHybrid ? 'Hybrid' : bagType}
         bagCategory={bagCategory}
-        bagPrice={state.isHybrid && typeof manualBagPrice === 'number' ? manualBagPrice : undefined}
+        bagPrice={state.isHybrid && !showSeasonalRate && !showMonthlyRate ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
+        seasonalBagPrice={state.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined}
+        monthlyBagPrice={state.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined}
         seasonalRates={state.effectiveSeasonalRates}
         monthlyRates={state.effectiveMonthlyRates}
         rentMonths={rentMonths}
-        totalRent={outwardRent}
+        totalRent={outwardRent} periodRatesByKey={periodRatesByKey} monthlyPricing={monthlyPricing}
         hamaliRate={hamaliRate} currentCommodityHamaliRate={currentCommodityHamaliRate}
         excludePeriodKeys={excludePeriodKeys}
       />

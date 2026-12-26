@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateRentAmount, deriveBagPrice, resolveHybridPrice } from '../index.js';
+import { calculateRentAmount, deriveBagPrice } from '../index.js';
 
 describe('Monthly rent calculation across S/B and Hybrid SSOT', () => {
   it('calculates monthly rent for S/B with verified differential rates', () => {
@@ -28,15 +28,7 @@ describe('Monthly rent calculation across S/B and Hybrid SSOT', () => {
     const rent = calculateRentAmount({
       rentType: 'Monthly', bags: 80, bagCategory: 'Hybrid', bagPrice: 12, rentMonths: 4,
     });
-    expect(rent).toBe(960);
-  });
-
-  it('requires a transaction price until a physical repack establishes a stock price', () => {
-    const stock = { bagType: 'Hybrid', bagPrice: 40 };
-    expect(resolveHybridPrice(stock).price).toBeUndefined();
-    expect(resolveHybridPrice(stock, 28).price).toBe(28);
-    expect(resolveHybridPrice({ ...stock, activeMovementId: 'repack' }, 28).price).toBe(40);
-    expect(resolveHybridPrice({ ...stock, activeMovementId: 'repack', bagPrice: null }, 28).price).toBeNull();
+    expect(rent).toBe(3840);
   });
 
   it('derives bag rate from smallBagPrice and bigBagPrice when bagPrice is omitted', () => {

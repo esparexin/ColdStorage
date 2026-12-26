@@ -124,7 +124,7 @@ export async function executeGrnImport(
       // Legacy import path preserved pending an approved CSV compatibility policy:
       // fail-open rate validation keeps historical rentAmount-only rows importable.
       const { grn } = await grnServiceInstance.createGrn(facilityId, createGrnInput, userId, {
-        requireRates: false,
+        requireRates: false, historicalImport: true,
       });
       results.push({
         row: row.rowNumber,

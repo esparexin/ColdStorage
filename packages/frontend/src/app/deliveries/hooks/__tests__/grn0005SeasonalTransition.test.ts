@@ -96,18 +96,22 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
     expect(rows[2].amount).toBe(280);
   });
 
-  it('GRN 0005 Hybrid: one price covers the outward across the March boundary', () => {
+  it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb + Mar-Dec Seasonal', () => {
     const rent = computeOutwardRentCharge({
       rentType: 'Monthly',
       bagCategory: 'Hybrid',
       quantity: 5,
-      manualBagPrice: 100,
+      seasonalBagPrice: 100,
+      monthlyBagPrice: 45,
       inwardDate,
       deliveryDate,
       rentMonths: 11,
       hasSeasonalRates: true,
     });
-    expect(rent).toBe(500);
+    // Jan-Feb = 5 * 45 * 2 = 450
+    // Mar-Dec = 5 * 100 = 500
+    // Total = 950 (NOT 5 * 45 * 11 = 2,475)
+    expect(rent).toBe(950);
   });
 
   it('preserves agreed GRN Monthly rates over lower controller Monthly rates during Monthly -> Seasonal transition', () => {

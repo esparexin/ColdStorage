@@ -62,7 +62,7 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
     nonHamaliCommodityId = c2.id;
   });
 
-  it('defers Hamali even with explicit repacking counts', async () => {
+  it('keeps the stored balance and defers Hamali even with explicit counts', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Trader Vikas', commodityId: hamaliCommodityId,
       commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S+B', smallBags: 40,
@@ -90,13 +90,11 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    // Repacking hamali = 50 moved bags * 4/bag = 200.
-    // Old 100-bag unbilled Hamali billed via del-rpk-old-, while Target updates to repacked 30S + 20B net rent (30*6 + 20*11 = 400).
-    expect(res.body.targetGrn.rentAmount).toBe(400);
+    expect(res.body.targetGrn.rentAmount).toBe(2000);
     expect(res.body.movement.hamaliCharge).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(50);
     expect(res.body.movement.hamaliRate).toBe(4);
-    expect(res.body.movement.financialSnapshot.hamaliAmount).toBeUndefined();
+    expect(res.body.movement.financialSnapshot.hamaliAmount ?? 0).toBe(0);
     expect(res.body.targetGrn.remarks).not.toContain('Repacking Hamali');
   });
 
@@ -133,7 +131,7 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
     expect(res.body.targetGrn.remarks).not.toContain('Repacking Hamali');
   });
 
-  it('charges repacking hamali strictly based on actual number of bags handled', async () => {
+  it('records handled bags without collecting Hamali', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Trader Vikas', commodityId: hamaliCommodityId,
       commodityName: 'Potato', chamber: 'CH-01', bags: 100, bagType: 'S+B', smallBags: 40,
@@ -162,8 +160,7 @@ describe('Merge Repacking Hamali Charge Accounting', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    // 20 bags * 4 = 80 hamali. Target storage rent updates to repacked net composition (30*6 + 20*11 = 400).
-    expect(res.body.targetGrn.rentAmount).toBe(400);
+    expect(res.body.targetGrn.rentAmount).toBe(2000);
     expect(res.body.movement.hamaliCharge).toBe(0);
     expect(res.body.movement.hamaliBags).toBe(20);
   });

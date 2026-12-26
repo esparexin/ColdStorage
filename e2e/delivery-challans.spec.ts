@@ -83,8 +83,8 @@ test.describe('Phase 4 — Delivery Challans, Stock Balances & Rent Gates', () =
         contentType: 'application/json',
         body: JSON.stringify({
           items: [
-            { rentType: 'Seasonal', smallRate: 120, bigRate: 140, isActive: true },
-            { rentType: 'Monthly', smallRate: 18, bigRate: 22, isActive: true },
+            { rentType: 'Seasonal', smallRate: 120, bigRate: 140, effectiveFrom: '2024-01-01', isActive: true },
+            { rentType: 'Monthly', smallRate: 18, bigRate: 22, effectiveFrom: '2024-01-01', isActive: true },
           ],
         }),
       });

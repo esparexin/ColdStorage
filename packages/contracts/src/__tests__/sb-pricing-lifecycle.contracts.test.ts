@@ -153,7 +153,7 @@ describe('Phase 1 S/B Pricing Lifecycle & Contract Regression Tests (Option A)',
         bagPrice: 12,
         rentMonths: 3,
       });
-      expect(hybridMonthly).toBe(1200);
+      expect(hybridMonthly).toBe(3600);
     });
   });
 

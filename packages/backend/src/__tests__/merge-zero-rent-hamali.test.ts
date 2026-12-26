@@ -40,7 +40,7 @@ describe('Zero-Rent Source GRN Hamali Assessment during Merge (Phase 2: Finding 
     customerId = await seedCustomer({ id: 'cust-zmrg-1', facilityId, name: 'Farmer Ramesh' });
   });
 
-    it('preserves a settled zero-rent record and refuses a Hamali collection', async () => {
+  it('rejects collecting Hamali alone on a same-season source', async () => {
     const cmd = await CommodityModel.create({
       id: 'cmd-wheat-zero-rent', name: 'Zero Rent Wheat', normalizedName: 'zero rent wheat',
       isHamaliApplicable: true, hamaliRate: 5, isActive: true,
@@ -76,17 +76,16 @@ describe('Zero-Rent Source GRN Hamali Assessment during Merge (Phase 2: Finding 
     const updatedTarget = await GrnModel.findOne({ id: targetGrnId }).lean().exec();
     expect(updatedTarget?.rentAmount).toBe(2000);
 
-    // A zero-value settlement is history only.
     const mrgBill = await DeliveryChallanModel.findOne({ facilityId, grnId: sourceGrnId, id: /^del-mrg-/ }).lean().exec();
-    expect(mrgBill?.rentCharge).toBe(0);
+    expect(mrgBill).toBeNull();
     const collectRes = await request(app)
       .post(`/api/facilities/${facilityId}/rent/collect`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId: sourceGrnId, deliveryId: mrgBill!.id, amountPaid: 500, paymentMode: 'Cash', notes: 'Collect zero-rent del-mrg-' });
+      .send({ grnId: sourceGrnId, amountPaid: 500, paymentMode: 'Cash', notes: 'Invalid payment' });
     expect(collectRes.status).toBe(400);
   });
 
-  it('rejects a Hamali prepayment on the zero-rent source', async () => {
+  it('settles zero-rent source GRN Hamali when paid in full before merge', async () => {
     const cmd = await CommodityModel.create({
       id: 'cmd-wheat-settled', name: 'Settled Wheat', normalizedName: 'settled wheat',
       isHamaliApplicable: true, hamaliRate: 4, isActive: true,
@@ -121,7 +120,7 @@ describe('Zero-Rent Source GRN Hamali Assessment during Merge (Phase 2: Finding 
     expect(res.status).toBe(200);
     const updatedSource = await GrnModel.findOne({ id: sourceGrnId }).lean().exec();
     expect(updatedSource?.status).toBe('CLOSED');
-    expect(updatedSource?.remarks).toContain('Paid ₹400, Pending ₹0 (Status: Settled)');
+    expect(updatedSource?.remarks).toContain('Rent Obligation ₹400, Paid ₹400, Pending ₹0 (Status: Settled)');
   });
 
   it('does not assess Hamali on zero-rent source GRN when Hamali is disabled', async () => {

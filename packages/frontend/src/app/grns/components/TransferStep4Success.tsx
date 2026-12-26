@@ -26,7 +26,7 @@ export interface TransferStep4SuccessProps {
 
 export function TransferStep4Success({ facilityId, grn, movement, payment, onDone }: TransferStep4SuccessProps) {
   const [printing, setPrinting] = useState(false);
-  const { oldBagsBill } = useGrnRepackBills(facilityId, grn.id);
+  const { oldBagsBill } = useGrnRepackBills(facilityId, grn.id, movement.id);
   const invoiceNumber = movement.transferInvoiceNumber;
   const financials = resolveTransferSuccessFinancials(movement, grn);
   const settlementRows = buildTransferSettlementRows(

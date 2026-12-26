@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  isHybridBagCategory, resolveMergeParticipantBagFamily, resolveMergedBagType,
+  initialHybridConfirmation, resolveHybridAgreement, isHybridBagCategory, resolveMergeParticipantBagFamily, resolveMergedBagType,
   type BagType, type Grn, type InternalMovementRecord,
   type MergeGrnInput, type RentPayment,
 } from '@cold-storage/contracts';
@@ -22,7 +22,6 @@ import { findMergeReplayPayments } from './merge-source-settlement-bill.helper.j
 import { createTargetOldBagsBill } from '../target-prior-stock-bill.helper.js';
 import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { findIdempotentMerge, logMergeAuditEvent, resolveMergeCompositionFlags } from '../merge-persistence.helper.js';
-
 export async function mergeGrn(
   facilityId: string,
   input: MergeGrnInput,
@@ -30,7 +29,6 @@ export async function mergeGrn(
 ): Promise<{ targetGrn: Grn; movement: InternalMovementRecord; payment?: RentPayment; payments?: RentPayment[] }> {
   if (input.sourceGrnIds.includes(input.targetGrnId)) throw new Error('Target GRN cannot be included in source GRNs list');
   if (new Set(input.sourceGrnIds).size !== input.sourceGrnIds.length) throw new Error('Duplicate source GRN IDs are not allowed');
-
   const {
     resultTargetDoc, resultMovementDoc, resultPaymentDocs, finalCarriedRent, repackHamaliCharge, totalSourcePendingRent, idempotentHit, previousStock,
   } = await runInTransaction(
@@ -78,16 +76,20 @@ export async function mergeGrn(
       });
       let remainingPaymentPool = input.sourcePaymentAmount ?? 0;
       totalMovedSmall = smallMoved; totalMovedBig = bigMoved;
-      const hybridTarget = isHybridBagCategory(targetGrn.bagType) || input.targetBagType === 'Hybrid' ||
-        isHybridBagCategory(input.targetBagCategory);
+      const targetSettlement = await finalizeTargetCompletedMergePeriods({
+        facilityId, targetGrn, input, moveDate, userId, session,
+        confirmedSmallBags: input.targetSmallBags ?? prevStock.targetSmallBags,
+        confirmedBigBags: input.targetBigBags ?? prevStock.targetBigBags,
+        confirmedTotalBags: input.targetSmallBags != null && input.targetBigBags != null ? input.targetSmallBags + input.targetBigBags : prevStock.targetStock,
+      });
       const repackHamali = await resolveMergeRepackHamali({
-        commodityId: targetGrn.commodityId, targetHamaliRate: targetGrn.hamaliRate,
+        movementDate: moveDate, commodityId: targetGrn.commodityId, targetHamaliRate: targetGrn.activeHamaliRate ?? targetGrn.hamaliRate,
         isRepackSelected: input.isRepackSelected, hamaliGenerationMode: input.hamaliGenerationMode,
         repackedSmallBags: input.repackedSmallBags, repackedBigBags: input.repackedBigBags,
         repackedBagCount: input.repackedBagCount, totalMovedBags: actualMovedBags, session,
       });
       const destinationChamber = input.destinationChamber?.trim() || targetGrn.chamber;
-      const isRepackedHybrid = Boolean(input.isRepackSelected && (
+      const isRepacked = Boolean(input.isRepackSelected && (
         isHybridBagCategory(input.sourceBagCategory) || isHybridBagCategory(input.sourceBagType) ||
         isHybridBagCategory(input.targetBagCategory) || isHybridBagCategory(input.targetBagType)
       ));
@@ -110,21 +112,7 @@ export async function mergeGrn(
       prevStock.totalSourceBags = totalMovedBags;
       if (remainingPaymentPool > 0.01) throw new Error(`Requested payment ₹${input.sourcePaymentAmount} exceeds total remaining rent balance across source GRNs`);
       const { targetWasVerified, newIsCompositionVerified } = resolveMergeCompositionFlags({ targetGrn, sourceGrns: sourceGrns as unknown as Record<string, unknown>[], input, explicitConfirmation });
-      const targetSettlement = hybridTarget ? {
-        effectiveTargetRentType: targetGrn.rentType, oldBagsBill: null, repackFallbackRates: null,
-        priorActiveDeliveredRent: 0, lockHamaliRate: undefined, lockHamaliAmount: undefined,
-      } : await finalizeTargetCompletedMergePeriods({
-        facilityId, targetGrn, input,
-        confirmedSmallBags: input.targetSmallBags ?? prevStock.targetSmallBags,
-        confirmedBigBags: input.targetBigBags ?? prevStock.targetBigBags,
-        confirmedTotalBags: input.targetSmallBags != null && input.targetBigBags != null ? input.targetSmallBags + input.targetBigBags : prevStock.targetStock,
-        moveDate, userId, session,
-      });
-      if (targetSettlement.oldBagsBill) await createTargetOldBagsBill({
-        facilityId, targetGrn, moveDate, movementId, oldBagsBill: targetSettlement.oldBagsBill, userId, session,
-        // Keep the existing zero-value repack history. Positive extension bills reconcile as merge rent.
-        mergeSettlement: !input.isRepackSelected || targetSettlement.oldBagsBill.amount > 0,
-      });
+      await createTargetOldBagsBill({ facilityId, targetGrn, moveDate, movementId, oldBagsBill: targetSettlement.oldBagsBill, mergeSettlement: !input.isRepackSelected || (targetSettlement.oldBagsBill?.amount ?? 0) > 0, userId, session });
       const finalCarriedRent = 0;
       const baseTSmall = input.targetSmallBags != null ? input.targetSmallBags : (targetWasVerified ? prevStock.targetSmallBags : prevStock.targetStock);
       const baseTBig = input.targetBigBags != null ? input.targetBigBags : (targetWasVerified ? prevStock.targetBigBags : 0);
@@ -134,19 +122,25 @@ export async function mergeGrn(
       const newBags = hasExplicitRepackCounts ? actualMovedBags : prevStock.targetStock + actualMovedBags;
       const newSmall = hasExplicitRepackCounts ? totalMovedSmall : baseTSmall + totalMovedSmall;
       const newBig = hasExplicitRepackCounts ? totalMovedBig : baseTBig + totalMovedBig;
-      const isRepacked = Boolean(isRepackedHybrid);
       const effSrc = (s: (typeof sourceGrns)[number]) => resolveMergeParticipantBagFamily({ storedBagType: s.bagType, confirmedBagType: input.sourceConfirmations?.[s.id]?.bagType ?? (sourceGrns.length === 1 ? input.sourceBagType : null), confirmedCategory: input.sourceConfirmations?.[s.id]?.category ?? (sourceGrns.length === 1 ? input.sourceBagCategory : null) }) === 'Hybrid' ? 'Hybrid' : s.bagType;
       const effectiveSourceBagTypes: BagType[] = isRepacked ? ['Hybrid'] : sourceGrns.map(effSrc);
       const targetEffectiveBagType = input.targetBagType === 'Hybrid' || isHybridBagCategory(input.targetBagCategory) ? 'Hybrid' : targetGrn.bagType;
       const resultingBagType = isRepacked ? 'Hybrid' : resolveMergedBagType({ targetBagType: targetEffectiveBagType, sourceBagTypes: effectiveSourceBagTypes, newSmallBags: newSmall, newBigBags: newBig });
-      const newRentAmount = resolveMergeTargetRentAmount({
-        isRepackSelected: input.isRepackSelected, actualMovedBags, resultingBagType,
+      const hybridInput = isHybridBagCategory(resultingBagType) && input.isRepackSelected && !isHybridBagCategory(targetGrn.bagType)
+        ? { ...input, repackBagPrice: input.repackBagPrice ?? input.sourceBagPrice, repackSeasonalBagPrice: input.repackSeasonalBagPrice ?? input.sourceSeasonalBagPrice, repackMonthlyBagPrice: input.repackMonthlyBagPrice ?? input.sourceMonthlyBagPrice } : input;
+      const initial = isHybridBagCategory(resultingBagType) && !isHybridBagCategory(targetGrn.bagType)
+        ? initialHybridConfirmation(targetGrn, moveDate, resolveHybridAgreement(targetGrn, {
+          bagPrice: hybridInput.repackBagPrice ?? input.targetBagPrice, seasonalBagPrice: hybridInput.repackSeasonalBagPrice ?? input.targetSeasonalBagPrice,
+          monthlyBagPrice: hybridInput.repackMonthlyBagPrice ?? input.targetMonthlyBagPrice,
+        }), targetSettlement.effectiveTargetHamaliRate, userId) : undefined;
+      if (initial) targetGrn.hybridRenewals = [...(targetGrn.hybridRenewals ?? []), initial];
+      const newRentAmount = await resolveMergeTargetRentAmount({ moveDate, session,
+        isRepackSelected: input.isRepackSelected, actualMovedBags: newBags, resultingBagType,
         newSmall, newBig, targetGrn, finalCarriedRent,
         effectiveTargetRentType: targetSettlement.effectiveTargetRentType, fallbackRates: targetSettlement.repackFallbackRates,
-        repackBagPrice: input.repackBagPrice,
-        hamaliRate: repackHamali.repackHamaliRate, hamaliGenerationMode: repackHamali.hamaliGenerationMode, priorActiveDeliveredRent: targetSettlement.priorActiveDeliveredRent,
+        repackBagPrice: hybridInput.repackBagPrice ?? input.targetBagPrice, repackSeasonalBagPrice: hybridInput.repackSeasonalBagPrice ?? input.targetSeasonalBagPrice, repackMonthlyBagPrice: hybridInput.repackMonthlyBagPrice ?? input.targetMonthlyBagPrice,
+        hamaliRate: input.isRepackSelected ? repackHamali.repackHamaliRate : targetSettlement.effectiveTargetHamaliRate,
       });
-
       await createMergePutawayTransaction({
         facilityId, movementId, moveDate, targetGrn: { ...targetGrn, chamber: destinationChamber },
         resultingBagType, sourceGrns, totalMovedSmall, totalMovedBig, remarks: input.remarks, userId, session,
@@ -158,21 +152,24 @@ export async function mergeGrn(
       const mergeInvoiceNumber = await counterService.generateMergeInvoiceNumber(facilityId, moveDate, session);
 
       const { targetUpdateFields } = buildMergeTargetUpdates({
-        preserveAgreement: hybridTarget, destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
-        newRentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig, repackVariance,
+        destinationChamber, resultingBagType, newBags, newSmall, newBig, newIsCompositionVerified,
+        newRentAmount: targetGrn.rentAmount, moveDate, actualMovedBags, totalMovedBags, totalMovedSmall, totalMovedBig, repackVariance,
         repackHamaliCharge: repackHamali.repackHamaliCharge, repackHamaliBags: repackHamali.repackHamaliBags, repackHamaliRate: repackHamali.repackHamaliRate,
-        lockTargetHamaliRate: targetSettlement.lockHamaliRate, lockTargetHamaliAmount: targetSettlement.lockHamaliAmount,
-        repackFallbackRates: targetSettlement.repackFallbackRates,
-        movementId, finalCarriedRent, totalSourcePendingRent: txSourcePendingRent, sourceSummaries, mergeInvoiceNumber, targetGrn, input,
+        lockTargetHamaliRate: targetSettlement.effectiveTargetHamaliRate,
+        effectiveTargetRentType: targetSettlement.effectiveTargetRentType, repackFallbackRates: targetSettlement.repackFallbackRates,
+        oldBagsBillAmount: targetSettlement.oldBagsBill?.amount ?? 0, movementId,
+        finalCarriedRent, totalSourcePendingRent: txSourcePendingRent, sourceSummaries, mergeInvoiceNumber, targetGrn, input: hybridInput,
       });
+      if (initial) targetUpdateFields.hybridRenewals = targetGrn.hybridRenewals;
+      Object.assign(targetUpdateFields, { activeNetRent: newRentAmount, completedRentThrough: moveDate });
       const updatedTarget = await GrnModel.findOneAndUpdate({ id: targetGrn.id }, { $set: targetUpdateFields }, { session, new: true }).lean().exec();
       const targetPaid = (await rentRepository.findPaymentsByGrnId(facilityId, targetGrn.id, session)).reduce((sum, p) => sum + p.amountPaid, 0);
-      const target = { id: targetGrn.id, rentAmount: newRentAmount, rentType: targetSettlement.effectiveTargetRentType };
+      const target = { id: targetGrn.id, rentAmount: targetGrn.rentAmount, rentType: targetSettlement.effectiveTargetRentType, hamaliShare: targetGrn.hamaliAmount ?? 0 };
       const targetTotalDue = await resolveMovementObligation(facilityId, target, session);
       const targetRentBal = computeRentBalance(targetTotalDue, targetPaid);
       const movementDoc = await createMergeMovementRecord({
         facilityId, movementId, moveDate, targetGrn, sourceGrns, totalMovedBags: actualMovedBags, totalMovedSmall, totalMovedBig,
-        newRentAmount, targetPaid, targetRentBal, hamaliBags: repackHamali.repackHamaliBags, hamaliRate: repackHamali.repackHamaliRate,
+        newRentAmount: targetTotalDue, targetPaid, targetRentBal, hamaliBags: repackHamali.repackHamaliBags, hamaliRate: repackHamali.repackHamaliRate,
         hamaliCharge: repackHamali.repackHamaliCharge, hamaliGenerationMode: repackHamali.hamaliGenerationMode, repackVariance, repackSourceBags: totalMovedBags, mergeInvoiceNumber,
         carriedRentAmount: finalCarriedRent, input, userId, session, idempotencyKey: input.idempotencyKey ?? null,
       });

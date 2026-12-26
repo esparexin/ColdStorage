@@ -1,33 +1,19 @@
 import { z } from 'zod';
 import { type BagType, isHybridBagCategory, canCalculateAuthoritativeRent } from './bags.js';
 import type { RentType } from './grn-rent.js';
-import { calculateHamaliAmount, deriveNetStorageRate, validateSubscriptionRateAboveHamali } from './hamali.js';
+import { calculateHamaliAmount } from './hamali.js';
 
-/** Monthly S/B uses elapsed months. Hybrid uses the final price once. */
+/**
+ * Bag Price & Rental Calculation SSOT.
+ * Seasonal = Bags × Seasonal Rate (whole-season total, never ×10).
+ * Monthly = Bags × Monthly Rate × months. S+B keeps small/big split.
+ */
 export const bagPriceSchema = z
   .number({ invalid_type_error: 'Bag price must be a number' })
   .positive('Bag price must be greater than zero')
   .max(100000, 'Bag price cannot exceed ₹100,000');
 
 export type BagPrice = z.infer<typeof bagPriceSchema>;
-type HybridStock = { activeMovementId?: string | null; bagType?: string | null; bagPrice?: number | null };
-
-export function resolveHybridPrice(stock?: HybridStock | null, entered?: number | null) {
-  const fromStock = Boolean(stock?.activeMovementId && isHybridBagCategory(stock.bagType));
-  return { fromStock, price: fromStock ? stock?.bagPrice : entered };
-}
-
-export function hybridPriceError(price: unknown, hamaliRate?: number | null) {
-  const result = bagPriceSchema.multipleOf(0.01).safeParse(price);
-  if (!result.success) return 'Please enter a valid price per bag';
-  return validateSubscriptionRateAboveHamali(result.data, hamaliRate, 'Hybrid price');
-}
-
-export function hybridReleaseAmount(bags: number, price: number, settledHamali?: number | null) {
-  const rate = settledHamali ? deriveNetStorageRate(price, settledHamali) : price;
-  return Number((bags * rate).toFixed(2));
-}
-
 export interface CanonicalBagRate { small: number; big: number; }
 
 /** Canonical reference rates for Small and Big bags under Seasonal and Monthly rent types. */
@@ -66,7 +52,7 @@ export function calculateRentAmount(input: RentalCalculationInput): number {
   if (input.bagType === 'Hybrid' || isHybridBagCategory(input.bagCategory)) {
     const hybridRate = input.bagPrice ?? 0;
     if (typeof hybridRate === 'number' && hybridRate > 0) {
-      return hybridReleaseAmount(input.bags, hybridRate);
+      return Number((input.bags * hybridRate * months).toFixed(2));
     }
     return Number((input.rentAmount ?? 0).toFixed(2));
   }
@@ -127,21 +113,31 @@ export function calculateSeasonalRenewal(input: RentalCalculationInput): number 
   return calculateRentAmount({ ...input, rentType: 'Seasonal' });
 }
 
-/** Split a bundled agreement at the rate boundary. Hamali is metadata until physical release. */
+/**
+ * Calculates net storage rent commitment and inward hamali separation (Option A Path 2).
+ *
+ * For Seasonal and Seasonal_3M rent types:
+ * - Gross Commitment = calculateRentAmount(input) (e.g. ₹2,580 for 10 Small + 8 Big)
+ * - Inward Hamali Component = calculateHamaliAmount(bags, hamaliRate) (e.g. 18 * ₹25 = ₹450)
+ * - Net Storage Rent = max(0, grossRent - hamaliAmount) (e.g. ₹2,130)
+ *
+ * For Monthly rent types:
+ * - Pure storage rent: hamali is never deducted from monthly rates.
+ */
 export function calculateNetRentAmount(
   input: RentalCalculationInput,
   hamaliRate?: number | null,
 ): { grossRent: number; netStorageRent: number; hamaliAmount: number } {
   const grossRent = calculateRentAmount(input);
-  const cycles = input.rentType === 'Monthly' ? Math.max(1, input.rentMonths ?? 1) : 1;
+  const isSeasonal = input.rentType === 'Seasonal' || input.rentType === 'Seasonal_3M';
   const totalBags = input.bags > 0 ? input.bags : (input.smallBags ?? 0) + (input.bigBags ?? 0);
   const hasHamali = typeof hamaliRate === 'number' && Number.isFinite(hamaliRate) && hamaliRate > 0;
-  const hamali = hasHamali ? calculateHamaliAmount(totalBags, hamaliRate) : 0;
-  const netStorageRent = Number(Math.max(0, grossRent - hamali * cycles).toFixed(2));
+  const hamali = isSeasonal && hasHamali ? calculateHamaliAmount(totalBags, hamaliRate) : 0;
+  const netStorageRent = isSeasonal ? Number(Math.max(0, grossRent - hamali).toFixed(2)) : grossRent;
   return {
     grossRent,
     netStorageRent,
-    hamaliAmount: Math.min(grossRent, hamali),
+    hamaliAmount: isSeasonal ? Math.min(grossRent, hamali) : 0,
   };
 }
 

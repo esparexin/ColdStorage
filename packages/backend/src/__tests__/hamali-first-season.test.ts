@@ -71,7 +71,7 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
         bagPrice: 30, rentAmount: rentAmount ?? bags * 30,
       },
       userId,
-      { requireRates: false },
+      { requireRates: false, historicalImport: true }, // Retain pre-Option A intake liabilities.
     );
     return grn;
   }
@@ -173,26 +173,10 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
       facilityId,
       {
         grnId: target.id, newCustomerId: customerB, movementDate: new Date('2025-07-11'),
-        remarks: 'Transfer carry test', paymentDecision: 'SETTLE_NOW',
-        settlementDetails: { amountPaid: merged.movement.financialSnapshot.remainingBalance || 0, paymentMode: 'Cash' },
-      },
-      userId,
-    ).catch(async (err: unknown) => {
-      if (err instanceof Error && err.message.includes('Outstanding rent')) {
-        const match = err.message.match(/₹([\d,]+)/);
-        const amount = match ? Number(match[1].replace(/,/g, '')) : 0;
-        return internalMovementService.transferOwnership(
-          facilityId,
-          {
-            grnId: target.id, newCustomerId: customerB, movementDate: new Date('2025-07-11'),
-            remarks: 'Transfer carry test', paymentDecision: 'SETTLE_NOW',
-            settlementDetails: { amountPaid: amount, paymentMode: 'Cash' },
-          },
-          userId,
-        );
-      }
-      throw err;
-    });
+        remarks: 'Transfer carry test', paymentDecision: 'AGREED_PENDING',
+      }, userId,
+    );
+    expect(transferred.movement.financialSnapshot.remainingBalance).toBe(2600);
     expect(transferred.grn.hamaliAmount).toBe(400);
     expect('hamaliCarried' in transferred.movement).toBe(false);
     expect(transferred.grn.customerId).toBe(customerB);
@@ -222,7 +206,10 @@ describe('First-season internal hamali', { timeout: 35000 }, () => {
       seasonDuration: 'Seasonal', isHamaliApplicable: true, hamaliRate: 20, isActive: true,
     });
     await CommodityRateModel.create({
-      id: 'crt-fs-mirchi-m', commodityId: 'cmd-fs-mirchi', rentType: 'Monthly', smallRate: 40, bigRate: 60, isActive: true,
+      id: 'crt-fs-mirchi-m', commodityId: 'cmd-fs-mirchi', rentType: 'Monthly', effectiveFrom: new Date('2025-01-01'), smallRate: 40, bigRate: 60, isActive: true,
+    });
+    await CommodityRateModel.create({
+      id: 'crt-fs-mirchi-s', commodityId: 'cmd-fs-mirchi', rentType: 'Seasonal', effectiveFrom: new Date('2026-03-01'), smallRate: 135, bigRate: 225, isActive: true,
     });
     const { grn } = await createGrn(facilityId, {
       grnNumber: '0006', date: new Date('2025-04-17'), customerId, commodityId: 'cmd-fs-mirchi',

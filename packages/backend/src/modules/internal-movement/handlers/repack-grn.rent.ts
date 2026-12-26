@@ -14,6 +14,8 @@ import { auditService } from '../../audit/audit.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { rentRepository } from '../../rent/rent.repository.js';
 import { computeRentBalance, type RentBalance } from '../../common/rent-balance.js';
+import type { HamaliCommodityConfig } from '../../common/hamali-resolution.js';
+import { resolveCentralizedHybridRates, type ResolvedHybridRatesResult } from '../movement-historical-rent.helper.js';
 
 export interface RecalculateRepackRentInput {
   grn: GrnDoc;
@@ -25,6 +27,8 @@ export interface RecalculateRepackRentInput {
   movementDate: Date;
   fallbackRates?: { smallRate: number; bigRate: number } | null;
   repackBagPrice?: number | null;
+  repackSeasonalBagPrice?: number | null;
+  repackMonthlyBagPrice?: number | null;
 }
 
 /**
@@ -34,27 +38,34 @@ export interface RecalculateRepackRentInput {
 export async function resolveAndValidateRepackComposition(params: {
   grn: GrnDoc; bal: { total: number; smallBags: number; bigBags: number }; resultingBagType: 'S/B' | 'Hybrid';
   input: RepackGrnInput; destinationChamber: string; asOfDate?: Date;
-}): Promise<{ isHybrid: boolean; inSmall: number; inBig: number; actualRepackedBags: number }> {
-  const { grn, bal, resultingBagType, input, destinationChamber } = params;
+}): Promise<{ isHybrid: boolean; inSmall: number; inBig: number; actualRepackedBags: number; resolvedHybridRates?: ResolvedHybridRatesResult }> {
+  const { grn, bal, resultingBagType, input, destinationChamber, asOfDate = new Date() } = params;
   const isHybrid = resultingBagType === 'Hybrid';
   const splitOk = grn.smallBags != null && grn.bigBags != null && grn.smallBags + grn.bigBags === bal.total;
   const inSmall = isHybrid ? 0 : (input.repackedSmallBags ?? (splitOk ? grn.smallBags! : bal.smallBags));
   const inBig = isHybrid ? 0 : (input.repackedBigBags ?? (splitOk ? grn.bigBags! : bal.bigBags));
   const actualRepackedBags = isHybrid ? (input.repackedQuantity ?? bal.total) : (inSmall + inBig);
+  const resolvedHybridRates = isHybrid
+    ? await resolveCentralizedHybridRates({
+        commodityId: grn.commodityId, grn, asOfDate,
+        explicitBagPrice: input.repackBagPrice, explicitSeasonalBagPrice: input.repackSeasonalBagPrice, explicitMonthlyBagPrice: input.repackMonthlyBagPrice,
+      })
+    : undefined;
   const err = validateRepackingInputs({
     isRepackSelected: true, bagType: resultingBagType, smallBags: isHybrid ? null : inSmall, bigBags: isHybrid ? null : inBig,
-    quantity: isHybrid ? actualRepackedBags : null, bagPrice: input.repackBagPrice,
+    quantity: isHybrid ? actualRepackedBags : null, bagPrice: resolvedHybridRates?.flatRate,
+    seasonalBagPrice: resolvedHybridRates?.seasonalRate, monthlyBagPrice: resolvedHybridRates?.monthlyRate,
     destinationChamber, requireChamberWhenRepacking: true, requireHybridRates: true,
   });
   if (err) throw new Error(err);
-  return { isHybrid, inSmall: isHybrid ? actualRepackedBags : inSmall, inBig: isHybrid ? 0 : inBig, actualRepackedBags };
+  return { isHybrid, inSmall: isHybrid ? actualRepackedBags : inSmall, inBig: isHybrid ? 0 : inBig, actualRepackedBags, resolvedHybridRates };
 }
 
 /** Prospective subscription recalculation delegated to contracts SSOT (updates even from ₹0 when rates exist). */
 export function updateRepackProspectiveRent(input: RecalculateRepackRentInput): void {
   const {
     grn, originalIntakeBags, previousTotalBags, actualRepackedBags, inSmall, inBig,
-    movementDate, fallbackRates, repackBagPrice,
+    movementDate, fallbackRates, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
   } = input;
   const effectiveRentType = resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate });
   const rateBasisBags = originalIntakeBags && originalIntakeBags > 0 ? originalIntakeBags : previousTotalBags;
@@ -62,13 +73,14 @@ export function updateRepackProspectiveRent(input: RecalculateRepackRentInput): 
     rentType: effectiveRentType, resultingBagType: grn.bagType as BagType, newTotalBags: actualRepackedBags,
     newSmallBags: inSmall, newBigBags: inBig, previousRentAmount: grn.rentAmount, previousBagsForDerive: rateBasisBags,
     bagPrice: grn.bagPrice, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
-    fallbackRates, repackBagPrice,
+    fallbackRates, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
   });
 }
 
 export async function snapshotRepackRentObligation(
   facilityId: string,
   grn: GrnDoc,
+  _commodity: HamaliCommodityConfig | null | undefined,
   session: ClientSession,
 ): Promise<RentBalance> {
   const outwardInfo = await rentRepository.getOutwardRentInfoForGrn(facilityId, grn.id, session);

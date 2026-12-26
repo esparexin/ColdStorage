@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
@@ -26,6 +27,9 @@ describe('Outward Delivery Monthly Rent Dynamic Cycle Calculation', () => {
     await resetStockCollections();
     facilityId = await seedFacility({ name: 'Dynamic Cycles Facility' });
     customerId = await seedCustomer({ facilityId, name: 'Fresh Produce Traders' });
+    await CommodityRateModel.create({
+      id: 'crt-cmd-onions-m', commodityId: 'cmd-onions', rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 10, isActive: true,
+    });
     await CommodityModel.create({
       id: 'cmd-onions',
       name: 'Onions',

@@ -1,33 +1,29 @@
-import { readHybridHamali } from '../../common/hybrid-hamali.helper.js';
 import type mongoose from 'mongoose';
-import {
-  hybridPriceError, hybridReleaseAmount, resolveHybridPrice, type Grn,
-  resolveCompletedMonthlyPreRepackCycles,
-  type RentType,
-} from '@cold-storage/contracts';
-import {
-  deductImmediateRepackMonthlyCredit,
-  type ActiveLifecycleOutwardHamaliState,
-} from '../../common/hamali-resolution.js';
+import { hybridSubscriptions, resolveHybridAgreement, type HybridRenewal, type RentType } from '@cold-storage/contracts';
+import type { ActiveLifecycleOutwardHamaliState } from '../../common/hamali-resolution.js';
 
 export interface ComputeHybridDeliveryRentParams {
-  grn: Partial<Pick<Grn, 'facilityId' | 'hamaliRate' | 'activeHamaliRate' | 'activeMovementId'>> & {
-    date: Date;
+  originalDate?: Date;
+  grn: {
+    hybridRenewals?: HybridRenewal[]; hamaliRate?: number | null; date: Date; completedRentThrough?: Date | null;
     rentType: RentType;
     commodityId: string;
-    hamaliAmount?: number | null;
     bagType?: string | null;
     bagPrice?: number | null;
     smallBagPrice?: number | null;
     bigBagPrice?: number | null;
   };
   withdrawnTotal: number;
-  unclassifiedDispatch?: boolean;
   deliveryDate: Date;
   isSeasonalEval: boolean;
   effectiveHamaliRate: number | null;
   outwardState?: ActiveLifecycleOutwardHamaliState;
+  bagCategory?: string | null;
   bagPrice?: number | null;
+  seasonalBagPrice?: number | null;
+  monthlyBagPrice?: number | null;
+  excludePeriodKeys?: string[] | null;
+  isRatesInclusiveOfHamali?: boolean;
   session: mongoose.ClientSession;
 }
 
@@ -35,28 +31,18 @@ export async function computeHybridDeliveryRent(
   params: ComputeHybridDeliveryRentParams,
 ): Promise<{ expectedRentCharge: number; effectiveRates: { small: number; big: number }; hamaliIncludedInExpectedRent: boolean }> {
   const { grn, withdrawnTotal, deliveryDate, outwardState } = params;
-  const { price } = resolveHybridPrice(params.unclassifiedDispatch ? null : grn, params.bagPrice);
-  if (price == null) throw new Error('Hybrid price is required');
-  const settled = Boolean(outwardState?.billedHamaliAlreadySettled);
-  let hamali = outwardState?.billedHamaliRate || params.effectiveHamaliRate || 0;
-  if (!settled && grn.facilityId && (grn.activeMovementId || grn.hamaliAmount !== 0)) {
-    hamali = await readHybridHamali(grn.commodityId, deliveryDate, params.session);
-    // Only the transaction-local GRN feeds the downstream share and bill snapshot.
-    if (grn.activeMovementId) grn.activeHamaliRate = hamali;
-    else grn.hamaliRate = hamali;
-  }
-  const error = hybridPriceError(price, hamali);
-  if (error) throw new Error(error);
-
-  const immediate = grn.rentType === 'Monthly' && !params.isSeasonalEval &&
-    outwardState?.generationMode === 'GENERATE' &&
-    resolveCompletedMonthlyPreRepackCycles(grn.date, outwardState.repackMovementDate, deliveryDate) === 0;
-  const grossRent = hybridReleaseAmount(withdrawnTotal, price, settled && !immediate ? hamali : 0);
-  const expectedRentCharge = immediate && outwardState
-    ? deductImmediateRepackMonthlyCredit({ grossRent, withdrawnTotal, outwardState, effectiveHamaliRate: hamali })
-    : grossRent;
+  const settled = outwardState?.billedHamaliAlreadySettled;
+  const embedded = params.effectiveHamaliRate ?? 0;
+  const plan = hybridSubscriptions({
+    ...grn, date: params.originalDate ?? grn.date,
+    hamaliRate: params.isRatesInclusiveOfHamali === false ? 0 : grn.hamaliRate ?? embedded,
+    completedRentThrough: grn.completedRentThrough ?? outwardState?.repackMovementDate,
+  }, deliveryDate, resolveHybridAgreement({ ...grn, date: params.originalDate ?? grn.date }, params), params.excludePeriodKeys ?? []);
+  if (plan.error) throw new Error(plan.error);
+  const rate = (grn.rentType === 'Seasonal_3M' ? plan.rows[0] : plan.active)?.rate ?? 0;
+  const included = !settled && params.isRatesInclusiveOfHamali !== false;
   return {
-    expectedRentCharge, effectiveRates: { small: price, big: price },
-    hamaliIncludedInExpectedRent: !settled,
+    expectedRentCharge: plan.gross(withdrawnTotal, included ? embedded : 0),
+    effectiveRates: { small: rate, big: rate }, hamaliIncludedInExpectedRent: included,
   };
 }

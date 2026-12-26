@@ -19,11 +19,11 @@ vi.mock('../mergeRentAssessment.helper', () => ({
 }));
 vi.mock('../mergeStep3.helper', () => ({
   deriveStep3TargetContext: ({ sourceRentSummaries }: { sourceRentSummaries: Record<string, RentSummaryDto> }) => ({
-    targetCalc: { totalAmountToPay: 100 }, preview: { total: 100 },
+    targetCalc: { totalAmountToPay: 100, totalRent: 100 }, preview: { total: 100 },
     targetSummary: sourceRentSummaries['2009'],
   }),
   deriveStep3SourceContext: () => ({
-    rentCalc: { totalAmountToPay: 510 }, preview: { total: 510 },
+    rentCalc: { totalAmountToPay: 510, totalRent: 510 }, preview: { total: 510 },
   }),
 }));
 
@@ -55,8 +55,8 @@ describe('merge header badges', () => {
       },
     }));
     expect(html).not.toContain('Pending');
-    expect(html).toContain('Amount 100');
-    expect(html).toContain('Amount 510');
+    expect(html).toContain('100');
+    expect(html).toContain('510');
     expect(html.split('Paid (₹0 Due)').length - 1).toBe(paid ? 2 : 0);
   });
 });

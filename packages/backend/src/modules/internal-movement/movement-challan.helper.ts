@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
-  computeIncrementalSettlementBillAmount,
   type ChallanBillScope,
   type PaymentMode,
   type RentPayment,
@@ -150,23 +149,4 @@ export async function recordTransferSettlementPayment(params: {
     paymentRecord: toPaymentEntity(paymentDoc),
     effectiveRentBal: computeRentBalance(totalDue, totalPaid + amountPaid),
   };
-}
-
-/** Resolves net unbilled settlement amount by excluding prior ISSUED challans and pre-challan payments. */
-export async function resolveUnbilledSettlementDelta(params: {
-  facilityId: string;
-  grnId: string;
-  totalObligation: number;
-  session?: mongoose.ClientSession;
-}): Promise<number> {
-  const { facilityId, grnId, totalObligation, session } = params;
-  const [priorChallans, payments] = await Promise.all([
-    DeliveryChallanModel.find(
-      { facilityId, grnId, status: 'ISSUED' },
-      { id: 1, challanNumber: 1, rentCharge: 1, date: 1, createdAt: 1 },
-      { session },
-    ).lean().exec(),
-    rentRepository.findPaymentsByGrnId(facilityId, grnId, session),
-  ]);
-  return computeIncrementalSettlementBillAmount({ totalObligation, priorChallans, payments });
 }

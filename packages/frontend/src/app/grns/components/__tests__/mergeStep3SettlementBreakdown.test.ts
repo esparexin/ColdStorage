@@ -1,3 +1,4 @@
+import { confirmedPeriods } from './mergeRentAssessment.test-fixtures';
 import { describe, expect, it } from 'vitest';
 import type { Grn, RentSummaryDto } from '@cold-storage/contracts';
 import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
@@ -30,7 +31,7 @@ describe('Merge Step 3 Settlement - Outward Rent Calculation Breakdown & Destina
   };
 
   const source0019: Grn = {
-    id: 'grn-0019',
+    id: 'grn-0019', hybridRenewals: confirmedPeriods([2025, 2026], 150, 150),
     facilityId: 'fac-1',
     grnNumber: '0019',
     inwardReceiptNumber: 'RCP-0019',
@@ -181,7 +182,7 @@ describe('Merge Step 3 Settlement - Outward Rent Calculation Breakdown & Destina
     expect(targetGrn0013.rentAmount).toBe(0);
   });
 
-  it('preserves target active subscription: storage rent continues, without Hamali', () => {
+  it('preserves target active subscription: storage rent continues, with no hamali charge', () => {
     const movementDate = '2026-10-31';
 
     // Target GRN #0004 with inward date in Season 2026 and existing storage rent ₹1,000 from previous cycle

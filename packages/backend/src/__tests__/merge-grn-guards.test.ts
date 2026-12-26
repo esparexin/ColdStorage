@@ -45,7 +45,7 @@ describe('Merge GRN input guards', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});
-    await CommodityRateModel.create([{ id: 'crt-cmd-mgd-tamarind-s', commodityId: 'cmd-mgd-tamarind', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-mgd-tamarind-m', commodityId: 'cmd-mgd-tamarind', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmd-mgd-tamarind-s', commodityId: 'cmd-mgd-tamarind', rentType: 'Seasonal', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-mgd-tamarind-m', commodityId: 'cmd-mgd-tamarind', rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }]);
     await mongoose.connection.collection('rentpayments').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'MGD', name: 'Merge Guard Facility' });
@@ -66,7 +66,7 @@ describe('Merge GRN input guards', () => {
       chamber: 'CH-01',
       bags: 100,
       rentAmount: 2000,
-      grnNumber: 'GRN-MGD-TARGET',
+      grnNumber: 'GRN-MGD-TARGET', date: new Date('2026-04-01'),
     });
     sourceId = await seedGrn({
       facilityId,
@@ -77,7 +77,7 @@ describe('Merge GRN input guards', () => {
       chamber: 'CH-01',
       bags: 50,
       rentAmount: 1000,
-      grnNumber: 'GRN-MGD-SOURCE',
+      grnNumber: 'GRN-MGD-SOURCE', date: new Date('2026-04-01'),
     });
   });
 
@@ -101,7 +101,8 @@ describe('Merge GRN input guards', () => {
   it('supports multi-source merges carrying an inline settlement payment (Pay Now)', async () => {
     const extraId = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Guard Farmer', commodityId,
-      commodityName: 'Tamarind', chamber: 'CH-01', bags: 20, rentAmount: 500, grnNumber: 'GRN-MGD-EXTRA',
+      commodityName: 'Tamarind', chamber: 'CH-01', bags: 20, rentAmount: 0, rentType: 'Seasonal', smallBagPrice: 25, bigBagPrice: 25,
+      date: new Date('2025-04-01'), grnNumber: 'GRN-MGD-EXTRA',
     });
 
     const res = await request(app)
@@ -109,11 +110,11 @@ describe('Merge GRN input guards', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         targetGrnId: targetId, sourceGrnIds: [sourceId, extraId],
-        movementDate: new Date(), remarks: 'Multi-source settlement attempt',
+        movementDate: new Date('2026-05-10'), remarks: 'Multi-source settlement attempt',
         sourcePaymentAmount: 500, sourcePaymentMode: 'Cash',
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect((await GrnModel.findOne({ id: targetId }).lean().exec())?.bags).toBe(170);
     expect(await RentPaymentModel.countDocuments({ facilityId }).exec()).toBe(1);
     const pay = await RentPaymentModel.findOne({ facilityId }).lean().exec();
@@ -154,7 +155,7 @@ describe('Merge GRN input guards', () => {
         referenceWeight: 5000,
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.targetGrn.bags).toBe(150);
     expect(res.body.movement.referenceWeight).toBe(5000);
     const auditEntry = await AuditLogModel.findOne({
@@ -219,7 +220,7 @@ describe('Merge GRN input guards', () => {
         remarks: 'Merge big bags into small lot',
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.targetGrn.bagType).toBe('S+B');
     expect(res.body.targetGrn.smallBags).toBe(100);
     expect(res.body.targetGrn.bigBags).toBe(40);
@@ -242,7 +243,7 @@ describe('Merge GRN input guards', () => {
         remarks: 'Merge hybrid uniform price lot',
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.targetGrn.bags).toBe(160);
   });
 });

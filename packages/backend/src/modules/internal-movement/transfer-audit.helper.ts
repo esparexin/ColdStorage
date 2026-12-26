@@ -1,6 +1,6 @@
 import type mongoose from 'mongoose';
 import {
-  isHybridBagCategory, hybridRepackTerms,
+  isHybridBagCategory,
   type Grn,
   type InternalMovementRecord,
   type RentPayment,
@@ -70,12 +70,13 @@ export function buildTransferGrnUpdateFields(params: {
   lockInwardHamaliRate?: number;
   lockInwardHamaliAmount?: number;
   fallbackRates?: { smallRate: number; bigRate: number } | null;
+  preserveHybridAgreement?: boolean;
   existingSmallBagPrice?: number | null;
   existingBigBagPrice?: number | null;
 }): Record<string, unknown> {
   const {
     newCustomer, finalChamber, resultingBagType, finalBags, finalSmall, finalBig,
-    updatedRemarks, referenceWeight, effectiveObligation, input,
+    updatedRemarks, referenceWeight, effectiveObligation, isHybrid, input,
     existingGrnBags, isExplicitRepack = false, movementId, repackedCommodityHamaliRate, lockInwardHamaliRate, lockInwardHamaliAmount,
     fallbackRates, existingSmallBagPrice, existingBigBagPrice,
   } = params;
@@ -106,9 +107,13 @@ export function buildTransferGrnUpdateFields(params: {
     if (existingSmallBagPrice == null && fallbackRates.smallRate > 0) updateFields.smallBagPrice = fallbackRates.smallRate;
     if (existingBigBagPrice == null && fallbackRates.bigRate > 0) updateFields.bigBagPrice = fallbackRates.bigRate;
   }
-  if (isExplicitRepack && isResHybrid) {
-    Object.assign(updateFields, hybridRepackTerms(input.repackBagPrice, repackedCommodityHamaliRate));
-    updateFields.rentAmount = 0;
+  if (!params.preserveHybridAgreement && (isHybrid || isResHybrid)) {
+    const seasonal = isExplicitRepack ? (input.repackSeasonalBagPrice ?? input.repackBagPrice) : input.sourceSeasonalBagPrice;
+    const monthly = isExplicitRepack ? (input.repackMonthlyBagPrice ?? input.repackBagPrice) : input.sourceMonthlyBagPrice;
+    const flat = isExplicitRepack ? (input.repackBagPrice ?? seasonal ?? monthly) : input.sourceBagPrice;
+    if (typeof flat === 'number' && flat > 0) updateFields.bagPrice = flat;
+    if (typeof seasonal === 'number' && seasonal > 0) updateFields.smallBagPrice = seasonal;
+    if (typeof monthly === 'number' && monthly > 0) updateFields.bigBagPrice = monthly;
   }
   return updateFields;
 }

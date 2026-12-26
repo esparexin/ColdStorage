@@ -1,6 +1,7 @@
 import {
   allocateHybridSplit,
   evaluateMergeBagFamilyCompatibility,
+  resolveHybridAgreement, hasPositiveHybridRate,
   isHybridBagCategory,
   resolveStoredCompositionVerified,
   validateHybridQuantityInput,
@@ -60,6 +61,10 @@ export function validateMergeRepackedCounts(params: ValidateMergeRepackedParams)
   } else if (isTargetHybridConf) {
     if (validateHybridQuantityInput(tConf?.quantity, targetCurrentTotal)) {
       throw new Error(`Target GRN '${targetGrn.grnNumber}': Confirmed Hybrid quantity must match ${targetCurrentTotal} bags`);
+    }
+    const stored = resolveHybridAgreement({ ...targetGrn, rentType: targetGrn.rentType ?? 'Seasonal' }, tConf);
+    if (!hasPositiveHybridRate({ seasonalBagPrice: stored.seasonalRate, monthlyBagPrice: stored.monthlyRate })) {
+      throw new Error(`Target GRN '${targetGrn.grnNumber}': Confirmed Hybrid lots require a positive per-bag rate`);
     }
   }
   const isTargetVerified = resolveStoredCompositionVerified(targetGrn) || hasExplicitTargetSplit || isTargetHybridConf;

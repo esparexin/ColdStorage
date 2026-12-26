@@ -1,3 +1,4 @@
+import { confirmedPeriods } from './mergeRentAssessment.test-fixtures';
 import { describe, expect, it } from 'vitest';
 import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
 import { computeTransferRentAssessment } from '../transferRentAssessment.helper';
@@ -6,7 +7,8 @@ import { makeSourceGrn } from './mergeRentAssessment.test-fixtures';
 describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
   it('keeps only stored obligations in a Hybrid merge preview', () => {
     const source = makeSourceGrn({
-      id: 'grn-source-0008',
+      rentAmount: 0,
+      id: 'grn-source-0008', hybridRenewals: confirmedPeriods([2026], 120, 60),
       grnNumber: '0008',
       date: new Date('2025-03-01'),
       bags: 100,
@@ -36,13 +38,14 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.totalBags).toBe(100);
     expect(result.bagCountLabel).toBe('100 Bags');
     expect(result.hamaliAmount).toBe(0);
-    expect(result.netStorageRent).toBe(source.rentAmount);
-    expect(result.totalRent).toBe(result.netStorageRent);
-    expect(result.totalAmountToPay).toBe(source.rentAmount);
+    expect(result.netStorageRent).toBe(16500);
+    expect(result.totalRent).toBe(16500);
+    expect(result.totalAmountToPay).toBe(16500);
   });
 
   it('computes S/B source GRN with split counts and formats breakdown label', () => {
     const source = makeSourceGrn({
+      rentAmount: 0,
       id: 'grn-source-0007',
       grnNumber: '0007',
       date: new Date('2024-03-01'),
@@ -67,7 +70,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
         monthlyBagPrice: '',
         bagPrice: '',
       },
-      movementDate: '2024-11-01',
+      movementDate: '2025-01-01',
       commodityHamaliRate: 20,
     });
 
@@ -78,12 +81,14 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.bagCountLabel).toBe('100 Bags (60 Small, 40 Big)');
     expect(result.hamaliAmount).toBe(0);
     expect(result.netStorageRent).toBe(10000);
-    expect(result.totalRent).toBe(result.netStorageRent);
+    // 60 * 100 + 40 * 150 = 6,000 + 6,000 = 12,000 inclusive
+    expect(result.totalRent).toBe(10000);
     expect(result.totalAmountToPay).toBe(10000);
   });
 
   it('handles unconfirmed S/B composition by labeling Pending Split', () => {
     const source = makeSourceGrn({
+      rentAmount: 0,
       id: 'grn-source-0005',
       grnNumber: '0005',
       date: new Date('2024-03-01'),
@@ -115,8 +120,9 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.bagCountLabel).toBe('Pending Split');
   });
 
-  it('keeps the intake snapshot out of payable charges even after partial deliveries', () => {
+  it('excludes historical hamali and respects snapshot even after partial deliveries', () => {
     const source = makeSourceGrn({
+      rentAmount: 0,
       id: 'grn-source-partially-delivered',
       grnNumber: '0033',
       date: new Date('2025-03-01'),
@@ -143,12 +149,13 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
       commodityHamaliRate: 5,
     });
 
+    expect(source.hamaliAmount).toBe(500);
     expect(result.hamaliAmount).toBe(0);
-    expect(result.totalAmountToPay).toBe(source.rentAmount);
   });
 
-  it('keeps active subscription storage rent at ₹0 without charging Hamali for live target GRN', () => {
+  it('keeps active subscription storage rent at ₹0 while preserving the stored snapshot for live target GRN', () => {
     const target = makeSourceGrn({
+      rentAmount: 0,
       id: 'grn-target-2026',
       grnNumber: '5001',
       date: new Date('2026-04-01'),
@@ -167,6 +174,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     });
 
     expect(result.totalRent).toBe(0);
+    expect(target.hamaliAmount).toBe(2500);
     expect(result.hamaliAmount).toBe(0);
     expect(result.totalAmountToPay).toBe(0); // Preserved live target subscription incurs ₹0 merge dues
     expect(result.isConfirmed).toBe(true);
@@ -175,7 +183,8 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
 
   it('computes historical rent dues when target GRN belongs to previous closed season', () => {
     const target = makeSourceGrn({
-      id: 'grn-target-2023',
+      rentAmount: 0,
+      id: 'grn-target-2023', hybridRenewals: confirmedPeriods([2024, 2025, 2026], 100, 50),
       grnNumber: '4001',
       date: new Date('2023-04-01'),
       bags: 100,
@@ -205,7 +214,7 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.totalAmountToPay).toBeGreaterThan(0);
   });
 
-  it('reconciles completed storage periods across merge and transfer', () => {
+  it('reconciles GRN #0006 Merge and Ownership Transfer completed-period assessments identically to ₹440 without double-charging hamali', () => {
     const grn0006 = makeSourceGrn({
       id: 'grn-0006', grnNumber: '0006', date: new Date('2025-04-17'), bags: 2, closingBags: 2,
       bagType: 'S/B', smallBags: 1, bigBags: 1, smallBagPrice: 135, bigBagPrice: 225,

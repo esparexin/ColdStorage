@@ -1,3 +1,4 @@
+import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -82,6 +83,7 @@ describe('Merge GRN: multi-year cross-season rent accrual', () => {
     // Source elapsed multi-year rent charge is maintained on the source GRN account
     expect(res.body.targetGrn.rentAmount).toBe(60000);
     const updatedSource = await GrnModel.findOne({ id: sourceGrnId }).lean().exec();
-    expect(updatedSource?.rentAmount).toBeGreaterThan(3000);
+    expect(updatedSource?.rentAmount).toBe(3000);
+    expect(await DeliveryChallanModel.findOne({ grnId: sourceGrnId })).toMatchObject({ billScope: 'PRIOR_STOCK', billedHamaliAmount: 0, rentCharge: 30750 });
   });
 });

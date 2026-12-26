@@ -106,12 +106,12 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
     expect(s2Ext.finalAmount).toBe(950); // 10 * (120 - 25)
     expect(await RentExtensionModel.countDocuments({ grnId: extGrn.id })).toBe(3);
 
-    // 2. Delayed full outward delivery on 2026-06-01 uses identical boundary rates: S1(1000) + Jan(100) + Feb(150) + S2(950) = 2200
+    // 2. Delayed full outward delivery on 2026-06-01 uses identical boundary rates: S1(800) + Jan(100) + Feb(150) + S2(950) + Hamali(150) = 2150
     const delayedDel = await createDeliveryWithRetry(facilityId, {
       grnId: outGrn.id, date: new Date('2026-06-01'), smallBags: 10, bigBags: 0,
     }, userId);
-    expect(delayedDel.delivery.rentCharge).toBe(2200);
-    expect(delayedDel.delivery.billedHamaliAmount).toBe(200);
+    expect(delayedDel.delivery.rentCharge).toBe(2150);
+    expect(delayedDel.delivery.billedHamaliAmount).toBe(150);
     expect(delayedDel.delivery.billedNetRentAmount).toBe(2000);
 
     // 3. New Direct Inward on 2026-06-01 captures latest persisted controller rate ₹90/₹140 and Hamali ₹15
@@ -135,6 +135,7 @@ describe('Subscription Renewal Rate Management (Phase 2E.1)', { timeout: 35000 }
   });
 
   it('prices Monthly cycle renewals at each cycle start boundary rate rather than final live rate', async () => {
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal_3M' } });
     const { grn: mGrn } = await createGrn(facilityId, {
       grnNumber: `MON-${++seq}`, date: new Date('2026-04-01'), customerId, commodityId,
       chamber: 'CH-01', bags: 15, bagType: 'S+B', smallBags: 10, bigBags: 5,

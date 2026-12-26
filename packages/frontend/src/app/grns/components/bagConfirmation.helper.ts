@@ -1,3 +1,4 @@
+import { resolveInitialHybridTransferRates } from './transferRentRates.helper';
 import {
   CANONICAL_BAG_RATES,
   isHybridBagCategory,
@@ -48,7 +49,7 @@ export function deriveAutoInheritedBagComposition(
     const firstHybrid = selectedSources.find(
       (s) => s.bagType === 'Hybrid' || isHybridBagCategory(s.bagType),
     );
-    const rate = firstHybrid?.bagPrice ?? selectedSources[0]?.bagPrice ?? '';
+    const rates = resolveInitialHybridTransferRates(firstHybrid!);
     return {
       category: 'Hybrid',
       quantity: totalSourceBags,
@@ -56,9 +57,7 @@ export function deriveAutoInheritedBagComposition(
       bigBags: 0,
       confirmedSmallBags: totalSourceBags,
       confirmedBigBags: 0,
-      seasonalBagPrice: rate,
-      monthlyBagPrice: '',
-      bagPrice: rate,
+      ...rates,
     };
   }
 

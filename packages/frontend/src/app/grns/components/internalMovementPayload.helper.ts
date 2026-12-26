@@ -67,6 +67,8 @@ export function buildMergePayload(
   storageMark?: string,
   sourceConfirmations?: Record<string, SourceBagConfirmation>,
   repackBagPrice?: number,
+  repackSeasonalBagPrice?: number,
+  repackMonthlyBagPrice?: number,
   idempotencyKey?: string,
 ): MergePayload {
   return {
@@ -83,6 +85,8 @@ export function buildMergePayload(
     repackedBigBags,
     repackedBagCount,
     repackBagPrice,
+    repackSeasonalBagPrice,
+    repackMonthlyBagPrice,
     targetSmallBags,
     targetBigBags,
     targetBagCategory,

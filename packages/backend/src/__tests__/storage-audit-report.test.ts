@@ -30,7 +30,7 @@ describe('Phase 6: Storage Occupancy Audit & Reporting (storage-audit-report.tes
     await resetStockCollections();
     await CommodityModel.findOneAndUpdate({ id: 'cmd-audit' }, { $set: { name: 'Test Commodity', normalizedName: 'test commodity', isActive: true } }, { upsert: true, new: true }).exec();
     await CommodityRateModel.deleteMany({ commodityId: 'cmd-audit' }).exec();
-    await CommodityRateModel.create([{ id: 'crt-cmdaudit-s', commodityId: 'cmd-audit', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmdaudit-m', commodityId: 'cmd-audit', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmdaudit-s', commodityId: 'cmd-audit', rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'), smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmdaudit-m', commodityId: 'cmd-audit', rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'), smallRate: 10, bigRate: 15, isActive: true }]);
     facilityId = await seedFacility({ name: 'Audit Report Facility' });
     customerId = await seedCustomer({ facilityId, name: 'Audit Farms Ltd' });
     grnId = await seedGrn({

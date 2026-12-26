@@ -1,8 +1,9 @@
 import {
   calculateHamaliAmount, calculateNetRentAmount,
-  isBagCompositionVerified, isHybridBagCategory,
+  isBagCompositionVerified,
+  isHybridBagCategory,
   normalizeBagComposition,
-  rentMonthsForType,
+  rentMonthsForType, resolveInwardRentType, rentTypeSchema,
   type BagType,
   type CreateGrnInput,
 } from '@cold-storage/contracts';
@@ -60,6 +61,7 @@ export async function prepareCreateGrnValues(
   facilityId: string,
   input: CreateGrnInput,
   requireRates: boolean,
+  historicalImport = false,
 ): Promise<{
   customer: { id: string; name: string };
   commodity: Awaited<ReturnType<typeof assertCommodityActive>>;
@@ -69,6 +71,7 @@ export async function prepareCreateGrnValues(
   isCompositionVerified: boolean;
   smallBagWeight: number | null;
   bigBagWeight: number | null;
+  rentType: CreateGrnInput['rentType'];
   rentMonths: number | null;
   finalRentAmount: number;
   hamaliRate: number;
@@ -78,14 +81,18 @@ export async function prepareCreateGrnValues(
   const customer = await assertCustomerActiveInFacility(facilityId, input.customerId);
   const commodity = await assertCommodityActive(input.commodityId);
 
+  const requestedType = rentTypeSchema.parse(input.rentType);
+  const rentType = historicalImport ? requestedType : resolveInwardRentType(commodity.seasonDuration, requestedType);
   const { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags } = input;
   const hasSubmittedRates = smallBagPrice != null || bigBagPrice != null || bagPrice != null || (rentAmount != null && rentAmount > 0);
-  const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
-  if (isHybridBagCategory(bagType)) {
-    if (hasSubmittedRates) throw new Error('Enter the Hybrid price at physical repacking or outward');
+  if (requestedType !== rentType && hasSubmittedRates) {
+    throw new Error('Submitted rent terms do not match the commodity storage duration');
+  }
+  if (!historicalImport && isHybridBagCategory(bagType) && hasSubmittedRates) {
+    throw new Error('Enter the Hybrid price at physical repacking or outward');
   } else if (requireRates || hasSubmittedRates) {
     await commodityRateService.validateSubmittedRates(
-      input.commodityId, input.rentType,
+      input.commodityId, rentType,
       { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags, rentMonths: input.rentMonths },
       { requireRates },
     );
@@ -116,15 +123,16 @@ export async function prepareCreateGrnValues(
           : false;
 
   const smallBagWeight = input.smallBagWeight ?? null, bigBagWeight = input.bigBagWeight ?? null;
-  const rentMonths = rentMonthsForType(input.rentType) ?? (input.rentMonths ?? null);
-  const hamaliAmount = calculateHamaliAmount(input.bags, hamaliRate);
+  const rentMonths = rentMonthsForType(rentType) ?? (input.rentMonths ?? null);
+  const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
   const agreed = calculateNetRentAmount({
-    rentType: input.rentType, bags, bagType: effectiveBagType, smallBags, bigBags,
+    rentType, bags, bagType: effectiveBagType, smallBags, bigBags,
     smallBagPrice, bigBagPrice, bagPrice, rentMonths,
   }, hamaliRate);
-  // An explicit storage balance or pay-at-release zero must not be split again.
-  const finalRentAmount = rentAmount && rentAmount === agreed.grossRent
-    ? agreed.netStorageRent : (rentAmount ?? 0);
+  // An explicit inclusive agreement splits off intake hamali; explicit net balances or zeros stay untouched.
+  const splitInclusive = Boolean(rentAmount && rentAmount === agreed.grossRent && agreed.grossRent > agreed.netStorageRent);
+  const finalRentAmount = splitInclusive ? agreed.netStorageRent : (rentAmount != null && rentAmount > 0 ? rentAmount : 0);
+  const hamaliAmount = historicalImport || splitInclusive ? calculateHamaliAmount(input.bags, hamaliRate) : 0;
 
   return {
     customer,
@@ -135,7 +143,7 @@ export async function prepareCreateGrnValues(
     isCompositionVerified,
     smallBagWeight,
     bigBagWeight,
-    rentMonths,
+    rentType, rentMonths,
     finalRentAmount,
     hamaliRate,
     hamaliAmount,

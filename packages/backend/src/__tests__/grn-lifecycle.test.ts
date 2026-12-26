@@ -89,6 +89,7 @@ describe('GRN Lifecycle & Sequences Integration', () => {
   }
 
   it('creates GRN with a manual GR Number and an independent inward receipt sequence', async () => {
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal_3M' } });
     const res = await postInbound(
       inbound({
         bags: 250,
@@ -129,6 +130,7 @@ describe('GRN Lifecycle & Sequences Integration', () => {
     expect(acknowledgement.storageLocation.chamber).toBe('CH-NORTH-01');
     expect(acknowledgement.bagAccounting.smallBagWeight).toBe(50);
 
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal' } });
     const res2 = await postInbound(
       inbound({ bags: 100, bagType: 'B', bigBagWeight: 80, rentAmount: 2000 }),
     );

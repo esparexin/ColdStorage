@@ -64,7 +64,7 @@ describe('Inward stores no Hamali & Seasonal_3M Delivery Rent Engine', () => {
     await CommodityRateModel.create({
       id: 'crt-s',
       commodityId,
-      rentType: 'Seasonal',
+      rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'),
       smallRate: 30,
       bigRate: 35,
       isActive: true,
@@ -73,7 +73,7 @@ describe('Inward stores no Hamali & Seasonal_3M Delivery Rent Engine', () => {
     await CommodityRateModel.create({
       id: 'crt-m',
       commodityId,
-      rentType: 'Monthly',
+      rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'),
       smallRate: 10,
       bigRate: 12,
       isActive: true,

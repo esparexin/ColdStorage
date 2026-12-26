@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { GrnModel } from '../database/models/grn.model.js';
+import { resolveMonthlyCycleBoundaryDates, toKolkataDateParts } from '@cold-storage/contracts';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
 import {
@@ -33,7 +35,7 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
     });
   });
 
-  it('calculates Monthly rent correctly for Hybrid bag type without repeating the price', async () => {
+  it('calculates Monthly rent correctly for Hybrid bag type with explicit monthly rate', async () => {
     const deliveryDate = new Date();
     const inwardDate = new Date(deliveryDate.getFullYear(), deliveryDate.getMonth() - 2, deliveryDate.getDate() - 1);
 
@@ -44,13 +46,17 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
       commodityName: 'Onions',
       chamber: 'CH-01',
       bags: 100,
-      bagType: 'S+B',
+      bagType: 'Hybrid', bagPrice: 15,
       smallBags: 60,
       bigBags: 40,
       rentType: 'Monthly',
       date: inwardDate,
     });
 
+    const hybridRenewals = resolveMonthlyCycleBoundaryDates(inwardDate, deliveryDate).slice(1).map(confirmedAt => ({
+      start: toKolkataDateParts(confirmedAt)!.ymd, rate: 15, hamaliRate: 0, confirmedAt, confirmedBy: USER_ID,
+    }));
+    await GrnModel.updateOne({ id: grnId }, { $set: { hybridRenewals } });
     const del = await deliveryService.createDelivery(
       facilityId,
       {
@@ -59,13 +65,13 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
         smallBags: 30,
         bigBags: 20,
         bagCategory: 'Hybrid',
-        bagPrice: 15,
+        monthlyBagPrice: 15,
       },
       USER_ID,
     );
 
-    expect(del.delivery.bagPrice).toBe(15);
-    expect(del.delivery.rentCharge).toBe(750);
+    // 50 bags × ₹15/bag/mo × 3 cycles = ₹2,250
+    expect(del.delivery.rentCharge).toBe(2250);
     expect(del.summary.remainingDeliveryBalance).toBe(50);
   });
 

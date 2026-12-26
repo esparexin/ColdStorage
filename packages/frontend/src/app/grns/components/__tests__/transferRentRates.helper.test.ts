@@ -122,14 +122,39 @@ describe('resolveTransferRates', () => {
 });
 
 describe('resolveInitialHybridTransferRates', () => {
-  it.each([
-    ['S/B', null, 120, ''],
-    ['S/B', 'move', 125, ''],
-    ['Hybrid', null, 140, ''],
-    ['Hybrid', 'repack', 20, 20],
-    ['Hybrid', null, null, ''],
-  ] as const)('uses only the active Hybrid stock price for %s / %s / %s', (bagType, activeMovementId, bagPrice, expected) => {
-    expect(resolveInitialHybridTransferRates({ bagType, activeMovementId, bagPrice }))
-      .toEqual({ bagPrice: expected, seasonalBagPrice: '', monthlyBagPrice: '' });
+  it('requires manual Hybrid prices even when standard commodity prices exist', () => {
+    const withCommodity = resolveInitialHybridTransferRates(
+      {
+        bagType: 'Hybrid',
+        rentType: 'Seasonal',
+        bagPrice: null,
+        smallBagPrice: null,
+        bigBagPrice: null,
+      },
+      {
+        rates: [
+          {
+            id: 'crt-s',
+            commodityId: 'cmd-1',
+            rentType: 'Seasonal',
+            smallRate: 130,
+            bigRate: 200,
+            isActive: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+      },
+    );
+    expect(withCommodity).toEqual({ bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' });
+
+    const withoutRates = resolveInitialHybridTransferRates({
+      bagType: 'Hybrid',
+      rentType: 'Seasonal',
+      bagPrice: null,
+      smallBagPrice: null,
+      bigBagPrice: null,
+    });
+    expect(withoutRates).toEqual({ bagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' });
   });
 });

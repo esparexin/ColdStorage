@@ -34,11 +34,11 @@ describe('Monthly Repack → Outward Completed Cycle Exclusion (Q-04A)', { timeo
     await seedOrganizationSettings();
     await FacilityModel.create({ id: facilityId, name: 'Monthly Test Facility', code: 'MRO', isActive: true });
     await CustomerModel.create({ id: customerId, name: 'Ramesh Farmer', facilityIds: [facilityId], isActive: true });
-    await CommodityModel.create({ id: commodityId, name: 'Chilli', normalizedName: 'chilli', isActive: true, isHamaliApplicable: true, hamaliRate: 10 });
+    await CommodityModel.create({ id: commodityId, name: 'Chilli', seasonDuration: 'Seasonal_3M', normalizedName: 'chilli', isActive: true, isHamaliApplicable: true, hamaliRate: 10 });
     await seedControllerRates(commodityId, { small: 100, big: 150 }, { small: 30, big: 30 });
   });
 
-  it('excludes completed pre-repack cycles across S/B & Hybrid and preserves Immediate vs Deferred parity', async () => {
+  it('excludes completed pre-repack cycles across S/B & Hybrid and defers Hamali to Outward for either legacy flag', async () => {
     const now = new Date();
     const twoMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, Math.min(now.getDate(), 28));
     const setupMonthlyRepacked = async (mode: 'GENERATE' | 'DEFER', resultType: 'S/B' | 'Hybrid', tag: string) => {
@@ -47,13 +47,12 @@ describe('Monthly Repack → Outward Completed Cycle Exclusion (Q-04A)', { timeo
         chamber: 'CH-01', bags: 150, bagType: 'S/B', smallBags: 150, bigBags: 0,
         rentType: 'Monthly', rentAmount: 4500, smallBagPrice: 30, bigBagPrice: 30,
       }, userId);
-      await internalMovementService.sortGrn(facilityId, {
-        grnId: grn.id, confirmedBagType: 'S/B', confirmedBags: 150, confirmedSmallBags: 150, confirmedBigBags: 0,
-        paymentMode: 'Cash', paymentDecision: 'AGREED_PENDING',
-      }, userId);
       await internalMovementService.repackGrn(facilityId, {
+        confirmation: {
+          grnId: grn.id, confirmedBagType: 'S/B', confirmedBags: 150, confirmedSmallBags: 150, confirmedBigBags: 0,
+        },
         grnId: grn.id, resultingBagType: resultType, destinationChamber: 'CH-02',
-        ...(resultType === 'Hybrid' ? { repackedQuantity: 135, repackBagPrice: 30 } : { repackedSmallBags: 135, repackedBigBags: 0 }),
+        ...(resultType === 'Hybrid' ? { repackedQuantity: 135, repackMonthlyBagPrice: 30, repackBagPrice: 30 } : { repackedSmallBags: 135, repackedBigBags: 0 }),
         isCustomerAgreed: mode === 'GENERATE', hamaliGenerationMode: mode, sortingLaborRatePerBag: mode === 'GENERATE' ? 10 : 0,
         remarks: `Month 3 repack ${tag}`,
       }, userId);
@@ -65,29 +64,24 @@ describe('Monthly Repack → Outward Completed Cycle Exclusion (Q-04A)', { timeo
     const sbImm = await setupMonthlyRepacked('GENERATE', 'S/B', 'SB-IMM');
 
     await createDeliveryWithRetry(facilityId, {
-      grnId: hybImm, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135,
+      grnId: hybImm, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
     }, userId);
     const outHybImm = await DeliveryChallanModel.findOne({ grnId: hybImm, billScope: 'OUTWARD' }).lean();
-    expect(outHybImm?.rentCharge).toBe(4050);
-    expect(outHybImm?.bagPrice).toBe(30);
-    expect(outHybImm?.billedHamaliAmount).toBe(1350);
+    expect(outHybImm).toMatchObject({ rentCharge: 4050, billedNetRentAmount: 2700, billedHamaliAmount: 1350 });
 
     await createDeliveryWithRetry(facilityId, {
-      grnId: hybDef, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135,
+      grnId: hybDef, date: now, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, monthlyBagPrice: 30,
     }, userId);
     const outHybDef = await DeliveryChallanModel.findOne({ grnId: hybDef, billScope: 'OUTWARD' }).lean();
     expect(outHybDef?.rentCharge).toBe(4050); // Cycle 2 inclusive 30 * 135 (1350 deferred Hamali + 2700 net)
-    expect(outHybDef?.bagPrice).toBe(30);
     expect(outHybDef?.billedHamaliAmount).toBe(1350);
 
     await createDeliveryWithRetry(facilityId, {
       grnId: sbImm, date: now, smallBags: 135, bigBags: 0,
     }, userId);
     const outSbImm = await DeliveryChallanModel.findOne({ grnId: sbImm, billScope: 'OUTWARD' }).lean();
-    expect(outSbImm?.rentCharge).toBe(4050);
-
-    const rpkHybImm = await DeliveryChallanModel.findOne({ grnId: hybImm, billScope: 'REPACK_NEW_BAGS' }).lean();
-    expect(rpkHybImm).toBeNull();
+    expect(outSbImm).toMatchObject({ rentCharge: 4050, billedNetRentAmount: 2700, billedHamaliAmount: 1350 });
+    expect(await DeliveryChallanModel.countDocuments({ grnId: { $in: [hybImm, hybDef, sbImm] }, billScope: 'REPACK_NEW_BAGS' })).toBe(0);
     expect(outHybImm?.rentCharge).toBe(outHybDef?.rentCharge);
   });
 });

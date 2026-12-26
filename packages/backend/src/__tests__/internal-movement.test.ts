@@ -1,3 +1,4 @@
+import { rentService } from '../modules/rent/rent.service.js';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
@@ -189,6 +190,10 @@ describe('Internal Movement Workflows (Merge & Transfer Ownership)', () => {
       'usr-mov-admin',
     );
 
+    await rentService.recordPayment(facilityId, {
+      grnId: grn38, amountPaid: 1200, paymentMode: 'Cash', paymentDate: new Date(),
+    }, 'usr-mov-admin');
+
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -198,11 +203,6 @@ describe('Internal Movement Workflows (Merge & Transfer Ownership)', () => {
         movementDate: new Date(),
         remarks: 'Sold in-chamber lot to Suresh',
         paymentDecision: 'SETTLE_NOW',
-        settlementDetails: {
-          amountPaid: 1200,
-          paymentMode: 'Cash',
-          paymentNotes: 'Settled by Ramesh before transfer',
-        },
       });
 
     expect(res.status).toBe(200);
@@ -213,7 +213,7 @@ describe('Internal Movement Workflows (Merge & Transfer Ownership)', () => {
     const updated = await GrnModel.findOne({ id: grn38 }).lean().exec();
     expect(updated?.customerId).toBe(customerB);
     expect(updated?.remarks).toContain('OWNERSHIP TRANSFERRED');
-    expect(updated?.remarks).toContain('Rent obligation: ₹2000 (Status: Settled)');
+    expect(updated?.remarks).toContain('Rent obligation: ₹2000 previously settled (Prior collected: ₹2000)');
     expect(updated?.remarks).toContain('Trader Suresh');
 
     const histRes = await request(app)

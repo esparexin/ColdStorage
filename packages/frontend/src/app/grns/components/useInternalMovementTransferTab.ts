@@ -58,7 +58,7 @@ export function useInternalMovementTransferTab({
     if (!isHybridBagCategory(nextCategory)) {
       setSourceBagPrice(''); setSourceSeasonalBagPrice(''); setSourceMonthlyBagPrice('');
     } else if (!sourceSeasonalBagPrice && !sourceMonthlyBagPrice && !sourceBagPrice) {
-      const defaults = resolveInitialHybridTransferRates(currentGrn);
+      const defaults = resolveInitialHybridTransferRates(currentGrn, commodity);
       setSourceBagPrice(defaults.bagPrice); setSourceSeasonalBagPrice(defaults.seasonalBagPrice); setSourceMonthlyBagPrice(defaults.monthlyBagPrice);
     }
   };
@@ -85,7 +85,9 @@ export function useInternalMovementTransferTab({
   const handleProceedToStep3 = () => runWithValidation(step2ValidationError, () => setStep(3));
   const handleProceedToStep4 = () => runWithValidation(validateTransferPayment(decision), () => {
     repack.setRepackBagType(toOperationalBagType(sourceBagCategory));
-    repack.setRepackBagPrice('');
+    if (isHybrid && !repack.repackSeasonalBagPrice && !repack.repackMonthlyBagPrice) {
+      repack.setRepackSeasonalBagPrice(sourceSeasonalBagPrice); repack.setRepackMonthlyBagPrice(sourceMonthlyBagPrice);
+    }
     setStep(4);
   });
   const handleTransferSubmit = (e: React.FormEvent) => {
@@ -93,6 +95,7 @@ export function useInternalMovementTransferTab({
     runWithValidation(validateTransferSubmit(newCustomerId, remainingBags, reason, {
       repackMode: repack.repackMode, repackBagType: repack.repackBagType, repackSmall: repack.repackSmall,
       repackBig: repack.repackBig, repackQuantity: repack.repackQuantity, repackBagPrice: repack.repackBagPrice,
+      repackSeasonalBagPrice: repack.repackSeasonalBagPrice, repackMonthlyBagPrice: repack.repackMonthlyBagPrice,
       destinationChamber: repack.destinationChamber,
     }), () => setShowConfirm(true));
   };
@@ -103,6 +106,7 @@ export function useInternalMovementTransferTab({
       resultingBagType: repack.repackMode ? repack.repackBagType : (isHybrid ? 'Hybrid' : 'S/B'),
       isRepackSelected: repack.repackMode, repackedSmallBags: repack.repackSmall, repackedBigBags: repack.repackBig,
       repackedQuantity: repack.repackQuantity, repackBagPrice: repack.repackBagPrice,
+      repackSeasonalBagPrice: repack.repackSeasonalBagPrice, repackMonthlyBagPrice: repack.repackMonthlyBagPrice,
       referenceWeight: typeof repack.referenceWeight === 'number' ? repack.referenceWeight : (currentGrn.totalBagsWeight ?? undefined),
       partyMark: repack.partyMark, idempotencyKey: idempotencyKeyRef.current,
     });

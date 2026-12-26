@@ -1,9 +1,8 @@
 'use client';
 
 import React from 'react';
-import { resolveEffectiveGrnRentType, resolveMovementBillingClassification, type Grn } from '@cold-storage/contracts';
+import { resolveActiveGrnRateType, resolveMovementBillingClassification, type Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
-import { OutwardRentBreakdown, type OutwardRentBreakdownProps } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import type { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import lotStyles from './MergeLotCard.module.css';
@@ -11,15 +10,15 @@ import lotStyles from './MergeLotCard.module.css';
 export interface MergeTargetSettlementCardProps {
   targetGrn: Grn;
   targetCalc: ReturnType<typeof calculateMergeSourceRentSummary>;
-  preview: OutwardRentBreakdownProps;
+  preview?: unknown;
   movementDate: string;
   targetSummary?: { totalPaid?: number };
 }
 
 export function MergeTargetSettlementCard({
-  targetGrn, targetCalc, preview, movementDate, targetSummary,
+  targetGrn, targetCalc, movementDate, targetSummary,
 }: MergeTargetSettlementCardProps) {
-  const effectiveRentType = resolveEffectiveGrnRentType({
+  const effectiveRentType = resolveActiveGrnRateType({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
   const targetPaid = targetSummary?.totalPaid ?? 0;
@@ -51,7 +50,7 @@ export function MergeTargetSettlementCard({
       />
 
       {hasTargetDues ? (
-        <OutwardRentBreakdown {...preview} />
+        <strong>Completed Rent ₹{targetCalc.totalRent.toLocaleString('en-IN')}</strong>
       ) : (
         <div className={lotStyles.footerNoteBox}>
           <div className={lotStyles.footerNoteRow}>

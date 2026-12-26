@@ -92,7 +92,7 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     expect(targetBal.smallBags).toBe(200);
     expect(targetBal.bigBags).toBe(150);
 
-    // All 4 source GRNs must be CLOSED with 0 remaining ledger balance, preserving their individual storage rent after excluding ₹5 per bag
+    // All 4 source GRNs must be CLOSED with 0 remaining ledger balance, preserving their net storage rent after ₹5/bag hamali
     const d1 = await GrnModel.findOne({ id: s1.id }).lean().exec();
     const d2 = await GrnModel.findOne({ id: s2.id }).lean().exec();
     const d3 = await GrnModel.findOne({ id: s3.id }).lean().exec();
@@ -110,7 +110,7 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
       expect(bal.total).toBe(0);
     }
 
-    // Preserve repacked quantities and rates as metadata only.
+    // Repack Hamali must be charged on the 350 physically repacked bags @ ₹5 = ₹1,750
     expect(res.movement.hamaliBags).toBe(350);
     expect(res.movement.hamaliRate).toBe(5);
     expect(res.movement.hamaliCharge).toBe(0);
@@ -124,8 +124,8 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     const breakdown = parseMergedConsignmentBreakdown(res.targetGrn.remarks, 350, 'Farmer Variance');
     expect(breakdown).not.toBeNull();
     expect(breakdown?.totalMergedAddedBags).toBe(350);
-    expect(breakdown?.repackHamali?.amount ?? 0).toBe(0);
-    expect(breakdown?.repackHamali?.repackBags ?? 0).toBe(0);
+    expect(breakdown?.repackHamali ?? null).toBeNull();
+    expect(res.targetGrn.activeNetRent).toBe(6000);
   });
 
   it('allows repacking 400 source bags into 450 bags (+50 bags smaller packaging)', async () => {
@@ -150,6 +150,7 @@ describe('Merge Physical Repack Variance & Consolidation', { timeout: 30000 }, (
     expect(res.movement.repackVariance).toBe(0);
     expect(res.movement.repackSourceBags).toBe(400);
     expect(res.movement.hamaliCharge).toBe(0);
+    expect(res.targetGrn.activeNetRent).toBe(7750);
     expect(res.targetGrn.remarks).not.toContain('Variance from');
   });
 

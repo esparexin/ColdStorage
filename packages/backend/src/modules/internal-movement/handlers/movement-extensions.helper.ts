@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
 import {
-  deriveBagPrice,
+  hybridSubscriptions, resolveHybridAgreement, type RentType,
   extensionSnapshotDate,
   resolveCompletedMergePeriods,
   resolveEffectiveGrnRentType,
@@ -11,7 +11,6 @@ import {
   type ExtensionPeriod,
 } from '@cold-storage/contracts';
 import { RentExtensionModel } from '../../../database/models/rent-extension.model.js';
-import { commodityRateService } from '../../commodities/commodity-rate.service.js';
 import { resolveBoundaryExtensionPair } from '../../commodities/commodity-rate-version.helper.js';
 
 export interface FinalizeCompletedExtensionsParams {
@@ -22,7 +21,7 @@ export interface FinalizeCompletedExtensionsParams {
     date: Date;
     commodityId: string;
     bagType: string;
-    rentType: string;
+    rentType: string; hamaliRate?: number | null;
     bags: number;
     rentAmount?: number | null;
     rentMonths?: number | null;
@@ -54,7 +53,6 @@ export async function finalizeCompletedExtensions(
 ): Promise<string[]> {
   const {
     facilityId, grn, confSmall, confBig, totalBags, isHybrid, effectiveBagType,
-    hybridSeasonalOverride, hybridMonthlyOverride, hybridFlatOverride,
     movementDate, billedKeys, existing, userId, session,
   } = params;
 
@@ -72,40 +70,23 @@ export async function finalizeCompletedExtensions(
   });
   const originSeason = seasonYearForInwardDate(grn.date);
   const effBagType: BagType = isHybrid ? 'Hybrid' : (effectiveBagType ?? (grn.bagType as BagType));
-  const legacySingle = isHybrid ? null : (grn.bagPrice ?? deriveBagPrice({
-    rentType: effectiveRentType,
-    bags: grn.bags,
-    bagPrice: grn.bagPrice,
-    rentMonths: grn.rentMonths ?? null,
-    rentAmount: grn.rentAmount ?? 0,
-  }) ?? null);
-
+  const legacySingle = isHybrid ? null : grn.bagPrice ?? null;
   const createdKeys: string[] = [];
   for (const p of completedPeriods) {
     if (existing.some((e) => e.seasonYear === p.seasonYear && e.period === p.period)) continue;
     if (p.period === 'SEASON' && p.seasonYear === originSeason) continue;
 
     const snapshotDate = extensionSnapshotDate(p.seasonYear, p.period as ExtensionPeriod);
-    const override = p.period === 'SEASON'
-      ? (hybridSeasonalOverride ?? hybridFlatOverride ?? null)
-      : (hybridMonthlyOverride ?? hybridFlatOverride ?? null);
     const grnFallbackPair = !isHybrid && (grn.smallBagPrice != null || grn.bigBagPrice != null)
       ? { smallRate: grn.smallBagPrice ?? grn.bigBagPrice ?? 0, bigRate: grn.bigBagPrice ?? grn.smallBagPrice ?? 0 }
       : null;
-    const persistedHybrid = isHybrid
-      ? (p.period === 'SEASON' ? (grn.smallBagPrice ?? grn.bagPrice) : (grn.bigBagPrice ?? grn.bagPrice))
-      : null;
-    const hybridRateVal = typeof override === 'number' && override > 0
-      ? override
-      : (typeof persistedHybrid === 'number' && persistedHybrid > 0 ? persistedHybrid : null);
     let pair: { smallRate: number; bigRate: number } | null;
     if (isHybrid) {
-      if (hybridRateVal != null) {
-        pair = { smallRate: hybridRateVal, bigRate: hybridRateVal };
-      } else {
-        const commPair = await commodityRateService.resolvePeriodPair(grn.commodityId, p.period as ExtensionPeriod, null, snapshotDate);
-        pair = commPair ? { smallRate: commPair.smallRate, bigRate: commPair.smallRate } : null;
-      }
+      const plan = hybridSubscriptions({ ...grn, rentType: grn.rentType as RentType }, snapshotDate,
+        resolveHybridAgreement(grn, { bagPrice: params.hybridFlatOverride, seasonalBagPrice: params.hybridSeasonalOverride,
+          monthlyBagPrice: params.hybridMonthlyOverride }));
+      if (!plan.active?.net) throw new Error(plan.error);
+      pair = { smallRate: plan.active.net, bigRate: plan.active.net };
     } else {
       pair = await resolveBoundaryExtensionPair({
         commodityId: grn.commodityId,
@@ -116,7 +97,7 @@ export async function finalizeCompletedExtensions(
         deductHamali: true,
       });
     }
-    if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) continue;
+    if (!pair || (pair.smallRate <= 0 && pair.bigRate <= 0)) throw new Error('Missing historical rate for ' + p.key);
 
     const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({
       period: p.period as ExtensionPeriod,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { resolveInwardRentType } from '@cold-storage/contracts';
 import type { BagType, Commodity, Customer, Grn, LoanStatus, RentType } from '@cold-storage/contracts';
 import { parseNumericInput, toDateInput } from './createGrnForm.helper';
 import {
@@ -23,7 +24,7 @@ export function useCreateGrnForm(
 ) {
   const isEdit = mode === 'edit' && Boolean(initialGrn);
   const [createDate, setCreateDate] = useState(() =>
-    isEdit ? toDateInput(initialGrn?.date) : new Date().toISOString().split('T')[0],
+    isEdit ? toDateInput(initialGrn?.date) : toDateInput(new Date()),
   );
   const [createCustomerId, setCreateCustomerId] = useState(isEdit ? initialGrn!.customerId : '');
   const [createCommodityId, setCreateCommodityId] = useState(isEdit ? initialGrn!.commodityId : '');
@@ -118,9 +119,8 @@ export function useCreateGrnForm(
     createCommodityId, setCreateCommodityId: (id: string) => {
       setCreateCommodityId(id);
       clearFieldError('commodity');
-      const comm = commodities.find((c) => c.id === id);
-      if (comm?.seasonDuration === 'Seasonal_3M' && createRentType === 'Seasonal') setCreateRentType('Seasonal_3M');
-      if (comm?.seasonDuration === 'Seasonal' && createRentType === 'Seasonal_3M') setCreateRentType('Seasonal');
+      const commodity = commodities.find((item) => item.id === id);
+      setCreateRentType(resolveInwardRentType(commodity?.seasonDuration, createRentType));
     },
     createChamber, setCreateChamber: (value: string) => { setCreateChamber(value); clearFieldError('chamber'); },
     createBags, handleBagsChange, createBagType, handleBagTypeChange,

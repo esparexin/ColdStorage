@@ -16,6 +16,8 @@ export interface DeliveryPayloadInput {
   quantity?: number;
   bagType?: BagType;
   bagCategory?: OutwardBagCategory;
+  seasonalBagPrice?: number;
+  monthlyBagPrice?: number;
   bagPrice?: number;
   rentCharge?: number;
   paymentAmount?: number;
@@ -56,6 +58,12 @@ export function buildDeliveryPayload(input: DeliveryPayloadInput): Record<string
     payload.bagCategory = input.bagCategory;
   }
   if (isHybrid) {
+    if (typeof input.seasonalBagPrice === 'number' && input.seasonalBagPrice > 0) {
+      payload.seasonalBagPrice = input.seasonalBagPrice;
+    }
+    if (typeof input.monthlyBagPrice === 'number' && input.monthlyBagPrice > 0) {
+      payload.monthlyBagPrice = input.monthlyBagPrice;
+    }
     if (typeof input.bagPrice === 'number' && input.bagPrice > 0) {
       payload.bagPrice = input.bagPrice;
     }

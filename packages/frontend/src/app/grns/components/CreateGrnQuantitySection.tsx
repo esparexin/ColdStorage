@@ -25,9 +25,10 @@ export function CreateGrnQuantitySection({
   onRentTypeChange,
   selectedCommodity,
 }: CreateGrnQuantitySectionProps) {
+  const isThreeMonth = selectedCommodity?.seasonDuration === 'Seasonal_3M';
   return (
     <section className={styles.formSection}>
-      <p className={styles.sectionHeading}>Quantity &amp; Rent Terms</p>
+      <p className={styles.sectionHeading}>{isThreeMonth ? 'Quantity & Rent Terms' : 'Quantity'}</p>
       <div className={styles.formGrid}>
         <div className={styles.fieldGroup}>
           <label htmlFor="create-bags" className={styles.fieldLabel}>Total Bags *</label>
@@ -41,19 +42,17 @@ export function CreateGrnQuantitySection({
           />
           {bagsError && <span id="create-bags-error" className={styles.fieldErrorText} role="alert">{bagsError}</span>}
         </div>
-        <div className={styles.fieldGroup}>
-          <Select
-            id="create-rent-type" label="Rent Type" required disabled={structuralLocked}
-            value={rentType} onChange={(e) => rentType !== e.target.value && onRentTypeChange(e.target.value as RentType)}
-          >
-            {selectedCommodity?.seasonDuration === 'Seasonal_3M' ? (
+        {isThreeMonth && (
+          <div className={styles.fieldGroup}>
+            <Select
+              id="create-rent-type" label="Rent Type" required disabled={structuralLocked}
+              value={rentType} onChange={(e) => onRentTypeChange(e.target.value as RentType)}
+            >
               <option value="Seasonal_3M">Seasonal (3 Months)</option>
-            ) : (
-              <option value="Seasonal">Seasonal (10 Months)</option>
-            )}
-            <option value="Monthly">Monthly</option>
-          </Select>
-        </div>
+              <option value="Monthly">Monthly</option>
+            </Select>
+          </div>
+        )}
       </div>
     </section>
   );

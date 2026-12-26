@@ -1,5 +1,5 @@
 import {
-  isRepackFamilyBillId,
+  isSeparateRentBill,
   isRepackLaborBillId,
   type CreditedChallanItem,
 } from '@cold-storage/contracts';
@@ -32,6 +32,7 @@ export interface PaymentDeliveryContext {
   grnId?: string;
   preloadedChallans?: DeliveryChallanDoc[];
   preloadedPayments?: RentPaymentDoc[];
+  grn?: { rentAmount?: number | null; hamaliAmount?: number | null };
 }
 
 export async function resolveReceiptDeliveryInfo(
@@ -54,7 +55,7 @@ export async function resolveReceiptDeliveryInfo(
   let creditedChallans: CreditedChallanItem[] | undefined;
   let isRepacking = false;
 
-  if (deliveryId) {
+  if (deliveryId && !(paymentContext?.grnId && paymentContext.paymentId)) {
     const delDoc =
       paymentContext?.preloadedChallans?.find((c) => c.id === deliveryId) ??
       (await DeliveryChallanModel.findOne({ id: deliveryId, facilityId }).lean());
@@ -95,9 +96,9 @@ export async function resolveReceiptDeliveryInfo(
         : RentPaymentModel.find({ facilityId, grnId: paymentContext.grnId }).lean(),
     ]);
 
-    const hasRepack = challanDocs.some((c) => isRepackFamilyBillId(c.id));
-    const grnDoc = hasRepack
-      ? await GrnModel.findOne({ id: paymentContext.grnId, facilityId }).select('rentAmount').lean()
+    const hasSeparateBill = challanDocs.some(isSeparateRentBill);
+    const grnDoc = hasSeparateBill
+      ? paymentContext.grn ?? await GrnModel.findOne({ id: paymentContext.grnId, facilityId }).select('rentAmount hamaliAmount').lean()
       : null;
     const prior = grnDoc && (grnDoc.rentAmount ?? 0) > 0 ? (grnDoc.rentAmount ?? 0) : 0;
 
@@ -148,7 +149,7 @@ export async function resolveReceiptDeliveryInfo(
           bags: doc ? (doc.smallBags ?? 0) + (doc.bigBags ?? 0) : 0,
           rentCharge: c.rentCharge,
           amountCredited: c.amountCredited,
-          status: c.amountCredited >= c.rentCharge ? 'Settled' : 'Partially Paid',
+          status: (reconMap.get(c.id)?.rentRemainingBalance ?? (c.rentCharge - c.amountCredited)) <= 0 ? 'Settled' : 'Partially Paid',
         };
       });
 
