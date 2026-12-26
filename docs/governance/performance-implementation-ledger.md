@@ -1,6 +1,6 @@
 # ColdStorage — Performance Implementation Ledger
 
-**Status**: `GROUP 0 & GROUP 1 COMPLETED ON BRANCHES` / `GROUP 2 IN PROGRESS` / `GROUP 3 HOLD`  
+**Status**: `GROUP 0, 1 & 2 COMPLETED ON BRANCHES` / `GROUP 3 HOLD`  
 **Audit Baseline Commit**: `aac83588` (`main`)  
 **Governing Rules**: [`AGENTS.md`](../../AGENTS.md), [`.agents/rules/architecture-and-business-logic-protection.md`](../../.agents/rules/architecture-and-business-logic-protection.md), [`.agents/rules/strict-evidence-and-zero-assumptions.md`](../../.agents/rules/strict-evidence-and-zero-assumptions.md)
 
@@ -73,7 +73,7 @@
 |---|---|---|---|
 | **Group 0**: `chore/perf-baselines-observability` | Unlocked | **Phase 00**: Lightweight `Server-Timing`, request/DB duration & event-loop-lag telemetry + local isolated baseline capture | `COMPLETED (LOCAL) — LIVE PROD BLOCKED` |
 | **Group 1**: `perf/core-read-paths-and-frontend-caching` | Unlocked | **Phase 1A**: GRN search/validation `includeCounts` opt-out, `grn.service` ledger reuse, `getGroupById` & `grn-deps` cleanup<br>**Phase 1B**: Request-scoped `authenticate` deduplication, auth double rate-limiter removal, `keepAliveTimeout`/`headersTimeout`, `/api/health` index check cache<br>**Phase 1C**: Unlocked model compound indexes (`InternalMovement`, `Customer`, `AuditLog`), `.lean()` hot reads<br>**Phase 1D**: `GlobalGrnSearch`/`useLiveGrnValidation` callers, `api-cache.ts` `inFlight` invalidation fix, `FacilityContext` early seed, `contracts` `sideEffects: false`, `useMemo` `DataTable` columns, `next/dynamic` on unlocked Settings tabs | `COMPLETED — AWAITING OWNER PR REVIEW` |
-| **Group 2**: `perf/backup-streaming-and-import-resilience` | Unlocked | **Phase 2A**: Chunked/yielded backup collection & stream-cipher encryption + `BackupLog` index<br>**Phase 2B**: Bulk restore (`bulkWrite` in transaction) & batched customer/GRN import resilience | `IN PROGRESS` |
+| **Group 2**: `perf/backup-streaming-and-import-resilience` | Unlocked | **Phase 2A**: Chunked/yielded cursor backup collection & incremental AES-256-GCM encryption + `BackupLog` compound status indexes + single-wave `getBackupStatus`<br>**Phase 2B**: Transactional `bulkWrite` backup restore + parallelized `customer.service` prechecks & bounded-concurrency customer imports | `COMPLETED — AWAITING OWNER PR REVIEW` |
 | **Group 3**: `perf/protected-deliveries-rent-and-db-indexes` | **Protected** (`governance-pr-outward-lock.cjs` / `EX-*` + `CONFIRM_UNLOCK_HAMALI_2026` review) | **Phase 3A**: Locked model compound indexes (`DeliveryChallan`, `RentPayment` sort alignment), bounded `.maxTimeMS()` for reads, `document.service` `Promise.all`<br>**Phase 3B**: `useDeliveries` debounce, `DeliveryPageModals` `next/dynamic`, remove duplicate `enrichDeliveryChallans` queries/reconciliation, deduplicate `resolveOutwardLifecycleContext`<br>**Phase 3C**: `/rent/summaries` server pagination + KPI totals, `RentOutwardHistoryTab` prop reuse, cached rates in `deliveryFormLoader` | `HOLD — SEPARATE APPROVAL REQUIRED` |
 
 ---
@@ -88,6 +88,9 @@
 | Group 1 | Phase 1B | `perf/core-read-paths-and-frontend-caching` | `b2231b18` | Deduplicate request-scoped `authenticate`, drop duplicate auth rate limiter, set `keepAliveTimeout`, cache `/api/health` index check | 8 backend files (40/40), `type-check`, `lint`, `hygiene` PASS |
 | Group 1 | Phase 1C | `perf/core-read-paths-and-frontend-caching` | `8923463e` | Add `InternalMovement`, `Customer`, `AuditLog` compound indexes & `.lean()` reads | 8 backend files (54/54), `type-check`, `lint`, `hygiene` PASS |
 | Group 1 | Phase 1D | `perf/core-read-paths-and-frontend-caching` | `59759f3b` | Fix `api-cache` `inFlight` invalidation race, break bootstrap waterfall, split settings tabs, memoize tables, mark `@cold-storage/contracts` `sideEffects: false` | Frontend (135/135, 936/936), `build`, `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Ledger | `perf/core-read-paths-and-frontend-caching` | `1f68de02` | Record Group 1 local before/after benchmarks and full regression evidence | `hygiene` PASS (22/22) |
+| Group 2 | Phase 2A | `perf/backup-streaming-and-import-resilience` | `2ee515ca` | Stream cursor collections with incremental encryption, add `BackupLog` compound status indexes, parallelize `getBackupStatus` | 9 backend backup/index files (50/50) + multi-batch (11/11), `type-check`, `lint`, `hygiene` PASS |
+| Group 2 | Phase 2B | `perf/backup-streaming-and-import-resilience` | `e1324fb3` | Batch transactional restore `bulkWrite` (500-op chunks) + parallelize customer prechecks & bounded-concurrency customer CSV imports | 10 backend restore/import files (70/70), `type-check`, `lint`, `hygiene` PASS |
 
 ---
 
@@ -99,11 +102,13 @@
 | 2026-12-26 | Group 1 Complete Regression | `npm test --workspace=@cold-storage/backend` (isolated `cold_storage_test`) | `PASS` (`225/225` files, `1231/1231` tests) | Zero failures, zero skipped |
 | 2026-12-26 | Group 1 Contracts & Frontend | `npm test` (`@cold-storage/contracts`, `@cold-storage/frontend`) | `PASS` (45/45 contracts `409/409`; 135/135 frontend `936/936`) | Includes `api-cache` stale-flight & `grn-query-optimization` tests |
 | 2026-12-26 | Group 1 Build & Governance | `npm run build && npm run type-check && npm run lint && npm run line-budget && npm run hygiene` | `PASS` (0 warnings, 0 line-budget exceptions, 22/22 hygiene) | `scripts/governance-pr-outward-lock.cjs` intact (Group 3 untouched) |
+| 2026-12-26 | Group 2 Complete Regression | `npm test --workspace=@cold-storage/backend` (isolated `cold_storage_test`) | `PASS` (`225/225` files, `1232/1232` tests) | Includes streaming multi-batch backup (11/11), restore roundtrip (5/5), and import suites |
+| 2026-12-26 | Group 2 Contracts, Frontend, Build & Governance | `npm test` (`contracts`, `frontend`) + `build && type-check && lint && line-budget && hygiene` | `PASS` (`45/45` `409/409`; `135/135` `936/936`; 0 warnings; `22/22` hygiene) | All Group 3 protected files completely untouched |
 
 ---
 
 ## 6. Remaining Tasks & Next Session Resume Checklist
 
-1. Complete **Group 2** (`perf/backup-streaming-and-import-resilience`) Phases 2A–2B and run full regression suite.
-2. Live production baseline verification (Render logs, Vercel proxy timing, Atlas `explain()` / profiler) remains blocked until production CLI/read-only DB access is provided.
-3. Obtain separate explicit owner approval (`EX-*` / `CONFIRM_UNLOCK_HAMALI_2026`) for **Group 3** before touching any locked delivery/rent/model file; keep Group 3 on HOLD and do not merge/deploy without approval.
+1. Owner review & acceptance of stacked branches/PRs: `chore/perf-baselines-observability` (Group 0), `perf/core-read-paths-and-frontend-caching` (Group 1), and `perf/backup-streaming-and-import-resilience` (Group 2); do not merge or deploy without explicit approval.
+2. Live production baseline verification (Render HTTP/CPU/event-loop logs, Vercel proxy latency, Atlas `explain()` / profiler) remains blocked until production CLI/read-only DB access is granted.
+3. Obtain separate explicit owner approval (`EX-*` / `CONFIRM_UNLOCK_HAMALI_2026`) for **Group 3** (`perf/protected-deliveries-rent-and-db-indexes`) before touching any locked delivery/rent/model file; keep Group 3 strictly on HOLD.
