@@ -1,5 +1,5 @@
 import {
-  formatSideAvailabilityText,
+  resolveSeasonalElapsedPeriods, resolvePhysicalOutward, calculateBoundaryMonthlySubscription, formatSideAvailabilityText,
   isHybridBagCategory,
   isUnclassifiedCombinedPool,
   resolveOutwardRates,
@@ -13,6 +13,9 @@ import { clampBagAllocation } from '../hooks/eligibleGrn.helper';
 import type { GrnWithdrawal } from '../types';
 
 export function deriveBagCompositionState(params: {
+  periodRatesByKey?: Record<string, { small: number; big: number }>;
+  monthlyPricing?: import('./outwardRentBreakdown.helper').MonthlyBreakdownPricing;
+  hamaliRate?: number | null;
   summary: GrnInventorySummary;
   bagType: BagType;
   isCompositionVerified?: boolean | null;
@@ -68,7 +71,24 @@ export function deriveBagCompositionState(params: {
   const effectiveMonthlyRates =
     rentType === 'Monthly' && isSeasonalTransitioned && hasExplicitRates ? rates : (monthlyRates ?? rates);
 
+  const start = params.monthlyPricing?.startCycleIndex ?? 0;
+  const cycle = !isHybrid && inwardDate && deliveryDate && params.monthlyPricing?.monthlyRateDoc
+    && (rentType === 'Monthly' || rentType === 'Seasonal_3M')
+    ? calculateBoundaryMonthlySubscription({
+        ...params.monthlyPricing, firstEligibleCycleIndex: start, inwardDate, deliveryDate,
+        startCycleIndex: rentType === 'Seasonal_3M' ? Math.max(3, start) : start,
+        cycle0Rates: effectiveMonthlyRates, hamaliRate: params.hamaliRate,
+        bagType: 'S/B', totalBags: availableTotal, smallBags: summary.availableSmallBags, bigBags: summary.availableBigBags,
+      }).cycles.at(-1) : undefined;
+
+  const periods = params.periodRatesByKey && inwardDate && deliveryDate ? resolveSeasonalElapsedPeriods(inwardDate, deliveryDate) : [];
+  const calendar = periods.length ? params.periodRatesByKey?.[periods[periods.length - 1].key] : undefined;
+  const display = calendar ?? (cycle ? { small: cycle.smallRate, big: cycle.bigRate } : effectiveSeasonalRates);
+  const pricing = params.monthlyPricing;
+  const displayRate = (gross: number) => pricing?.configuredHamali == null || pricing.settled || periods.length > 1 || (!calendar && cycle && cycle.cycleIndex !== start)
+    ? gross : resolvePhysicalOutward({ gross, bags: 1, subscriptionHamali: params.hamaliRate ?? 0, configuredHamali: pricing.configuredHamali }).totalAmount;
   return {
+    displayRates: { small: displayRate(display.small), big: displayRate(display.big) },
     availableTotal,
     isHybrid,
     isCombinedPool,

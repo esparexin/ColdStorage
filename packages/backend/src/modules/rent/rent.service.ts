@@ -178,11 +178,12 @@ export class RentService {
     ]);
     const delInfo = await resolveReceiptDeliveryInfo(
       facilityId, payment.deliveryId, payment.challanNumber, payment.gpNumber,
-      { paymentId: payment.id, grnId: grn.id, preloadedChallans: grnChallans, preloadedPayments: grnPayments },
+      { paymentId: payment.id, grnId: grn.id, grn, preloadedChallans: grnChallans, preloadedPayments: grnPayments },
     );
     const netDeliveredBags = summary.deliveredBags ?? 0;
     const remainingBags = summary.remainingBags ?? Math.max(0, grn.bags - netDeliveredBags);
-    const previousPaidAmount = Math.max(0, summary.totalPaid - payment.amountPaid);
+    const paidInFull = payment.amountPaid > 0 && payment.amountPaid === delInfo.deliveryObligation;
+    const previousPaidAmount = Math.max(0, Number(((delInfo.deliveryPaid ?? summary.totalPaid) - payment.amountPaid).toFixed(2)));
     const billingCyclePeriod = resolveReceiptBillingCycle(
       grn.date, grn.rentType as RentType, payment.paymentDate, delInfo.deliveryDate,
     );
@@ -207,7 +208,7 @@ export class RentService {
       previousPaidAmount: isRepackingReceipt ? repackingPreviousPaid : isHamaliOnly ? 0 : previousPaidAmount,
       amountPaid: payment.amountPaid, paymentMode: payment.paymentMode,
       remainingBalance: isRepackingReceipt ? (delInfo.deliveryRemaining ?? 0) : isHamaliOnly ? 0 : (delInfo.deliveryRemaining ?? summary.remainingBalance),
-      paymentStatus: isRepackingReceipt ? ((delInfo.deliveryRemaining ?? 0) === 0 ? 'Settled' : 'Not Settled') : isHamaliOnly ? 'Settled' : summary.paymentStatus, isPreview: false, notes: payment.notes,
+      paymentStatus: delInfo.deliveryRemaining != null ? (delInfo.deliveryRemaining === 0 ? 'Settled' : 'Not Settled') : isHamaliOnly || paidInFull ? 'Settled' : summary.paymentStatus, isPreview: false, notes: payment.notes,
       movementType: isRepackingReceipt ? 'REPACKING' : opInfo.movementType, operationDescription: isRepackingReceipt ? (opInfo.operationDescription || 'Repacking') : opInfo.operationDescription,
       previousStockBags: grn.bags,
       confirmedComposition: formatReceiptComposition(

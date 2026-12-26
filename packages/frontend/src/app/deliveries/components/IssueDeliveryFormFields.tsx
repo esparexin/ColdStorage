@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { Grn, OutwardBagCategory } from '@cold-storage/contracts';
-import { isHybridBagCategory, toOperationalBagType } from '@cold-storage/contracts';
+import { resolveHybridAgreement, activeStorageStart, isHybridBagCategory, toOperationalBagType } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { LOADING_LABELS } from '@/components/ui/stateCopy';
@@ -25,6 +25,8 @@ export function IssueDeliveryFormFields({
   onClearLoan,
   canClearLoan = false,
 }: IssueDeliveryFormFieldsProps) {
+  const confirmed = Boolean(form.selectedGrn?.hybridRenewals?.length);
+  const agreement = form.selectedGrn ? resolveHybridAgreement(form.selectedGrn) : null;
   return (
     <>
       {form.selectedGrn && (
@@ -67,7 +69,7 @@ export function IssueDeliveryFormFields({
         form.selectedGrn &&
         !form.isLoanHoldActive && (
           <>
-            <DeliveryBagCompositionFields
+            {!form.rateGap && <DeliveryBagCompositionFields
               summary={form.grnSummary}
               bagType={isHybridBagCategory(form.bagCategory) ? 'Hybrid' : (isHybridBagCategory(form.selectedGrn.bagType) ? 'S/B' : form.selectedGrn.bagType)}
               isCompositionVerified={form.selectedGrn.isCompositionVerified}
@@ -76,7 +78,7 @@ export function IssueDeliveryFormFields({
               smallBagPrice={form.selectedGrn.smallBagPrice ?? (form.selectedGrn.rentType === 'Monthly' ? form.monthlyCommodityRates?.small : form.seasonalCommodityRates?.small)}
               bigBagPrice={form.selectedGrn.bigBagPrice ?? (form.selectedGrn.rentType === 'Monthly' ? form.monthlyCommodityRates?.big : form.seasonalCommodityRates?.big)}
               bagPrice={form.selectedGrn.bagPrice}
-              inwardDate={form.selectedGrn.date}
+              inwardDate={form.selectedGrn.rentType === 'Seasonal' ? activeStorageStart(form.selectedGrn) : form.selectedGrn.date}
               deliveryDate={form.createDate}
               seasonalRates={form.seasonalCommodityRates}
               monthlyRates={form.monthlyCommodityRates}
@@ -85,11 +87,11 @@ export function IssueDeliveryFormFields({
               onManualBagPriceChange={form.setManualBagPrice}
               seasonalBagPrice={form.seasonalBagPrice}
               monthlyBagPrice={form.monthlyBagPrice}
-              onSeasonalBagPriceChange={form.setSeasonalBagPrice}
-              onMonthlyBagPriceChange={form.setMonthlyBagPrice}
+              onSeasonalBagPriceChange={confirmed || agreement?.seasonalRate != null ? undefined : form.setSeasonalBagPrice}
+              onMonthlyBagPriceChange={confirmed || agreement?.monthlyRate != null ? undefined : form.setMonthlyBagPrice}
               showSeasonalRate={form.rateVisibility.showSeasonalRate}
               showMonthlyRate={form.rateVisibility.showMonthlyRate}
-              outwardRent={form.outwardRent}
+              outwardRent={form.outwardRent} periodRatesByKey={form.periodRatesByKey} monthlyPricing={form.monthlyPricing}
               withdrawal={form.withdrawal}
               onQuantityChange={form.setWithdrawalQuantity}
               onSmallBagsChange={form.setWithdrawalSmallBags}
@@ -98,7 +100,7 @@ export function IssueDeliveryFormFields({
               rentSummary={form.rentSummary}
               hamaliRate={form.hamaliRate}
               currentCommodityHamaliRate={form.currentCommodityHamaliRate}
-            />
+            />}
             <DeliveryTransportFields
               createDate={form.createDate}
               setCreateDate={form.setCreateDate}

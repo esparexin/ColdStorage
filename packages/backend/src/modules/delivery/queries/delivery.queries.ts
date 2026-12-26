@@ -1,4 +1,4 @@
-import { isRepackFamilyBillId, type DeliveryChallan, type DeliveryQuery } from '@cold-storage/contracts';
+import { isSeparateRentBill, type DeliveryChallan, type DeliveryQuery } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
@@ -15,9 +15,9 @@ export { getDeliverySummary } from './delivery-summary.helper.js';
 async function resolvePriorObligationForRepack(
   facilityId: string,
   grnId: string,
-  challans: Array<{ id: string }>,
+  challans: Array<{ id: string; billScope?: string | null }>,
 ): Promise<number> {
-  if (!challans.some((d) => isRepackFamilyBillId(d.id))) return 0;
+  if (!challans.some(isSeparateRentBill)) return 0;
   const grnDoc = await GrnModel.findOne({ id: grnId, facilityId })
     .select('rentAmount hamaliAmount')
     .lean()

@@ -64,7 +64,7 @@ export async function assertRentAllowedForOutward(
       rentAmount: grn.rentAmount,
       rentType: grn.rentType,
       outwardRentCharges: outwardInfo.total,
-      transferCharges: outwardInfo.transferTotal,
+      transferCharges: outwardInfo.transferTotal, sortCharges: outwardInfo.sortTotal, mergeCharges: outwardInfo.mergeTotal,
       repackCharges: outwardInfo.repackTotal,
       hamaliShare,
     },

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { GrnModel } from '../database/models/grn.model.js';
+import { resolveMonthlyCycleBoundaryDates, toKolkataDateParts } from '@cold-storage/contracts';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
 import {
@@ -44,13 +46,17 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
       commodityName: 'Onions',
       chamber: 'CH-01',
       bags: 100,
-      bagType: 'S+B',
+      bagType: 'Hybrid', bagPrice: 15,
       smallBags: 60,
       bigBags: 40,
       rentType: 'Monthly',
       date: inwardDate,
     });
 
+    const hybridRenewals = resolveMonthlyCycleBoundaryDates(inwardDate, deliveryDate).slice(1).map(confirmedAt => ({
+      start: toKolkataDateParts(confirmedAt)!.ymd, rate: 15, hamaliRate: 0, confirmedAt, confirmedBy: USER_ID,
+    }));
+    await GrnModel.updateOne({ id: grnId }, { $set: { hybridRenewals } });
     const del = await deliveryService.createDelivery(
       facilityId,
       {

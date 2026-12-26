@@ -44,9 +44,15 @@ export async function executeRecordPayment(
                 throw new Error(`GRN '${input.grnId}' not found in facility '${facilityId}'`);
               }
 
+              const paymentId = `rp-${randomUUID()}`;
+              if (input.isConsolidated && (input.deliveryId || input.challanNumber)) {
+                throw new Error('Validation failed');
+              }
+
               // 2. Authoritative ledger aggregation inside transaction session.
               const paymentContext = await loadPaymentObligationAndDelivery(
                 facilityId, grn, input.deliveryId, session,
+                input.isConsolidated ? { id: paymentId, amountPaid: input.amountPaid, paymentDate: input.paymentDate } : undefined,
               );
               const { totalDue, totalPaidBefore, remainingBalance, deliveryRemaining, targetedDeliveryDoc: resolvedDelivery } = paymentContext;
               if (resolvedDelivery && deliveryRemaining !== null && input.amountPaid > deliveryRemaining) {
@@ -60,6 +66,9 @@ export async function executeRecordPayment(
                 throw new Error(
                   `Requested payment ₹${input.amountPaid} exceeds remaining rent balance of ₹${remainingBalance} for GRN '${grn.grnNumber}'`,
                 );
+              }
+              if (resolvedDelivery && (input.amountPaid <= 0 || input.amountPaid !== deliveryRemaining)) {
+                throw new Error('Validation failed');
               }
 
               // 4. Validate payment date in Asia/Kolkata timezone with +5 min clock skew tolerance.
@@ -79,7 +88,6 @@ export async function executeRecordPayment(
               );
 
               // 6. Insert RentPayment document inside the session
-              const paymentId = `rp-${randomUUID()}`;
               const paymentDoc: RentPaymentDoc = await rentRepository.createPayment(
                 {
                   id: paymentId,

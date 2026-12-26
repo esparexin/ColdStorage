@@ -115,6 +115,9 @@ describe('Outward rent-vs-Hamali gate (F2)', () => {
   it('allocates remaining Hamali share post-renewal on outward delivery', async () => {
     await reset();
     const grn = await makeGrn(6);
+    await CommodityRateModel.create({
+      id: 'crt-gate-m', commodityId: 'cmd-gate', rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'), smallRate: 6, bigRate: 6, isActive: true,
+    });
     await rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2026, period: 'SEASON' }, userId);
     const dDate = new Date('2026-04-10');
     const rentOnly = await expectedRentOnly(grn.id, 10, dDate);

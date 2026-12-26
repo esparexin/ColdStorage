@@ -1,63 +1,12 @@
 import type mongoose from 'mongoose';
 import {
   calculateBoundaryMonthlySubscription,
-  resolveSeasonalElapsedPeriods,
-  resolveSeasonalRenewalPeriodRates,
   type BagType,
-  type RateForBags,
   type RateVersionSnapshot,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { CommodityRateModel } from '../../../database/models/commodity-rate.model.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
-
-/**
- * Loads controller rate histories and commodity Hamali configuration to derive
- * boundary-effective `periodRatesByKey` for seasonal outward calculations.
- */
-export async function resolveDeliverySeasonalPeriodRates(input: {
-  commodityId: string;
-  inwardDate: Date | string;
-  deliveryDate: Date | string;
-  fallbackMonthlyRates: RateForBags;
-  isRatesInclusiveOfHamali?: boolean;
-  hamaliAlreadySettled?: boolean;
-  effectiveHamaliRate?: number | null;
-  session?: mongoose.ClientSession;
-  preloadedSeasonalDoc?: RateVersionSnapshot | null;
-  preloadedMonthlyDoc?: RateVersionSnapshot | null;
-}): Promise<Record<string, RateForBags>> {
-  const elapsedPeriods = resolveSeasonalElapsedPeriods(input.inwardDate, input.deliveryDate);
-  const firstEligibleKey = elapsedPeriods[0]?.key;
-  const needsBoundary = input.hamaliAlreadySettled || elapsedPeriods.some((p) => p.key !== firstEligibleKey);
-  if (!needsBoundary) return {};
-
-  const sess = input.session ?? null;
-  const [seasonalDoc, monthlyDoc, commodity] = await Promise.all([
-    input.preloadedSeasonalDoc !== undefined
-      ? Promise.resolve(input.preloadedSeasonalDoc)
-      : CommodityRateModel.findOne({ commodityId: toEqId(input.commodityId), rentType: 'Seasonal', isActive: true }).session(sess),
-    input.preloadedMonthlyDoc !== undefined
-      ? Promise.resolve(input.preloadedMonthlyDoc)
-      : CommodityRateModel.findOne({ commodityId: toEqId(input.commodityId), rentType: 'Monthly', isActive: true }).session(sess),
-    CommodityModel.findOne({ id: toEqId(input.commodityId) }).session(sess),
-  ]);
-
-  const isZeroExempt = input.effectiveHamaliRate === 0;
-  const hamaliVal = isZeroExempt ? 0 : (commodity?.hamaliRate ?? input.effectiveHamaliRate ?? 0);
-  const isHamaliApp = !isZeroExempt && (Boolean(commodity?.isHamaliApplicable) || (input.effectiveHamaliRate ?? 0) > 0);
-  return resolveSeasonalRenewalPeriodRates({
-    elapsedPeriods,
-    firstEligibleKey,
-    hamaliAlreadySettled: input.hamaliAlreadySettled,
-    seasonalRateDoc: seasonalDoc,
-    monthlyRateDoc: monthlyDoc,
-    fallbackMonthlyRates: input.fallbackMonthlyRates,
-    commodityHamaliRate: hamaliVal,
-    isHamaliApplicable: isHamaliApp,
-    isRatesInclusiveOfHamali: isZeroExempt ? false : input.isRatesInclusiveOfHamali,
-  });
-}
 
 /**
  * Computes Monthly outward rent where cycle 0 uses the GRN agreed rates and each

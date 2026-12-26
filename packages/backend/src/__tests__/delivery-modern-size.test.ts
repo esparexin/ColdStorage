@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
+import { confirmHybridRate } from '../modules/grn/handlers/confirm-hybrid-rate.handler.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
 import { grnService } from '../modules/grn/grn.service.js';
 import { readLedgerBalance } from '../modules/inventory/ledger-balance.js';
@@ -37,7 +38,7 @@ describe('Hybrid Bag Outward Delivery Flow', () => {
   beforeEach(async () => {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});
-    await CommodityRateModel.create([{ id: 'crt-cmd-potato-s', commodityId: 'cmd-potato', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-potato-m', commodityId: 'cmd-potato', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmd-potato-s', commodityId: 'cmd-potato', rentType: 'Seasonal', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-potato-m', commodityId: 'cmd-potato', rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }]);
     facilityId = await seedFacility({ name: 'Hybrid Facility' });
     customerId = await seedCustomer({ facilityId, name: 'Kisan Traders' });
     await CommodityModel.create({
@@ -189,22 +190,15 @@ describe('Hybrid Bag Outward Delivery Flow', () => {
     const { grn } = await grnService.createGrn(
       facilityId,
       {
-        grnNumber: 'HYB-103',
-        date: new Date('2024-07-10'),
-        customerId,
-        commodityId: 'cmd-potato',
-        chamber: 'CH-01',
-        bags: 100,
-        bagType: 'S+B',
-        smallBags: 50,
-        bigBags: 50,
-        rentType: 'Seasonal',
-        smallBagPrice: 10,
-        bigBagPrice: 15,
-        rentAmount: 0,
+        grnNumber: 'HYB-103', date: new Date('2024-07-10'), customerId, commodityId: 'cmd-potato',
+        chamber: 'CH-01', bags: 100, bagType: 'Hybrid', rentType: 'Seasonal', bagPrice: 100, rentAmount: 0,
       },
       USER_ID,
     );
+    await CommodityRateModel.updateMany({ commodityId: 'cmd-potato' }, { $set: { hamaliSnapshot: 0 } });
+    for (const start of ['2025-01-01', '2025-02-01', '2025-03-01', '2026-01-01', '2026-02-01', '2026-03-01']) {
+      await confirmHybridRate(facilityId, grn.id, { start, rate: start.endsWith('03-01') ? 100 : 10 }, USER_ID);
+    }
 
     const result = await deliveryService.createDelivery(
       facilityId,

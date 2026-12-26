@@ -93,10 +93,12 @@ describe('Delivery stored agreement — delivery-stored-agreement.test.ts', () =
   });
 
   it('calculates multi-period seasonal outward rent with January and February monthly rates', async () => {
-    // Configure Monthly commodity rate
+    await commodityRateService.upsertRate({
+      commodityId: 'cmd-agr', rentType: 'Seasonal', effectiveFrom: new Date('2025-03-01'), smallRate: 150, bigRate: 210,
+    });
     await commodityRateService.upsertRate({
       commodityId: 'cmd-agr',
-      rentType: 'Monthly',
+      rentType: 'Monthly', effectiveFrom: new Date('2025-01-01'),
       smallRate: 15,
       bigRate: 21,
     });

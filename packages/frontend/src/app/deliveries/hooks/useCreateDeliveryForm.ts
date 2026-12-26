@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  isHybridBagCategory, toExcludedPeriodKeys,
+  resolveHybridAgreement, isHybridBagCategory, toExcludedPeriodKeys,
   type CommodityRate, type DeliveryChallan, type DeliverySummary, type Grn, type GrnInventorySummary, type OutwardBagCategory,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
@@ -13,7 +13,6 @@ import {
 } from './deliveryFormLoader.helper';
 import { buildDeliverySubmitInputs, deriveCreateDeliveryFormState, runDeliveryFormValidation } from './deliveryFormDerived.helper';
 import type { GrnWithdrawal } from '../types';
-
 export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDelivery: DeliveryChallan, summary?: DeliverySummary) => void, initialGrnId?: string) {
   const [availableGrns, setAvailableGrns] = useState<Grn[]>([]); const [loadingGrns, setLoadingGrns] = useState(false); const [grnsError, setGrnsError] = useState<string | null>(null);
   const [createGrnId, setCreateGrnId] = useState(''); const [grnSummary, setGrnSummary] = useState<GrnInventorySummary | null>(null); const [loadingGrnSummary, setLoadingGrnSummary] = useState(false);
@@ -33,9 +32,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     activeFacilityRef.current = facilityId; grnRequestSeqRef.current += 1;
     setAvailableGrns([]); setGrnsError(null); setCreateGrnId(''); setGrnSummary(null); setLoadingGrns(Boolean(facilityId));
   }, [facilityId]);
-
   const clearFieldError = (key: string) => setFieldErrors((prev) => (!prev[key] ? prev : Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key))));
-
   const fetchAvailableGrns = useCallback(async () => {
     if (!facilityId) { setAvailableGrns([]); setGrnsError(null); setLoadingGrns(false); return; }
     const reqId = ++grnRequestSeqRef.current;
@@ -46,20 +43,16 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     else { setAvailableGrns([]); setGrnsError(result.error); }
     setLoadingGrns(false);
   }, [facilityId]);
-
   const fetchNextGpNumber = useCallback(async () => {
     if (!facilityId) return;
     const gp = await fetchNextDeliveryGpNumber(facilityId);
     if (gp) setCreateGpNumber((prev) => (prev ? prev : gp));
   }, [facilityId]);
-
   useEffect(() => { void fetchNextGpNumber(); }, [fetchNextGpNumber]);
-
   const handleSelectGrn = useCallback(async (grnId: string) => {
     setCreateGrnId(grnId); setGrnSummary(null); setWithdrawal(EMPTY_WITHDRAWAL);
     setFieldErrors({}); setSeasonalCommodityRates(null); setMonthlyCommodityRates(null); setCommodityRateDocs({ seasonal: null, monthly: null }); setHamaliRate(0); setCurrentCommodityHamaliRate(undefined); rentGate.resetRentGate();
     if (!facilityId || !grnId) return;
-
     setModalError(null);
     const matched = availableGrns.find((g) => g.id === grnId || g.grnNumber === grnId);
     const targetId = matched ? matched.id : grnId;
@@ -70,8 +63,8 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     const grnPrice = matched?.bagPrice ?? '';
     setBagCategory(isHybridGrn ? 'Hybrid' : 'S/B');
     setManualBagPrice(isHybridGrn ? grnPrice : '');
-    setSeasonalBagPrice(isHybridGrn ? (matched?.smallBagPrice ?? (matched?.rentType !== 'Monthly' ? grnPrice : '')) : '');
-    setMonthlyBagPrice(isHybridGrn ? (matched?.bigBagPrice ?? (matched?.rentType === 'Monthly' ? grnPrice : '')) : '');
+    const agreement = matched && isHybridGrn ? resolveHybridAgreement(matched) : null;
+    setSeasonalBagPrice(agreement?.seasonalRate ?? ''); setMonthlyBagPrice(agreement?.monthlyRate ?? '');
     if (typeof matched?.hamaliRate === 'number') setHamaliRate(matched.hamaliRate);
 
     try {
@@ -97,6 +90,11 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     seasonalCommodityRates, monthlyCommodityRates, commodityRateDocs, currentCommodityHamaliRate, excludePeriodKeys, deliveryBills: rentGate.rentSummary?.deliveryBills,
   });
 
+  const prices = {
+    manualBagPrice: derived.hybridPrices?.bagPrice ?? manualBagPrice,
+    monthlyBagPrice: derived.hybridPrices?.monthlyBagPrice ?? monthlyBagPrice,
+    seasonalBagPrice: derived.hybridPrices?.seasonalBagPrice ?? seasonalBagPrice,
+  };
   const handleBagCategoryChange = (cat: OutwardBagCategory) => {
     setBagCategory(cat); setWithdrawal((prev) => clearWithdrawalCounts(prev));
     clearFieldError('bags'); clearFieldError('smallBags'); clearFieldError('bigBags'); clearFieldError('bagPrice'); clearFieldError('seasonalBagPrice'); clearFieldError('monthlyBagPrice');
@@ -104,22 +102,22 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   };
 
   const validateForm = (): boolean => {
+    if (derived.rateGap) return false;
     const validation = runDeliveryFormValidation({
       selectedGrn, grnSummary, withdrawal, createGrnId, createDate, derived,
-      manualBagPrice, seasonalBagPrice, monthlyBagPrice, createVehicleNumber, createGpNumber, createDriverName,
+      ...prices, createVehicleNumber, createGpNumber, createDriverName,
     });
     if (!validation.isValid) { setFieldErrors(validation.errors); setModalError(validation.modalError); return false; }
     setFieldErrors({}); setModalError(null);
     return true;
   };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!facilityId || !validateForm()) return;
     setSubmitting(true); setModalError(null); setFieldErrors({});
     try {
       const responseData = await submitDeliveryRequest(facilityId, buildDeliveryPayload(buildDeliverySubmitInputs({
-        createGrnId, createDate, bagCategory, derived, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
+        createGrnId, createDate, bagCategory, derived, ...prices,
         createVehicleNumber, createDriverName, createWeight, createGpNumber, createRemarks, idempotencyKey,
       })));
       setIdempotencyKey(createDeliveryIdempotencyKey());
@@ -129,9 +127,9 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   };
 
   return {
-    availableGrns, loadingGrns, grnsError, createGrnId, grnSummary, loadingGrnSummary, createDate, bagCategory, outwardRent: derived.outwardRent, inwardHamaliAlreadySettled: derived.inwardHamaliAlreadySettled, withdrawal,
+    availableGrns, loadingGrns, grnsError, createGrnId, grnSummary, loadingGrnSummary, createDate, bagCategory, outwardRent: derived.outwardRent, periodRatesByKey: derived.periodRatesByKey, inwardHamaliAlreadySettled: derived.inwardHamaliAlreadySettled, withdrawal,
     setCreateDate: (v: string) => { setCreateDate(v); clearFieldError('date'); }, setBagCategory: handleBagCategoryChange,
-    manualBagPrice, seasonalBagPrice, monthlyBagPrice, rateVisibility: derived.rateVisibility,
+    ...prices, rateVisibility: derived.rateVisibility,
     setManualBagPrice: (v: number | '') => { setManualBagPrice(v); clearFieldError('bagPrice'); },
     setSeasonalBagPrice: (v: number | '') => { setSeasonalBagPrice(v); clearFieldError('seasonalBagPrice'); },
     setMonthlyBagPrice: (v: number | '') => { setMonthlyBagPrice(v); clearFieldError('monthlyBagPrice'); },
@@ -141,9 +139,10 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     createVehicleNumber, setCreateVehicleNumber: (v: string) => { setCreateVehicleNumber(v); clearFieldError('vehicleNumber'); },
     createDriverName, setCreateDriverName: (v: string) => { setCreateDriverName(v); clearFieldError('driverName'); },
     createWeight, setCreateWeight, createGpNumber, setCreateGpNumber: (v: string) => { setCreateGpNumber(v); clearFieldError('gpNumber'); },
-    createRemarks, setCreateRemarks, modalError, fieldErrors, clearFieldError, submitting, hamaliRate: derived.activeHamaliRate, currentCommodityHamaliRate, totalWithdrawingBags: derived.totalWithdrawingBags,
+    createRemarks, setCreateRemarks, rateGap: derived.rateGap, modalError: derived.rateGap ?? modalError, fieldErrors, clearFieldError, submitting, hamaliRate: derived.activeHamaliRate, currentCommodityHamaliRate, totalWithdrawingBags: derived.totalWithdrawingBags,
     fetchAvailableGrns, handleSelectGrn, handleSubmit, validateForm, selectedGrn, isLoanHoldActive: derived.isLoanHoldActive, billableRentMonths: derived.billableRentMonths,
-    seasonalCommodityRates, monthlyCommodityRates, isFormValid: derived.isFormValid, rentSummary: rentGate.rentSummary, rentLoading: rentGate.rentLoading,
+    seasonalCommodityRates: selectedGrn?.rentType === 'Seasonal_3M' ? derived.initial ?? seasonalCommodityRates : seasonalCommodityRates,
+    monthlyCommodityRates: selectedGrn?.rentType === 'Monthly' ? derived.initial ?? monthlyCommodityRates : monthlyCommodityRates, monthlyPricing: derived.monthlyPricing, isFormValid: derived.isFormValid, rentSummary: rentGate.rentSummary, rentLoading: rentGate.rentLoading,
     refreshRentGate: rentGate.refreshRentGate,
   };
 }

@@ -68,6 +68,10 @@ deliveryRouter.post(
               message.includes('CLOSED') ||
               message.includes('Loan outstanding') ||
               message.includes('Outward blocked') ||
+              message.startsWith('Missing historical ') ||
+              message.startsWith('Cannot price outward delivery') ||
+              message.startsWith('Confirm Hybrid renewal') || message.startsWith('Hybrid rate') ||
+              message.startsWith('Hybrid seasonal rate') || message.startsWith('Hybrid monthly rate') ||
               message.includes('belongs to chamber') ||
               message.includes('future') ||
               message.includes('Financial Year') ||

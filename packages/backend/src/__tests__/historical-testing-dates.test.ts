@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { grnService } from '../modules/grn/grn.service.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
@@ -39,7 +40,7 @@ describe('Temporary 3-Year Historical Date Testing Allowance', () => {
     await CommodityModel.create({
       id: 'cmd-potatoes',
       name: 'Potatoes',
-      normalizedName: 'potatoes',
+      normalizedName: 'potatoes', seasonDuration: 'Seasonal_3M',
       isActive: true,
       defaultBagType: 'S',
     });
@@ -134,6 +135,9 @@ describe('Temporary 3-Year Historical Date Testing Allowance', () => {
       { requireRates: false },
     );
 
+    await CommodityRateModel.create({
+      id: 'crt-cmd-potatoes-m', commodityId: 'cmd-potatoes', rentType: 'Monthly', effectiveFrom: new Date('2024-09-15'), smallRate: 10, bigRate: 10, isActive: true,
+    });
     const del = await deliveryService.createDelivery(
       facilityId,
       {
@@ -180,6 +184,7 @@ describe('Temporary 3-Year Historical Date Testing Allowance', () => {
   });
 
   it('6. preserves Seasonal rent total and supports subsequent seasonal renewals', async () => {
+    await CommodityModel.updateOne({ id: 'cmd-potatoes' }, { $set: { seasonDuration: 'Seasonal' } });
     const inwardDate = new Date('2024-04-10T00:00:00.000Z'); // Season 2024
     const { grn } = await grnService.createGrn(
       facilityId,

@@ -1,5 +1,5 @@
 import {
-  calculateOutwardSeasonalBreakdown,
+  calculateOutwardSeasonalBreakdown, resolvePhysicalOutward,
   isHybridBagCategory,
   resolveDiscriminatedOutwardRates,
   resolveInclusiveBillingBreakdown,
@@ -27,6 +27,8 @@ export interface OutwardBreakdownStateParams {
   bagPrice?: number | null;
   seasonalBagPrice?: number | null;
   monthlyBagPrice?: number | null;
+  monthlyPricing?: import('./outwardRentBreakdown.helper').MonthlyBreakdownPricing;
+  periodRatesByKey?: Record<string, { small: number; big: number }>;
   seasonalRates: { small: number; big: number };
   monthlyRates: { small: number; big: number };
   rentMonths?: number | null;
@@ -87,11 +89,13 @@ function reconcilePersistedBreakdown(
 export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams): OutwardBreakdownState {
   const {
     rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
-    bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
-    rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
+    bagPrice, seasonalBagPrice, monthlyBagPrice, periodRatesByKey, seasonalRates, monthlyRates,
+    rentMonths, hamaliRate, excludePeriodKeys, grnNumber,
     isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
   } = params;
 
+  const preview = params.monthlyPricing;
+  const totalRent = preview?.gross ?? params.totalRent;
   const isSeasonalTransitioned = shouldEvaluateSeasonalBreakdown({
     rentType,
     inwardDate,
@@ -101,11 +105,22 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
         (typeof seasonalBagPrice === 'number' && seasonalBagPrice > 0),
     ),
   });
-  const isSeasonal = rentType === 'Seasonal' || isSeasonalTransitioned;
+  const isSeasonal = rentType !== 'Seasonal_3M' && isSeasonalTransitioned;
   const isSeasonal3M = rentType === 'Seasonal_3M';
   const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagCategory);
   const totalWithdrawing = smallBags + bigBags;
 
+  if (isHybrid && preview?.hybridRows && !reconcileToTotalRent) {
+    const bill = resolvePhysicalOutward({ gross: totalRent, bags: totalWithdrawing, subscriptionHamali: hamaliRate ?? 0,
+      configuredHamali: preview.configuredHamali, settled: preview.settled });
+    const periods = preview.hybridRows.filter(p => !p.settled && p.net != null).map(p => ({
+      id: p.key, title: p.monthly ? 'Monthly' : 'Seasonal', periodMeta: p.start,
+      details: `${totalWithdrawing} bags × ₹${p.net}`, amount: Number((totalWithdrawing * p.net!).toFixed(2)),
+    }));
+    return { storageRent: bill.netStorageRent, netStorageRent: bill.netStorageRent, hamaliAmount: bill.hamaliAmount,
+      additionalHamaliAmount: bill.hamaliAmount, totalAmount: bill.totalAmount,
+      rows: appendHamaliRowIfNeeded(periods, totalWithdrawing, bill.rate) };
+  }
   const discriminatedPricing: DiscriminatedOutwardPricing = isHybrid
     ? {
         isHybrid: true,
@@ -130,7 +145,7 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
           deliveryDate,
           smallBags: resolved.smallBags,
           bigBags: resolved.bigBags,
-          seasonalRates: resolved.effectiveSeasonalRates,
+          periodRatesByKey, seasonalRates: resolved.effectiveSeasonalRates,
           monthlyRates: resolved.effectiveMonthlyRates,
           excludePeriodKeys,
           hamaliRate,
@@ -175,11 +190,11 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
     totalAmount = seasonalBreakdown.totalAmount;
   } else {
     const { rows: periodRows, derivedTotal } = buildNonSeasonalPeriodRows({
-      isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths,
+      monthlyPricing: params.monthlyPricing, isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths,
       totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, resolved,
     });
     const billing = resolveInclusiveBillingBreakdown({
-      grossRentTotal: derivedTotal,
+      grossRentTotal: derivedTotal, inwardHamaliAlreadySettled: params.monthlyPricing?.hamaliAlreadySettled,
       bags: totalWithdrawing,
       hamaliRate,
       hasBilledStoragePeriod: derivedTotal > 0,
@@ -192,6 +207,17 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
     rows = appendHamaliRowIfNeeded(periodRows, totalWithdrawing, additionalHamaliAmount > 0 ? hamaliRate : 0);
   }
 
+  if (!reconcileToTotalRent && preview?.gross && preview.configuredHamali != null && !preview.settled && preview.configuredHamali !== hamaliRate) {
+    const bill = resolvePhysicalOutward({ gross: totalRent, bags: totalWithdrawing, subscriptionHamali: hamaliRate ?? 0, configuredHamali: preview.configuredHamali });
+    const first = rows[0];
+    if (first) {
+      const amount = Number((first.amount + bill.totalAmount - totalRent).toFixed(2));
+      const net = Number((amount - bill.hamaliAmount).toFixed(2));
+      rows[0] = { ...first, amount, details: `₹${net} + ${totalWithdrawing} × ₹${bill.rate}` };
+    }
+    return { storageRent: bill.netStorageRent, netStorageRent: bill.netStorageRent, hamaliAmount: bill.hamaliAmount,
+      additionalHamaliAmount: 0, totalAmount: bill.totalAmount, rows };
+  }
   const state: OutwardBreakdownState = { storageRent, netStorageRent, hamaliAmount, additionalHamaliAmount, totalAmount, rows };
   return reconcileToTotalRent ? reconcilePersistedBreakdown(state, totalRent, totalWithdrawing) : state;
 }

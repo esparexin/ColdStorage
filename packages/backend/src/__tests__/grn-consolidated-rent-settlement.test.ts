@@ -41,8 +41,8 @@ describe('GRN-Wise Consolidated Rent Settlement (grn-consolidated-rent-settlemen
       defaultBagType: 'S',
     });
     await CommodityRateModel.create([
-      { id: 'crt-cons-s', commodityId: 'cmd-potato', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true },
-      { id: 'crt-cons-m', commodityId: 'cmd-potato', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true },
+      { id: 'crt-cons-s', commodityId: 'cmd-potato', rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'), smallRate: 10, bigRate: 15, isActive: true },
+      { id: 'crt-cons-m', commodityId: 'cmd-potato', rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'), smallRate: 10, bigRate: 15, isActive: true },
     ]);
   });
 

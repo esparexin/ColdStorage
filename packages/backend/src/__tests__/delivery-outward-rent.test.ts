@@ -1,3 +1,4 @@
+import { CommodityModel } from '../database/models/commodity.model.js';
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetAllFinancialCollections, seedCommodityWithRates } from './helpers/lifecycle-testkit.js';
@@ -90,6 +91,7 @@ describe('Outward Rent Calculation & Boundary Flow (delivery-outward-rent.test.t
     try {
       const deliveryDate = new Date();
       const inwardDate = new Date(deliveryDate.getFullYear(), deliveryDate.getMonth() - 2, deliveryDate.getDate() - 5);
+      await CommodityModel.updateOne({ id: 'cmd-wheat' }, { $set: { seasonDuration: 'Seasonal_3M' } });
       const grn = await makeGrn('1004', { date: inwardDate, bags: 80, rentType: 'Monthly', rentMonths: 3 });
       expect(grn.rentType).toBe('Monthly');
 

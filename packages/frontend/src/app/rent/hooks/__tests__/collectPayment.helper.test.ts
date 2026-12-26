@@ -164,8 +164,8 @@ describe('collectPayment.helper', () => {
       expect(resolveTargetRemainingBalance(500, d, 300)).toBe(80);
     });
 
-    it('caps consolidated total to account remaining balance', () => {
-      expect(resolveTargetRemainingBalance(250, null, 400)).toBe(250);
+    it('uses the exact pending bill total for consolidated collection', () => {
+      expect(resolveTargetRemainingBalance(250, null, 400)).toBe(400);
       expect(resolveTargetRemainingBalance(500, null, 300)).toBe(300);
     });
 

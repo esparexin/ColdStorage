@@ -80,7 +80,26 @@ describe('deriveCreateDeliveryFormState — Phase 2E.1 Repack Hamali parity', ()
     excludePeriodKeys: [],
   };
 
-  it('uses net storage rates (₹1,000) when Immediate REPACK_NEW_BAGS Hamali was billed, and inclusive (₹1,250) when Deferred', () => {
+  it('keeps April target prices after a May merge and a July partial outward', () => {
+    const state = deriveCreateDeliveryFormState({
+      ...base, selectedGrn: makeGrn({
+        smallBagPrice: null, bigBagPrice: null, activeMovementId: null, hamaliRate: 8, activeHamaliRate: 8,
+        completedRentThrough: new Date('2026-05-15'), bags: 130, smallBags: 80, bigBags: 50,
+      }),
+      withdrawal: { smallBags: 25, bigBags: 15, availableSmall: 80, availableBig: 50, quantity: 0 },
+      seasonalCommodityRates: { small: 85, big: 110 }, currentCommodityHamaliRate: 10,
+      commodityRateDocs: { monthly: null, seasonal: {
+        id: 'rate', commodityId: 'cmd-1', rentType: 'Seasonal', isActive: true,
+        smallRate: 85, bigRate: 110, hamaliSnapshot: 10, effectiveFrom: new Date('2026-05-01'),
+        rateHistory: [{ version: 1, smallRate: 68, bigRate: 98, hamaliRate: 8, effectiveFrom: new Date('2026-04-01') }],
+      } },
+    });
+    expect(state.activeHamaliRate).toBe(8);
+    expect(state.periodRatesByKey?.SEASON_2026).toEqual({ small: 68, big: 98 });
+    expect(state.outwardRent).toBe(3250);
+  });
+
+  it('uses net storage rates (₹1,000) when Immediate REPACK_NEW_BAGS Hamali was billed, and original storage plus latest labour (₹1,300) when Deferred', () => {
     const grn = makeGrn();
     const immediate = deriveCreateDeliveryFormState({
       ...base,
@@ -94,11 +113,11 @@ describe('deriveCreateDeliveryFormState — Phase 2E.1 Repack Hamali parity', ()
     const deferred = deriveCreateDeliveryFormState({
       ...base,
       selectedGrn: grn,
-      deliveryBills: [],
+      deliveryBills: [], currentCommodityHamaliRate: 25,
     });
-    expect(deferred.outwardRent).toBe(1250);
+    expect(deferred.outwardRent).toBe(1300);
     expect(deferred.inwardHamaliAlreadySettled).toBe(false);
-    expect(deferred.activeHamaliRate).toBe(25);
+    expect(deferred.activeHamaliRate).toBe(20);
   });
 
   it('deducts one-time Monthly Immediate Hamali credit on partial outward', () => {

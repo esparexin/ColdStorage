@@ -43,7 +43,8 @@ export function useCollectPaymentForm({
   const initialAmount = targetRemainingBalance > 0 ? targetRemainingBalance : '';
   const initialDate = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-  const [collectAmount, setCollectAmount] = useState<number | ''>(initialAmount);
+  const [editableAmount, setCollectAmount] = useState<number | ''>(initialAmount);
+  const collectAmount = delivery || consolidatedTotal != null ? initialAmount : editableAmount;
   const [collectMode, setCollectMode] = useState<PaymentMode>('Cash');
   const [collectDate, setCollectDate] = useState(initialDate);
   const [collectNotes, setCollectNotes] = useState('');
@@ -109,6 +110,7 @@ export function useCollectPaymentForm({
         jsonBody: buildCollectPaymentPayload({
           grnId: account.grnId,
           delivery,
+          isConsolidated: consolidatedTotal != null,
           amountPaid: collectAmount,
           paymentMode: collectMode,
           paymentDate: collectDate,

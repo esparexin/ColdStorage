@@ -30,7 +30,7 @@ describe('Outward Rent Regression: screenshot 50k vs 48k + mismatch guard', () =
     await resetStockCollections();
     await seedOrganizationSettings();
     await CommodityRateModel.deleteMany({});
-    await CommodityRateModel.create([{ id: 'crt-cmd-wheat-s', commodityId: 'cmd-wheat', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-wheat-m', commodityId: 'cmd-wheat', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmd-wheat-s', commodityId: 'cmd-wheat', rentType: 'Seasonal', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-wheat-m', commodityId: 'cmd-wheat', rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'), smallRate: 10, bigRate: 15, isActive: true }]);
     facilityId = await seedFacility({ name: 'Outward Regression Facility' });
     customerId = await seedCustomer({ facilityId, name: 'Agro Farms Ltd' });
     await CommodityModel.create({

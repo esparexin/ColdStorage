@@ -223,3 +223,17 @@ describe('delivery-settlement-reconciliation.helper', () => {
   });
 });
 
+
+it.each(['del-trf-1', 'del-mrg-1', 'del-rpk-old-1'])('keeps earlier GRN payments off %s', (id) => {
+  const bills = [{ id, billScope: 'PRIOR_STOCK', date: '2026-06-05', rentCharge: 580 }];
+  const payments = [
+    { id: 'historical', amountPaid: 400, paymentDate: '2026-05-01' },
+    { id: 'current', amountPaid: 100, paymentDate: '2026-06-05', deliveryId: id },
+  ];
+  const options = { priorNonChallanObligation: 400 };
+  expect(reconcileDeliveriesWithPayments(bills, payments, options).get(id)).toMatchObject({
+    rentTotalPaid: 100, rentRemainingBalance: 480,
+  });
+  expect(resolveCreditedChallansForPayment('historical', bills, payments, options)).toEqual([]);
+  expect(resolveCreditedChallansForPayment('current', bills, payments, options)).toMatchObject([{ id, amountCredited: 100 }]);
+});

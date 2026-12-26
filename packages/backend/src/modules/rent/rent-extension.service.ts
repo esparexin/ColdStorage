@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
-  deriveBagPrice,
+  hybridSubscriptions, isHybridBagCategory,
   extensionPeriodKey,
   extensionSnapshotDate,
   resolveExtensionFinalAmount,
   resolvePeriodEffectiveRate,
   resolveSeasonalElapsedPeriods,
-  seasonYearForInwardDate,
+  seasonYearForInwardDate, settledStoragePeriods,
   type ExtensionPeriod,
   type FinalizeExtensionInput,
   type OverrideExtensionInput,
@@ -83,6 +83,9 @@ export class RentExtensionService {
           return existing;
         }
 
+        if (settledStoragePeriods(grn.date, grn.completedRentThrough).includes(extensionPeriodKey(input.seasonYear, input.period))) {
+          throw new Error('Rent for this period was already billed on prior stock');
+        }
         const snapshot = await readLedgerBalanceAsOf(facilityId, grn.id, snapshotDate, session);
         if (snapshot.total <= 0) {
           throw new Error(
@@ -95,22 +98,13 @@ export class RentExtensionService {
         const firstEligibleKey = resolveSeasonalElapsedPeriods(grn.date, snapshotDate)[0]?.key;
         const periodKey = extensionPeriodKey(input.seasonYear, input.period);
         const isFirstEligible = (grn.hamaliAmount ?? 1) !== 0 && firstEligibleKey != null && periodKey === firstEligibleKey;
-        const legacySingle =
-          grn.bagPrice ??
-          deriveBagPrice({
-            rentType: grn.rentType,
-            bags: grn.bags,
-            bagPrice: grn.bagPrice,
-            rentMonths: grn.rentMonths,
-            rentAmount: grn.rentAmount,
-          }) ??
-          null;
-        const pair = await resolveBoundaryExtensionPair({
-          commodityId: grn.commodityId,
-          period: input.period,
-          snapshotDate,
-          legacySingleRate: legacySingle,
-          deductHamali: !isFirstEligible,
+        const hybrid = isHybridBagCategory(grn.bagType) ? hybridSubscriptions(grn, snapshotDate) : null;
+        const net = hybrid?.active?.net;
+        if (hybrid && !net) throw new Error(hybrid.error);
+        const pair = net ? { smallRate: net, bigRate: net } : await resolveBoundaryExtensionPair({
+          commodityId: grn.commodityId, period: input.period, snapshotDate,
+          legacySingleRate: grn.bagPrice ?? null, deductHamali: !isFirstEligible,
+
         });
         if (!pair) {
           throw new Error(

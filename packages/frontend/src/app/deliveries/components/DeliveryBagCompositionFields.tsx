@@ -43,6 +43,8 @@ interface DeliveryBagCompositionFieldsProps {
   onQuantityChange?: (value: number | '') => void;
   onSmallBagsChange: (value: number | '') => void;
   onBigBagsChange: (value: number | '') => void;
+  monthlyPricing?: import('./outwardRentBreakdown.helper').MonthlyBreakdownPricing;
+  periodRatesByKey?: Record<string, { small: number; big: number }>;
   outwardRent?: number;
   fieldErrors?: Record<string, string>;
   rentSummary?: RentSummaryDto | null; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
@@ -53,13 +55,13 @@ export function DeliveryBagCompositionFields({
   manualBagPrice, onManualBagPriceChange, seasonalBagPrice, monthlyBagPrice,
   onSeasonalBagPriceChange, onMonthlyBagPriceChange, showSeasonalRate, showMonthlyRate,
   inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
-  onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0,
+  onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0, periodRatesByKey, monthlyPricing,
   hamaliRate, currentCommodityHamaliRate, fieldErrors = {}, rentSummary,
 }: DeliveryBagCompositionFieldsProps) {
   const { bags: bagsError, smallBags: smallError, bigBags: bigError } = fieldErrors;
   const state = deriveBagCompositionState({
     summary, bagType, isCompositionVerified, rentType, bagCategory, withdrawal, smallBagPrice, bigBagPrice, bagPrice,
-    inwardDate, deliveryDate, seasonalRates, monthlyRates,
+    inwardDate, deliveryDate, seasonalRates, monthlyRates, monthlyPricing, hamaliRate, periodRatesByKey,
   });
   const excludePeriodKeys = useMemo(
     () => toExcludedPeriodKeys(rentSummary?.extensions ?? []),
@@ -98,7 +100,7 @@ export function DeliveryBagCompositionFields({
         <DeliveryStandardSbFields
           summary={summary}
           rentType={state.isSeasonalTransitioned ? 'Seasonal' : rentType}
-          rates={state.effectiveSeasonalRates}
+          rates={state.displayRates}
           availableTotal={state.availableTotal}
           maxAllowedSmall={state.maxAllowedSmall}
           maxAllowedBig={state.maxAllowedBig}
@@ -137,7 +139,7 @@ export function DeliveryBagCompositionFields({
         seasonalRates={state.effectiveSeasonalRates}
         monthlyRates={state.effectiveMonthlyRates}
         rentMonths={rentMonths}
-        totalRent={outwardRent}
+        totalRent={outwardRent} periodRatesByKey={periodRatesByKey} monthlyPricing={monthlyPricing}
         hamaliRate={hamaliRate} currentCommodityHamaliRate={currentCommodityHamaliRate}
         excludePeriodKeys={excludePeriodKeys}
       />

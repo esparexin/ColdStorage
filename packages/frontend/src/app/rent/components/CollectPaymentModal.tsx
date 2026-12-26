@@ -42,6 +42,9 @@ export function CollectPaymentModal({
     form.isDirty && !form.collectSubmitting,
   );
   const handleRequestClose = () => attemptExit(onClose);
+  const collectError = form.collectError ?? scope.error;
+  const scopeUnavailable = scope.loading || Boolean(scope.error) ||
+    (!scope.activeDelivery && Boolean(scope.selectedDeliveryId));
 
   return (
     <>
@@ -52,21 +55,22 @@ export function CollectPaymentModal({
         subtitle={scope.modalSubtitle}
         size="md"
       >
-        <form onSubmit={form.handleSubmit}>
+        <form onSubmit={scopeUnavailable ? (e) => e.preventDefault() : form.handleSubmit}>
           <div className={styles.modalBody}>
-            {form.collectError && <Banner message={form.collectError} id="collect-error" />}
+            {collectError && <Banner message={collectError} id="collect-error" />}
             <RentSummaryOverview account={account} delivery={scope.activeDelivery} />
 
             {scope.isConsolidated && (
               <ConsolidatedBillsTable
-                deliveries={scope.unsettledDeliveries}
+                deliveries={scope.consolidatedDeliveries}
                 grandTotal={scope.consolidatedGrandTotal}
               />
             )}
 
             <CollectPaymentScopeFields
-              account={account}
               unsettledDeliveries={scope.unsettledDeliveries}
+              consolidatedCount={scope.consolidatedDeliveries.length}
+              canConsolidate={scope.canConsolidate}
               consolidatedGrandTotal={scope.consolidatedGrandTotal}
               selectedDeliveryId={scope.selectedDeliveryId}
               onSelectDelivery={scope.selectDelivery}
@@ -74,6 +78,7 @@ export function CollectPaymentModal({
               targetRemainingBalance={form.targetRemainingBalance}
               pendingAfterPayment={form.pendingAfterPayment}
               collectAmount={form.collectAmount}
+              readOnly={Boolean(scope.activeDelivery) || scope.isConsolidated}
               setCollectAmount={form.setCollectAmount}
               collectError={form.collectError}
             />
@@ -100,6 +105,7 @@ export function CollectPaymentModal({
               variant="primary"
               disabled={
                 form.collectSubmitting ||
+                scopeUnavailable ||
                 typeof form.collectAmount !== 'number' ||
                 form.collectAmount < 0
               }

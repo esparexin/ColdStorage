@@ -1,13 +1,14 @@
+import { resolveActiveStorageRent } from '../../internal-movement/movement-historical-rent.helper.js';
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
-import type { CreateDeliveryInput, DeliveryChallan } from '@cold-storage/contracts';
+import { hybridSubscriptions, isHybridBagCategory, type BagType, type RentType, type CreateDeliveryInput, type DeliveryChallan } from '@cold-storage/contracts';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { auditService } from '../../audit/audit.service.js';
 import type { LedgerBalance } from '../../inventory/ledger-balance.js';
 import { formatOutwardDeliveryTxNote } from './delivery-note.helper.js';
-import { buildOutwardChallanSnapshot } from '../../common/hamali-resolution.js';
+import type { resolveFirstSeasonOutwardShare } from './delivery-hamali.helper.js';
 import { recordDeliveryInlinePayment, resolveEffectiveDeliveryObligation } from './delivery-payment.helper.js';
 import { resolveSafeLedgerDrawdown } from './delivery-validation.helper.js';
 
@@ -26,6 +27,8 @@ export interface PersistOutwardChallanParams {
     rentType: string;
     date: Date;
     rentAmount?: number | null;
+    completedRentThrough?: Date | null; activeNetRent?: number | null; activeHamaliRate?: number | null;
+    smallBagPrice?: number | null; bigBagPrice?: number | null; bagPrice?: number | null;
     hamaliRate?: number | null;
     hamaliAmount?: number | null;
     marks?: string | null;
@@ -36,6 +39,7 @@ export interface PersistOutwardChallanParams {
   deliveryId: string;
   gpNumber: string | null;
   deliveryRentCharge: number;
+  outwardSnapshot: Awaited<ReturnType<typeof resolveFirstSeasonOutwardShare>>['outwardSnapshot'];
   isHybrid: boolean;
   finalSmall: number;
   finalBig: number;
@@ -58,15 +62,17 @@ export async function persistOutwardChallanAndLedger(
   } = params;
 
   const marks = input.marks?.trim() || grn.marks || null;
-  const outwardSnapshot = await buildOutwardChallanSnapshot({ grn, withdrawnTotal, deliveryRentCharge, session });
+  const { outwardSnapshot } = params;
+  const prices = isHybrid && isHybridBagCategory(grn.bagType)
+    ? hybridSubscriptions({ ...grn, rentType: grn.rentType as RentType }, deliveryDate).prices : input;
   const challanDocs = await DeliveryChallanModel.create(
     [
       {
         id: deliveryId, facilityId, challanNumber, date: deliveryDate,
         grnId: grn.id, grnNumber: grn.grnNumber, customerId: grn.customerId, customerName: grn.customerName,
         commodityId: grn.commodityId, commodityName: grn.commodityName, chamber: grn.chamber,
-        bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: input.bagPrice ?? null,
-        seasonalBagPrice: input.seasonalBagPrice ?? null, monthlyBagPrice: input.monthlyBagPrice ?? null,
+        bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: prices.bagPrice ?? null,
+        seasonalBagPrice: prices.seasonalBagPrice ?? null, monthlyBagPrice: prices.monthlyBagPrice ?? null,
         smallBags: finalSmall, bigBags: finalBig, marks, gpNumber,
         vehicleNumber: input.vehicleNumber?.trim().toUpperCase() || null, driverName: input.driverName?.trim() || null,
         weight: input.weight ?? null, remarks: input.remarks?.trim() || null,
@@ -118,6 +124,15 @@ export async function persistOutwardChallanAndLedger(
 
   // Closure invariant: A GRN transitions to CLOSED when remaining stock reaches 0 and liabilities are settled.
   // If stock reaches 0 but liabilities remain, the GRN document stays OPEN under Pending Payment until settled.
+  if (grn.activeNetRent != null || grn.completedRentThrough != null) {
+    const activeNetRent = await resolveActiveStorageRent(grn, deliveryDate, {
+      rentType: grn.rentType as RentType, resultingBagType: grn.bagType as BagType, storageOnly: true,
+      newTotalBags: closingTotal, newSmallBags: available.smallBags - txSmall, newBigBags: available.bigBags - txBig,
+      bagPrice: grn.bagPrice, smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice,
+      hamaliRate: grn.activeHamaliRate ?? grn.hamaliRate,
+    }, session);
+    await GrnModel.updateOne({ facilityId, id: grn.id }, { $set: { activeNetRent } }, { session });
+  }
   if (closingTotal === 0 && effectiveRemaining === 0) {
     await GrnModel.updateOne({ id: grn.id }, { $set: { status: 'CLOSED' } }, { session });
   }

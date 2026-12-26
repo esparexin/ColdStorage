@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
-import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
+import { isOutwardDeliveryBillId, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { Button, FeedbackStates } from '@/components/ui';
 import { useRentBillingCharges, type ResolvedAccountBillingRates } from '../hooks/useRentBillingCharges';
+import { calculateConsolidatedGrandTotal, filterUnsettledDeliveries } from '../hooks/collectPayment.helper';
 import { GatePassRentBillCard } from './GatePassRentBillCard';
 import { RentStorageBreakdownView } from './RentStorageBreakdownView';
 import styles from '../page.module.css';
@@ -43,9 +44,10 @@ export function RentBillingChargesSection({
     commodityHamaliRate,
     isBilledAtOutward,
     storageRentTotal,
-    unsettledCount,
     rows,
   } = useRentBillingCharges(account, originSeason, selectedDeliveryId, resolvedRates);
+  const pendingOutward = filterUnsettledDeliveries(activeDeliveries).filter((delivery) => isOutwardDeliveryBillId(delivery.id));
+  const consolidatedGrandTotal = calculateConsolidatedGrandTotal(pendingOutward);
 
   if (!isBilledAtOutward) {
     return (
@@ -65,18 +67,18 @@ export function RentBillingChargesSection({
         <FeedbackStates.Empty message="No outward or settlement billing transactions recorded for this lot yet." />
       ) : (
         <div className={styles.gatePassBillsList}>
-          {canCollect && account.remainingBalance > 0 && unsettledCount > 1 && onCollectDelivery && (
+          {canCollect && account.remainingBalance > 0 && pendingOutward.length > 1 && onCollectDelivery && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 'var(--space-2) var(--space-3)', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
               <div>
                 <strong style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-primary)' }}>
-                  Multiple Outward Bills Pending ({unsettledCount})
+                  Multiple Outward Bills Pending ({pendingOutward.length})
                 </strong>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
                   Pay all pending gate passes in one single payment with a consolidated receipt
                 </div>
               </div>
               <Button variant="primary" size="sm" onClick={() => onCollectDelivery?.()}>
-                Pay All Dues (₹{account.remainingBalance.toLocaleString('en-IN')})
+                Pay All Dues (₹{consolidatedGrandTotal.toLocaleString('en-IN')})
               </Button>
             </div>
           )}

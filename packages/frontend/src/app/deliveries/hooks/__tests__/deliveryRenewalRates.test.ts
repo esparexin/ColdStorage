@@ -13,7 +13,7 @@ const baseSummary: GrnInventorySummary = {
 };
 
 describe('deliveryFormDerived boundary rate parity', () => {
-  it('matches backend boundary Seasonal renewal breakdown (S1 1000 + Jan 100 + Feb 150 + S2 net 950 = 2200)', () => {
+  it('matches backend boundary Seasonal renewal breakdown (S1 net 800 + Jan 100 + Feb 150 + S2 net 950 + dispatch 150 = 2150)', () => {
     const seasonalDoc: CommodityRate = {
       id: 'crt-s',
       commodityId: 'cmd-1',
@@ -81,7 +81,7 @@ describe('deliveryFormDerived boundary rate parity', () => {
     });
 
     // 1000 (S1 inclusive) + 10*(30-20)=100 (Jan) + 10*(40-25)=150 (Feb) + 10*(120-25)=950 (S2) = 2200
-    expect(derived.outwardRent).toBe(2200);
+    expect(derived.outwardRent).toBe(2150);
   });
 
   it('matches backend boundary Monthly multi-cycle rent (525 + 375 + 375 + 150 = 1425)', () => {

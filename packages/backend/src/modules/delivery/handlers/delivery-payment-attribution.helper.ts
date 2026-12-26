@@ -1,6 +1,7 @@
-import { isRepackLaborBillId } from '@cold-storage/contracts';
+import { isSeparateRentBill } from '@cold-storage/contracts';
 
 export interface ReconcilableChallan {
+  billScope?: string | null;
   id: string;
   challanNumber?: string | null;
   gpNumber?: string | null;
@@ -29,8 +30,8 @@ export interface CreditedChallanResult {
 }
 
 export function compareChallanOrder(a: ReconcilableChallan, b: ReconcilableChallan): number {
-  const repackA = isRepackLaborBillId(a.id) ? 1 : 0;
-  const repackB = isRepackLaborBillId(b.id) ? 1 : 0;
+  const repackA = isSeparateRentBill(a) ? 1 : 0;
+  const repackB = isSeparateRentBill(b) ? 1 : 0;
   if (repackA !== repackB) return repackA - repackB;
   const timeA = new Date(a.date).getTime();
   const timeB = new Date(b.date).getTime();
@@ -115,7 +116,7 @@ export function resolveCreditedChallansForPayment(
     if (pool > 0) {
       for (const c of sortedChallans) {
         if (pool <= 0) break;
-        if (isRepackLaborBillId(c.id) && priorRemaining > 0) {
+        if (isSeparateRentBill(c) && priorRemaining > 0) {
           const absorbed = Math.min(priorRemaining, pool);
           pool = Number((pool - absorbed).toFixed(2));
           priorRemaining = Number((priorRemaining - absorbed).toFixed(2));

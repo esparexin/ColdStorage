@@ -150,7 +150,7 @@ export function buildRentSummary(
   const rentGeneratedDate = resolveRentGeneratedDate({
     grnRentAmount: grn.rentAmount,
     grnCreatedAt: grn.createdAt,
-    outwardRentCharges: outwardRentCharges + repackCharges + transferCharges,
+    outwardRentCharges: outwardRentCharges + repackCharges + transferCharges + sortCharges + mergeCharges,
     earliestOutwardCreatedAt,
     extensions,
   });

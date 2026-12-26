@@ -23,6 +23,8 @@ export interface OutwardRentBreakdownProps {
   bagPrice?: number | null;
   seasonalBagPrice?: number | null;
   monthlyBagPrice?: number | null;
+  monthlyPricing?: import('./outwardRentBreakdown.helper').MonthlyBreakdownPricing;
+  periodRatesByKey?: Record<string, { small: number; big: number }>;
   seasonalRates: { small: number; big: number };
   monthlyRates: { small: number; big: number };
   rentMonths?: number | null;
@@ -41,7 +43,7 @@ export interface OutwardRentBreakdownProps {
 export function OutwardRentBreakdown({
   rentType, inwardDate, deliveryDate, smallBags, bigBags,
   bagType, bagCategory, bagPrice, seasonalBagPrice, monthlyBagPrice,
-  seasonalRates, monthlyRates, rentMonths, totalRent, hamaliRate,
+  periodRatesByKey, monthlyPricing, seasonalRates, monthlyRates, rentMonths, totalRent, hamaliRate,
   currentCommodityHamaliRate, excludePeriodKeys, grnNumber, hideHeader, isRatesInclusiveOfHamali, caption,
   livePeriodLabel, reconcileToTotalRent,
 }: OutwardRentBreakdownProps) {
@@ -51,13 +53,13 @@ export function OutwardRentBreakdown({
     () =>
       buildOutwardBreakdownState({
         rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
-        bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
+        bagPrice, seasonalBagPrice, monthlyBagPrice, periodRatesByKey, monthlyPricing, seasonalRates, monthlyRates,
         rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
         isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
       }),
     [
       rentType, inwardDate, deliveryDate, smallBags, bigBags, bagType, bagCategory,
-      bagPrice, seasonalBagPrice, monthlyBagPrice, seasonalRates, monthlyRates,
+      bagPrice, seasonalBagPrice, monthlyBagPrice, periodRatesByKey, monthlyPricing, seasonalRates, monthlyRates,
       rentMonths, totalRent, hamaliRate, excludePeriodKeys, grnNumber,
       isRatesInclusiveOfHamali, livePeriodLabel, reconcileToTotalRent,
     ],
@@ -67,7 +69,7 @@ export function OutwardRentBreakdown({
     return null;
   }
 
-  const rateNotice = hamaliAmount > 0 ? formatInwardAgreedHamaliNotice(hamaliRate, currentCommodityHamaliRate) : null;
+  const rateNotice = !monthlyPricing && hamaliAmount > 0 ? formatInwardAgreedHamaliNotice(hamaliRate, currentCommodityHamaliRate) : null;
 
   return (
     <div className={hideHeader ? styles.embeddedCard : styles.card} id="outward-rent-breakdown-card">
