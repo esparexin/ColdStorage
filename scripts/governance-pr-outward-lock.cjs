@@ -195,32 +195,33 @@ const ex13LocalTransitions = new Map([
     ["packages/frontend/src/app/grns/components/__tests__/grnOutwardDetails.helper.test.ts", ["fa1285e0065ad938ea6b1fd608e219ab2ee3a231", "f5b6c5530b71d5b0131561044d9193aea29abc11"]], ["packages/frontend/src/app/grns/components/grnOutwardDetails.helper.ts", ["5ce9dc520ee0bad71ae138651065de20574b66d3", "323a8bc7a9e1a9d52536b9f3f8c8f4de1fd9f3ce"]],
 ]);
 
-function isEx13Transition(file, revisions) {
-  if (!revisions?.base || Date.now() >= EX13_EXPIRY) return false;
-  const pair = revisions.head
-    ? ex13PrTransitions.get(file)
-    : revisions.index
-      ? (ex13LocalTransitions.get(file) || ex13PrTransitions.get(file))
-      : null;
+// EX-14 — 4-Bucket Inventory Ledger, Rent Extension Guard & Active Net Rent Consolidation (expires 2027-01-31T00:00:00Z).
+const EX14_EXPIRY = Date.parse('2027-01-31T00:00:00Z');
+const ex14PrTransitions = new Map([
+    ["packages/contracts/src/inventory.ts", ["38f48e1310f4c0a53e6c3332fbe8ee1086167584", "d3ba701e690ba34151085d42ad1ee0c84b10d0e4"]], ["packages/contracts/src/bags.ts", ["a9dfefe3774bc3badf725c720998a23786b0dbaf", "96151c5b38769c1cb839718aa3cedbf1b53405d8"]], ["packages/contracts/src/commodity-rate.ts", ["d5fa292a23cee3a3793adfa9fd3e2c96df2a6cb8", "19624024d659fef91383715e091d339d69b9c043"]],
+    ["packages/backend/src/database/models/inventory-transaction.model.ts", ["be3e283875c1d032f37978c54129adad71378a91", "74c580b7ea9d96a882cc3e670f84bcc0ecfc147f"]], ["packages/backend/src/modules/inventory/ledger-polarity.ts", ["3faf1e451b76d049d9461b53546b6e1ea4674c6e", "254d439713de69973d645ca0296fc714c7727c1c"]], ["packages/backend/src/modules/inventory/ledger-balance.ts", ["89b34186da297920adbdb0ccd8d901405be2865b", "b4fd424a45c4750c831a989b74631004e99fe5d1"]],
+    ["packages/backend/src/modules/inventory/ledger-balance-asof.ts", ["cfcc8749991d471969f28ed1c8389e3da3513cd5", "dbc506c21f1f80a753566d0e9ebb6c921ab04d5d"]], ["packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts", ["0ac1e3ec472c93955d64b0817a8473101f4ee677", "1ec2a2bcf3938673ac9caddbb7e5b1d6ee1a9139"]], ["packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts", ["87075e4b42e2697b06dcd32fc24d1a2bb89a1625", "187aba205bbfdf8385f59e699025437d04226403"]],
+    ["packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts", ["37ff359e755182de0004afb4b8511ab053331e42", "b3738faa33371a664548473f13e835d949ccff13"]], ["packages/backend/src/modules/rent/rent-extension.service.ts", ["0d4176d9ddb73ace7f133d70c6b0299d3fad98d9", "dc0a21935892347306b1edb3d71c965497c20a7d"]],
+]);
+
+function isPinnedTransition(file, revisions, expiry, prMap, localMap) {
+  if (!revisions?.base || Date.now() >= expiry) return false;
+  const pair = revisions.head ? prMap.get(file) : revisions.index ? (localMap?.get(file) || prMap.get(file)) : null;
   if (!pair) return false;
   const [before, after] = pair;
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  const atRevision = (ref) => /^100644 blob ([a-f0-9]{40})	/.exec(git('ls-tree', '--full-tree', ref, '--', file))?.[1] ?? null;
+  const atRevision = (ref) => /^100644 blob ([a-f0-9]{40})\t/.exec(git('ls-tree', '--full-tree', ref, '--', file))?.[1] ?? null;
   try {
-    const baseBlob = before === null ? atRevision(revisions.base) : null;
-    if (before === null ? baseBlob !== null : atRevision(revisions.base) !== before) return false;
+    if (before === null ? atRevision(revisions.base) !== null : atRevision(revisions.base) !== before) return false;
     if (revisions.head) return atRevision(revisions.head) === after;
     if (!revisions.index) return false;
     git('diff', '--quiet', '--', file);
-    const staged = /^100644 ([a-f0-9]{40}) 0	/.exec(git('ls-files', '--stage', '--', file))?.[1] ?? null;
-    return staged === after;
-  } catch {
-    return false;
-  }
+    return (/^100644 ([a-f0-9]{40}) 0\t/.exec(git('ls-files', '--stage', '--', file))?.[1] ?? null) === after;
+  } catch { return false; }
 }
 
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isEx13Transition(file, revisions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX13_EXPIRY, ex13PrTransitions, ex13LocalTransitions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions));
 }
 
 module.exports = { lockedOutwardFiles };

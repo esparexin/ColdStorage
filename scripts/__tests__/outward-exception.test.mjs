@@ -103,3 +103,43 @@ test('EX-11 permits only the proposed Hybrid transitions and rejects consumed EX
     checkTransition(file, base, expected, file === hybrid ? '0249482ee243c9d24bffdfdfccf9ee309f7c8c69' : undefined);
   }
 });
+
+test('EX-14 permits only the 11 exact reviewed 4-bucket ledger transitions before expiry', () => {
+  const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
+  const pairs = [
+    ['packages/contracts/src/inventory.ts', '38f48e1310f4c0a53e6c3332fbe8ee1086167584', 'd3ba701e690ba34151085d42ad1ee0c84b10d0e4'],
+    ['packages/contracts/src/bags.ts', 'a9dfefe3774bc3badf725c720998a23786b0dbaf', '96151c5b38769c1cb839718aa3cedbf1b53405d8'],
+    ['packages/contracts/src/commodity-rate.ts', 'd5fa292a23cee3a3793adfa9fd3e2c96df2a6cb8', '19624024d659fef91383715e091d339d69b9c043'],
+    ['packages/backend/src/database/models/inventory-transaction.model.ts', 'be3e283875c1d032f37978c54129adad71378a91', '74c580b7ea9d96a882cc3e670f84bcc0ecfc147f'],
+    ['packages/backend/src/modules/inventory/ledger-polarity.ts', '3faf1e451b76d049d9461b53546b6e1ea4674c6e', '254d439713de69973d645ca0296fc714c7727c1c'],
+    ['packages/backend/src/modules/inventory/ledger-balance.ts', '89b34186da297920adbdb0ccd8d901405be2865b', 'b4fd424a45c4750c831a989b74631004e99fe5d1'],
+    ['packages/backend/src/modules/inventory/ledger-balance-asof.ts', 'cfcc8749991d471969f28ed1c8389e3da3513cd5', 'dbc506c21f1f80a753566d0e9ebb6c921ab04d5d'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts', '0ac1e3ec472c93955d64b0817a8473101f4ee677', '1ec2a2bcf3938673ac9caddbb7e5b1d6ee1a9139'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts', '87075e4b42e2697b06dcd32fc24d1a2bb89a1625', '187aba205bbfdf8385f59e699025437d04226403'],
+    ['packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts', '37ff359e755182de0004afb4b8511ab053331e42', 'b3738faa33371a664548473f13e835d949ccff13'],
+    ['packages/backend/src/modules/rent/rent-extension.service.ts', '0d4176d9ddb73ace7f133d70c6b0299d3fad98d9', 'dc0a21935892347306b1edb3d71c965497c20a7d'],
+  ];
+  for (const [file, base, expected] of pairs) {
+    let now = Date.parse('2026-12-26T12:00:00Z');
+    let after = expected;
+    const mod = { exports: {} };
+    vm.runInNewContext(source, {
+      module: mod,
+      Date: class extends Date { static now() { return now; } },
+      require: () => ({
+        execFileSync: (_git, args) => {
+          if (args[0] === 'diff') return '';
+          if (args[0] === 'ls-files') return `100644 ${after} 0\t${file}\n`;
+          return `100644 blob ${args[2] === 'head' ? after : base}\t${file}\n`;
+        },
+      }),
+    });
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), []);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), []);
+    after = 'b'.repeat(40);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+    after = expected;
+    now = Date.parse('2027-01-31T00:00:00Z');
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+  }
+});
