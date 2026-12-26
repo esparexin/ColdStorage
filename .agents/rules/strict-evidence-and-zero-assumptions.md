@@ -79,10 +79,11 @@ Every finding, proposal, explanation, and code modification must be directly anc
 
 ## 6. Small, Reviewable Changes & Build Verification
 
-1. **One PR = One Problem Category**:
-   - Keep changes minimal and isolated. No cross-cutting refactors.
-   - No business logic or API contract alterations unless explicitly commanded.
-   - No UI redesigns.
+1. **One Related Change Group = One Branch = One PR = Multiple Focused Commits**:
+   - Group related frontend, backend, database, and shared-contract changes into cohesive, reviewable PRs rather than opening separate PRs per minor fix.
+   - Keep observability, backup integrity, and protected changes in separately reviewable groups.
+   - Commit each completed phase with targeted tests and governance checks; run the full regression suite and pre-push audit once the entire group is completed.
+   - No business logic or API contract alterations unless explicitly commanded; no UI redesigns.
 
 2. **Mandatory Verification**:
    - Every change must pass `npm run build` and `npm run hygiene` before completion.

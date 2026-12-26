@@ -25,13 +25,13 @@ Read applicable rules only. Do not duplicate their definitions, requirements, or
 
 ## 3. Change & Verification Governance
 
-- One PR per cohesive problem category.
+- Follow **One Related Change Group = One Branch = One PR = Multiple Focused Commits** across related frontend, backend, database, and shared-contract changes; keep observability, backup integrity, and protected changes in separately reviewable groups.
 - Run a minimal Git preflight before editing; preserve unrelated working-tree changes, stashes, branches, and recovery refs, and never run destructive Git commands without explicit authorization.
 - Preserve existing business behavior, API contracts, UI/UX, accessibility, database integrity, transaction semantics, and security unless explicitly authorized otherwise.
 - Follow canonical architecture, shared contracts, line budgets, and ratchet policies.
 - Never introduce new line-budget violations or increase the baseline.
 - Distinguish technical, functional, and financial verification; use isolated test databases only.
-- Run targeted tests during implementation and all applicable mandatory checks at the completed batch boundary.
+- Complete each phase within its dedicated group branch with targeted tests, governance checks, and a descriptive commit; run the complete regression suite and pre-push audit once the group completes, and record progress in `docs/governance/performance-implementation-ledger.md`.
 - Re-run checks only when relevant changes, failures, or mandatory policies require them.
 - Never weaken tests, security, governance, or protected locks to obtain passing results.
 - Follow canonical owner approval, acceptance, merge, and deployment requirements without repeating already granted authorization.
