@@ -220,8 +220,12 @@ function isPinnedTransition(file, revisions, expiry, prMap, localMap) {
   } catch { return false; }
 }
 
+// EX-15 — Test-only assertion alignment for EX-14 4-bucket ledger in delivery-sb-composition.test.ts (expires 2027-01-31T00:00:00Z).
+const EX15_EXPIRY = Date.parse('2027-01-31T00:00:00Z');
+const ex15PrTransitions = new Map([["packages/backend/src/__tests__/delivery-sb-composition.test.ts", ["22f79eb37ae747926ab0148b3cbc0ff012c78681", "22dbc11d0c9268e9fab37c435115ed7949842cd8"]]]);
+
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX13_EXPIRY, ex13PrTransitions, ex13LocalTransitions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX13_EXPIRY, ex13PrTransitions, ex13LocalTransitions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions));
 }
 
 module.exports = { lockedOutwardFiles };
