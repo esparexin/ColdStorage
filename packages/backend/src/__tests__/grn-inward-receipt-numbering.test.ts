@@ -48,6 +48,7 @@ describe('inward receipt numbering is derived from the GR Number', () => {
     await CommodityModel.create({
       id,
       name: `Commodity ${id.slice(-6)}`,
+      seasonDuration: 'Seasonal_3M',
       normalizedName: `commodity ${id.slice(-6)}`,
       isActive: true,
     });

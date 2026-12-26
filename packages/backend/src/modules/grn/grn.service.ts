@@ -9,8 +9,10 @@ import type {
   GrnStatusCounts,
   UpdateGrnLoanStatusInput,
 } from '@cold-storage/contracts';
+import { hybridSubscriptions, calculateRentAmount, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveRunningStorageRates } from '@cold-storage/contracts';
+import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
-import { readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered } from '../inventory/ledger-balance.js';
+import { type LedgerBalance, readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered } from '../inventory/ledger-balance.js';
 import { getGrnMovementHistory } from '../common/grn-movement-history.js';
 import { toGrnAcknowledgement, toGrnEntity } from './grn.mappers.js';
 import { createGrn, type CreateGrnOptions } from './handlers/create-grn.handler.js';
@@ -27,6 +29,32 @@ import {
 } from './grn-list-query.helper.js';
 
 const EMPTY_TAB_COUNTS = { all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 };
+
+// Reprice only the read model. No bill, payment or saved movement snapshot changes at rollover.
+async function projectActiveRent(items: Grn[], balances: Map<string, LedgerBalance>): Promise<Grn[]> {
+  const open = items.filter(g => (isHybridBagCategory(g.bagType) || g.activeNetRent != null || g.completedRentThrough != null) && g.status === 'OPEN' && (g.closingBags ?? 0) > 0);
+  if (!open.length) return items;
+  const asOfDate = new Date();
+  const ids = [...new Set(open.map(g => g.commodityId))];
+  const docs = await CommodityRateModel.find({ commodityId: { $in: ids }, isActive: true }).lean().exec();
+  const rates = new Map(docs.map(d => [d.commodityId + '/' + d.rentType, d]));
+  for (const g of open) {
+    const bal = balances.get(g.id);
+    if (!bal || bal.total !== g.closingBags) continue;
+    const rentType = resolveActiveGrnRateType({ rentType: g.rentType, inwardDate: g.date, asOfDate });
+    const doc = rates.get(g.commodityId + '/' + resolveControllerRentType(rentType));
+    const hybrid = isHybridBagCategory(g.bagType);
+    const manual = hybrid ? hybridSubscriptions(g, asOfDate).active?.net : undefined;
+    const pair = hybrid ? undefined : resolveRunningStorageRates(g, asOfDate, doc);
+    if (hybrid ? manual == null : !pair) { g.activeNetRent = null; continue; }
+    g.activeNetRent = calculateRentAmount({
+      rentType, bags: bal.total, bagType: g.bagType, smallBags: bal.smallBags, bigBags: bal.bigBags,
+      smallBagPrice: pair?.small, bigBagPrice: pair?.big,
+      bagPrice: manual ?? undefined,
+    });
+  }
+  return items;
+}
 
 export class GrnService {
   public async createGrn(
@@ -66,7 +94,9 @@ export class GrnService {
       readLedgerBalance(doc.facilityId, id),
     ]);
     const closing = balance.total > 0 || doc.bags === 0 ? balance.total : Math.max(0, doc.bags - netDelivered.total);
-    return toGrnEntity(doc, { netDeliveredBags: netDelivered.total, closingBags: closing });
+    const entity = toGrnEntity(doc, { netDeliveredBags: netDelivered.total, closingBags: closing });
+    await projectActiveRent([entity], new Map([[id, balance]]));
+    return entity;
   }
 
   public async getAcknowledgementByGrnId(id: string): Promise<GrnAcknowledgement | null> {
@@ -112,14 +142,14 @@ export class GrnService {
       ]);
 
       return {
-        items: docs.map((d) => {
+        items: await projectActiveRent(docs.map((d) => {
           const netDelivered = deliveredMap.get(d.id) ?? 0;
           const bal = balances.get(d.id);
           const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
           const closing = computeGrnClosingBags(isMergedSource, bal?.total, d.bags, netDelivered);
           const entity = toGrnEntity(d, { netDeliveredBags: netDelivered, closingBags: closing });
           return query.includeStockMeta && closing <= 0 ? { ...entity, status: 'CLOSED' as const } : entity;
-        }),
+        }), balances),
         total,
         page,
         limit,
@@ -141,7 +171,7 @@ export class GrnService {
     const balances = await readLedgerBalanceMany(facilityId, grnIds);
 
     return {
-      items: docs.map((d) => {
+      items: await projectActiveRent(docs.map((d) => {
         const netDelivered = tabResolution.deliveredMap.get(d.id) ?? 0;
         const bal = balances.get(d.id);
         const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
@@ -153,7 +183,7 @@ export class GrnService {
           rentPaymentStatus: rentBal?.paymentStatus,
           rentRemainingBalance: rentBal?.remainingBalance,
         });
-      }),
+      }), balances),
       total,
       page,
       limit,

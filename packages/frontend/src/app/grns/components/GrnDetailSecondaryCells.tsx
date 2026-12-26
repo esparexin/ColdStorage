@@ -79,6 +79,13 @@ export function GrnDetailSecondaryCells({
         <span className={styles.detailValue}>{formatRentStructureDisplay(grn)}</span>
       </div>
 
+      {grn.activeNetRent != null && grn.status === 'OPEN' && (
+        <div className={styles.detailItem}>
+          <span className={styles.detailLabel}>Active Rent (Unbilled)</span>
+          <span className={styles.detailValue}>₹{grn.activeNetRent.toLocaleString('en-IN')}</span>
+        </div>
+      )}
+
       {agreedRates && (
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Agreed Rates</span>

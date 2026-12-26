@@ -205,6 +205,7 @@ describe('GRN rate enforcement — grn-rate-enforcement.test.ts', () => {
 
   describe('monthly derived-amount invariant', () => {
     beforeEach(async () => {
+      await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal_3M' } });
       await CommodityRateModel.create({
         id: `crt-enforce-mo-${Math.floor(Math.random() * 1e6)}`,
         commodityId,

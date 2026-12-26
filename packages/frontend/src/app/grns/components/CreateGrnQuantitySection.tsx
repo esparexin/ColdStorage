@@ -14,6 +14,8 @@ interface CreateGrnQuantitySectionProps {
   rentType: RentType;
   onRentTypeChange: (v: RentType) => void;
   selectedCommodity: Commodity | null;
+  hybrid?: boolean; onHybridChange?: (value: boolean) => void;
+  rate?: number | ''; onRateChange?: (value: number | '') => void;
 }
 
 export function CreateGrnQuantitySection({
@@ -23,11 +25,12 @@ export function CreateGrnQuantitySection({
   bagsError,
   rentType,
   onRentTypeChange,
-  selectedCommodity,
+  selectedCommodity, hybrid, onHybridChange, rate, onRateChange,
 }: CreateGrnQuantitySectionProps) {
+  const isThreeMonth = selectedCommodity?.seasonDuration === 'Seasonal_3M';
   return (
     <section className={styles.formSection}>
-      <p className={styles.sectionHeading}>Quantity &amp; Rent Terms</p>
+      <p className={styles.sectionHeading}>{isThreeMonth ? 'Quantity & Rent Terms' : 'Quantity'}</p>
       <div className={styles.formGrid}>
         <div className={styles.fieldGroup}>
           <label htmlFor="create-bags" className={styles.fieldLabel}>Total Bags *</label>
@@ -41,19 +44,25 @@ export function CreateGrnQuantitySection({
           />
           {bagsError && <span id="create-bags-error" className={styles.fieldErrorText} role="alert">{bagsError}</span>}
         </div>
-        <div className={styles.fieldGroup}>
-          <Select
-            id="create-rent-type" label="Rent Type" required disabled={structuralLocked}
-            value={rentType} onChange={(e) => rentType !== e.target.value && onRentTypeChange(e.target.value as RentType)}
-          >
-            {selectedCommodity?.seasonDuration === 'Seasonal_3M' ? (
+        {hybrid != null && <label htmlFor="create-hybrid-bag" className={styles.fieldLabel}>
+          <input id="create-hybrid-bag" type="checkbox" checked={hybrid} onChange={e => onHybridChange?.(e.target.checked)} /> Hybrid
+        </label>}
+        {hybrid && <div className={styles.fieldGroup}>
+          <label htmlFor="create-hybrid-rate" className={styles.fieldLabel}>Hybrid Rate (₹/bag)</label>
+          <input id="create-hybrid-rate" required className={styles.fieldInput} type="number" min="0.01" step="0.01" value={rate}
+            onChange={e => onRateChange?.(e.target.value ? Number(e.target.value) : '')} />
+        </div>}
+        {isThreeMonth && (
+          <div className={styles.fieldGroup}>
+            <Select
+              id="create-rent-type" label="Rent Type" required disabled={structuralLocked}
+              value={rentType} onChange={(e) => onRentTypeChange(e.target.value as RentType)}
+            >
               <option value="Seasonal_3M">Seasonal (3 Months)</option>
-            ) : (
-              <option value="Seasonal">Seasonal (10 Months)</option>
-            )}
-            <option value="Monthly">Monthly</option>
-          </Select>
-        </div>
+              <option value="Monthly">Monthly</option>
+            </Select>
+          </div>
+        )}
       </div>
     </section>
   );

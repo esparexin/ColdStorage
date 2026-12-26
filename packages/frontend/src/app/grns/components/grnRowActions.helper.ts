@@ -25,6 +25,6 @@ export function getGrnRowActionState(
     isLoanHold: row.loanStatus === 'TAKEN',
     isPrintingGrn: printingId === `grn-${row.id}`,
     isPrintingReceipt: printingId === `receipt-${row.id}`,
-    sortLabel: row.isSorted ? 'Repack / Rebag' : 'Sort & Repack',
+    sortLabel: 'Sort & Repack',
   };
 }

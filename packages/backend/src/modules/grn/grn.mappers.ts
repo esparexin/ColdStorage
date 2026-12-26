@@ -19,6 +19,9 @@ export function toGrnEntity(doc: {
   rentType: string;
   rentMonths?: number | null;
   rentAmount: number;
+  hybridRenewals?: import('@cold-storage/contracts').HybridRenewal[];
+  activeNetRent?: number | null;
+  completedRentThrough?: Date | null;
   bagPrice?: number | null;
   smallBagPrice?: number | null;
   bigBagPrice?: number | null;
@@ -93,6 +96,8 @@ export function toGrnEntity(doc: {
     }),
     rentMonths: doc.rentMonths ?? null,
     rentAmount: doc.rentAmount,
+    hybridRenewals: doc.hybridRenewals,
+    activeNetRent: doc.activeNetRent, completedRentThrough: doc.completedRentThrough,
     bagPrice: doc.bagPrice ?? null,
     smallBagPrice: doc.smallBagPrice ?? null,
     bigBagPrice: doc.bigBagPrice ?? null,

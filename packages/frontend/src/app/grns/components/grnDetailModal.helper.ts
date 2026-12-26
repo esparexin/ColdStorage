@@ -1,4 +1,4 @@
-import { formatDisplayBagType, parseMergedConsignmentBreakdown, type Grn, type InternalMovementRecord } from '@cold-storage/contracts';
+import { resolveActiveGrnRateType, formatDisplayBagType, parseMergedConsignmentBreakdown, type Grn, type InternalMovementRecord } from '@cold-storage/contracts';
 import { getLoanStatusDisplay } from '../../../lib/loanStatusFormat';
 
 export interface MergedDetailItem {
@@ -196,6 +196,8 @@ export function findMergedDestinationGrn(grn: Grn, allGrns: Grn[]): Grn | null {
 }
 
 export function formatRentStructureDisplay(grn: Grn): string {
+  const activeType = resolveActiveGrnRateType({ rentType: grn.rentType, inwardDate: grn.date });
+  if (grn.status !== 'CLOSED' && grn.rentType === 'Seasonal' && activeType === 'Monthly') return activeType;
   const monthsNote = grn.rentType === 'Monthly' && grn.rentMonths
     ? ` (${grn.rentMonths} Months, info only)`
     : '';

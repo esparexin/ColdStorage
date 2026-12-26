@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { resolveInwardRentType } from '@cold-storage/contracts';
 import type { BagType, Commodity, Customer, Grn, LoanStatus, RentType } from '@cold-storage/contracts';
 import { parseNumericInput, toDateInput } from './createGrnForm.helper';
 import {
@@ -23,12 +24,13 @@ export function useCreateGrnForm(
 ) {
   const isEdit = mode === 'edit' && Boolean(initialGrn);
   const [createDate, setCreateDate] = useState(() =>
-    isEdit ? toDateInput(initialGrn?.date) : new Date().toISOString().split('T')[0],
+    isEdit ? toDateInput(initialGrn?.date) : toDateInput(new Date()),
   );
   const [createCustomerId, setCreateCustomerId] = useState(isEdit ? initialGrn!.customerId : '');
   const [createCommodityId, setCreateCommodityId] = useState(isEdit ? initialGrn!.commodityId : '');
   const [createChamber, setCreateChamber] = useState(isEdit ? initialGrn!.chamber : '');
   const [createBags, setCreateBags] = useState<number | ''>(isEdit ? initialGrn!.bags : '');
+  const [hybridRate, setHybridRate] = useState<number | ''>('');
   const [createBagType, setCreateBagType] = useState<BagType | ''>(isEdit ? initialGrn!.bagType : '');
   const [createSmallBags, setCreateSmallBags] = useState<number | ''>(isEdit ? (initialGrn!.smallBags ?? '') : '');
   const [createBigBags, setCreateBigBags] = useState<number | ''>(isEdit ? (initialGrn!.bigBags ?? '') : '');
@@ -74,7 +76,7 @@ export function useCreateGrnForm(
 
   const handleBagsChange = (val: number | '') => { setCreateBags(val); clearFieldError('bags'); };
   const handleBagTypeChange = (type: BagType | '') => {
-    setCreateBagType(type);
+    setHybridRate(''); setCreateBagType(type);
     clearFieldError('bagType');
     clearFieldError('smallBags');
     clearFieldError('bigBags');
@@ -99,7 +101,7 @@ export function useCreateGrnForm(
     }
     await handleCreateGrnSubmit({
       facilityId, isGrnInvalid, createDate, createCustomerId, createCommodityId,
-      createChamber, createBags, createBagType, createSmallBags, createBigBags,
+      createChamber, createBags, hybridRate, createBagType, createSmallBags, createBigBags,
       createGrnNumber, createRentType, createPartyMark, createVehicleNumber,
       createRemarks, isBondForLoan, loanStatus, onSuccess,
       setFieldErrors, setModalError, setSubmitting,
@@ -116,14 +118,13 @@ export function useCreateGrnForm(
     createDate, setCreateDate,
     createCustomerId, setCreateCustomerId: (id: string) => { setCreateCustomerId(id); clearFieldError('customer'); },
     createCommodityId, setCreateCommodityId: (id: string) => {
-      setCreateCommodityId(id);
+      setHybridRate(''); setCreateCommodityId(id);
       clearFieldError('commodity');
-      const comm = commodities.find((c) => c.id === id);
-      if (comm?.seasonDuration === 'Seasonal_3M' && createRentType === 'Seasonal') setCreateRentType('Seasonal_3M');
-      if (comm?.seasonDuration === 'Seasonal' && createRentType === 'Seasonal_3M') setCreateRentType('Seasonal');
+      const commodity = commodities.find((item) => item.id === id);
+      setCreateRentType(resolveInwardRentType(commodity?.seasonDuration, createRentType));
     },
     createChamber, setCreateChamber: (value: string) => { setCreateChamber(value); clearFieldError('chamber'); },
-    createBags, handleBagsChange, createBagType, handleBagTypeChange,
+    hybridRate, setHybridRate, createBags, handleBagsChange, createBagType, handleBagTypeChange,
     createSmallBags, handleSmallBagsChange, createBigBags, handleBigBagsChange,
     createRentType, handleRentTypeChange: (val: RentType) => { setCreateRentType(val); },
     createGrnNumber, setCreateGrnNumber: (val: string) => {

@@ -15,6 +15,7 @@ import { toEqId } from '../../../utils/query-sanitizer.js';
 export interface CreateGrnOptions {
   /** Fail closed when true (interactive writes). False keeps the CSV legacy path. */
   requireRates?: boolean;
+  historicalImport?: boolean;
 }
 
 export async function createGrn(
@@ -26,8 +27,8 @@ export async function createGrn(
   // 1-6. Master data, rate validation, operational date, bag composition & hamali resolution
   const {
     customer, commodity, inwardDate, effectiveBagType, composition, isCompositionVerified,
-    smallBagWeight, bigBagWeight, rentMonths, finalRentAmount, hamaliRate, hamaliAmount,
-  } = await prepareCreateGrnValues(facilityId, input, opts?.requireRates ?? false);
+    smallBagWeight, bigBagWeight, rentType, rentMonths, finalRentAmount, hamaliRate, hamaliAmount,
+  } = await prepareCreateGrnValues(facilityId, input, opts?.requireRates ?? false, opts?.historicalImport);
 
   const id = `grn-${randomUUID()}`;
 
@@ -81,7 +82,7 @@ export async function createGrn(
               smallBagWeight,
               bigBagWeight,
               totalBagsWeight: input.totalBagsWeight ?? null,
-              rentType: input.rentType,
+              rentType,
               rentMonths,
               rentAmount: finalRentAmount,
               bagPrice: input.bagPrice ?? null,
@@ -89,6 +90,7 @@ export async function createGrn(
               bigBagPrice: input.bigBagPrice ?? null,
               hamaliRate,
               hamaliAmount,
+              activeHamaliRate: opts?.historicalImport ? null : hamaliRate,
               gpNumber: input.gpNumber?.trim() || null,
               storageMark: input.storageMark?.trim() || null,
               partyMark: input.partyMark?.trim() || null,

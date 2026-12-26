@@ -52,6 +52,7 @@ describe('createGrnForm GR Number validation', () => {
 
 describe('createGrnForm toDateInput helper', () => {
   it('formats Date instances and ISO strings to YYYY-MM-DD', () => {
+    expect(toDateInput('2026-02-28T18:30:00Z')).toBe('2026-03-01');
     expect(toDateInput('2026-10-05T12:00:00Z')).toBe('2026-10-05');
     expect(toDateInput(new Date('2026-10-05T00:00:00Z'))).toBe('2026-10-05');
   });
@@ -234,7 +235,7 @@ describe('createGrnForm Total Bags and Logistics validation', () => {
 
     const hybridPayload = buildCreateGrnPayload({
       facilityId: 'f1', inwardDate: new Date(), grnNumber: '0003', customerId: 'c1',
-      commodityId: 'cmd1', chamber: 'CH-1', bags: 100, rentType: 'Seasonal', bagType: 'Hybrid',
+      commodityId: 'cmd1', chamber: 'CH-1', bags: 100, rentType: 'Seasonal', bagType: 'Hybrid', hybridRate: 125,
     });
     expect(hybridPayload.bagType).toBe('Hybrid');
     expect(hybridPayload.smallBags).toBe(100);

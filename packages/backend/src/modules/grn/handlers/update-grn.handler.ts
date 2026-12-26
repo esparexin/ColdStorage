@@ -1,4 +1,4 @@
-import { calculateHamaliAmount, type CorrectGrnInput, type Grn } from '@cold-storage/contracts';
+import { isHybridBagCategory, calculateHamaliAmount, type CorrectGrnInput, type Grn } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
@@ -47,6 +47,11 @@ export async function correctGrn(
         throw new Error(`GRN '${grnId}' not found in facility '${facilityId}'`);
       }
 
+      if (isHybridBagCategory(grn.bagType) && (input.bagPrice !== undefined || input.smallBagPrice !== undefined ||
+          input.bigBagPrice !== undefined || (grn.hybridRenewals?.length && (input.date !== undefined ||
+            input.commodityId !== undefined || input.rentType !== undefined || input.bagType !== undefined)))) {
+        throw new Error('Confirmed Hybrid subscription terms cannot be edited');
+      }
       const activeChallans = await DeliveryChallanModel.countDocuments(
         { facilityId, grnId, status: 'ISSUED' },
         { session },
@@ -143,7 +148,8 @@ export async function correctGrn(
         const commodityChanged = input.commodityId !== undefined && input.commodityId !== grn.commodityId;
         const rate = resolveEffectiveHamaliRate(commodityChanged ? null : grn.hamaliRate, comm);
         update.hamaliRate = rate;
-        update.hamaliAmount = calculateHamaliAmount(bagEdit.finalBags, rate);
+        if (grn.activeHamaliRate != null && !grn.activeMovementId) update.activeHamaliRate = rate;
+        update.hamaliAmount = grn.hamaliAmount === 0 ? 0 : calculateHamaliAmount(bagEdit.finalBags, rate);
       }
 
       applyDescriptiveEdits(input, update, inwardUpdate);

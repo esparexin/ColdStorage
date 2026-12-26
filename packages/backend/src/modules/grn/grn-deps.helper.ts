@@ -1,8 +1,8 @@
 import {
-  calculateHamaliAmount,
+  calculateHamaliAmount, hybridNetRate, isHybridBagCategory,
   isBagCompositionVerified,
   normalizeBagComposition,
-  rentMonthsForType,
+  rentMonthsForType, resolveInwardRentType, rentTypeSchema,
   type BagType,
   type CreateGrnInput,
 } from '@cold-storage/contracts';
@@ -60,6 +60,7 @@ export async function prepareCreateGrnValues(
   facilityId: string,
   input: CreateGrnInput,
   requireRates: boolean,
+  historicalImport = false,
 ): Promise<{
   customer: { id: string; name: string };
   commodity: Awaited<ReturnType<typeof assertCommodityActive>>;
@@ -69,6 +70,7 @@ export async function prepareCreateGrnValues(
   isCompositionVerified: boolean;
   smallBagWeight: number | null;
   bigBagWeight: number | null;
+  rentType: CreateGrnInput['rentType'];
   rentMonths: number | null;
   finalRentAmount: number;
   hamaliRate: number;
@@ -78,11 +80,19 @@ export async function prepareCreateGrnValues(
   const customer = await assertCustomerActiveInFacility(facilityId, input.customerId);
   const commodity = await assertCommodityActive(input.commodityId);
 
+  const requestedType = rentTypeSchema.parse(input.rentType);
+  const rentType = historicalImport ? requestedType : resolveInwardRentType(commodity.seasonDuration, requestedType);
   const { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags } = input;
   const hasSubmittedRates = smallBagPrice != null || bigBagPrice != null || bagPrice != null || (rentAmount != null && rentAmount > 0);
-  if (requireRates || hasSubmittedRates) {
+  if (requestedType !== rentType && hasSubmittedRates) {
+    throw new Error('Submitted rent terms do not match the commodity storage duration');
+  }
+  if (!historicalImport && isHybridBagCategory(bagType)) {
+    if (!bagPrice || smallBagPrice != null || bigBagPrice != null) throw new Error('Enter the agreed Hybrid rate per bag');
+    hybridNetRate(bagPrice, resolveEffectiveHamaliRate(null, commodity));
+  } else if (requireRates || hasSubmittedRates) {
     await commodityRateService.validateSubmittedRates(
-      input.commodityId, input.rentType,
+      input.commodityId, rentType,
       { bagType, smallBagPrice, bigBagPrice, bagPrice, rentAmount, bags, smallBags, bigBags, rentMonths: input.rentMonths },
       { requireRates },
     );
@@ -113,10 +123,10 @@ export async function prepareCreateGrnValues(
           : false;
 
   const smallBagWeight = input.smallBagWeight ?? null, bigBagWeight = input.bigBagWeight ?? null;
-  const rentMonths = rentMonthsForType(input.rentType) ?? (input.rentMonths ?? null);
+  const rentMonths = rentMonthsForType(rentType) ?? (input.rentMonths ?? null);
   const finalRentAmount = input.rentAmount != null && input.rentAmount > 0 ? input.rentAmount : 0;
   const hamaliRate = resolveEffectiveHamaliRate(null, commodity);
-  const hamaliAmount = calculateHamaliAmount(input.bags, hamaliRate);
+  const hamaliAmount = historicalImport ? calculateHamaliAmount(input.bags, hamaliRate) : 0;
 
   return {
     customer,
@@ -127,7 +137,7 @@ export async function prepareCreateGrnValues(
     isCompositionVerified,
     smallBagWeight,
     bigBagWeight,
-    rentMonths,
+    rentType, rentMonths,
     finalRentAmount,
     hamaliRate,
     hamaliAmount,

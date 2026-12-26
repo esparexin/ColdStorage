@@ -142,6 +142,7 @@ describe('GRN Relational Validation & Business Constraints', () => {
   });
 
   it('enforces conditional rent terms: Monthly allows optional count (>=1 if provided), Seasonal must omit months', async () => {
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal_3M' } });
     const monthlyMissing = await postInbound(operatorNorthToken, northFacilityId, {
       rentType: 'Monthly',
     });
@@ -163,6 +164,7 @@ describe('GRN Relational Validation & Business Constraints', () => {
     expect(monthlyValid.status).toBe(201);
     expect(monthlyValid.body.grn.rentMonths).toBe(3);
 
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal' } });
     const seasonalWithMonths = await postInbound(operatorNorthToken, northFacilityId, {
       rentType: 'Seasonal',
       rentMonths: 3,

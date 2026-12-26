@@ -121,7 +121,7 @@ export function GrnDetailModalFooter({
           }
           leftIcon={<ArrowRightLeft size={13} aria-hidden="true" />}
         >
-          {grn.isSorted ? 'Repack' : 'Sort / Repack'}
+          Sorting &amp; Repacking
         </Button>
       )}
       <Button
