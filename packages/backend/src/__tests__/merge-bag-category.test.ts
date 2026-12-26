@@ -14,16 +14,22 @@ const app = createApp();
 const seedAuth = createAuthSeeder(config.jwtSecret);
 const facilityId = 'fac-mov-bagcat';
 describe('Internal Move bag-category confirmation (outward SSOT)', () => {
+  const originalHistoricalEnv = process.env.ALLOW_HISTORICAL_TESTING_DATES;
   let adminToken: string;
   let customerA: string;
   let commodityId: string;
   beforeAll(async () => {
+    process.env.ALLOW_HISTORICAL_TESTING_DATES = 'true';
     await connectToTestDatabase();
     ({ token: adminToken } = await seedAuth({
       userId: 'usr-mov-bagcat', username: 'mov.bagcat', role: 'ADMIN', facilityIds: [facilityId],
     }));
   });
-  afterAll(disconnectTestDatabase);
+  afterAll(async () => {
+    if (originalHistoricalEnv !== undefined) process.env.ALLOW_HISTORICAL_TESTING_DATES = originalHistoricalEnv;
+    else delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
+    await disconnectTestDatabase();
+  });
   async function seedPair(opts?: { targetBagType?: 'S' | 'B' | 'S+B' | 'Hybrid'; sourceBags?: number; sourceBagType?: 'S' | 'B' | 'S+B' | 'Hybrid'; smallBags?: number; bigBags?: number; targetDate?: Date; sourceDate?: Date }) {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});

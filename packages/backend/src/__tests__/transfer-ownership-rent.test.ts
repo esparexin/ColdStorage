@@ -20,19 +20,25 @@ const seedAuth = createAuthSeeder(config.jwtSecret);
 const facilityId = 'fac-transfer-rent';
 
 describe('Transfer Ownership: Monthly & Seasonal Rent Accrual (Phase 2)', () => {
+  const originalHistoricalEnv = process.env.ALLOW_HISTORICAL_TESTING_DATES;
   let adminToken: string;
   let customerA: string;
   let customerB: string;
   let commodityId: string;
 
   beforeAll(async () => {
+    process.env.ALLOW_HISTORICAL_TESTING_DATES = 'true';
     await connectToTestDatabase();
     ({ token: adminToken } = await seedAuth({
       userId: 'usr-transfer-admin', username: 'transfer.admin', role: 'ADMIN', facilityIds: [facilityId],
     }));
   });
 
-  afterAll(disconnectTestDatabase);
+  afterAll(async () => {
+    if (originalHistoricalEnv !== undefined) process.env.ALLOW_HISTORICAL_TESTING_DATES = originalHistoricalEnv;
+    else delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
+    await disconnectTestDatabase();
+  });
 
   beforeEach(async () => {
     await resetStockCollections();

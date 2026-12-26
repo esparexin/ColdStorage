@@ -20,12 +20,14 @@ const seedAuth = createAuthSeeder(config.jwtSecret);
 const facilityId = 'fac-merge-overpay';
 
 describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
+  const originalHistoricalEnv = process.env.ALLOW_HISTORICAL_TESTING_DATES;
   let adminToken: string;
   let customerA: string;
   let commodityId: string;
   let targetId: string;
 
   beforeAll(async () => {
+    process.env.ALLOW_HISTORICAL_TESTING_DATES = 'true';
     await connectToTestDatabase();
     ({ token: adminToken } = await seedAuth({
       userId: 'usr-merge-overpay',
@@ -35,7 +37,11 @@ describe('GRN Merge Pre-Settlement Overpayment Guard', () => {
     }));
   });
 
-  afterAll(disconnectTestDatabase);
+  afterAll(async () => {
+    if (originalHistoricalEnv !== undefined) process.env.ALLOW_HISTORICAL_TESTING_DATES = originalHistoricalEnv;
+    else delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
+    await disconnectTestDatabase();
+  });
 
   beforeEach(async () => {
     await resetStockCollections();
