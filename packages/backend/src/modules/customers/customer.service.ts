@@ -24,17 +24,18 @@ export class CustomerService {
   ): Promise<Customer> {
     const name = rawName.trim();
 
-    const facilityCount = await FacilityModel.countDocuments({ id: { $in: facilityIds } }).exec();
+    const [facilityCount, duplicateName] = await Promise.all([
+      FacilityModel.countDocuments({ id: { $in: facilityIds } }).exec(),
+      CustomerModel.findOne({
+        name: { $regex: new RegExp(`^${escapeRegExp(name)}$`, 'i') },
+        facilityIds: { $in: facilityIds },
+      })
+        .lean()
+        .exec(),
+    ]);
     if (facilityCount !== facilityIds.length) {
       throw new Error('One or more specified facility IDs do not exist');
     }
-
-    const duplicateName = await CustomerModel.findOne({
-      name: { $regex: new RegExp(`^${escapeRegExp(name)}$`, 'i') },
-      facilityIds: { $in: facilityIds },
-    })
-      .lean()
-      .exec();
     if (duplicateName) {
       throw new Error(`Customer with name '${name}' already exists in this facility`);
     }

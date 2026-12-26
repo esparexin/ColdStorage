@@ -48,14 +48,16 @@ export async function executeCustomerImport(
 
   const seenFileNames = new Set<string>();
   const seenNameFirstRow = new Map<string, number>();
-  const results: ImportRowResult[] = [];
+  const results: ImportRowResult[] = new Array<ImportRowResult>(parsedRows.length);
+  const validRows: Array<{ index: number; rowNumber: number; name: string }> = [];
 
-  for (const row of parsedRows) {
+  for (let i = 0; i < parsedRows.length; i++) {
+    const row = parsedRows[i];
     const rowErrors: string[] = [];
 
     const parsedName = customerNameSchema.safeParse(row.name);
     if (!parsedName.success) {
-      rowErrors.push(...parsedName.error.issues.map((i) => i.message));
+      rowErrors.push(...parsedName.error.issues.map((iss) => iss.message));
     }
 
     const nameKey = row.name.toLowerCase();
@@ -71,35 +73,44 @@ export async function executeCustomerImport(
     }
 
     if (rowErrors.length > 0) {
-      results.push({
+      results[i] = {
         row: row.rowNumber,
         status: 'rejected',
         errors: rowErrors,
-      });
+      };
       continue;
     }
 
     seenFileNames.add(nameKey);
     seenNameFirstRow.set(nameKey, row.rowNumber);
+    validRows.push({ index: i, rowNumber: row.rowNumber, name: row.name });
+  }
 
-    try {
-      const customer = await customerServiceInstance.createCustomer(
-        { name: row.name, isActive: true },
-        [facilityId],
-      );
-      results.push({
-        row: row.rowNumber,
-        status: 'committed',
-        id: customer.id,
-      });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Customer creation failed';
-      results.push({
-        row: row.rowNumber,
-        status: 'rejected',
-        errors: [message],
-      });
-    }
+  const IMPORT_CONCURRENCY = 10;
+  for (let offset = 0; offset < validRows.length; offset += IMPORT_CONCURRENCY) {
+    const batch = validRows.slice(offset, offset + IMPORT_CONCURRENCY);
+    await Promise.all(
+      batch.map(async (item) => {
+        try {
+          const customer = await customerServiceInstance.createCustomer(
+            { name: item.name, isActive: true },
+            [facilityId],
+          );
+          results[item.index] = {
+            row: item.rowNumber,
+            status: 'committed',
+            id: customer.id,
+          };
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : 'Customer creation failed';
+          results[item.index] = {
+            row: item.rowNumber,
+            status: 'rejected',
+            errors: [message],
+          };
+        }
+      }),
+    );
   }
 
   const committed = results.filter((r) => r.status === 'committed').length;

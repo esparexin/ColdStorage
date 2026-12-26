@@ -139,8 +139,9 @@ export async function restoreBackup(
     });
     return { backupId, dryRun: true, targetDatabase: targetDb, entityCounts };
   }
-  // The restore writes to up to 17 collections atomically; native-driver
-  // updates bypass RentPaymentModel immutability hooks inside the transaction.
+  // The restore writes to up to 16 collections atomically via batched bulkWrite
+  // inside one transaction; native-driver bulkWrite bypasses immutability hooks.
+  const RESTORE_BATCH_SIZE = 500;
   const upsertedCounts = await runInTransaction<Record<string, number>>(async (session) => {
     const counts: Record<string, number> = {};
     for (const target of RESTORE_TARGETS) {
@@ -149,56 +150,53 @@ export async function restoreBackup(
         counts[target.key] = 0;
         continue;
       }
-        const { modelRef, identity, key } = target;
-        let upserted = 0;
-        for (const doc of docs as Array<Record<string, unknown>>) {
-          const { _id, __v, ...rest } = doc;
-          void _id;
-          void __v;
+      const { modelRef, identity, key } = target;
+      const bulkOps: Array<Record<string, unknown>> = [];
+      for (const doc of docs as Array<Record<string, unknown>>) {
+        const { _id, __v, ...rest } = doc;
+        void _id;
+        void __v;
 
-          let filter: Record<string, unknown>;
-          if (identity === 'compound') {
-            // No `id` on the model; the natural key is the composite tuple.
-            filter = Object.fromEntries(
-              COMPOUND_IDENTITY_FIELDS.map((f) => [f, doc[f] as unknown]),
-            );
-            if (COMPOUND_IDENTITY_FIELDS.some((f) => doc[f] === undefined)) continue;
-          } else {
-            const docId = doc[identity];
-            if (typeof docId !== 'string' || !docId) continue;
-            // SystemSettings has no `id`; its document key is the fixed _id.
-            filter = { [identity]: docId };
-          }
-
-          if (target.bypassImmutabilityGuard) {
-            // Native driver: the model's blocking immutability hook would
-            // otherwise abort the whole (now transactional) restore. See
-            // RESTORE_TARGETS.bypassImmutabilityGuard for the rationale.
-            const hydrated = hydrateBypassedSchemaDates(modelRef.schema, rest);
-            const collName = (modelRef as unknown as { collection: { collectionName: string } })
-              .collection.collectionName;
-            await mongoose.connection
-              .collection(collName)
-              .updateOne(filter as never, { $set: hydrated } as never, {
-                upsert: true,
-                session,
-              } as never);
-          } else {
-            // runValidators was absent, so no schema validation ran on write
-            // and an archive could insert documents the model itself would
-            // have rejected (for example a DeliveryChallan with zero bags).
-            await modelRef
-              .updateOne(filter, { $set: rest }, {
-                upsert: true,
-                runValidators: true,
-                session,
-              })
-              .exec();
-          }
-          upserted += 1;
+        let filter: Record<string, unknown>;
+        if (identity === 'compound') {
+          filter = Object.fromEntries(COMPOUND_IDENTITY_FIELDS.map((f) => [f, doc[f] as unknown]));
+          if (COMPOUND_IDENTITY_FIELDS.some((f) => doc[f] === undefined)) continue;
+        } else {
+          const docId = doc[identity];
+          if (typeof docId !== 'string' || !docId) continue;
+          filter = { [identity]: docId };
         }
-        counts[key] = upserted;
+
+        const hydrated = hydrateBypassedSchemaDates(modelRef.schema, rest);
+        if (!target.bypassImmutabilityGuard && typeof modelRef.hydrate === 'function') {
+          const validationErr = modelRef.hydrate(hydrated).validateSync();
+          if (validationErr) throw validationErr;
+        }
+        bulkOps.push({
+          updateOne: { filter, update: { $set: hydrated }, upsert: true },
+        });
       }
+
+      if (target.bypassImmutabilityGuard) {
+        const collName = (modelRef as unknown as { collection: { collectionName: string } })
+          .collection.collectionName;
+        const coll = mongoose.connection.collection(collName);
+        for (let i = 0; i < bulkOps.length; i += RESTORE_BATCH_SIZE) {
+          await coll.bulkWrite(bulkOps.slice(i, i + RESTORE_BATCH_SIZE) as never, {
+            ordered: true,
+            session,
+          } as never);
+        }
+      } else {
+        for (let i = 0; i < bulkOps.length; i += RESTORE_BATCH_SIZE) {
+          await modelRef.bulkWrite(bulkOps.slice(i, i + RESTORE_BATCH_SIZE), {
+            ordered: true,
+            session,
+          });
+        }
+      }
+      counts[key] = bulkOps.length;
+    }
     return counts;
   });
   await auditService.log({
