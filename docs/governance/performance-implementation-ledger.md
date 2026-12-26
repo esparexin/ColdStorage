@@ -18,7 +18,19 @@
 
 ## 2. Verified Static Baselines & Active Blockers (Phase 00)
 
-### 2.1 Verified Local Measurements (`aac83588`)
+### 2.1 Verified Local Measurements (`aac83588` + Group 0 Telemetry)
+- **Local Isolated MongoDB Baseline (`cold_storage_test`, seeded 100 GRNs / 50 Deliveries / 150 Ledger Txs / 30 Payments / 10 Movements)**:
+  - `GET /api/health`: `1q`, `db=1ms`, `app=1.28ms`, `196 B`
+  - `GET /api/customers?facilityId=...`: `2q`, `db=2ms`, `app=1.82ms`, `122 B`
+  - `GET /grns?page=1&limit=20`: `10q`, `db=27ms`, `app=17.63ms`, `30,412 B`
+  - `GET /grns?search=0050&limit=8` (GlobalSearch): `10q`, `db=32ms`, `app=18.44ms`, `1,636 B`
+  - `GET /grns?search=0050&limit=100` (LiveValidation): `10q`, `db=17ms`, `app=10.18ms`, `1,638 B`
+  - `GET /grns?page=1&limit=20&includeStockMeta=true`: `11q`, `db=54ms`, `app=38.93ms`, `32,000 B`
+  - `GET /groups/:groupId`: `23q`, `db=13ms`, `app=14.14ms`, `15,640 B`
+  - `GET /dashboard/summary`: `10q`, `db=15ms`, `app=10.77ms`, `2,634 B`
+  - `GET /deliveries?tab=ACTIVE`: `16q`, `db=45ms`, `app=21.24ms`, `22,942 B`
+  - `GET /rent/summaries`: `16q`, `db=26ms`, `app=25.99ms`, `116,028 B`
+  - `explain("executionStats")`: `GRN $regex search` examined `100/100` (`nReturned: 1`); `InternalMovement $or` examined `10/10` (`nReturned: 1`).
 - **Frontend `.next` build bundle sizes** (`packages/frontend/.next/app-build-manifest.json`):
   - `/layout`: `556.8 KB` JS, `92.9 KB` CSS (14 chunks) — includes `1245-*.js` (`@cold-storage/contracts`, `107K`) and `677-*.js` (`zod`, `56K`)
   - `/deliveries/page`: `651.5 KB` JS, `88.3 KB` CSS (14 chunks; route chunk `100K`)
@@ -41,7 +53,7 @@
 
 | Group / Branch | Lock Scope | Phases Included (Focused Commits) | Status |
 |---|---|---|---|
-| **Group 0**: `chore/perf-baselines-observability` | Unlocked | **Phase 00**: Lightweight `Server-Timing`, request/DB duration & event-loop-lag telemetry + live Render/Vercel/Atlas HAR & `explain()` baseline capture | `AWAITING OWNER APPROVAL` |
+| **Group 0**: `chore/perf-baselines-observability` | Unlocked | **Phase 00**: Lightweight `Server-Timing`, request/DB duration & event-loop-lag telemetry + local isolated baseline capture | `COMPLETED (LOCAL) — LIVE PROD BLOCKED` |
 | **Group 1**: `perf/core-read-paths-and-frontend-caching` | Unlocked | **Phase 1A**: GRN search/validation `includeCounts` opt-out, `grn.service` ledger reuse, `getGroupById` & `grn-deps` cleanup<br>**Phase 1B**: Role cache removing `$lookup` per request, auth double rate-limiter removal, `keepAliveTimeout`/`headersTimeout`, `/api/health` index check cache<br>**Phase 1C**: Unlocked model compound indexes (`InternalMovement`, `Customer`, `AuditLog`), `.lean()` hot reads, remove `internal-movement` JS double-sort<br>**Phase 1D**: `GlobalGrnSearch`/`useLiveGrnValidation` callers, `api-cache.ts` `inFlight` invalidation fix, `FacilityContext` early seed, `contracts` subpath exports, `useMemo` `DataTable` columns, `next/dynamic` on unlocked modals | `AWAITING OWNER APPROVAL` |
 | **Group 2**: `perf/backup-streaming-and-import-resilience` | Unlocked | **Phase 2A**: Streaming/chunked backup collection & non-blocking encryption + `BackupLog` index & `getBackupStatus` parallelization<br>**Phase 2B**: Bulk import/restore throughput (`bulkWrite`/batching) preserving exact row validation & transaction invariants | `AWAITING OWNER APPROVAL` |
 | **Group 3**: `perf/protected-deliveries-rent-and-db-indexes` | **Protected** (`governance-pr-outward-lock.cjs` / `EX-*` + `CONFIRM_UNLOCK_HAMALI_2026` review) | **Phase 3A**: Locked model compound indexes (`DeliveryChallan`, `RentPayment` sort alignment), bounded `.maxTimeMS()` for reads, `document.service` `Promise.all`<br>**Phase 3B**: `useDeliveries` debounce, `DeliveryPageModals` `next/dynamic`, remove duplicate `enrichDeliveryChallans` queries/reconciliation, deduplicate `resolveOutwardLifecycleContext`<br>**Phase 3C**: `/rent/summaries` server pagination + KPI totals, `RentOutwardHistoryTab` prop reuse, cached rates in `deliveryFormLoader` | `HOLD — SEPARATE APPROVAL REQUIRED` |
@@ -50,11 +62,10 @@
 
 ## 4. Completed Phases & Commits
 
-_None yet — all implementation phases remain on HOLD pending owner approval._
-
-| Group | Phase | Commit SHA | Summary | Targeted Verification |
-|---|---|---|---|---|
-| — | — | — | — | — |
+| Group | Phase | Branch | Commit SHA | Summary | Targeted Verification |
+|---|---|---|---|---|---|
+| Group 0 | Governance | `chore/perf-baselines-observability` | `1edfc460` | Adopt grouped PR strategy & initialize ledger | `npm run hygiene` PASS (22/22) |
+| Group 0 | Phase 00 | `chore/perf-baselines-observability` | _pending commit_ | Add `Server-Timing` + Mongo command timing + event-loop monitor & capture local baselines | `observability.test.ts` (3/3), `connectivity-and-guards.test.ts` (8/8), `type-check`, `lint`, `hygiene` PASS |
 
 ---
 

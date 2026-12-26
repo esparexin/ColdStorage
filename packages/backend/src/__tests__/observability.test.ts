@@ -1,0 +1,38 @@
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../app.js';
+import { connectToDatabase, disconnectDatabase } from '../database/connection.js';
+import { getRuntimeMetricsSnapshot } from '../middleware/observability.middleware.js';
+
+describe('Request Observability & Server-Timing', () => {
+  const app = createApp();
+
+  beforeAll(async () => {
+    await connectToDatabase();
+  });
+
+  afterAll(async () => {
+    await disconnectDatabase();
+  });
+
+  it('emits Server-Timing with 0 DB queries on datastore-free /health', async () => {
+    const res = await request(app).get('/health');
+    expect(res.status).toBe(200);
+    const timing = res.headers['server-timing'];
+    expect(timing).toMatch(/db;dur=\d+(\.\d+)?;desc="0q", app;dur=\d+(\.\d+)?/);
+  });
+
+  it('counts MongoDB commands per request on /api/health via AsyncLocalStorage', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    const timing = res.headers['server-timing'];
+    expect(timing).toMatch(/db;dur=\d+(\.\d+)?;desc="[1-9]\d*q", app;dur=\d+(\.\d+)?/);
+  });
+
+  it('provides runtime memory and uptime snapshot without secrets', () => {
+    const snap = getRuntimeMetricsSnapshot();
+    expect(snap.uptimeSeconds).toBeGreaterThanOrEqual(0);
+    expect(snap.memoryMb.rss).toBeGreaterThan(0);
+    expect(snap.memoryMb.heapUsed).toBeGreaterThan(0);
+  });
+});

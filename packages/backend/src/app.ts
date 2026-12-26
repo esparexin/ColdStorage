@@ -12,6 +12,7 @@ import {
   hppGuard,
 } from './middleware/security.middleware.js';
 import { compressionMiddleware } from './middleware/compression.middleware.js';
+import { observabilityMiddleware } from './middleware/observability.middleware.js';
 import { generalRateLimiter } from './middleware/rate-limiter.middleware.js';
 import { authRouter } from './routes/auth.routes.js';
 import { commodityRouter } from './routes/commodity.routes.js';
@@ -50,6 +51,7 @@ export function createApp(): Express {
   }
   app.set('trust proxy', trustProxyHops);
 
+  app.use(observabilityMiddleware);
   app.use(securityHeadersMiddleware);
   const rawAllowedOrigin = (process.env.CORS_ORIGIN ?? 'http://localhost:3000').trim();
   const allowedOrigin = rawAllowedOrigin.replace(/\/+$/, '');
