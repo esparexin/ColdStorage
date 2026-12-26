@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { isHybridBagCategory, toOperationalBagType, type OperationalBagType } from './bags.js';
 import { chamberTextSchema } from './common.js';
-import { calculateHamaliAmount } from './hamali.js';
 import { hasPositiveHybridRate, HYBRID_RATE_REQUIRED_MESSAGE } from './internal-movement.js';
 
 export const repackBillingDecisionSchema = z.enum(['GENERATE', 'DEFER']);
@@ -9,9 +8,9 @@ export type RepackBillingDecision = z.infer<typeof repackBillingDecisionSchema>;
 
 /** Canonical UI button & notice copy shared across Merge, Ownership Transfer, and Standalone Repacking. */
 export const REPACK_DECISION_COPY = {
-  sectionLabel: 'Repacking Hamali Generation *',
-  generateLabel: 'Generate Hamali Charge',
-  deferLabel: 'Do Not Generate Now',
+  sectionLabel: 'Repacking *',
+  generateLabel: 'Repack',
+  deferLabel: 'No Repacking',
 } as const;
 
 export interface RepackBagCountInput {
@@ -71,19 +70,7 @@ export function calculateRepackHamaliSummary(input: RepackHamaliSummaryInput): R
     };
   }
   const totalBags = resolveRepackedBagCount(input);
-  const effectiveRate = typeof input.hamaliRate === 'number' && Number.isFinite(input.hamaliRate) && input.hamaliRate > 0
-    ? Number(input.hamaliRate.toFixed(2))
-    : 0;
-  const hamaliCharge = totalBags > 0 && effectiveRate > 0 ? calculateHamaliAmount(totalBags, effectiveRate) : 0;
-
-  return {
-    isRepackSelected: true,
-    decision: 'GENERATE',
-    bagType,
-    totalBags,
-    hamaliRate: effectiveRate,
-    hamaliCharge,
-  };
+  return { isRepackSelected: true, decision: 'DEFER', bagType, totalBags, hamaliRate: 0, hamaliCharge: 0 };
 }
 
 export interface RepackingValidationInput {

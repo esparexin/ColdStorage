@@ -19,8 +19,8 @@ describe('Repacking SSOT Contracts', () => {
   });
 
   it('calculates repacking hamali only when Generate Hamali Charge is active', () => {
-    expect(REPACK_DECISION_COPY.generateLabel).toBe('Generate Hamali Charge');
-    expect(REPACK_DECISION_COPY.deferLabel).toBe('Do Not Generate Now');
+    expect(REPACK_DECISION_COPY.generateLabel).toBe('Repack');
+    expect(REPACK_DECISION_COPY.deferLabel).toBe('No Repacking');
 
     const generated = calculateRepackHamaliSummary({
       isRepackSelected: true,
@@ -31,11 +31,11 @@ describe('Repacking SSOT Contracts', () => {
     });
     expect(generated).toEqual({
       isRepackSelected: true,
-      decision: 'GENERATE',
+      decision: 'DEFER',
       bagType: 'S/B',
       totalBags: 55,
-      hamaliRate: 25,
-      hamaliCharge: 1375,
+      hamaliRate: 0,
+      hamaliCharge: 0,
     });
 
     const deferred = calculateRepackHamaliSummary({

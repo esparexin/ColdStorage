@@ -211,3 +211,15 @@ describe('repack-two-bill contracts SSOT', () => {
     expect(deferred.totalRent).toBe(4050); // 135 * 30 inclusive on first eligible post-repack cycle
   });
 });
+
+it('settles the three-month base once and only completed extra months, net of Hamali', () => {
+  const at = (movementDate: string, completedRentThrough?: string) => computeRepackPriorStockBill({
+    inwardDate: '2026-04-01', movementDate, completedRentThrough, effectiveRentType: 'Seasonal_3M',
+    bagType: 'S', oldTotalBags: 10, oldSmallBags: 10, oldBigBags: 0, storageOnly: true,
+    seasonalRates: { small: 62, big: 80 }, monthlyRates: { small: 10, big: 12 }, hamaliRate: 4,
+  });
+  expect(at('2026-06-15')).toBeNull();
+  expect(at('2026-07-15')).toMatchObject({ amount: 580, hamaliAmount: 0 });
+  expect(at('2026-07-25', '2026-07-15')).toBeNull();
+  expect(at('2026-08-15', '2026-07-15')).toMatchObject({ amount: 60, hamaliAmount: 0 });
+});

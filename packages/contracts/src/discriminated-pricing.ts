@@ -1,3 +1,5 @@
+import { toKolkataDateParts } from './date-kolkata.js';
+import { isHybridBagCategory } from './bags.js';
 import type { CanonicalBagRate } from './pricing.js';
 
 /**
@@ -64,5 +66,23 @@ export function resolveDiscriminatedOutwardRates(
     effectiveMonthlyRates: pricing.monthlyRates,
     smallBags: pricing.smallBags,
     bigBags: pricing.bigBags,
+  };
+}
+
+/** Only a Hybrid lot can carry a Hybrid agreement. S/B fields are not Hybrid prices. */
+export function resolveHybridAgreement(
+  grn: { date?: Date | string; bagType?: string | null; rentType: string; bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null },
+  input: Pick<HybridOutwardPricing, 'bagPrice' | 'seasonalBagPrice' | 'monthlyBagPrice'> = {},
+) {
+  const stored = isHybridBagCategory(grn.bagType);
+  const flat = stored ? grn.bagPrice : null;
+  const month = toKolkataDateParts(grn.date)?.month;
+  const monthlyStart = grn.rentType === 'Monthly' || (grn.rentType === 'Seasonal' && month != null && month < 2);
+  const seasonal = stored ? grn.smallBagPrice ?? (!monthlyStart ? flat : null) : null;
+  const monthly = stored ? grn.bigBagPrice ?? (monthlyStart ? flat : null) : null;
+  return {
+    seasonalRate: seasonal ?? input.seasonalBagPrice ?? input.bagPrice ?? null,
+    monthlyRate: monthly ?? input.monthlyBagPrice ?? input.bagPrice ?? null,
+    flatRate: flat ?? input.bagPrice ?? null,
   };
 }

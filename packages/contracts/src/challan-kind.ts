@@ -73,3 +73,8 @@ export function isOutwardDeliveryBillId(deliveryId?: string | null): boolean {
 export function isMovementSettlementBillId(deliveryId?: string | null): boolean {
   return classifyChallanBillKind(deliveryId) !== 'OUTWARD';
 }
+
+/** These bills are additional to the GRN's original stored obligation. */
+export function isSeparateRentBill(bill: { id: string; billScope?: string | null }): boolean {
+  return bill.billScope === 'PRIOR_STOCK' || isRepackLaborBillId(bill.id);
+}

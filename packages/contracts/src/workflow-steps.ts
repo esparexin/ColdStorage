@@ -40,6 +40,6 @@ export const MERGE_GRN_STEPS: readonly WizardStepDefinition[] = [
  * Canonical operator-friendly 2-phase gated labels for Sorting & Repacking.
  */
 export const SORTING_REPACK_STEP_LABELS = {
-  step1: 'Step 1: Verify Bags & Bill Rent',
-  step2: 'Step 2: Repack & Service Bill',
+  step1: 'Step 1: Verify Bags',
+  step2: 'Step 2: Repack & Submit',
 } as const;

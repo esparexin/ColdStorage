@@ -1,6 +1,6 @@
 import type mongoose from 'mongoose';
 import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
-import { ledgerSignedComposition } from './ledger-polarity.js';
+import { externalLedgerEntry, ledgerSignedComposition, movementReference } from './ledger-polarity.js';
 
 /**
  * The single derivation of physical stock.
@@ -105,7 +105,7 @@ export async function readLedgerGroupedPairs(
 
 /** Net delivered bags for one GRN (outward deliveries). */
 export async function readLedgerNetDelivered(facilityId: string, grnId: string, session?: mongoose.ClientSession): Promise<LedgerBalance> {
-  const row = await runBalanceAgg({ facilityId, grnId, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: /^mov-/ } }, session);
+  const row = await runBalanceAgg({ facilityId, grnId, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: movementReference } }, session);
   return row ? toBalance(Math.abs(Number(row.small ?? 0)), Math.abs(Number(row.big ?? 0))) : EMPTY;
 }
 
@@ -125,7 +125,7 @@ async function runGrnMapAgg(
 export async function readLedgerNetDeliveredMany(facilityId: string, grnIds: string[], session?: mongoose.ClientSession): Promise<Map<string, LedgerBalance>> {
   if (grnIds.length === 0) return new Map();
   return runGrnMapAgg(
-    { facilityId, grnId: { $in: grnIds }, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: /^mov-/ } },
+    { facilityId, grnId: { $in: grnIds }, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: movementReference } },
     (s, b) => toBalance(Math.abs(s), Math.abs(b)),
     session,
   );
@@ -150,7 +150,7 @@ export interface LedgerStockSnapshot {
 const OUTWARD_MATCH_EXPR = {
   $and: [
     { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
-    { $not: [{ $regexMatch: { input: { $ifNull: ['$referenceId', ''] }, regex: '^mov-' } }] },
+    externalLedgerEntry,
   ],
 };
 

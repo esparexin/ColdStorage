@@ -174,7 +174,7 @@ export interface RateVersionSnapshot {
 
 /**
  * Resolves the commodity rate version active on a given calendar boundary (Asia/Kolkata).
- * Preserves earliest historical version for boundaries prior to any later revisions.
+ * A later rate cannot establish an earlier price. Effective end dates are exclusive.
  */
 export function resolveCommodityRateAtDate(
   rate: RateVersionSnapshot | null | undefined,
@@ -182,23 +182,18 @@ export function resolveCommodityRateAtDate(
 ): { smallRate: number; bigRate: number; hamaliRate: number | null } | null {
   if (!rate) return null;
   const targetYmd = toKolkataDateParts(asOfDate)?.ymd;
-  const history = [...(rate.rateHistory ?? [])].sort((a, b) => (a.version ?? 0) - (b.version ?? 0));
-  const entries = [
-    ...history.map((h) => ({ smallRate: h.smallRate, bigRate: h.bigRate, hamaliRate: h.hamaliRate ?? null, effectiveFrom: h.effectiveFrom })),
-    { smallRate: rate.smallRate, bigRate: rate.bigRate, hamaliRate: rate.hamaliSnapshot ?? null, effectiveFrom: rate.effectiveFrom },
-  ];
-  if (!targetYmd || entries.length === 1) {
-    const active = entries[entries.length - 1];
-    return { smallRate: active.smallRate, bigRate: active.bigRate, hamaliRate: active.hamaliRate };
-  }
-  for (let i = entries.length - 1; i >= 1; i -= 1) {
-    const entryYmd = toKolkataDateParts(entries[i].effectiveFrom)?.ymd;
-    if (entryYmd && entryYmd <= targetYmd) {
-      return { smallRate: entries[i].smallRate, bigRate: entries[i].bigRate, hamaliRate: entries[i].hamaliRate };
+  if (!targetYmd) return null;
+  const history = [...(rate.rateHistory ?? [])].sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
+  const entries = [{ smallRate: rate.smallRate, bigRate: rate.bigRate, hamaliRate: rate.hamaliSnapshot,
+    effectiveFrom: rate.effectiveFrom, effectiveTo: null }, ...history];
+  for (const entry of entries) {
+    const start = toKolkataDateParts(entry.effectiveFrom)?.ymd;
+    const end = toKolkataDateParts(entry.effectiveTo)?.ymd;
+    if (start && start <= targetYmd && (!end || targetYmd < end)) {
+      return { smallRate: entry.smallRate, bigRate: entry.bigRate, hamaliRate: entry.hamaliRate ?? null };
     }
   }
-  const first = entries[0];
-  return { smallRate: first.smallRate, bigRate: first.bigRate, hamaliRate: first.hamaliRate };
+  return null;
 }
 
 /**

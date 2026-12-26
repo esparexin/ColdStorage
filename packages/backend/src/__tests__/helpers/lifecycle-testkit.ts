@@ -38,6 +38,9 @@ export async function assertCollectionsEmpty(): Promise<void> {
   }
 }
 
+// Undated fixture rates apply throughout the historical test windows.
+const fixtureStart = new Date('2020-01-01T00:00:00Z');
+
 export interface TestCommoditySpec {
   id: string;
   name: string;
@@ -55,10 +58,10 @@ export interface TestCommoditySpec {
     isHamaliApplicable: spec.hamaliApplicable ?? false, hamaliRate: spec.hamaliRate ?? 0,
   });
   if (spec.seasonal) {
-    await CommodityRateModel.create({ id: `crt-${spec.id}-s`, commodityId: spec.id, rentType: 'Seasonal', smallRate: spec.seasonal.small, bigRate: spec.seasonal.big, isActive: true });
+    await CommodityRateModel.create({ effectiveFrom: fixtureStart, id: `crt-${spec.id}-s`, commodityId: spec.id, rentType: 'Seasonal', smallRate: spec.seasonal.small, bigRate: spec.seasonal.big, isActive: true });
   }
   if (spec.monthly) {
-    await CommodityRateModel.create({ id: `crt-${spec.id}-m`, commodityId: spec.id, rentType: 'Monthly', smallRate: spec.monthly.small, bigRate: spec.monthly.big, isActive: true });
+    await CommodityRateModel.create({ effectiveFrom: fixtureStart, id: `crt-${spec.id}-m`, commodityId: spec.id, rentType: 'Monthly', smallRate: spec.monthly.small, bigRate: spec.monthly.big, isActive: true });
   }
   return spec.id;
 }
@@ -67,8 +70,8 @@ export interface TestCommoditySpec {
 export async function seedControllerRates(commodityId: string, seasonal = { small: 10, big: 15 }, monthly = { small: 10, big: 15 }): Promise<void> {
   await CommodityRateModel.deleteMany({ commodityId }).exec();
   await CommodityRateModel.create([
-    { id: `crt-${commodityId}-s`, commodityId, rentType: 'Seasonal', smallRate: seasonal.small, bigRate: seasonal.big, isActive: true },
-    { id: `crt-${commodityId}-m`, commodityId, rentType: 'Monthly', smallRate: monthly.small, bigRate: monthly.big, isActive: true },
+    { effectiveFrom: fixtureStart, id: `crt-${commodityId}-s`, commodityId, rentType: 'Seasonal', smallRate: seasonal.small, bigRate: seasonal.big, isActive: true },
+    { effectiveFrom: fixtureStart, id: `crt-${commodityId}-m`, commodityId, rentType: 'Monthly', smallRate: monthly.small, bigRate: monthly.big, isActive: true },
   ]);
 }
 

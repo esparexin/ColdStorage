@@ -33,7 +33,7 @@ describe('Workflow Steps SSOT Contracts', () => {
   });
 
   it('defines canonical 2-phase gated labels for Sorting & Repacking', () => {
-    expect(SORTING_REPACK_STEP_LABELS.step1).toBe('Step 1: Verify Bags & Bill Rent');
-    expect(SORTING_REPACK_STEP_LABELS.step2).toBe('Step 2: Repack & Service Bill');
+    expect(SORTING_REPACK_STEP_LABELS.step1).toBe('Step 1: Verify Bags');
+    expect(SORTING_REPACK_STEP_LABELS.step2).toBe('Step 2: Repack & Submit');
   });
 });

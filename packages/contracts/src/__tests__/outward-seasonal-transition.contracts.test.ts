@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  deriveHybridRateVisibility,
+  resolveActiveGrnRateType, resolveInwardRentType, deriveHybridRateVisibility,
   shouldEvaluateSeasonalBreakdown,
   calculateOutwardSeasonalBreakdown,
   resolveEffectiveGrnRentType,
@@ -8,6 +8,20 @@ import {
 } from '../index.js';
 
 describe('Outward Seasonal Transition SSOT Contracts Tests', () => {
+  it('keeps the calendar agreement and switches its running rate at Kolkata midnight', () => {
+    expect(resolveInwardRentType('Seasonal', 'Monthly')).toBe('Seasonal');
+    expect(resolveInwardRentType('Seasonal', 'Seasonal_3M')).toBe('Seasonal');
+    expect(resolveInwardRentType('Seasonal_3M', 'Monthly')).toBe('Monthly');
+    expect(resolveInwardRentType('Seasonal_3M', 'Seasonal_3M')).toBe('Seasonal_3M');
+    const rate = (asOfDate: string) => resolveActiveGrnRateType({ rentType: 'Seasonal', inwardDate: '2023-12-01', asOfDate });
+    expect(rate('2023-12-31T18:29:59Z')).toBe('Seasonal');
+    expect(rate('2023-12-31T18:30:00Z')).toBe('Monthly');
+    expect(rate('2024-02-29T18:29:59Z')).toBe('Monthly');
+    expect(rate('2024-02-29T18:30:00Z')).toBe('Seasonal');
+    expect(rate('2025-02-28')).toBe('Monthly');
+    expect(rate('2025-03-01')).toBe('Seasonal');
+  });
+
   describe('toKolkataDateParts', () => {
     it('accurately parses UTC ISO midnight IST string (2025-12-31T18:30:00.000Z -> 2026-01-01)', () => {
       const parts = toKolkataDateParts('2025-12-31T18:30:00.000Z');

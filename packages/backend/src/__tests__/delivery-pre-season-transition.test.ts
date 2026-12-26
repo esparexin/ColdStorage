@@ -25,7 +25,7 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
     await CommodityRateModel.create({
       id: 'rate-seasonal-0005',
       commodityId,
-      rentType: 'Seasonal',
+      rentType: 'Seasonal', effectiveFrom: new Date('2026-01-01'),
       smallRate: 100,
       bigRate: 180,
       isActive: true,
@@ -35,7 +35,7 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
     await CommodityRateModel.create({
       id: 'rate-monthly-0005',
       commodityId,
-      rentType: 'Monthly',
+      rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'),
       smallRate: 45,
       bigRate: 65,
       isActive: true,
@@ -121,6 +121,8 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
         grn: {
           id: 'grn-0005-hybrid',
           grnNumber: '0005-H',
+          hybridRenewals: ['2026-02-01', '2026-03-01'].map(start => ({ start, rate: start === '2026-02-01' ? 45 : 100,
+            hamaliRate: 0, confirmedBy: 'admin', confirmedAt: new Date(start) })),
           date: new Date('2026-01-01T00:00:00Z'),
           rentType: 'Monthly',
           commodityId,
