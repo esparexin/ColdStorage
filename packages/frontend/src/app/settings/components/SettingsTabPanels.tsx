@@ -1,15 +1,17 @@
 'use client';
 
 import React from 'react';
-import { BackupTab } from './BackupTab';
-import { BrandLogoSection } from './BrandLogoSection';
-import { ConnectivitySection } from './ConnectivitySection';
-import { FacilitySection } from './FacilitySection';
+import dynamic from 'next/dynamic';
 import { OrganizationTab } from './OrganizationTab';
-import { PricingExplainerSection } from './PricingExplainerSection';
 import type { SettingsTabId } from './SettingsTabs';
 import type { useSettingsForm } from '../hooks/useSettingsForm';
 import styles from '../page.module.css';
+
+const BackupTab = dynamic(() => import('./BackupTab').then((m) => m.BackupTab), { ssr: false });
+const BrandLogoSection = dynamic(() => import('./BrandLogoSection').then((m) => m.BrandLogoSection), { ssr: false });
+const ConnectivitySection = dynamic(() => import('./ConnectivitySection').then((m) => m.ConnectivitySection), { ssr: false });
+const FacilitySection = dynamic(() => import('./FacilitySection').then((m) => m.FacilitySection), { ssr: false });
+const PricingExplainerSection = dynamic(() => import('./PricingExplainerSection').then((m) => m.PricingExplainerSection), { ssr: false });
 
 interface SettingsTabPanelsProps {
   activeTab: SettingsTabId;

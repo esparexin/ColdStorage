@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { CreateRole, RoleDefinition, UpdateRole } from '@cold-storage/contracts';
+import { fetchCachedJson, invalidateCache } from '@/lib/api-cache';
 import { requestApiJson } from '@/lib/api-response';
 
 export function useRolesData(enabled: boolean) {
@@ -11,12 +12,12 @@ export function useRolesData(enabled: boolean) {
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const fetchRoles = useCallback(async () => {
+  const fetchRoles = useCallback(async (force = false) => {
     if (!enabled) return;
     setLoading(true);
     setError(null);
     try {
-      const data = await requestApiJson<{ roles?: RoleDefinition[] }>('/api/roles');
+      const data = await fetchCachedJson<{ roles?: RoleDefinition[] }>('/api/roles', { force: force === true });
       setRoles(data.roles ?? []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load roles');
@@ -39,7 +40,8 @@ export function useRolesData(enabled: boolean) {
           method: 'POST',
           jsonBody: input,
         });
-        await fetchRoles();
+        invalidateCache('/api/roles');
+        await fetchRoles(true);
         return data.role;
       } catch (err: unknown) {
         setActionError(err instanceof Error ? err.message : 'Role creation failed');
@@ -60,7 +62,8 @@ export function useRolesData(enabled: boolean) {
           method: 'PATCH',
           jsonBody: input,
         });
-        await fetchRoles();
+        invalidateCache('/api/roles');
+        await fetchRoles(true);
         return data.role;
       } catch (err: unknown) {
         setActionError(err instanceof Error ? err.message : 'Role update failed');
@@ -80,7 +83,8 @@ export function useRolesData(enabled: boolean) {
         await requestApiJson(`/api/roles/${encodeURIComponent(id)}`, {
           method: 'DELETE',
         });
-        await fetchRoles();
+        invalidateCache('/api/roles');
+        await fetchRoles(true);
         return true;
       } catch (err: unknown) {
         setActionError(err instanceof Error ? err.message : 'Role deletion failed');

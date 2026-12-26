@@ -14,21 +14,24 @@ export function useDebouncedValue<T>(
   onCommit?: (nextValue: T) => void,
 ): T {
   const [debouncedValue, setDebouncedValue] = useState<T>(value);
+  const debouncedRef = useRef<T>(debouncedValue);
+  debouncedRef.current = debouncedValue;
   const onCommitRef = useRef(onCommit);
   onCommitRef.current = onCommit;
 
   useEffect(() => {
-    if (Object.is(value, debouncedValue)) {
+    if (Object.is(value, debouncedRef.current)) {
       return;
     }
 
     const timer = setTimeout(() => {
+      debouncedRef.current = value;
       setDebouncedValue(value);
       onCommitRef.current?.(value);
     }, delayMs);
 
     return () => clearTimeout(timer);
-  }, [value, delayMs, debouncedValue]);
+  }, [value, delayMs]);
 
   return debouncedValue;
 }

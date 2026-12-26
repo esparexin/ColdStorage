@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import type { CommodityStock } from '@cold-storage/contracts';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -16,29 +16,32 @@ export function CommodityStockSection({
   totalOccupied: number;
 }) {
   const router = useRouter();
-  const commodityColumns: DataTableColumn<CommodityStock>[] = [
-    {
-      key: 'name',
-      header: 'Commodity',
-      render: (row) => row.commodityName,
-    },
-    {
-      key: 'bags',
-      header: 'Bags in Storage',
-      render: (row) => row.totalBags.toLocaleString('en-IN'),
-      align: 'right',
-    },
-    {
-      key: 'share',
-      header: 'Share of Stock',
-      render: (row) => {
-        const pct =
-          totalOccupied > 0 ? Math.round((row.totalBags / totalOccupied) * 100) : 0;
-        return `${pct}%`;
+  const commodityColumns = useMemo<DataTableColumn<CommodityStock>[]>(
+    () => [
+      {
+        key: 'name',
+        header: 'Commodity',
+        render: (row) => row.commodityName,
       },
-      align: 'right',
-    },
-  ];
+      {
+        key: 'bags',
+        header: 'Bags in Storage',
+        render: (row) => row.totalBags.toLocaleString('en-IN'),
+        align: 'right',
+      },
+      {
+        key: 'share',
+        header: 'Share of Stock',
+        render: (row) => {
+          const pct =
+            totalOccupied > 0 ? Math.round((row.totalBags / totalOccupied) * 100) : 0;
+          return `${pct}%`;
+        },
+        align: 'right',
+      },
+    ],
+    [totalOccupied],
+  );
 
   return (
     <section className={styles.section} aria-label="Commodity stock breakdown">

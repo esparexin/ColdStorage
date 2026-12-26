@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { Commodity, CommodityRate } from '@cold-storage/contracts';
 import { DataTable, type DataTableColumnGroup } from '@/components/ui/DataTable';
 import { createCommodityColumns } from './CommodityTableColumns';
@@ -43,16 +43,20 @@ export function CommodityTable({
   onManageRates,
   onEdit,
 }: CommodityTableProps) {
-  const columns = createCommodityColumns({
-    ratesMap,
-    ratesLoading,
-    canManage,
-    togglingId,
-    onToggleActive,
-    onRequestDeactivate,
-    onManageRates,
-    onEdit,
-  });
+  const columns = useMemo(
+    () =>
+      createCommodityColumns({
+        ratesMap,
+        ratesLoading,
+        canManage,
+        togglingId,
+        onToggleActive,
+        onRequestDeactivate,
+        onManageRates,
+        onEdit,
+      }),
+    [ratesMap, ratesLoading, canManage, togglingId, onToggleActive, onRequestDeactivate, onManageRates, onEdit],
+  );
 
   return (
     <DataTable

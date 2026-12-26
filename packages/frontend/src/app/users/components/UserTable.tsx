@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { UserSummary } from '@cold-storage/contracts';
 import { DataTable } from '@/components/ui/DataTable';
 import { EMPTY_MESSAGES, LOADING_LABELS } from '@/components/ui/stateCopy';
@@ -48,15 +48,19 @@ export function UserTable({
   onResetPassword,
   onToggleStatus,
 }: UserTableProps) {
-  const columns = buildUserTableColumns({
-    facilityNameMap,
-    roleDisplayById,
-    currentUserId,
-    actionsBusy,
-    onEditUser,
-    onResetPassword,
-    onToggleStatus,
-  });
+  const columns = useMemo(
+    () =>
+      buildUserTableColumns({
+        facilityNameMap,
+        roleDisplayById,
+        currentUserId,
+        actionsBusy,
+        onEditUser,
+        onResetPassword,
+        onToggleStatus,
+      }),
+    [facilityNameMap, roleDisplayById, currentUserId, actionsBusy, onEditUser, onResetPassword, onToggleStatus],
+  );
 
   return (
     <DataTable

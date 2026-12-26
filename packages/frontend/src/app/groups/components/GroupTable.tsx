@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { Group } from '@cold-storage/contracts';
 import { DataTable } from '@/components/ui';
 import { createGroupColumns } from './GroupColumns';
@@ -34,14 +34,18 @@ export function GroupTable({
   onAssign,
   onDelete,
 }: GroupTableProps) {
-  const columns = createGroupColumns({
-    canManage,
-    canDelete,
-    onViewDetails,
-    onEdit,
-    onAssign,
-    onDelete,
-  });
+  const columns = useMemo(
+    () =>
+      createGroupColumns({
+        canManage,
+        canDelete,
+        onViewDetails,
+        onEdit,
+        onAssign,
+        onDelete,
+      }),
+    [canManage, canDelete, onViewDetails, onEdit, onAssign, onDelete],
+  );
 
   return (
     <DataTable<Group>

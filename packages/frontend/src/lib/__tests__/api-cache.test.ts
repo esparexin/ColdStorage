@@ -167,4 +167,27 @@ describe('api-cache', () => {
     expect(await res.json()).toEqual({ version: 2 });
     expect(apiClient.requestWithAuth).toHaveBeenCalledTimes(2);
   });
+
+  it('prevents invalidated in-flight responses from repopulating cache with stale data', async () => {
+    let resolveStale: (res: Response) => void;
+    const stalePromise = new Promise<Response>((resolve) => {
+      resolveStale = resolve;
+    });
+
+    vi.mocked(apiClient.requestWithAuth)
+      .mockReturnValueOnce(stalePromise)
+      .mockResolvedValueOnce(new Response('{"version": "fresh"}', { status: 200 }));
+
+    const pendingGet = cachedRequestWithAuth('/api/customers?facilityId=fac-1');
+    invalidateCache('/api/customers');
+
+    resolveStale!(new Response('{"version": "stale"}', { status: 200 }));
+    const staleRes = await pendingGet;
+    expect(await staleRes.json()).toEqual({ version: 'stale' });
+    expect(getCachedEntryCount()).toBe(0);
+
+    const freshRes = await cachedRequestWithAuth('/api/customers?facilityId=fac-1');
+    expect(await freshRes.json()).toEqual({ version: 'fresh' });
+    expect(apiClient.requestWithAuth).toHaveBeenCalledTimes(2);
+  });
 });
