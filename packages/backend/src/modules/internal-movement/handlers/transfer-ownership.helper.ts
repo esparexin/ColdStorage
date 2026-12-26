@@ -2,14 +2,12 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   isHybridBagCategory,
-  type ExtensionPeriod,
   type InternalMovementRecord,
   type TransferOwnershipInput,
 } from '@cold-storage/contracts';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import type { RentBalance } from '../../common/rent-balance.js';
-import { finalizeCompletedExtensions } from './movement-extensions.helper.js';
 export {
   calculateTransferDues,
   type CalculateTransferDuesParams,
@@ -133,27 +131,4 @@ export async function createTransferMovement(
   );
 
   return docs[0].toObject() as InternalMovementRecord;
-}
-
-/** Finalizes completed post-origin periods in RentExtensionModel via shared SSOT helper. */
-export async function finalizeTransferCompletedExtensions(params: {
-  facilityId: string;
-  grn: {
-    id: string; grnNumber: string; date: Date; commodityId: string; bagType: string;
-    rentType: string; bags: number; rentAmount?: number | null; rentMonths?: number | null;
-    bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
-  };
-  confSmall: number; confBig: number; totalBags: number; isHybrid: boolean;
-  movementDate: Date; billedKeys: string[]; input: TransferOwnershipInput;
-  existing: Array<{ seasonYear: number; period: ExtensionPeriod }>;
-  userId: string; session: mongoose.ClientSession;
-}): Promise<string[]> {
-  const { input, ...rest } = params;
-  return finalizeCompletedExtensions({
-    ...rest,
-    effectiveBagType: input.sourceBagType ?? undefined,
-    hybridSeasonalOverride: input.sourceSeasonalBagPrice,
-    hybridMonthlyOverride: input.sourceMonthlyBagPrice,
-    hybridFlatOverride: input.sourceBagPrice,
-  });
 }
