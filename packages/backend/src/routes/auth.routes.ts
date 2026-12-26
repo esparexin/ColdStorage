@@ -5,7 +5,6 @@ import { config } from '../config.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import {
   authRateLimiter,
-  generalRateLimiter,
   refreshRateLimiter,
   resetAuthRateLimit,
 } from '../middleware/rate-limiter.middleware.js';
@@ -100,7 +99,7 @@ authRouter.post('/refresh', refreshRateLimiter, async (req: Request, res: Respon
   }
 });
 
-authRouter.post('/logout', generalRateLimiter, async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/logout', async (req: Request, res: Response): Promise<void> => {
   try {
     const refreshToken = getCookie(req, 'refreshToken');
     if (refreshToken) {
@@ -114,7 +113,7 @@ authRouter.post('/logout', generalRateLimiter, async (req: Request, res: Respons
   res.status(200).json({ message: 'Logged out successfully' });
 });
 
-authRouter.post('/logout-all', generalRateLimiter, authenticate, async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/logout-all', authenticate, async (req: Request, res: Response): Promise<void> => {
   await authService.logoutAll(req.user!.userId);
   res.clearCookie('refreshToken', clearRefreshCookieOptions());
   res.status(200).json({ message: 'Logged out from all sessions successfully' });

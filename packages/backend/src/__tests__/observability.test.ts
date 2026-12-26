@@ -23,11 +23,15 @@ describe('Request Observability & Server-Timing', () => {
     expect(timing).toMatch(/db;dur=\d+(\.\d+)?;desc="0q", app;dur=\d+(\.\d+)?/);
   });
 
-  it('counts MongoDB commands per request on /api/health via AsyncLocalStorage', async () => {
+  it('counts MongoDB commands per request on /api/health via AsyncLocalStorage and caches index checks', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     const timing = res.headers['server-timing'];
     expect(timing).toMatch(/db;dur=\d+(\.\d+)?;desc="[1-9]\d*q", app;dur=\d+(\.\d+)?/);
+
+    const cachedRes = await request(app).get('/api/health');
+    expect(cachedRes.status).toBe(200);
+    expect(cachedRes.headers['server-timing']).toMatch(/db;dur=\d+(\.\d+)?;desc="0q", app;dur=\d+(\.\d+)?/);
   });
 
   it('provides runtime memory and uptime snapshot without secrets', () => {

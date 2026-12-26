@@ -90,7 +90,7 @@ describe('GRN & Group Query Optimization', () => {
     await disconnectDatabase();
   });
 
-  it('uses <= 5 MongoDB commands on includeCounts=false and exact grnNumber lookup', async () => {
+  it('uses <= 4 MongoDB commands on includeCounts=false and exact grnNumber lookup', async () => {
     const res = await request(app)
       .get(`/api/facilities/${facilityId}/grns?grnNumber=0911&limit=1&includeCounts=false`)
       .set('Authorization', `Bearer ${token}`);
@@ -99,10 +99,10 @@ describe('GRN & Group Query Optimization', () => {
     expect(res.body.items[0].id).toBe(grnId);
     expect(res.body.counts).toEqual({ all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 });
     const match = /desc="(\d+)q"/.exec(res.headers['server-timing'] || '');
-    expect(Number(match?.[1] ?? 99)).toBeLessThanOrEqual(5);
+    expect(Number(match?.[1] ?? 99)).toBeLessThanOrEqual(4);
   });
 
-  it('serves getGroupById without calling facility-wide tab aggregations', async () => {
+  it('serves getGroupById in <= 5 MongoDB commands without calling facility-wide tab aggregations', async () => {
     const res = await request(app)
       .get(`/api/facilities/${facilityId}/groups/${groupId}`)
       .set('Authorization', `Bearer ${token}`);
@@ -111,6 +111,6 @@ describe('GRN & Group Query Optimization', () => {
     expect(res.body.memberGrns).toHaveLength(1);
     expect(res.body.memberGrns[0].closingBags).toBe(50);
     const match = /desc="(\d+)q"/.exec(res.headers['server-timing'] || '');
-    expect(Number(match?.[1] ?? 99)).toBeLessThanOrEqual(14);
+    expect(Number(match?.[1] ?? 99)).toBeLessThanOrEqual(5);
   });
 });

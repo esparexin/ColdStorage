@@ -220,4 +220,12 @@ describe('Auth, RBAC & Session Query Optimization + Security Parity', () => {
     await authService.logoutAll('user-clerk');
     expect((await request(app).get('/api/settings').set('Authorization', `Bearer ${token}`)).status).toBe(401);
   });
+
+  it('deduplicates authenticate() across overlapping /api routers on a single request', async () => {
+    const { token } = await loginAs('active.admin');
+    const aggSpy = vi.spyOn(UserModel, 'aggregate');
+    const res = await request(app).get('/api/facilities/fac-1/groups').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(aggSpy).toHaveBeenCalledTimes(1);
+  });
 });
