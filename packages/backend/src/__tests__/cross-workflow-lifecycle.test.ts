@@ -61,16 +61,12 @@ describe('Cross-Workflow Lifecycle: Inward -> Internal Movement -> Subsequent Ou
       rentAmount: 2000, date: genesisDate, grnNumber: 'GRN-CWF-0001',
     });
 
-    const sortRes = await request(app)
-      .post(`/api/facilities/${facilityId}/internal-movements/sort`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 });
-    expect(sortRes.status).toBe(200);
 
     const repackRes = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/repack`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
+      confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 },
         grnId, resultingBagType: 'S/B', repackedSmallBags: 60, repackedBigBags: 40,
         destinationChamber: 'CH-07', remarks: 'Repacked into new chamber',
       });
@@ -129,8 +125,7 @@ describe('Cross-Workflow Lifecycle: Inward -> Internal Movement -> Subsequent Ou
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         grnId, newCustomerId: customerB, movementDate: transferDate,
-        paymentDecision: 'SETTLE_NOW',
-        settlementDetails: { amountPaid: 1000, paymentMode: 'UPI' },
+        paymentDecision: 'AGREED_PENDING',
         resultingBagType: 'S/B', repackedSmallBags: 30, repackedBigBags: 20,
         destinationChamber: 'CH-09', referenceWeight: 2500,
         remarks: 'Transfer ownership with repacking',

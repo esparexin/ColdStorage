@@ -14,16 +14,13 @@ import {
   disconnectTestDatabase,
   resetStockCollections,
 } from './helpers/stock-reset.js';
-
 const app = createApp();
 const seedAuth = createAuthSeeder(config.jwtSecret);
 const facilityId = 'fac-mov-bagcat';
-
 describe('Internal Move bag-category confirmation (outward SSOT)', () => {
   let adminToken: string;
   let customerA: string;
   let commodityId: string;
-
   beforeAll(async () => {
     await connectToTestDatabase();
     ({ token: adminToken } = await seedAuth({
@@ -33,13 +30,11 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
       facilityIds: [facilityId],
     }));
   });
-
   afterAll(disconnectTestDatabase);
-
   async function seedPair(opts?: { targetBagType?: 'S' | 'B' | 'S+B' | 'Hybrid'; sourceBags?: number; sourceBagType?: 'S' | 'B' | 'S+B' | 'Hybrid'; smallBags?: number; bigBags?: number; targetDate?: Date; sourceDate?: Date }) {
     await resetStockCollections();
     await CommodityRateModel.deleteMany({});
-    await CommodityRateModel.create([{ id: 'crt-cmd-bagcat-s', commodityId: 'cmd-bagcat', rentType: 'Seasonal', smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-bagcat-m', commodityId: 'cmd-bagcat', rentType: 'Monthly', smallRate: 10, bigRate: 15, isActive: true }]);
+    await CommodityRateModel.create([{ id: 'crt-cmd-bagcat-s', commodityId: 'cmd-bagcat', rentType: 'Seasonal', effectiveFrom: new Date('2025-01-01'), smallRate: 10, bigRate: 15, isActive: true }, { id: 'crt-cmd-bagcat-m', commodityId: 'cmd-bagcat', rentType: 'Monthly', effectiveFrom: new Date('2025-01-01'), smallRate: 10, bigRate: 15, isActive: true }]);
     await mongoose.connection.collection('rentpayments').deleteMany({});
     await mongoose.connection.collection('internalmovements').deleteMany({});
     await seedFacility({ id: facilityId, code: 'MOVBC', name: 'BagCat Facility' });
@@ -49,7 +44,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     const tType = opts?.targetBagType ?? 'S';
     const target = await seedGrn({
       facilityId, customerId: customerA, customerName: 'Farmer Bagcat', commodityId,
-      commodityName: 'Bagcat Paddy', chamber: 'CH-01', bags: 100, bagType: tType,
+      commodityName: 'Bagcat Paddy', chamber: 'CH-01', bags: 100, bagType: tType, bagPrice: tType === 'Hybrid' ? 20 : null,
       smallBags: tType === 'Hybrid' ? 100 : undefined, bigBags: tType === 'Hybrid' ? 0 : undefined,
       rentAmount: 2000, grnNumber: 'GRN-BC-0100', date: opts?.targetDate,
     });
@@ -62,7 +57,6 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     });
     return { target, source };
   }
-
   async function postMerge(body: Record<string, unknown>) {
     return request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/merge`)
@@ -135,11 +129,10 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(hybrid.status).toBe(200);
     expect(hybrid.body.movement.smallBagsMoved + hybrid.body.movement.bigBagsMoved).toBe(50);
     expect(hybrid.body.movement.sourceBagCategory).toBe('Hybrid');
-    // Hybrid rate (50 * 99.99 = 4999.50) updates source rent as separate bill; target keeps strictly its own (2000)
     expect(hybrid.body.movement.financialSnapshot.rentAmount).toBe(2000);
     expect(hybrid.body.targetGrn.rentAmount).toBe(2000);
     const closedSource = await GrnModel.findOne({ id: source2 }).lean().exec();
-    expect(closedSource?.rentAmount).toBe(4999.5);
+    expect(closedSource?.rentAmount).toBe(1000);
   });
 
   it('rejects retired Small-only category with guidance toward the split', async () => {
@@ -208,7 +201,13 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
   });
 
   it('transfers ownership with Hybrid confirmation and applies authoritative rates', async () => {
-    const { source } = await seedPair({ sourceBags: 40, sourceDate: new Date('2025-07-01') });
+    const { source } = await seedPair({ sourceBags: 40, sourceBagType: 'Hybrid', sourceDate: new Date('2025-07-01') });
+    await GrnModel.updateOne({ id: source }, { $set: { bagPrice: 110, hamaliRate: 0 } });
+    await CommodityRateModel.updateMany({ commodityId }, { $set: { hamaliSnapshot: 0 } });
+    for (const start of ['2026-01-01', '2026-02-01', '2026-03-01']) {
+      await request(app).post(`/api/facilities/${facilityId}/grns/${source}/hybrid-renewals`)
+        .set('Authorization', `Bearer ${adminToken}`).send({ start, rate: start === '2026-03-01' ? 120 : 40 }).expect(200);
+    }
     const customerB = await seedCustomer({ id: 'cust-bc-b', facilityId, name: 'Trader Buyer' });
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
@@ -220,17 +219,17 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
         remarks: 'Transfer ownership with Hybrid rates',
         sourceBagCategory: 'Hybrid',
         sourceQuantity: 40,
-        sourceSeasonalBagPrice: 120,
+        sourceSeasonalBagPrice: 250,
         sourceMonthlyBagPrice: 40,
         paymentDecision: 'AGREED_PENDING',
       });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    // 40 bags * 120 = 4800 rent obligation assessed under Hybrid SSOT
-    expect(res.body.grn.rentAmount).toBe(4800);
+    expect(res.body.grn).toMatchObject({ rentAmount: 1000, activeNetRent: 4800 });
     const updated = await GrnModel.findOne({ id: source }).lean().exec();
-    expect(updated?.rentAmount).toBe(4800);
+    expect(updated?.rentAmount).toBe(1000);
     expect(updated?.customerId).toBe(customerB);
+    expect(updated?.bagPrice).toBe(110);
   });
 
   it('merges an unverified lot with confirmed S/B counts without physical repack', async () => {

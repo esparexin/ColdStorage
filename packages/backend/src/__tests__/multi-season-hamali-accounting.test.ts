@@ -63,7 +63,7 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
         bagPrice, rentAmount: bags * bagPrice,
       },
       userId,
-      { requireRates: false },
+      { requireRates: false, historicalImport: true }, // Retain pre-Option A intake liabilities.
     );
     return grn;
   }
@@ -122,6 +122,9 @@ describe('Multi-Season Hamali Accounting (PR 2)', () => {
     // 100 bags @ ₹30 inclusive (₹26 net + ₹4 inward hamali = ₹30)
     const grn = await makeGrn(100, 30);
 
+    await CommodityRateModel.create({
+      id: 'crt-msha-m', commodityId: 'cmd-msha-potato', rentType: 'Monthly', effectiveFrom: new Date('2026-01-01'), smallRate: 30, bigRate: 30, isActive: true,
+    });
     // Delivery 1 in Season 1: 30 bags withdrawn
     const d1Date = new Date('2025-08-10');
     const rentOnly1 = await expectedRentOnly(grn.id, 30, d1Date);

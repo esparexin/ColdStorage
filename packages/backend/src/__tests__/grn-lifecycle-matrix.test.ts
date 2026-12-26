@@ -50,16 +50,20 @@ describe('GRN lifecycle matrix (Phase 7)', () => {
   const auth = () => ({ Authorization: `Bearer ${adminToken}` });
 
   it('Seasonal_3M validates against the Seasonal controller row', async () => {
+    const shortSeason = await seedCommodityWithRates({
+      id: 'cmd-mtx-3m', name: 'Seed Potato', seasonDuration: 'Seasonal_3M', seasonal: { small: 10, big: 15 },
+    });
     const bad = await request(app).post(`/api/facilities/${FAC}/grns`).set(auth()).send({
-      grnNumber: '0101', customerId: custA, commodityId: cmd, chamber: 'CH-01', bags: 40,
+      grnNumber: '0101', customerId: custA, commodityId: shortSeason, chamber: 'CH-01', bags: 40,
       bagType: 'S', rentType: 'Seasonal_3M', smallBagPrice: 999, date: '2026-06-01',
     });
     expect(bad.status, JSON.stringify(bad.body).slice(0, 300)).toBe(400);
     const good = await request(app).post(`/api/facilities/${FAC}/grns`).set(auth()).send({
-      grnNumber: '0102', customerId: custA, commodityId: cmd, chamber: 'CH-01', bags: 40,
+      grnNumber: '0102', customerId: custA, commodityId: shortSeason, chamber: 'CH-01', bags: 40,
       bagType: 'S', rentType: 'Seasonal_3M', smallBagPrice: 10, date: '2026-06-01',
     });
     expect([200, 201], JSON.stringify(good.body).slice(0, 300)).toContain(good.status);
+    expect(good.body.grn.rentType).toBe('Seasonal_3M');
   });
 
   it('batch rate update is all-or-nothing', async () => {

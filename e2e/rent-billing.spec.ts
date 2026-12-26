@@ -13,11 +13,11 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
     await mockAuthenticatedSession(page, { role: 'ADMIN' });
   });
 
-  test('TC-RENT-001: Standard Partial Rent Collection & Receipt Counter (Positive)', async ({ page }, testInfo) => {
+  test('TC-RENT-001: Full collection for selected or consolidated Rent Bills', async ({ page }, testInfo) => {
     annotateTest(testInfo, {
       testId: 'TC-RENT-001',
       module: 'Rent Billing & Payments',
-      testCase: 'Standard Partial Rent Collection & Receipt Counter',
+      testCase: 'Full collection for selected or consolidated Rent Bills',
       testType: 'UI Browser',
       priority: 'P0',
       preconditions: 'GRN has outstanding rent obligation',
@@ -31,6 +31,7 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
       totalDue: 64000,
       totalPaid: 25000,
       remainingBalance: 39000,
+      remainingBags: 40,
       paymentStatus: 'Partially Paid' as const,
       payments: [...MOCK_RENT_SUMMARY_OPEN.payments],
     };
@@ -43,8 +44,30 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
       });
     });
 
+    await page.route('**/grns/grn-0101/deliveries', (route) => route.fulfill({
+      json: { deliveries: [{
+        id: 'del-selected-bill', challanNumber: 'CHL-25-26-0002', date: '2026-01-01',
+        status: 'ISSUED', totalBags: 10, smallBags: 10, bigBags: 0,
+        rentCharge: 10000, rentRemainingBalance: 10000,
+      }, {
+        id: 'del-pending-bill', challanNumber: 'CHL-25-26-0003', date: '2026-01-02',
+        status: 'ISSUED', totalBags: 5, smallBags: 5, bigBags: 0,
+        rentCharge: 5000, rentRemainingBalance: 5000,
+      }, {
+        id: 'del-paid-bill', challanNumber: 'CHL-25-26-0001', date: '2025-12-31',
+        status: 'ISSUED', totalBags: 25, smallBags: 25, bigBags: 0,
+        rentCharge: 25000, rentRemainingBalance: 0,
+      }, {
+        id: 'del-srt-internal', challanNumber: 'CHL-25-26-0004', date: '2026-01-03',
+        status: 'ISSUED', totalBags: 10, smallBags: 10, bigBags: 0,
+        rentCharge: 24000, rentRemainingBalance: 24000,
+      }] },
+    }));
+
     await page.route(/\/api\/facilities\/[^/]+\/rent\/collect/, async (route) => {
       const payload = JSON.parse(route.request().postData() || '{}');
+      expect(payload).toMatchObject({ isConsolidated: true, amountPaid: 15000 });
+      expect(payload.deliveryId).toBeUndefined();
       const newPayment = {
         id: `rp-${Date.now()}`,
         facilityId: DEFAULT_FACILITY.id,
@@ -82,13 +105,20 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
     await collectBtn.click();
 
     // Modal opens
-    const modalDialog = page.getByRole('dialog', { name: 'Collect Rent & Issue Cash Memo' });
+    const modalDialog = page.getByRole('dialog');
     await expect(modalDialog).toBeVisible();
 
-    // Enter payment amount
     const amountInput = page.locator('#collect-amount');
-    await expect(amountInput).toBeVisible();
-    await amountInput.fill('10000');
+    await expect(amountInput).toHaveValue('15000');
+    await expect(modalDialog.getByRole('option', { name: /CHL-25-26-0001/ })).toHaveCount(0);
+    await expect(modalDialog.getByRole('table', { name: 'Consolidated pending outward rent bills for this GRN' })).not.toContainText('CHL-25-26-0004');
+    const scopeSelect = page.locator('#collect-delivery-select');
+    await scopeSelect.selectOption('del-selected-bill');
+    await expect(amountInput).toHaveValue('10000');
+    await expect(amountInput).not.toBeEditable();
+    await scopeSelect.selectOption('');
+    await expect(amountInput).toHaveValue('15000');
+    await expect(amountInput).not.toBeEditable();
 
     // Submit payment
     const confirmBtn = page.locator('#confirm-collect-payment-btn');
@@ -102,7 +132,7 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
 
     recordActualResult(
       testInfo,
-      'Collected partial rent payment ₹10,000 for GRN 0101; generated sequential receipt RRCPT-25-26-0002 and updated balance from ₹30,000 to ₹20,000.',
+      'Collected both pending Outward bills in full for ₹15,000 and issued receipt RRCPT-25-26-0002.',
     );
   });
 
@@ -181,6 +211,14 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
       payments: [...MOCK_RENT_SUMMARY_OPEN.payments],
     };
 
+    await page.route('**/grns/grn-0101/deliveries', (route) => route.fulfill({
+      json: { deliveries: [{
+        id: 'del-final', challanNumber: 'CHL-25-26-0003', date: '2026-01-02',
+        status: 'ISSUED', totalBags: 5, smallBags: 5, bigBags: 0,
+        rentCharge: 5000, rentRemainingBalance: rentAccount.remainingBalance,
+      }] },
+    }));
+
     await page.route(/\/api\/facilities\/[^/]+\/rent\/summaries/, async (route) => {
       await route.fulfill({
         status: 200,
@@ -191,6 +229,7 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
 
     await page.route(/\/api\/facilities\/[^/]+\/rent\/collect/, async (route) => {
       const payload = JSON.parse(route.request().postData() || '{}');
+      expect(payload).toMatchObject({ grnId: 'grn-0101', deliveryId: 'del-final', amountPaid: 5000 });
       const finalPayment = {
         id: `rp-${Date.now()}`,
         facilityId: DEFAULT_FACILITY.id,
@@ -230,12 +269,13 @@ test.describe('Phase 5 — Rent Billing & Payments', () => {
     await collectBtn.click();
 
     // Modal opens
-    const modalDialog = page.getByRole('dialog', { name: 'Collect Rent & Issue Cash Memo' });
+    const modalDialog = page.getByRole('dialog', { name: 'Collect Rent · Challan CHL-25-26-0003' });
     await expect(modalDialog).toBeVisible();
 
     // Enter exact remaining balance
     const amountInput = page.locator('#collect-amount');
-    await amountInput.fill('5000');
+    await expect(amountInput).toHaveValue('5000');
+    await expect(amountInput).not.toBeEditable();
 
     // Submit payment
     const confirmBtn = page.locator('#confirm-collect-payment-btn');

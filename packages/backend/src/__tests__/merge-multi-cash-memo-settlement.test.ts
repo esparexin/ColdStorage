@@ -50,7 +50,7 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     await seedControllerRates(commodityId, { small: 125, big: 205 }, { small: 30, big: 40 });
   });
 
-  it('issues distinct linked Cash Memos for Repacking and multiple settled Source GRNs', async () => {
+  it('links separate cash memos only to completed source bills', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
       chamber: 'CH-01', bags: 10, bagType: 'S/B', smallBags: 10, bigBags: 0,
@@ -59,39 +59,36 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     const src1Id = await seedGrn({
       facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
       chamber: 'CH-02', bags: 4, bagType: 'S/B', smallBags: 4, bigBags: 0,
-      rentType: 'Seasonal', rentAmount: 500, grnNumber: 'GRN-26-27-0402', date: new Date('2026-04-05'),
+      rentType: 'Seasonal', rentAmount: 0, grnNumber: 'GRN-26-27-0402', date: new Date('2025-04-05'),
     });
     const src2Id = await seedGrn({
       facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
       chamber: 'CH-03', bags: 6, bagType: 'S/B', smallBags: 6, bigBags: 0,
-      rentType: 'Seasonal', rentAmount: 750, grnNumber: 'GRN-26-27-0403', date: new Date('2026-06-01'),
+      rentType: 'Seasonal', rentAmount: 0, grnNumber: 'GRN-26-27-0403', date: new Date('2025-06-01'),
     });
 
-    // Repack 10 bags * 25 = 250; src1 due = 500 + 4*25 = 600; src2 due = 750 + 6*25 = 900 => total 1750
+    // Net completed rent per bag is 100 + 5 + 5.
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/merge`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         targetGrnId, sourceGrnIds: [src1Id, src2Id], movementDate: new Date('2026-06-15'),
         isRepackSelected: true, repackedSmallBags: 5, repackedBigBags: 5, destinationChamber: 'CH-01',
-        sourcePaymentAmount: 1750, sourcePaymentMode: 'Cash', remarks: 'Multi-source merge with repack memos',
+        sourcePaymentAmount: 1100, sourcePaymentMode: 'Cash', remarks: 'Multi-source rent',
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.payments).toHaveLength(3);
-    const [repackMemo, src1Memo, src2Memo] = res.body.payments;
-    expect(repackMemo.deliveryId).toMatch(/^del-rpk-/);
-    expect(repackMemo.amountPaid).toBe(250);
+    expect(res.body.payments).toHaveLength(2);
+    const [src1Memo, src2Memo] = res.body.payments;
+    expect(res.body.movement.hamaliCharge).toBe(0);
     expect(src1Memo.deliveryId).toMatch(/^del-mrg-/);
     expect(src1Memo.challanNumber).toBeTruthy();
-    expect(src1Memo.amountPaid).toBe(600);
+    expect(src1Memo.amountPaid).toBe(440);
     expect(src2Memo.deliveryId).toMatch(/^del-mrg-/);
     expect(src2Memo.challanNumber).toBeTruthy();
-    expect(src2Memo.amountPaid).toBe(900);
-    expect(new Set([repackMemo.receiptNumber, src1Memo.receiptNumber, src2Memo.receiptNumber]).size).toBe(3);
-
-    // Target GRN inward hamali (10*25 = 250) is reflected in financialSnapshot when unlocked before merge
-    expect(res.body.movement.financialSnapshot.remainingBalance).toBeGreaterThanOrEqual(250);
+    expect(src2Memo.amountPaid).toBe(660);
+    expect(src1Memo.receiptNumber).not.toBe(src2Memo.receiptNumber);
+    expect(res.body.movement.financialSnapshot.remainingBalance).toBe(1250);
 
     const src1Html = await rentService.renderReceipt(facilityId, src1Memo.receiptNumber, 'usr-multi-memo-admin');
     expect(src1Html).toContain(src1Memo.challanNumber);
@@ -109,7 +106,7 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     const monthlySrcId = await seedGrn({
       facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
       chamber: 'CH-02', bags: 10, bagType: 'S/B', smallBags: 10, bigBags: 0,
-      rentType: 'Monthly', rentAmount: 300, grnNumber: 'GRN-26-27-0405', date: new Date('2026-06-01'),
+      rentType: 'Monthly', rentAmount: 0, grnNumber: 'GRN-26-27-0405', date: new Date('2026-05-01'),
     });
 
     const mergeRes = await request(app)
@@ -122,16 +119,16 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     expect(mergeRes.status, JSON.stringify(mergeRes.body)).toBe(200);
 
     const mrgBill = await DeliveryChallanModel.findOne({ facilityId, grnId: monthlySrcId, id: /^del-mrg-/ }).lean().exec();
-    expect(mrgBill?.rentCharge).toBe(550); // 300 rent + 250 inward hamali
+    expect(mrgBill).toMatchObject({ rentCharge: 50, billedHamaliAmount: 0 });
 
     const prePaySummary = await rentService.getRentSummary(facilityId, monthlySrcId);
-    expect(prePaySummary.totalDue).toBe(550);
-    expect(prePaySummary.remainingBalance).toBe(550);
+    expect(prePaySummary.totalDue).toBe(50);
+    expect(prePaySummary.remainingBalance).toBe(50);
 
     const collectRes = await request(app)
       .post(`/api/facilities/${facilityId}/rent/collect`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId: monthlySrcId, deliveryId: mrgBill!.id, amountPaid: 550, paymentMode: 'Cash', notes: 'Settle del-mrg-' });
+      .send({ grnId: monthlySrcId, deliveryId: mrgBill!.id, amountPaid: 50, paymentMode: 'Cash', notes: 'Settle del-mrg-' });
     expect(collectRes.status).toBe(201);
     const postPaySummary = await rentService.getRentSummary(facilityId, monthlySrcId);
     expect(postPaySummary.remainingBalance).toBe(0);
@@ -147,22 +144,22 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
     const srcId = await seedGrn({
       facilityId, customerId, customerName: 'Rao Farms', commodityId, commodityName: 'Mirchi',
       chamber: 'CH-02', bags: 4, bagType: 'S/B', smallBags: 4, bigBags: 0,
-      rentType: 'Seasonal', rentAmount: 500, grnNumber: 'GRN-26-27-0407', date: new Date('2026-04-05'),
+      rentType: 'Seasonal', rentAmount: 0, grnNumber: 'GRN-26-27-0407', date: new Date('2025-04-05'),
     });
     const body = {
       targetGrnId, sourceGrnIds: [srcId], movementDate: new Date('2026-06-15'),
       isRepackSelected: true, repackedSmallBags: 7, repackedBigBags: 7, destinationChamber: 'CH-01',
-      sourcePaymentAmount: 950, sourcePaymentMode: 'Cash', remarks: 'Idempotent merge replay',
+      sourcePaymentAmount: 440, sourcePaymentMode: 'Cash', remarks: 'Idempotent merge replay',
       idempotencyKey: 'idem-merge-replay-001',
     };
     const first = await request(app).post(`/api/facilities/${facilityId}/internal-movements/merge`).set('Authorization', `Bearer ${adminToken}`).send(body);
     expect(first.status).toBe(200);
-    expect(first.body.payments).toHaveLength(2);
+    expect(first.body.payments).toHaveLength(1);
 
     const replay = await request(app).post(`/api/facilities/${facilityId}/internal-movements/merge`).set('Authorization', `Bearer ${adminToken}`).send(body);
     expect(replay.status).toBe(200);
     expect(replay.body.movement.id).toBe(first.body.movement.id);
-    expect(replay.body.payments).toHaveLength(2);
+    expect(replay.body.payments).toHaveLength(1);
     expect(replay.body.payments.map((p: { receiptNumber: string }) => p.receiptNumber).sort()).toEqual(
       first.body.payments.map((p: { receiptNumber: string }) => p.receiptNumber).sort(),
     );
@@ -174,7 +171,7 @@ describe('Merge Phase 2: Individual Cash Memos, del-mrg- Exclusion & Target Hama
       chamber: 'CH-01', bags: 20, bagType: 'S/B', smallBags: 12, bigBags: 8,
       rentType: 'Seasonal', rentAmount: 2500, grnNumber: 'GRN-26-27-0408', date: new Date('2026-04-05'),
     });
-    await GrnModel.updateOne({ id: targetGrnId }, { $set: { isCompositionVerified: true } });
+    await GrnModel.updateOne({ id: targetGrnId }, { $set: { isCompositionVerified: true, hamaliRate: 25 } });
     await deliveryService.createDelivery(facilityId, { grnId: targetGrnId, smallBags: 6, bigBags: 4, date: new Date('2026-05-01') }, 'usr-multi-memo-admin');
 
     const srcId = await seedGrn({

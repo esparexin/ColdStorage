@@ -5,6 +5,7 @@ import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
+import { confirmHybridRate } from '../modules/grn/handlers/confirm-hybrid-rate.handler.js';
 import { createGrn } from '../modules/grn/handlers/create-grn.handler.js';
 import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
@@ -58,7 +59,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const bags = opts.bags ?? ((opts.smallBags ?? 1) + (opts.bigBags ?? 1));
     const rates = opts.rentType === 'Monthly' ? { smallBagPrice: 40, bigBagPrice: 60 } : { smallBagPrice: 135, bigBagPrice: 225 };
     const { grn } = await createGrn(facilityId, {
-      grnNumber: `00${seq}`, date: new Date(opts.date), customerId, commodityId: opts.rentType === 'Seasonal_3M' ? commodity3mId : commodityId,
+      grnNumber: `00${seq}`, date: new Date(opts.date), customerId, commodityId: opts.rentType === 'Seasonal' ? commodityId : commodity3mId,
       chamber: 'CH-1', bags, bagType: 'S/B', smallBags: opts.smallBags ?? 1, bigBags: opts.bigBags ?? 1,
       rentType: opts.rentType, rentAmount: 0, ...rates,
     }, userId, { requireRates: true });
@@ -104,18 +105,17 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     seq += 1;
     const { grn } = await createGrn(facilityId, {
       grnNumber: `H-${seq}`, date: new Date('2024-01-02'), customerId, commodityId,
-      chamber: 'CH-1', bags: 2, bagType: 'Hybrid', rentType: 'Seasonal', rentAmount: 0,
+      chamber: 'CH-1', bags: 2, bagType: 'Hybrid', bagPrice: 100, rentType: 'Seasonal', rentAmount: 0,
     }, userId, { requireRates: false });
 
     await expect(
       createDeliveryWithRetry(facilityId, { grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1 }, userId),
-    ).rejects.toThrow(/Hybrid seasonal rate|per-bag rate|required/);
-
-    await expect(
-      createDeliveryWithRetry(facilityId, {
-        grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 25,
-      }, userId),
-    ).rejects.toThrow(/must exceed the Hamali rate/);
+    ).rejects.toThrow(/Confirm Hybrid renewal rate/);
+    await CommodityRateModel.updateMany({ commodityId }, { $set: { hamaliSnapshot: 25 } });
+    await expect(confirmHybridRate(facilityId, grn.id, { start: '2024-02-01', rate: 25 }, userId)).rejects.toThrow(/must exceed/);
+    for (const start of ['2024-02-01', '2024-03-01', '2025-01-01', '2025-02-01', '2025-03-01', '2026-01-01', '2026-02-01', '2026-03-01']) {
+      await confirmHybridRate(facilityId, grn.id, { start, rate: start.endsWith('03-01') ? 225 : 100 }, userId);
+    }
 
     const out = await createDeliveryWithRetry(facilityId, {
       grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 100,
@@ -128,24 +128,22 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const hybridReceipt = await rentService.renderReceipt(facilityId, paid.payment.receiptNumber, userId);
     expect(hybridReceipt).toContain('₹1075.00');
 
-    // Changing valid agreed/manual Hybrid rate immediately produces matching backend obligation
+    // A subsequent withdrawal cannot rewrite any confirmed period.
     const outUpdated = await createDeliveryWithRetry(facilityId, {
       grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 250, monthlyBagPrice: 110,
     }, userId);
-    expect(outUpdated.delivery.rentCharge).toBe(1210);
+    expect(outUpdated.delivery.rentCharge).toBe(1075);
   });
-
-  it('adds zero duplicate Inward Hamali on Sorting without Repacking and skips Hamali when pre-generated bill is unpaid', async () => {
-    const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });
-    const sorted = await internalMovementService.sortGrn(facilityId, {
-      grnId: grn.id, confirmedBags: 4, confirmedBagType: 'S/B', confirmedSmallBags: 2, confirmedBigBags: 2,
-      paymentDecision: 'AGREED_PENDING', paymentMode: 'Cash', paymentNotes: 'Sort only',
-    }, userId);
-    expect(sorted.grn.hamaliAmount).toBe(100);
+  it('defers Hamali across a combined repack and a transfer with a legacy GENERATE flag', async () => {
+      const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });
+      const sorted = await internalMovementService.repackGrn(facilityId, {
+        grnId: grn.id, confirmation: { grnId: grn.id, confirmedBags: 4, confirmedBagType: 'S/B', confirmedSmallBags: 2, confirmedBigBags: 2 },
+        resultingBagType: 'S/B', repackedSmallBags: 2, repackedBigBags: 2, remarks: 'Repack once', isCustomerAgreed: false,
+      }, userId);
+    expect(sorted.grn.hamaliAmount).toBe(0);
     const rpkChallans = await DeliveryChallanModel.find({ facilityId, grnId: grn.id, id: /^del-rpk-/ }).lean().exec();
     expect(rpkChallans).toHaveLength(0);
 
-    // Unpaid pre-generated Hamali bill (Transfer + Repack GENERATE) must not be charged again on outward delivery
     const target = await seedSbGrn({ date: '2026-04-02', rentType: 'Monthly', bags: 2, smallBags: 2, bigBags: 0 });
     const buyerId = `${customerId}-buyer`;
     await CustomerModel.create({ id: buyerId, name: 'Buyer Farmer', facilityIds: [facilityId], isActive: true });
@@ -157,6 +155,6 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const outAfterUnpaid = await createDeliveryWithRetry(facilityId, {
       grnId: target.id, date: new Date('2026-04-20'), smallBags: 2, bigBags: 0, bagCategory: 'S/B',
     }, userId);
-    expect(outAfterUnpaid.delivery.rentCharge).toBe(30); // 2 * (40 - 25) = 30 net only, zero duplicate Hamali
+    expect(outAfterUnpaid.delivery).toMatchObject({ rentCharge: 80, billedNetRentAmount: 30, billedHamaliAmount: 50 });
   });
 });

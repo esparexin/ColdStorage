@@ -63,7 +63,7 @@ describe('Hamali Snapshot Lifecycle & Historical Fallback Verification', () => {
         smallBagPrice: 30, bigBagPrice: 35, bagPrice: 30, rentAmount: bags * 30,
       },
       userId,
-      { requireRates: false },
+      { requireRates: false, historicalImport: true }, // Retain pre-Option A intake liabilities.
     );
     return grn;
   }
@@ -86,7 +86,7 @@ describe('Hamali Snapshot Lifecycle & Historical Fallback Verification', () => {
     }
   }
 
-  it('preserves snapshotted rate across subsequent commodity rate increases', async () => {
+  it('preserves net storage and charges latest Hamali on each partial dispatch', async () => {
     const grn = await makeGrn(100);
     const persisted = await GrnModel.findOne({ id: grn.id }).lean().exec();
     expect(persisted?.hamaliRate).toBe(4);
@@ -99,25 +99,27 @@ describe('Hamali Snapshot Lifecycle & Historical Fallback Verification', () => {
     const summary = await rentService.getRentSummary(facilityId, grn.id);
     expect(summary.totalDue).toBe(3000 + 400);
 
-    // Delivery 1: 40 bags @ ₹4 = ₹160
+    // Delivery 1: 40 bags at ₹26 net + ₹12 labour
     const d1Date = new Date('2025-07-10');
-    const rent1 = await expectedRentOnly(grn.id, 40, d1Date);
+    const rent1 = 40 * (26 + 12);
     const { delivery: d1 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d1Date, smallBags: 40, bigBags: 0, rentCharge: rent1 }, userId,
     );
     expect(d1.rentCharge).toBeCloseTo(rent1, 2);
 
-    // Delivery 2: 60 bags @ ₹30 inclusive = ₹1,800 (includes ₹240 hamali)
+    // Delivery 2: 60 bags at the same storage and labour rates
     const d2Date = new Date('2025-07-20');
-    const rent2 = await expectedRentOnly(grn.id, 60, d2Date);
+    const rent2 = 60 * (26 + 12);
     const { delivery: d2 } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: d2Date, smallBags: 60, bigBags: 0, rentCharge: rent2 }, userId,
     );
     expect(d2.rentCharge).toBeCloseTo(rent2, 2);
-    expect((d1.rentCharge ?? 0) + (d2.rentCharge ?? 0)).toBeCloseTo(3000, 2);
+    expect(d1).toMatchObject({ billedNetRentAmount: 1040, billedHamaliAmount: 480 });
+    expect(d2).toMatchObject({ billedNetRentAmount: 1560, billedHamaliAmount: 720 });
+    expect((d1.rentCharge ?? 0) + (d2.rentCharge ?? 0)).toBeCloseTo(3800, 2);
   });
 
-  it('preserves zero hamali obligation when commodity initially has hamali disabled', async () => {
+  it('preserves original storage after Hamali is enabled for physical dispatch', async () => {
     await CommodityModel.create({
       id: 'cmd-zero', name: 'Zero Potato', normalizedName: 'zero potato',
       seasonDuration: 'Seasonal', isHamaliApplicable: false, hamaliRate: 0, isActive: true,
@@ -132,11 +134,12 @@ describe('Hamali Snapshot Lifecycle & Historical Fallback Verification', () => {
     expect(summary.totalDue).toBe(3000);
 
     const dDate = new Date('2025-07-10');
-    const rent = await expectedRentOnly(grn.id, 50, dDate);
+    const rent = 50 * (30 + 5);
     const { delivery: d } = await createDeliveryWithRetry(
       facilityId, { grnId: grn.id, date: dDate, smallBags: 50, bigBags: 0, rentCharge: rent }, userId,
     );
     expect(d.rentCharge).toBeCloseTo(rent, 2);
+    expect(d).toMatchObject({ billedNetRentAmount: 1500, billedHamaliAmount: 250 });
   });
 
   it('flags legacy GRN without snapshot as PENDING_VERIFICATION when unpaid', async () => {

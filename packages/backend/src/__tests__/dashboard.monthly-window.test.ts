@@ -108,6 +108,20 @@ describe('P7 DashboardService monthly window (IST)', () => {
     expect(summary.monthlyInwardBags).toBe(500);
   });
 
+  it('includes repacking in physical stock but excludes it from gate counts and recent deliveries', async () => {
+    await seedLedgerEntries([
+      { ...ledger, smallQuantity: 100 },
+      { ...ledger, transactionType: 'OUTWARD_DELIVERY', referenceId: 'mov-repack', smallQuantity: 100 },
+      { ...ledger, referenceId: 'mov-repack', smallQuantity: 95 },
+      { ...ledger, transactionType: 'OUTWARD_DELIVERY', smallQuantity: 30 },
+    ]);
+    const summary = await dashboardService.getSummary(facilityId);
+    expect(summary.totalStockBags).toBe(65);
+    expect(summary.monthlyInwardBags).toBe(100);
+    expect(summary.monthlyDeliveredBags).toBe(30);
+    expect(summary.recentActivity).toHaveLength(2);
+  });
+
   it('reports 0 for both monthly windows when the ledger is empty', async () => {
     await GrnModel.deleteMany({});
     const summary = await dashboardService.getSummary(facilityId);

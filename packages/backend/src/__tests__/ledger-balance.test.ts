@@ -55,6 +55,7 @@ describe('Phase 2: ledger authority (ledger-balance.test.ts)', () => {
   });
 
   it('createGrn writes exactly one INWARD_PUTAWAY row carrying the composition', async () => {
+    await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal_3M' } });
     const inwardDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const { grn } = await grnService.createGrn(
       facilityId,

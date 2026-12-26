@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
@@ -9,11 +10,7 @@ import { rentRepository } from '../modules/rent/rent.repository.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
 import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
 import { seedOrganizationSettings } from './helpers/rent-fixtures.js';
-import {
-  connectToTestDatabase,
-  disconnectTestDatabase,
-  resetStockCollections,
-} from './helpers/stock-reset.js';
+import { connectToTestDatabase, disconnectTestDatabase, resetStockCollections } from './helpers/stock-reset.js';
 
 describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeout: 35000 }, () => {
   const facilityId = 'fac-transfer-bill';
@@ -44,6 +41,9 @@ describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeo
       { id: customerA, name: 'Farmer Amar', facilityIds: [facilityId], isActive: true },
       { id: customerB, name: 'Trader Bhaskar', facilityIds: [facilityId], isActive: true },
     ]);
+    await CommodityRateModel.create({
+      id: 'crt-cmd-tf-potato-m', commodityId, rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'), smallRate: 25, bigRate: 25, isActive: true,
+    });
     await CommodityModel.create({
       id: commodityId, name: 'Jyoti Potato', normalizedName: 'jyoti potato',
       seasonDuration: 'Seasonal', isHamaliApplicable: false,
@@ -53,6 +53,7 @@ describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeo
 
   async function seedGrn(bags = 100, rentAmount = 2500) {
     grnSeq++;
+    if (bags === 100) await CommodityModel.updateOne({ id: commodityId }, { $set: { seasonDuration: 'Seasonal_3M' } });
     const { grn } = await createGrn(
       facilityId,
       {
@@ -65,8 +66,8 @@ describe('Ownership Transfer Rent Billing & Customer Attribution Tests', { timeo
         bagType: 'S/B',
         smallBags: bags,
         bigBags: 0,
-        rentType: 'Seasonal',
-        rentAmount,
+        rentType: bags === 100 ? 'Seasonal_3M' : 'Seasonal',
+        rentAmount: bags === 100 ? 0 : rentAmount,
         bagPrice: 25,
       },
       userId,

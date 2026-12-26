@@ -56,7 +56,7 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
         smallBagPrice: 30, bigBagPrice: 35, bagPrice: 30, rentAmount: bags * 30,
       },
       userId,
-      { requireRates: false },
+      { requireRates: false, historicalImport: true }, // Retain pre-Option A intake liabilities.
     );
     return grn;
   }
@@ -130,7 +130,7 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
       userId,
     );
     // Source pending rent remains on source GRN when additionalRentAmount is 0. Target total: 3000 base + 400 target hamali = 3400.
-    expect(merged.movement.financialSnapshot.rentAmount).toBe(3000);
+    expect(merged.movement.financialSnapshot.rentAmount).toBe(3400);
     const summary = await rentService.getRentSummary(facilityId, target.id);
     expect(summary.totalDue).toBe(3400); // 3000 base + 400 target hamali
     expect(summary.remainingBalance).toBe(3400);
@@ -146,7 +146,7 @@ describe('Hamali Merge Accounting (Unpaid, Partially Paid, Fully Paid)', { timeo
       { targetGrnId: target.id, sourceGrnIds: [source.id], movementDate: new Date('2025-07-10'), additionalRentAmount: 0, remarks: 'Fully paid merge' },
       userId,
     );
-    expect(merged.movement.financialSnapshot.rentAmount).toBe(3000); // 0 carried
+    expect(merged.movement.financialSnapshot.rentAmount).toBe(3400); // 0 carried
     const summary = await rentService.getRentSummary(facilityId, target.id);
     expect(summary.totalDue).toBe(3400); // 3000 rent + 400 target hamali
 

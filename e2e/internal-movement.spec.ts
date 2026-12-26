@@ -183,7 +183,7 @@ test.describe('Phase 6 — Internal Movement & Groups of Goods', () => {
       testType: 'UI Browser',
       priority: 'P1',
       preconditions: 'Active open GRN with stock',
-      expectedResult: 'Step 1 confirms composition & generates rent bill; Step 2 repacks with variance & hamali',
+      expectedResult: 'One final submission saves both compositions and defers Hamali until outward',
     });
 
     const initialGrn = {
@@ -197,34 +197,20 @@ test.describe('Phase 6 — Internal Movement & Groups of Goods', () => {
       bigBags: 40,
     };
 
-    // Route for Step 1: Sort confirmation & rent settlement
-    await page.route(/\/api\/facilities\/[^/]+\/internal-movements\/sort/, async (route) => {
-      const payload = JSON.parse(route.request().postData() || '{}');
-      if (payload.confirmedBags !== 100) {
-        await route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({ success: false, error: 'CONFIRMATION_MISMATCH' }),
-        });
-        return;
-      }
-
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          isSortingComplete: true,
-          billedAmount: 3400,
-          receiptNumber: 'RRCPT-26-27-0055',
-          grn: { ...initialGrn, isSorted: true },
-        }),
-      });
+    const submissions: unknown[] = [];
+    await page.route('**/api/facilities/**/grns*', route => route.fulfill({ json: { items: [initialGrn], total: 1 } }));
+    await page.route('**/api/commodities*', route => route.fulfill({ json: { items: [] } }));
+    await page.route('**/api/customers*', route => route.fulfill({ json: { items: [] } }));
+    await page.route('**/rent/grn/grn-sort-01', route => route.fulfill({ json: { extensions: [], deliveryBills: [] } }));
+    await page.route('**/internal-movements/sort', route => {
+      submissions.push(route.request().postDataJSON());
+      return route.fulfill({ status: 404 });
     });
 
-    // Route for Step 2: Repacking
+    // Only the final combined request can save stock.
     await page.route(/\/api\/facilities\/[^/]+\/internal-movements\/repack/, async (route) => {
       const payload = JSON.parse(route.request().postData() || '{}');
+      submissions.push(payload);
       const repackedTotal = (payload.repackedSmallBags || 0) + (payload.repackedBigBags || 0);
       const variance = repackedTotal - 100;
 
@@ -234,7 +220,7 @@ test.describe('Phase 6 — Internal Movement & Groups of Goods', () => {
         body: JSON.stringify({
           success: true,
           repackVariance: variance,
-          hamaliCharge: 380,
+          hamaliCharge: 0,
           grn: {
             ...initialGrn,
             bagType: payload.resultingBagType,
@@ -248,61 +234,30 @@ test.describe('Phase 6 — Internal Movement & Groups of Goods', () => {
             movementType: 'REPACK',
             totalBagsMoved: repackedTotal,
             repackVariance: variance,
-            hamaliCharge: 380,
+            hamaliCharge: 0,
           },
         }),
       });
     });
 
-    await page.goto('/grn-stock');
-
-    // Execute Step 1: Sorting
-    const sortRes = await page.evaluate(async () => {
-      const res = await fetch('/api/facilities/fac-solapur-01/internal-movements/sort', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          grnId: 'grn-sort-01',
-          confirmedBagType: 'S/B',
-          confirmedBags: 100,
-          totalBagsWeight: 5000,
-          paymentMode: 'Cash',
-        }),
-      });
-      return { status: res.status, body: await res.json() };
+    await page.goto('/grns');
+    await page.getByLabel('More actions for GRN 0201').click();
+    await page.getByText(/Sort.*Repack/i).first().click();
+    await page.locator('#sorting-physical-activity-confirm').check();
+    await page.getByRole('button', { name: 'Continue to Repacking' }).click();
+    await page.locator('#sorting-repack-big-step4').fill('35');
+    await page.locator('#repack-remarks').fill('Sorted and repacked lot');
+    await page.locator('#repack-physical-activity-confirm').check();
+    expect(submissions).toEqual([]);
+    await page.getByRole('button', { name: 'Final Submit' }).click();
+    await expect(page.getByText('95 bags (S/B)')).toBeVisible();
+    expect(submissions).toHaveLength(1);
+    expect(submissions[0]).toMatchObject({
+      confirmation: { grnId: initialGrn.id, confirmedBags: 100, confirmedSmallBags: 60, confirmedBigBags: 40 },
+      grnId: initialGrn.id, repackedSmallBags: 60, repackedBigBags: 35,
+      totalSortingLaborCharge: 0, totalServiceCharge: 0, hamaliGenerationMode: 'DEFER',
     });
-
-    expect(sortRes.status).toBe(200);
-    expect(sortRes.body.success).toBe(true);
-    expect(sortRes.body.isSortingComplete).toBe(true);
-    expect(sortRes.body.receiptNumber).toBe('RRCPT-26-27-0055');
-
-    // Execute Step 2: Repacking
-    const repackRes = await page.evaluate(async () => {
-      const res = await fetch('/api/facilities/fac-solapur-01/internal-movements/repack', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          grnId: 'grn-sort-01',
-          resultingBagType: 'S/B',
-          repackedSmallBags: 60,
-          repackedBigBags: 35,
-          remarks: 'Sorted and repacked lot',
-        }),
-      });
-      return { status: res.status, body: await res.json() };
-    });
-
-    expect(repackRes.status).toBe(200);
-    expect(repackRes.body.success).toBe(true);
-    expect(repackRes.body.repackVariance).toBe(-5);
-    expect(repackRes.body.hamaliCharge).toBe(380);
-    expect(repackRes.body.grn.bags).toBe(95);
-
-    recordActualResult(
-      testInfo,
-      'Executed full sorting and repacking workflow: confirmed 100 bags with rent settlement receipt RRCPT-26-27-0055 (₹3,400), repacked into 95 bags (-5 cull variance), and assessed ₹380 hamali labor charge.',
-    );
+    recordActualResult(testInfo, 'One request confirmed 100 bags and saved 95 repacked bags with zero labor charges.');
   });
 
   test('TC-GRP-001: Group Lifecycle (Create, Assign GRNs, Move, Delete)', async ({ page }, testInfo) => {
