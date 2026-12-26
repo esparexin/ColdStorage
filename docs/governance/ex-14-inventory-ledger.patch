@@ -1,0 +1,1381 @@
+diff --git a/packages/backend/src/__tests__/inventory-ledger-4bucket.test.ts b/packages/backend/src/__tests__/inventory-ledger-4bucket.test.ts
+new file mode 100644
+index 00000000..32f9e8e3
+--- /dev/null
++++ b/packages/backend/src/__tests__/inventory-ledger-4bucket.test.ts
+@@ -0,0 +1,79 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { CommodityModel } from '../database/models/commodity.model.js';
++import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
++import { GrnModel } from '../database/models/grn.model.js';
++import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
++import { deliveryService } from '../modules/delivery/delivery.service.js';
++import { getGrnMovementHistory } from '../modules/common/grn-movement-history.js';
++import { grnService } from '../modules/grn/grn.service.js';
++import { readLedgerBalance } from '../modules/inventory/ledger-balance.js';
++import { rentExtensionService } from '../modules/rent/rent-extension.service.js';
++import { seedCustomer, seedFacility } from './helpers/master-data-fixtures.js';
++import { connectToTestDatabase, disconnectTestDatabase, resetStockCollections } from './helpers/stock-reset.js';
++
++describe('4-bucket InventoryTransaction & financial safety (EX-14)', () => {
++  const originalEnv = process.env.ALLOW_HISTORICAL_TESTING_DATES;
++  let facilityId: string;
++  let customerId: string;
++  const userId = 'user-ex14-test';
++
++  beforeAll(async () => {
++    process.env.ALLOW_HISTORICAL_TESTING_DATES = 'true';
++    await connectToTestDatabase();
++    await resetStockCollections();
++    await CommodityModel.findOneAndUpdate(
++      { id: 'cmd-ex14' },
++      { $set: { name: 'Mirchi EX14', normalizedName: 'mirchi ex14', isActive: true } },
++      { upsert: true, new: true },
++    ).exec();
++    await CommodityRateModel.deleteMany({ commodityId: 'cmd-ex14' }).exec();
++    await CommodityRateModel.create([
++      { id: 'crt-ex14-s', commodityId: 'cmd-ex14', rentType: 'Seasonal', effectiveFrom: new Date('2024-01-01'), smallRate: 125, bigRate: 205, isActive: true },
++      { id: 'crt-ex14-m', commodityId: 'cmd-ex14', rentType: 'Monthly', effectiveFrom: new Date('2024-01-01'), smallRate: 20, bigRate: 30, isActive: true },
++    ]);
++    facilityId = await seedFacility({ name: 'EX14 Facility' });
++    customerId = await seedCustomer({ facilityId, name: 'EX14 Customer' });
++  });
++
++  afterAll(async () => {
++    if (originalEnv !== undefined) process.env.ALLOW_HISTORICAL_TESTING_DATES = originalEnv;
++    else delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
++    await disconnectTestDatabase();
++  });
++
++  it('tracks 75 unclassified -> 2S+3B -> 15S+15B in unclassifiedQuantity leaving 40 unclassified', async () => {
++    const { grn } = await grnService.createGrn(
++      facilityId,
++      { grnNumber: '3731', date: new Date('2025-03-20'), customerId, commodityId: 'cmd-ex14', chamber: 'A5-24', bags: 75, rentType: 'Seasonal' } as never,
++      userId,
++    );
++
++    const inTx = await InventoryTransactionModel.findOne({ grnId: grn.id, transactionType: 'INWARD_PUTAWAY' }).lean();
++    expect(inTx).toMatchObject({ smallQuantity: 0, bigQuantity: 0, hybridQuantity: 0, unclassifiedQuantity: 75 });
++
++    await deliveryService.createDelivery(facilityId, { grnId: grn.id, date: new Date('2025-04-05'), smallBags: 2, bigBags: 3 }, userId);
++    await deliveryService.createDelivery(facilityId, { grnId: grn.id, date: new Date('2025-04-10'), smallBags: 15, bigBags: 15 }, userId);
++
++    const bal = await readLedgerBalance(facilityId, grn.id);
++    expect(bal).toEqual({ smallBags: 0, bigBags: 0, hybridBags: 0, unclassifiedBags: 40, total: 40 });
++
++    const history = await getGrnMovementHistory(facilityId, grn.id);
++    expect(history).toMatchObject({ totalInwardBags: 75, netDeliveredBags: 35, currentClosingBags: 40 });
++    expect(history!.currentClosingSmallBags).toBeUndefined();
++    expect(history!.currentClosingBigBags).toBeUndefined();
++    expect(history!.entries[1]).toMatchObject({ smallBags: 2, bigBags: 3, deliveredBags: 5, closingBags: 70 });
++    expect(history!.entries[2]).toMatchObject({ smallBags: 15, bigBags: 15, deliveredBags: 30, closingBags: 40 });
++
++    const fetched = await grnService.getGrnById(grn.id);
++    expect(fetched!.activeNetRent ?? null).toBeNull();
++
++    // Even if completedRentThrough is set, differential unverified rates yield null projection (never ₹0/assumed)
++    await GrnModel.updateOne({ id: grn.id }, { $set: { completedRentThrough: new Date('2025-04-01'), activeNetRent: 999 } }).exec();
++    const withCompleted = await grnService.getGrnById(grn.id);
++    expect(withCompleted!.activeNetRent).toBeNull();
++
++    await expect(
++      rentExtensionService.finalizeExtension(facilityId, { grnId: grn.id, seasonYear: 2025, period: 'JANUARY' }, userId),
++    ).rejects.toThrow(/unverified/i);
++  });
++});
+diff --git a/packages/backend/src/database/models/inventory-transaction.model.ts b/packages/backend/src/database/models/inventory-transaction.model.ts
+index be3e2838..74c580b7 100644
+--- a/packages/backend/src/database/models/inventory-transaction.model.ts
++++ b/packages/backend/src/database/models/inventory-transaction.model.ts
+@@ -1,5 +1,5 @@
+ import mongoose, { Schema, type Document, type Model } from 'mongoose';
+-import type { BagType, InventoryReferenceType, InventoryTransactionType } from '@cold-storage/contracts';
++import { sumLedgerBuckets, type BagType, type InventoryReferenceType, type InventoryTransactionType } from '@cold-storage/contracts';
+ 
+ export interface InventoryTransactionDoc extends Document {
+   id: string;
+@@ -11,9 +11,11 @@ export interface InventoryTransactionDoc extends Document {
+   commodityId: string;
+   bagType: BagType;
+   transactionType: InventoryTransactionType;
+-  /** Bag composition of this movement. The total is their sum and is never stored. */
++  /** Four-bucket bag composition of this movement. Total is derived via sumLedgerBuckets. */
+   smallQuantity: number;
+   bigQuantity: number;
++  hybridQuantity: number;
++  unclassifiedQuantity: number;
+   referenceType: InventoryReferenceType;
+   referenceId: string;
+   notes: string | null;
+@@ -38,6 +40,8 @@ const inventoryTransactionSchema = new Schema<InventoryTransactionDoc>(
+     },
+     smallQuantity: { type: Number, required: true, min: 0 },
+     bigQuantity: { type: Number, required: true, min: 0 },
++    hybridQuantity: { type: Number, required: true, default: 0, min: 0 },
++    unclassifiedQuantity: { type: Number, required: true, default: 0, min: 0 },
+     referenceType: {
+       type: String,
+       required: true,
+@@ -57,7 +61,7 @@ const inventoryTransactionSchema = new Schema<InventoryTransactionDoc>(
+ // A movement row that records no bags at all is meaningless and would silently contribute zero
+ // to every balance, so the invariant is enforced at the only write boundary that exists.
+ inventoryTransactionSchema.pre('validate', function assertMovementIsNotEmpty(next) {
+-  if ((this as InventoryTransactionDoc).smallQuantity + (this as InventoryTransactionDoc).bigQuantity <= 0) {
++  if (sumLedgerBuckets(this as InventoryTransactionDoc) <= 0) {
+     next(new Error('InventoryTransaction must record at least one bag'));
+     return;
+   }
+diff --git a/packages/backend/src/modules/common/grn-movement-history.ts b/packages/backend/src/modules/common/grn-movement-history.ts
+index 1f819843..fe367b3c 100644
+--- a/packages/backend/src/modules/common/grn-movement-history.ts
++++ b/packages/backend/src/modules/common/grn-movement-history.ts
+@@ -1,7 +1,6 @@
+ import {
+-  resolveStoredCompositionVerified,
+-  type GrnMovementEntry,
+-  type GrnMovementHistory,
++  resolveStoredCompositionVerified, sumLedgerBuckets,
++  type GrnMovementEntry, type GrnMovementHistory,
+ } from '@cold-storage/contracts';
+ import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
+ import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
+@@ -29,7 +28,7 @@ export function buildGrnMovementHistory(
+     bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
+   });
+ 
+-  const initialTotal = genesisTx ? genesisTx.smallQuantity + genesisTx.bigQuantity : grn.bags;
++  const initialTotal = genesisTx ? sumLedgerBuckets(genesisTx) : grn.bags;
+   const initialSmall = isGenesisVerified
+     ? (grn.bagType === 'S' ? initialTotal : grn.bagType === 'B' ? 0 : (genesisTx ? genesisTx.smallQuantity : grn.smallBags))
+     : null;
+@@ -114,7 +113,7 @@ export function buildGrnMovementHistory(
+     }
+ 
+     const t = item.tx;
+-    const deltaTotal = t.smallQuantity + t.bigQuantity;
++    const deltaTotal = sumLedgerBuckets(t);
+     const opening = runningBalance;
+ 
+     if (t.transactionType === 'INWARD_PUTAWAY') {
+diff --git a/packages/backend/src/modules/dashboard/dashboard-projections.ts b/packages/backend/src/modules/dashboard/dashboard-projections.ts
+index 186577cf..424f6e20 100644
+--- a/packages/backend/src/modules/dashboard/dashboard-projections.ts
++++ b/packages/backend/src/modules/dashboard/dashboard-projections.ts
+@@ -1,4 +1,4 @@
+-import type { ChamberStock, CommodityStock, RecentActivityItem } from '@cold-storage/contracts';
++import { sumLedgerBuckets, type ChamberStock, type CommodityStock, type RecentActivityItem } from '@cold-storage/contracts';
+ 
+ export function projectChamberStock(
+   byChamber: Array<{ _id: string; totalBags: number }>,
+@@ -30,6 +30,8 @@ export function projectRecentActivity(
+     createdAt: Date;
+     smallQuantity: number;
+     bigQuantity: number;
++    hybridQuantity?: number;
++    unclassifiedQuantity?: number;
+   }>,
+   challanMap: Map<string, string>,
+ ): RecentActivityItem[] {
+@@ -39,9 +41,7 @@ export function projectRecentActivity(
+         ? t.grnNumber
+         : challanMap.get(t.referenceId) ?? t.referenceId;
+ 
+-    // The stored composition is summed for display. Sign is carried by the transaction type, so
+-    // the activity feed always shows a positive quantity.
+-    const bags = (t.smallQuantity ?? 0) + (t.bigQuantity ?? 0);
++    const bags = sumLedgerBuckets(t);
+     const breakdown =
+       t.bigQuantity > 0 ? ` (${t.smallQuantity} small, ${t.bigQuantity} big)` : '';
+ 
+diff --git a/packages/backend/src/modules/dashboard/dashboard-queries.ts b/packages/backend/src/modules/dashboard/dashboard-queries.ts
+index 191884e7..3be28a71 100644
+--- a/packages/backend/src/modules/dashboard/dashboard-queries.ts
++++ b/packages/backend/src/modules/dashboard/dashboard-queries.ts
+@@ -65,6 +65,8 @@ async function fetchLedgerStockData(
+         referenceId: 1,
+         smallQuantity: 1,
+         bigQuantity: 1,
++        hybridQuantity: 1,
++        unclassifiedQuantity: 1,
+         createdAt: 1,
+       },
+     },
+@@ -141,7 +143,7 @@ export async function fetchRecentActivityData(facilityId: string) {
+   })
+     .sort({ createdAt: -1 })
+     .limit(10)
+-    .select('id transactionType grnNumber referenceId chamber createdAt smallQuantity bigQuantity')
++    .select('id transactionType grnNumber referenceId chamber createdAt smallQuantity bigQuantity hybridQuantity unclassifiedQuantity')
+     .lean()
+     .exec();
+ 
+diff --git a/packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts b/packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts
+index 37ff359e..b3738faa 100644
+--- a/packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts
++++ b/packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts
+@@ -214,18 +214,28 @@ describe('resolveSafeLedgerDrawdown', () => {
+ 
+   it('allows exact drawdown when each side fits its segregated pool', () => {
+     const res = resolveSafeLedgerDrawdown(false, 'S/B', 30, 40, { smallBags: 40, bigBags: 60 });
+-    expect(res).toEqual({ smallQuantity: 30, bigQuantity: 40 });
++    expect(res).toEqual({ smallQuantity: 30, bigQuantity: 40, hybridQuantity: 0, unclassifiedQuantity: 0 });
+   });
+ 
+-  it('returns quantities unchanged for Hybrid', () => {
++  it('draws from unclassifiedQuantity without classifying remaining stock when unclassified pool covers delivery', () => {
++    const res = resolveSafeLedgerDrawdown(false, 'S/B', 2, 3, { smallBags: 0, bigBags: 0, hybridBags: 0, unclassifiedBags: 75 });
++    expect(res).toEqual({ smallQuantity: 0, bigQuantity: 0, hybridQuantity: 0, unclassifiedQuantity: 5 });
++  });
++
++  it('draws from hybridQuantity when Hybrid stock lives in the dedicated hybrid bucket', () => {
++    const res = resolveSafeLedgerDrawdown(true, 'Hybrid', 0, 0, { smallBags: 0, bigBags: 0, hybridBags: 50, unclassifiedBags: 0 }, false, 20);
++    expect(res).toEqual({ smallQuantity: 0, bigQuantity: 0, hybridQuantity: 20, unclassifiedQuantity: 0 });
++  });
++
++  it('returns quantities unchanged for legacy Hybrid ledger rows', () => {
+     const res = resolveSafeLedgerDrawdown(true, 'HYBRID', 25, 35, { smallBags: 40, bigBags: 60 });
+-    expect(res).toEqual({ smallQuantity: 25, bigQuantity: 35 });
++    expect(res).toEqual({ smallQuantity: 25, bigQuantity: 35, hybridQuantity: 0, unclassifiedQuantity: 0 });
+   });
+ 
+-  it('balances ledger pools when unclassified genesis stock is present', () => {
+-    // Ledger has 19 small and 11 big (total 30). Challan requests 15 small and 15 big (total 30).
++  it('balances legacy unmigrated pools when unclassified genesis stock is present', () => {
++    // Legacy ledger has 19 small and 11 big (total 30). Challan requests 15 small and 15 big (total 30).
+     const res = resolveSafeLedgerDrawdown(false, 'S/B', 15, 15, { smallBags: 19, bigBags: 11 }, true);
+-    expect(res).toEqual({ smallQuantity: 19, bigQuantity: 11 });
++    expect(res).toEqual({ smallQuantity: 19, bigQuantity: 11, hybridQuantity: 0, unclassifiedQuantity: 0 });
+   });
+ 
+   it('rejects when requested total exceeds available stock even with unclassified genesis stock', () => {
+diff --git a/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts b/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts
+index 87075e4b..187aba20 100644
+--- a/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts
+@@ -86,8 +86,9 @@ export async function persistOutwardChallanAndLedger(
+     { session, ordered: true },
+   );
+ 
+-  const { smallQuantity: txSmall, bigQuantity: txBig } = resolveSafeLedgerDrawdown(
+-    isHybrid, grn.bagType, finalSmall, finalBig, available, hasUnclassifiedGenesis,
++  const dispatchSection = input.unclassifiedDispatch ? 'unclassified' : input.confirmedDispatch ? 'confirmed' : undefined;
++  const { smallQuantity: txSmall, bigQuantity: txBig, hybridQuantity: txHybrid, unclassifiedQuantity: txUnclassified } = resolveSafeLedgerDrawdown(
++    isHybrid, grn.bagType, finalSmall, finalBig, available, hasUnclassifiedGenesis, withdrawnTotal, dispatchSection,
+   );
+   const outwardNote = formatOutwardDeliveryTxNote({
+     withdrawnTotal, finalSmall, finalBig, isHybrid, challanNumber, customRemarks: input.remarks,
+@@ -100,7 +101,7 @@ export async function persistOutwardChallanAndLedger(
+         chamber: grn.chamber, commodityId: grn.commodityId,
+         bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'),
+         transactionType: 'OUTWARD_DELIVERY' as const,
+-        smallQuantity: txSmall, bigQuantity: txBig,
++        smallQuantity: txSmall, bigQuantity: txBig, hybridQuantity: txHybrid, unclassifiedQuantity: txUnclassified,
+         referenceType: 'DELIVERY' as const, referenceId: deliveryId,
+         notes: outwardNote, createdBy: userId, createdAt: deliveryDate,
+       },
+diff --git a/packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts b/packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts
+index 0ac1e3ec..1ec2a2bc 100644
+--- a/packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts
++++ b/packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts
+@@ -78,7 +78,8 @@ export async function validateStockAndBalances(
+   }
+ 
+   // When a lot has verified composition or segregated pools (both > 0), enforce per-type pool limits
+-  const enforcesPerSideLimits = !isUnclassifiedCombinedPool({
++  const hasUnclassifiedPool = (available.unclassifiedBags ?? 0) >= requestedTotal;
++  const enforcesPerSideLimits = !hasUnclassifiedPool && !isUnclassifiedCombinedPool({
+     bagType: grn.bagType,
+     isCompositionVerified: grn.isCompositionVerified,
+     availableSmallBags: remainingSmall,
+@@ -105,59 +106,51 @@ export async function validateStockAndBalances(
+  * each requested side must fit its own available pool — cross-pool
+  * reallocation is rejected so the challan and the ledger can never disagree.
+  */
++export interface LedgerDrawdownBuckets {
++  smallQuantity: number; bigQuantity: number; hybridQuantity: number; unclassifiedQuantity: number;
++}
++
++const toBuckets = (smallQuantity: number, bigQuantity: number, hybridQuantity = 0, unclassifiedQuantity = 0): LedgerDrawdownBuckets =>
++  ({ smallQuantity, bigQuantity, hybridQuantity, unclassifiedQuantity });
++
++/** Resolves 4-bucket ledger transaction quantities for outward deliveries without mutating unclassified remaining stock. */
+ export function resolveSafeLedgerDrawdown(
+-  isHybrid: boolean,
+-  bagType: string | undefined | null,
+-  finalSmall: number,
+-  finalBig: number,
+-  available: { smallBags: number; bigBags: number },
+-  hasUnclassifiedGenesis = false,
+-): { smallQuantity: number; bigQuantity: number } {
+-  if (isHybrid || (bagType !== 'S/B' && bagType !== 'S+B')) {
+-    return { smallQuantity: finalSmall, bigQuantity: finalBig };
+-  }
++  isHybrid: boolean, bagType: string | undefined | null, finalSmall: number, finalBig: number,
++  available: { smallBags: number; bigBags: number; hybridBags?: number; unclassifiedBags?: number },
++  hasUnclassifiedGenesis = false, requestedTotalOverride?: number, dispatchSection?: 'unclassified' | 'confirmed',
++): LedgerDrawdownBuckets {
+   const availSmall = Math.max(0, available.smallBags);
+   const availBig = Math.max(0, available.bigBags);
+-  const requestedTotal = finalSmall + finalBig;
+-  const availableTotal = availSmall + availBig;
++  const availHybrid = Math.max(0, available.hybridBags ?? 0);
++  const availUnclassified = Math.max(0, available.unclassifiedBags ?? 0);
++  const requestedTotal = requestedTotalOverride ?? finalSmall + finalBig;
++  const availableTotal = availSmall + availBig + availHybrid + availUnclassified;
+ 
+-  if (requestedTotal > availableTotal) {
+-    throw new Error(
+-      `Requested ${requestedTotal} bags exceeds available stock of ${availableTotal} bags`,
+-    );
++  if (requestedTotal > availableTotal) throw new Error(`Requested ${requestedTotal} bags exceeds available stock of ${availableTotal} bags`);
++  if (dispatchSection === 'unclassified' && availUnclassified >= requestedTotal) return toBuckets(0, 0, 0, requestedTotal);
++  if (isHybrid) {
++    return availHybrid >= requestedTotal && dispatchSection !== 'unclassified' ? toBuckets(0, 0, requestedTotal, 0) : toBuckets(finalSmall, finalBig);
+   }
+-
++  if (availUnclassified >= requestedTotal && dispatchSection !== 'confirmed') return toBuckets(0, 0, 0, requestedTotal);
++  if (bagType !== 'S/B' && bagType !== 'S+B') return toBuckets(finalSmall, finalBig);
+   if (hasUnclassifiedGenesis) {
+-    if (finalSmall <= availSmall && finalBig <= availBig) {
+-      return { smallQuantity: finalSmall, bigQuantity: finalBig };
+-    }
++    if (finalSmall <= availSmall && finalBig <= availBig) return toBuckets(finalSmall, finalBig);
+     let drawSmall = Math.min(availSmall, finalSmall);
+     let drawBig = Math.min(availBig, finalBig);
+     const deficit = requestedTotal - (drawSmall + drawBig);
+     if (deficit > 0) {
+       const extraSmall = Math.min(availSmall - drawSmall, deficit);
+       drawSmall += extraSmall;
+-      const remainingDeficit = deficit - extraSmall;
+-      drawBig += Math.min(availBig - drawBig, remainingDeficit);
++      drawBig += Math.min(availBig - drawBig, deficit - extraSmall);
+     }
+-    return { smallQuantity: drawSmall, bigQuantity: drawBig };
++    return toBuckets(drawSmall, drawBig);
+   }
+-
+-  const isSegregated = availSmall > 0 && availBig > 0;
+-
+-  if (isSegregated) {
+-    if (finalSmall > availSmall || finalBig > availBig) {
+-      throw new Error(
+-        `Requested ${finalSmall} small and ${finalBig} big bags exceeds the available pools of ` +
+-          `${availSmall} small and ${availBig} big bags; small and big counts must reconcile exactly`,
+-      );
+-    }
+-    return { smallQuantity: finalSmall, bigQuantity: finalBig };
++  if (availSmall > 0 && availBig > 0 && (finalSmall > availSmall || finalBig > availBig)) {
++    throw new Error(`Requested ${finalSmall} small and ${finalBig} big bags exceeds the available pools of ${availSmall} small and ${availBig} big bags; small and big counts must reconcile exactly`);
+   }
+-
++  if (availSmall > 0 && availBig > 0) return toBuckets(finalSmall, finalBig);
+   const drawSmall = Math.min(availSmall, requestedTotal);
+-  const drawBig = requestedTotal - drawSmall;
+-  return { smallQuantity: drawSmall, bigQuantity: drawBig };
++  return toBuckets(drawSmall, requestedTotal - drawSmall);
+ }
+ 
+ export function validateDeliveryDate(
+diff --git a/packages/backend/src/modules/grn/grn-tab-query.helper.ts b/packages/backend/src/modules/grn/grn-tab-query.helper.ts
+index 5679e9c1..1e2dd77a 100644
+--- a/packages/backend/src/modules/grn/grn-tab-query.helper.ts
++++ b/packages/backend/src/modules/grn/grn-tab-query.helper.ts
+@@ -11,7 +11,7 @@ import { GrnModel } from '../../database/models/grn.model.js';
+ import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
+ import { settlementHamaliSum, releasedHamaliSum } from '../rent/rent.repository.js';
+ import { type HamaliCommodityConfig } from '../common/hamali-resolution.js';
+-import { ledgerSignedComposition } from '../inventory/ledger-polarity.js';
++import { ledgerSignedQuantity } from '../inventory/ledger-polarity.js';
+ import { CHALLAN_KIND_REGEX_EXPRS, NON_DELIVERY_CHALLAN_ID_EXPR } from './grn-list-query.helper.js';
+ 
+ /** Computes total GRN rent liability for tab classification using extensions and Hamali share. */
+@@ -108,15 +108,9 @@ export async function resolveGrnFacilityTabSummaries(
+       .select('id bags date status mergedIntoGrnId mergedIntoGrnNumber rentAmount rentType commodityId hamaliRate hamaliAmount remarks')
+       .lean()
+       .exec(),
+-    InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>([
++    InventoryTransactionModel.aggregate<{ _id: string; total: number }>([
+       { $match: { facilityId } },
+-      {
+-        $group: {
+-          _id: '$grnId',
+-          small: { $sum: ledgerSignedComposition.small },
+-          big: { $sum: ledgerSignedComposition.big },
+-        },
+-      },
++      { $group: { _id: '$grnId', total: { $sum: ledgerSignedQuantity } } },
+     ]),
+   ]);
+ 
+@@ -130,10 +124,7 @@ export async function resolveGrnFacilityTabSummaries(
+   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
+   const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
+   const ledgerMap = new Map<string, number>(
+-    ledgerAgg.map((l) => [
+-      String(l._id),
+-      Number(l.small ?? 0) + Number(l.big ?? 0),
+-    ]),
++    ledgerAgg.map((l) => [String(l._id), Number(l.total ?? 0)]),
+   );
+   const rentBalanceMap = new Map<string, GrnTabRentSummary>();
+ 
+diff --git a/packages/backend/src/modules/grn/grn.service.ts b/packages/backend/src/modules/grn/grn.service.ts
+index f3284d3c..2fbd6440 100644
+--- a/packages/backend/src/modules/grn/grn.service.ts
++++ b/packages/backend/src/modules/grn/grn.service.ts
+@@ -9,7 +9,7 @@ import type {
+   GrnStatusCounts,
+   UpdateGrnLoanStatusInput,
+ } from '@cold-storage/contracts';
+-import { hybridSubscriptions, calculateRentAmount, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveRunningStorageRates } from '@cold-storage/contracts';
++import { canCalculateAuthoritativeRent, hybridSubscriptions, calculateRentAmount, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveRunningStorageRates } from '@cold-storage/contracts';
+ import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
+ import { GrnModel } from '../../database/models/grn.model.js';
+ import { type LedgerBalance, readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered } from '../inventory/ledger-balance.js';
+@@ -47,6 +47,12 @@ async function projectActiveRent(items: Grn[], balances: Map<string, LedgerBalan
+     const manual = hybrid ? hybridSubscriptions(g, asOfDate).active?.net : undefined;
+     const pair = hybrid ? undefined : resolveRunningStorageRates(g, asOfDate, doc);
+     if (hybrid ? manual == null : !pair) { g.activeNetRent = null; continue; }
++    const auth = canCalculateAuthoritativeRent({
++      bagType: g.bagType, bags: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags,
++      isCompositionVerified: g.isCompositionVerified, bagPrice: manual ?? g.bagPrice ?? null,
++      smallBagPrice: pair?.small ?? g.smallBagPrice ?? null, bigBagPrice: pair?.big ?? g.bigBagPrice ?? null,
++    });
++    if (!auth.canCalculate) { g.activeNetRent = null; continue; }
+     g.activeNetRent = calculateRentAmount({
+       rentType, bags: bal.total, bagType: g.bagType, smallBags: bal.smallBags, bigBags: bal.bigBags,
+       smallBagPrice: pair?.small, bigBagPrice: pair?.big,
+diff --git a/packages/backend/src/modules/grn/handlers/__tests__/grn-edit-bags.test.ts b/packages/backend/src/modules/grn/handlers/__tests__/grn-edit-bags.test.ts
+index 55aaf240..9a5f4b6f 100644
+--- a/packages/backend/src/modules/grn/handlers/__tests__/grn-edit-bags.test.ts
++++ b/packages/backend/src/modules/grn/handlers/__tests__/grn-edit-bags.test.ts
+@@ -28,7 +28,7 @@ describe('grn-edit-bags (resolveBagEdit & wantsBagsChange)', () => {
+     expect(res.inwardUpdate).toEqual({});
+   });
+ 
+-  it('preserves unverified S/B inward ledger quantity in smallQuantity rather than zeroing it out', () => {
++  it('stores unverified S/B inward ledger quantity in unclassifiedQuantity without populating smallQuantity', () => {
+     const res = resolveBagEdit(
+       { reason: 'Weight recalibration', bags: 120 },
+       {
+@@ -46,9 +46,10 @@ describe('grn-edit-bags (resolveBagEdit & wantsBagsChange)', () => {
+     expect(res.update.smallBags).toBe(0);
+     expect(res.update.bigBags).toBe(0);
+     expect(res.update.isCompositionVerified).toBe(false);
+-    // Crucial fix: inwardUpdate must preserve finalBags in smallQuantity, NOT 0!
+-    expect(res.inwardUpdate.smallQuantity).toBe(120);
++    expect(res.inwardUpdate.smallQuantity).toBe(0);
+     expect(res.inwardUpdate.bigQuantity).toBe(0);
++    expect(res.inwardUpdate.hybridQuantity).toBe(0);
++    expect(res.inwardUpdate.unclassifiedQuantity).toBe(120);
+     expect(res.inwardUpdate.bagType).toBe('S/B');
+   });
+ 
+@@ -131,7 +132,9 @@ describe('grn-edit-bags (resolveBagEdit & wantsBagsChange)', () => {
+     expect(res.finalBags).toBe(200);
+     expect(res.finalIsCompositionVerified).toBe(true);
+     expect(res.inwardUpdate.bagType).toBe('Hybrid');
+-    expect(res.inwardUpdate.smallQuantity).toBe(200);
++    expect(res.inwardUpdate.smallQuantity).toBe(0);
+     expect(res.inwardUpdate.bigQuantity).toBe(0);
++    expect(res.inwardUpdate.hybridQuantity).toBe(200);
++    expect(res.inwardUpdate.unclassifiedQuantity).toBe(0);
+   });
+ });
+diff --git a/packages/backend/src/modules/grn/handlers/create-grn.handler.ts b/packages/backend/src/modules/grn/handlers/create-grn.handler.ts
+index cbf8084b..c07c3989 100644
+--- a/packages/backend/src/modules/grn/handlers/create-grn.handler.ts
++++ b/packages/backend/src/modules/grn/handlers/create-grn.handler.ts
+@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
+ import {
+   buildInwardReceiptNumber,
+   getFinancialYearKey,
++  isHybridBagCategory,
+   type CreateGrnInput, type Grn, type GrnAcknowledgement,
+ } from '@cold-storage/contracts';
+ import { GrnModel, type GrnDoc } from '../../../database/models/grn.model.js';
+@@ -114,9 +115,12 @@ export async function createGrn(
+ 
+         const created = docs[0];
+ 
+-        // Physical intake tracking: unsegregated inward bags enter available chamber stock
+-        const inSmall = isCompositionVerified ? composition.smallBags : input.bags;
+-        const inBig = isCompositionVerified ? composition.bigBags : 0;
++        // Four-bucket intake: confirmed S/B -> small/big, Hybrid -> hybrid, unverified -> unclassified.
++        const isHybrid = isHybridBagCategory(effectiveBagType);
++        const inSmall = isCompositionVerified && !isHybrid ? composition.smallBags : 0;
++        const inBig = isCompositionVerified && !isHybrid ? composition.bigBags : 0;
++        const inHybrid = isHybrid ? input.bags : 0;
++        const inUnclassified = !isHybrid && !isCompositionVerified ? input.bags : 0;
+         await InventoryTransactionModel.create(
+           [
+             {
+@@ -130,6 +134,8 @@ export async function createGrn(
+               transactionType: 'INWARD_PUTAWAY' as const,
+               smallQuantity: inSmall,
+               bigQuantity: inBig,
++              hybridQuantity: inHybrid,
++              unclassifiedQuantity: inUnclassified,
+               referenceType: 'PUT_AWAY' as const,
+               referenceId: id,
+               notes: null,
+diff --git a/packages/backend/src/modules/grn/handlers/grn-edit-bags.ts b/packages/backend/src/modules/grn/handlers/grn-edit-bags.ts
+index c62c828d..8fa51fc1 100644
+--- a/packages/backend/src/modules/grn/handlers/grn-edit-bags.ts
++++ b/packages/backend/src/modules/grn/handlers/grn-edit-bags.ts
+@@ -102,9 +102,11 @@ export function resolveBagEdit(input: CorrectGrnInput, grn: StoredBagState): Bag
+     finalBagType === 'Hybrid' && composition.smallBags + composition.bigBags === 0;
+   inwardUpdate.bagType = finalBagType;
+   inwardUpdate.smallQuantity =
+-    finalIsCompositionVerified && !isHybridNoSplit ? composition.smallBags : finalBags;
++    finalIsCompositionVerified && !isHybridNoSplit ? composition.smallBags : 0;
+   inwardUpdate.bigQuantity =
+     finalIsCompositionVerified && !isHybridNoSplit ? composition.bigBags : 0;
++  inwardUpdate.hybridQuantity = isHybridNoSplit ? finalBags : 0;
++  inwardUpdate.unclassifiedQuantity = !isHybridNoSplit && !finalIsCompositionVerified ? finalBags : 0;
+   finalSmallBags = composition.smallBags;
+   finalBigBags = composition.bigBags;
+   // Per-bag weights are independent of the bag count, so a corrected count
+diff --git a/packages/backend/src/modules/grn/handlers/grn-edit-persist.ts b/packages/backend/src/modules/grn/handlers/grn-edit-persist.ts
+index c68c90cc..d85f0623 100644
+--- a/packages/backend/src/modules/grn/handlers/grn-edit-persist.ts
++++ b/packages/backend/src/modules/grn/handlers/grn-edit-persist.ts
+@@ -102,9 +102,10 @@ export async function persistCorrection(params: PersistParams): Promise<LeanGrn>
+               grn.commodityId,
+             bagType: (inwardUpdate.bagType as BagType | undefined) ?? finalBagType,
+             transactionType: 'INWARD_PUTAWAY' as const,
+-            smallQuantity:
+-              (inwardUpdate.smallQuantity as number | undefined) ?? finalSmallBags,
++            smallQuantity: (inwardUpdate.smallQuantity as number | undefined) ?? finalSmallBags,
+             bigQuantity: (inwardUpdate.bigQuantity as number | undefined) ?? finalBigBags,
++            hybridQuantity: (inwardUpdate.hybridQuantity as number | undefined) ?? 0,
++            unclassifiedQuantity: (inwardUpdate.unclassifiedQuantity as number | undefined) ?? 0,
+             referenceType: 'PUT_AWAY' as const,
+             referenceId: grn.id,
+             notes: `Backfilled by correction of GRN '${grn.grnNumber}': ${input.reason.trim()}`,
+diff --git a/packages/backend/src/modules/internal-movement/handlers/merge-grn-movement.helper.ts b/packages/backend/src/modules/internal-movement/handlers/merge-grn-movement.helper.ts
+index fbbff241..b97ef9a7 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/merge-grn-movement.helper.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/merge-grn-movement.helper.ts
+@@ -35,7 +35,7 @@ export interface ResolveMergeTargetRentAmountParams {
+   priorActiveDeliveredRent?: number | null;
+ }
+ 
+-export async function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): Promise<number> {
++export async function resolveMergeTargetRentAmount(params: ResolveMergeTargetRentAmountParams): Promise<number | null> {
+   const {
+     actualMovedBags, resultingBagType, newSmall, newBig, targetGrn,
+     effectiveTargetRentType, fallbackRates, finalCarriedRent, repackBagPrice, repackSeasonalBagPrice, repackMonthlyBagPrice,
+@@ -59,7 +59,7 @@ export async function resolveMergeTargetRentAmount(params: ResolveMergeTargetRen
+     hamaliGenerationMode,
+     priorActiveDeliveredRent,
+   }, params.session);
+-  return Number((repackedRent + finalCarriedRent).toFixed(2));
++  return repackedRent == null ? null : Number((repackedRent + finalCarriedRent).toFixed(2));
+ }
+ 
+ export interface CreateMergeMovementRecordParams {
+diff --git a/packages/backend/src/modules/internal-movement/handlers/merge-grn.handler.ts b/packages/backend/src/modules/internal-movement/handlers/merge-grn.handler.ts
+index 2b4211d0..b1f093b9 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/merge-grn.handler.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/merge-grn.handler.ts
+@@ -147,6 +147,8 @@ export async function mergeGrn(
+         isRepackSelected: input.isRepackSelected,
+         decantSmall: input.isRepackSelected ? prevStock.targetSmallBags : undefined,
+         decantBig: input.isRepackSelected ? prevStock.targetBigBags : undefined,
++        decantHybrid: input.isRepackSelected ? targetBal.hybridBags : undefined,
++        decantUnclassified: input.isRepackSelected ? targetBal.unclassifiedBags : undefined,
+       });
+ 
+       const mergeInvoiceNumber = await counterService.generateMergeInvoiceNumber(facilityId, moveDate, session);
+diff --git a/packages/backend/src/modules/internal-movement/handlers/merge-source-move.helper.ts b/packages/backend/src/modules/internal-movement/handlers/merge-source-move.helper.ts
+index 14da662f..6891b98f 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/merge-source-move.helper.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/merge-source-move.helper.ts
+@@ -39,6 +39,7 @@ export async function closeSourceGrnOnMerge(
+         id: `tx-${randomUUID()}`, facilityId, grnId: sourceGrn.id, grnNumber: sourceGrn.grnNumber,
+         chamber: sourceGrn.chamber, commodityId: sourceGrn.commodityId, bagType: sourceGrn.bagType,
+         transactionType: 'OUTWARD_DELIVERY', smallQuantity: ledgerBalance.smallBags, bigQuantity: ledgerBalance.bigBags,
++        hybridQuantity: ledgerBalance.hybridBags, unclassifiedQuantity: ledgerBalance.unclassifiedBags,
+         referenceType: 'DELIVERY', referenceId: `${movementId}-${sourceGrn.id}`,
+         notes: `Merged into GRN ${targetGrnNumber} (${compTx}): ${remarks.trim()}`, createdBy: userId, createdAt: movementDate,
+       },
+diff --git a/packages/backend/src/modules/internal-movement/handlers/repack-grn.handler.ts b/packages/backend/src/modules/internal-movement/handlers/repack-grn.handler.ts
+index 3be38743..115d5970 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/repack-grn.handler.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/repack-grn.handler.ts
+@@ -108,7 +108,8 @@ export async function executeRepackGrn(
+       await createRepackLedgerTransactions({
+         facilityId, grn: { id: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: originalBagType },
+         movementId, destinationChamber, resultingBagType, isHybrid, balTotal: bal.total,
+-        outSmall: bal.smallBags, outBig: bal.bigBags, inSmall, inBig, actualRepackedBags, userId, movementDate, session,
++        outSmall: bal.smallBags, outBig: bal.bigBags, outHybrid: bal.hybridBags, outUnclassified: bal.unclassifiedBags,
++        inSmall, inBig, actualRepackedBags, userId, movementDate, session,
+       });
+ 
+       grn.chamber = destinationChamber;
+diff --git a/packages/backend/src/modules/internal-movement/handlers/repack-grn.rent.ts b/packages/backend/src/modules/internal-movement/handlers/repack-grn.rent.ts
+index ed7f7691..708050fd 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/repack-grn.rent.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/repack-grn.rent.ts
+@@ -148,16 +148,17 @@ export async function findIdempotentRepack(
+ export async function createRepackLedgerTransactions(params: {
+   facilityId: string; grn: { id: string; grnNumber: string; chamber: string; commodityId: string; bagType: string };
+   movementId: string; destinationChamber: string; resultingBagType: string; isHybrid: boolean;
+-  balTotal: number; outSmall: number; outBig: number; inSmall: number; inBig: number; actualRepackedBags: number;
++  balTotal: number; outSmall: number; outBig: number; outHybrid?: number; outUnclassified?: number;
++  inSmall: number; inBig: number; actualRepackedBags: number;
+   userId: string; movementDate: Date; session: ClientSession;
+ }): Promise<void> {
+-  const { facilityId, grn, movementId, destinationChamber, resultingBagType, isHybrid, balTotal, outSmall, outBig, inSmall, inBig, actualRepackedBags, userId, movementDate, session } = params;
++  const { facilityId, grn, movementId, destinationChamber, resultingBagType, isHybrid, balTotal, outSmall, outBig, outHybrid = 0, outUnclassified = 0, inSmall, inBig, actualRepackedBags, userId, movementDate, session } = params;
+   const isSourceHybrid = grn.bagType === 'Hybrid' || isHybridBagCategory(grn.bagType);
+   const outTxComp = isSourceHybrid ? `Hybrid -${balTotal}` : `Small -${outSmall}, Big -${outBig}`;
+   const inTxComp = isHybrid ? `Hybrid -${actualRepackedBags}` : `Small -${inSmall}, Big -${inBig}`;
+   await InventoryTransactionModel.create([
+-    { id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType, transactionType: 'OUTWARD_DELIVERY', smallQuantity: outSmall, bigQuantity: outBig, referenceType: 'DELIVERY', referenceId: movementId, notes: `Stock adjustment for repacking out (Lot ${grn.grnNumber}, ${outTxComp})`, createdBy: userId, createdAt: movementDate },
+-    { id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: destinationChamber, commodityId: grn.commodityId, bagType: resultingBagType, transactionType: 'INWARD_PUTAWAY', smallQuantity: inSmall, bigQuantity: inBig, referenceType: 'PUT_AWAY', referenceId: movementId, notes: `Repacked stock putaway (Lot ${grn.grnNumber}, ${inTxComp})`, createdBy: userId, createdAt: movementDate },
++    { id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType, transactionType: 'OUTWARD_DELIVERY', smallQuantity: outSmall, bigQuantity: outBig, hybridQuantity: outHybrid, unclassifiedQuantity: outUnclassified, referenceType: 'DELIVERY', referenceId: movementId, notes: `Stock adjustment for repacking out (Lot ${grn.grnNumber}, ${outTxComp})`, createdBy: userId, createdAt: movementDate },
++    { id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber, chamber: destinationChamber, commodityId: grn.commodityId, bagType: resultingBagType, transactionType: 'INWARD_PUTAWAY', smallQuantity: isHybrid ? 0 : inSmall, bigQuantity: isHybrid ? 0 : inBig, hybridQuantity: isHybrid ? actualRepackedBags : 0, unclassifiedQuantity: 0, referenceType: 'PUT_AWAY', referenceId: movementId, notes: `Repacked stock putaway (Lot ${grn.grnNumber}, ${inTxComp})`, createdBy: userId, createdAt: movementDate },
+   ], { session, ordered: true });
+ }
+ 
+diff --git a/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.helper.ts b/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.helper.ts
+index a75e5ec0..7e9fdcd5 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.helper.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/transfer-ownership.helper.ts
+@@ -26,7 +26,7 @@ export async function alignTransferLedger(params: {
+   movementId: string;
+   movementDate: Date;
+   userId: string;
+-  bal: { smallBags: number; bigBags: number; total: number };
++  bal: { smallBags: number; bigBags: number; hybridBags?: number; unclassifiedBags?: number; total: number };
+   confSmall: number;
+   confBig: number;
+   resultingBagType: string;
+@@ -51,6 +51,7 @@ export async function alignTransferLedger(params: {
+         id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+         chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType,
+         transactionType: 'OUTWARD_DELIVERY', smallQuantity: bal.smallBags, bigQuantity: bal.bigBags,
++        hybridQuantity: bal.hybridBags ?? 0, unclassifiedQuantity: bal.unclassifiedBags ?? 0,
+         referenceType: 'DELIVERY', referenceId: movementId,
+         notes: `Ownership Transfer Out (Lot ${grn.grnNumber}): ${bal.total} bags (${outCompStr})`,
+         createdBy: userId, createdAt: movementDate,
+@@ -58,7 +59,9 @@ export async function alignTransferLedger(params: {
+       {
+         id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
+         chamber: targetChamber, commodityId: grn.commodityId, bagType: resultingBagType,
+-        transactionType: 'INWARD_PUTAWAY', smallQuantity: confSmall, bigQuantity: confBig,
++        transactionType: 'INWARD_PUTAWAY',
++        smallQuantity: isTargetHybrid ? 0 : confSmall, bigQuantity: isTargetHybrid ? 0 : confBig,
++        hybridQuantity: isTargetHybrid ? confSmall + confBig : 0, unclassifiedQuantity: 0,
+         referenceType: 'PUT_AWAY', referenceId: movementId,
+         notes: `Ownership Transfer In (Lot ${grn.grnNumber}): ${confSmall + confBig} bags (${inCompStr})`,
+         createdBy: userId, createdAt: movementDate,
+diff --git a/packages/backend/src/modules/internal-movement/handlers/transfer-repack-bill.helper.ts b/packages/backend/src/modules/internal-movement/handlers/transfer-repack-bill.helper.ts
+index 0e1b29ae..65aa3fad 100644
+--- a/packages/backend/src/modules/internal-movement/handlers/transfer-repack-bill.helper.ts
++++ b/packages/backend/src/modules/internal-movement/handlers/transfer-repack-bill.helper.ts
+@@ -28,7 +28,7 @@ export async function applyTransferRepackTwoBillUpdates(params: {
+   movementId?: string | null; hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
+   input: TransferOwnershipInput; movementDate: Date; userId: string; session: mongoose.ClientSession;
+ }): Promise<{
+-  updatedRentAmount: number;
++  updatedRentAmount: number | null;
+   zeroHamali: boolean;
+   fallbackRates: { smallRate: number; bigRate: number } | null;
+ }> {
+diff --git a/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts b/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts
+index 91aafceb..dfca8adb 100644
+--- a/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts
++++ b/packages/backend/src/modules/internal-movement/merge-persistence.helper.ts
+@@ -141,30 +141,35 @@ export interface CreateMergePutawayTransactionParams {
+   resultingBagType: BagType; sourceGrns: Array<{ grnNumber: string }>;
+   totalMovedSmall: number; totalMovedBig: number; remarks: string; userId: string;
+   session: mongoose.ClientSession; isRepackSelected?: boolean; decantSmall?: number; decantBig?: number;
++  decantHybrid?: number; decantUnclassified?: number;
+ }
+ 
+ /** Inserts merge putaway (and optional decant) inventory ledger transactions inside the session. */
+ export async function createMergePutawayTransaction(params: CreateMergePutawayTransactionParams): Promise<void> {
+-  const { facilityId, movementId, targetGrn, resultingBagType, sourceGrns, totalMovedSmall, totalMovedBig, remarks, userId, session, isRepackSelected, decantSmall = 0, decantBig = 0 } = params;
++  const { facilityId, movementId, targetGrn, resultingBagType, sourceGrns, totalMovedSmall, totalMovedBig, remarks, userId, session, isRepackSelected, decantSmall = 0, decantBig = 0, decantHybrid = 0, decantUnclassified = 0 } = params;
+   const txs: Array<Record<string, unknown>> = [];
+-  if (isRepackSelected && (decantSmall > 0 || decantBig > 0)) {
++  if (isRepackSelected && (decantSmall > 0 || decantBig > 0 || decantHybrid > 0 || decantUnclassified > 0)) {
+     txs.push({
+       id: `tx-out-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
+       chamber: targetGrn.chamber, commodityId: targetGrn.commodityId, bagType: targetGrn.bagType ?? resultingBagType,
+       transactionType: 'OUTWARD_DELIVERY', smallQuantity: decantSmall, bigQuantity: decantBig,
++      hybridQuantity: decantHybrid, unclassifiedQuantity: decantUnclassified,
+       referenceType: 'DELIVERY', referenceId: movementId,
+       notes: `Stock adjustment for repacking (Lot ${targetGrn.grnNumber})`, createdBy: userId, createdAt: new Date(),
+     });
+   }
+   const isHybrid = isHybridBagCategory(resultingBagType) || resultingBagType === 'Hybrid';
+-  const putawayComp = isHybrid ? `Hybrid: ${totalMovedSmall + totalMovedBig}` : `Small: ${totalMovedSmall}, Big: ${totalMovedBig}`;
++  const movedTotal = totalMovedSmall + totalMovedBig;
++  const putawayComp = isHybrid ? `Hybrid: ${movedTotal}` : `Small: ${totalMovedSmall}, Big: ${totalMovedBig}`;
+   const notes = isRepackSelected
+     ? `Merged and repacked from GRNs ${sourceGrns.map((s) => s.grnNumber).join(', ')} (${putawayComp}): ${remarks.trim()}`
+     : `Merged from GRNs ${sourceGrns.map((s) => s.grnNumber).join(', ')} (${putawayComp}): ${remarks.trim()}`;
+   txs.push({
+     id: `tx-in-${randomUUID()}`, facilityId, grnId: targetGrn.id, grnNumber: targetGrn.grnNumber,
+     chamber: targetGrn.chamber, commodityId: targetGrn.commodityId, bagType: resultingBagType,
+-    transactionType: 'INWARD_PUTAWAY', smallQuantity: totalMovedSmall, bigQuantity: totalMovedBig,
++    transactionType: 'INWARD_PUTAWAY',
++    smallQuantity: isHybrid ? 0 : totalMovedSmall, bigQuantity: isHybrid ? 0 : totalMovedBig,
++    hybridQuantity: isHybrid ? movedTotal : 0, unclassifiedQuantity: 0,
+     referenceType: 'PUT_AWAY', referenceId: movementId, notes, createdBy: userId, createdAt: new Date(),
+   });
+   await InventoryTransactionModel.create(txs, { session, ordered: true });
+diff --git a/packages/backend/src/modules/internal-movement/movement-historical-rent.helper.ts b/packages/backend/src/modules/internal-movement/movement-historical-rent.helper.ts
+index fd4a9aff..60f34e8d 100644
+--- a/packages/backend/src/modules/internal-movement/movement-historical-rent.helper.ts
++++ b/packages/backend/src/modules/internal-movement/movement-historical-rent.helper.ts
+@@ -1,5 +1,6 @@
+ import type { ClientSession } from 'mongoose';
+ import {
++  canCalculateAuthoritativeRent,
+   hybridSubscriptions, resolveHybridAgreement, HYBRID_RATE_REQUIRED_MESSAGE, computeRepackedProspectiveRent, type ComputeRepackedProspectiveRentInput,
+   resolveControllerRentType, resolveRunningStorageRates,
+   isHybridBagCategory,
+@@ -69,8 +70,11 @@ export async function computeMovementHistoricalNetRent(
+ 
+ /** Price the single active subscription without changing intake rates or creating a receivable. */
+ export async function resolveActiveStorageRent(
+-  grn: { commodityId: string; bagType?: string; date: Date; hamaliRate?: number | null }, asOfDate: Date, input: ComputeRepackedProspectiveRentInput, session?: ClientSession,
+-): Promise<number> {
++  grn: { commodityId: string; bagType?: string; date: Date; hamaliRate?: number | null; isCompositionVerified?: boolean | null },
++  asOfDate: Date,
++  input: ComputeRepackedProspectiveRentInput & { isCompositionVerified?: boolean | null },
++  session?: ClientSession,
++): Promise<number | null> {
+   if (input.newTotalBags <= 0) return 0;
+   const rentType = resolveActiveGrnRateType({ rentType: input.rentType, inwardDate: grn.date, asOfDate });
+   const active = { ...input, rentType, storageOnly: true };
+@@ -90,6 +94,15 @@ export async function resolveActiveStorageRent(
+   const rates = resolveRunningStorageRates({
+     ...input, date: grn.date, hamaliRate: grn.hamaliRate ?? input.hamaliRate, activeHamaliRate: input.hamaliRate,
+   }, asOfDate, doc);
++  const sRate = rates?.small ?? input.smallBagPrice ?? null;
++  const bRate = rates?.big ?? input.bigBagPrice ?? null;
++  if (!canCalculateAuthoritativeRent({
++    bagType: input.resultingBagType, bags: input.newTotalBags, smallBags: input.newSmallBags, bigBags: input.newBigBags,
++    isCompositionVerified: input.isCompositionVerified ?? grn.isCompositionVerified, bagPrice: input.bagPrice ?? null,
++    smallBagPrice: sRate, bigBagPrice: bRate,
++  }).canCalculate) {
++    return null;
++  }
+   if (rates) return computeRepackedProspectiveRent({ ...active, bagPrice: null,
+     smallBagPrice: rates.small, bigBagPrice: rates.big, hamaliRate: 0 });
+   if ((grn.bagType === 'S' && !input.newBigBags && input.smallBagPrice != null)
+diff --git a/packages/backend/src/modules/inventory/inventory.mappers.ts b/packages/backend/src/modules/inventory/inventory.mappers.ts
+index 0a79812a..07328d3a 100644
+--- a/packages/backend/src/modules/inventory/inventory.mappers.ts
++++ b/packages/backend/src/modules/inventory/inventory.mappers.ts
+@@ -1,4 +1,4 @@
+-import type { InventoryTransaction } from '@cold-storage/contracts';
++import { sumLedgerBuckets, type InventoryTransaction } from '@cold-storage/contracts';
+ 
+ export class ConcurrencyConflictError extends Error {
+   public readonly statusCode = 409;
+@@ -14,6 +14,8 @@ export function toLedgerEntity(doc: unknown): InventoryTransaction {
+   const d = doc as Record<string, unknown>;
+   const smallQuantity = Number(d.smallQuantity ?? 0);
+   const bigQuantity = Number(d.bigQuantity ?? 0);
++  const hybridQuantity = Number(d.hybridQuantity ?? 0);
++  const unclassifiedQuantity = Number(d.unclassifiedQuantity ?? 0);
+   return {
+     id: String(d.id),
+     facilityId: String(d.facilityId),
+@@ -25,8 +27,9 @@ export function toLedgerEntity(doc: unknown): InventoryTransaction {
+     transactionType: (d.transactionType as InventoryTransaction['transactionType']) ?? 'INWARD_PUTAWAY',
+     smallQuantity,
+     bigQuantity,
+-    // Derived for transport only. The database stores the composition and nothing else.
+-    quantity: smallQuantity + bigQuantity,
++    hybridQuantity,
++    unclassifiedQuantity,
++    quantity: sumLedgerBuckets({ smallQuantity, bigQuantity, hybridQuantity, unclassifiedQuantity }),
+     referenceType: (d.referenceType as InventoryTransaction['referenceType']) ?? 'PUT_AWAY',
+     referenceId: String(d.referenceId),
+     notes: d.notes ? String(d.notes) : null,
+diff --git a/packages/backend/src/modules/inventory/ledger-balance-asof.ts b/packages/backend/src/modules/inventory/ledger-balance-asof.ts
+index cfcc8749..dbc506c2 100644
+--- a/packages/backend/src/modules/inventory/ledger-balance-asof.ts
++++ b/packages/backend/src/modules/inventory/ledger-balance-asof.ts
+@@ -28,6 +28,8 @@ export async function readLedgerBalanceAsOf(
+           _id: null,
+           small: { $sum: ledgerSignedComposition.small },
+           big: { $sum: ledgerSignedComposition.big },
++          hybrid: { $sum: ledgerSignedComposition.hybrid },
++          unclassified: { $sum: ledgerSignedComposition.unclassified },
+         },
+       },
+     ],
+@@ -38,5 +40,7 @@ export async function readLedgerBalanceAsOf(
+   return toBalance(
+     Math.max(0, Number(agg[0].small ?? 0)),
+     Math.max(0, Number(agg[0].big ?? 0)),
++    Math.max(0, Number(agg[0].hybrid ?? 0)),
++    Math.max(0, Number(agg[0].unclassified ?? 0)),
+   );
+ }
+diff --git a/packages/backend/src/modules/inventory/ledger-balance.ts b/packages/backend/src/modules/inventory/ledger-balance.ts
+index 89b34186..b4fd424a 100644
+--- a/packages/backend/src/modules/inventory/ledger-balance.ts
++++ b/packages/backend/src/modules/inventory/ledger-balance.ts
+@@ -9,10 +9,12 @@ import { externalLedgerEntry, ledgerSignedComposition, movementReference } from
+  * Lives in `modules/inventory` because both delivery and rent modules read it without cross-importing.
+  */
+ 
+-/** Available stock for one GRN, per bag type and in total. */
++/** Available stock for one GRN, across all 4 ledger buckets and in total. */
+ export interface LedgerBalance {
+   smallBags: number;
+   bigBags: number;
++  hybridBags?: number;
++  unclassifiedBags?: number;
+   total: number;
+ }
+ 
+@@ -25,15 +27,20 @@ export interface RawCompositionTotals {
+   _id: null;
+   small: number;
+   big: number;
++  hybrid: number;
++  unclassified: number;
+ }
+ 
+-export function toBalance(small: number, big: number): LedgerBalance {
+-  return { smallBags: small, bigBags: big, total: small + big };
++export function toBalance(small: number, big: number, hybrid = 0, unclassified = 0): LedgerBalance {
++  return { smallBags: small, bigBags: big, hybridBags: hybrid, unclassifiedBags: unclassified, total: small + big + hybrid + unclassified };
+ }
+ 
+-export const EMPTY: LedgerBalance = { smallBags: 0, bigBags: 0, total: 0 };
++export const EMPTY: LedgerBalance = { smallBags: 0, bigBags: 0, hybridBags: 0, unclassifiedBags: 0, total: 0 };
+ 
+-const SIGNED_SUM_STAGE = { small: { $sum: ledgerSignedComposition.small }, big: { $sum: ledgerSignedComposition.big } };
++const SIGNED_SUM_STAGE = {
++  small: { $sum: ledgerSignedComposition.small }, big: { $sum: ledgerSignedComposition.big },
++  hybrid: { $sum: ledgerSignedComposition.hybrid }, unclassified: { $sum: ledgerSignedComposition.unclassified },
++};
+ 
+ async function runBalanceAgg(
+   match: Record<string, unknown>,
+@@ -49,7 +56,7 @@ async function runBalanceAgg(
+ /** Available stock for one GRN. `session` enables reading uncommitted balance inside transactions. */
+ export async function readLedgerBalance(facilityId: string, grnId: string, session?: mongoose.ClientSession): Promise<LedgerBalance> {
+   const row = await runBalanceAgg({ facilityId, grnId }, session);
+-  return row ? toBalance(Number(row.small ?? 0), Number(row.big ?? 0)) : EMPTY;
++  return row ? toBalance(Number(row.small ?? 0), Number(row.big ?? 0), Number(row.hybrid ?? 0), Number(row.unclassified ?? 0)) : EMPTY;
+ }
+ 
+ export type LedgerGroupBy = 'commodityId' | 'chamber';
+@@ -60,11 +67,11 @@ export async function readLedgerGrouped(
+   groupBy: LedgerGroupBy,
+   session?: mongoose.ClientSession,
+ ): Promise<GroupedLedgerBalance[]> {
+-  const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>(
++  const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number; hybrid: number; unclassified: number }>(
+     [{ $match: { facilityId } }, { $group: { _id: `$${groupBy}`, ...SIGNED_SUM_STAGE } }],
+     session ? { session } : {},
+   );
+-  return agg.map((row) => ({ key: String(row._id), ...toBalance(Number(row.small ?? 0), Number(row.big ?? 0)) }));
++  return agg.map((row) => ({ key: String(row._id), ...toBalance(Number(row.small ?? 0), Number(row.big ?? 0), Number(row.hybrid ?? 0), Number(row.unclassified ?? 0)) }));
+ }
+ 
+ /** Stock rolled up by a commodity/chamber pair. */
+@@ -81,15 +88,14 @@ export async function readLedgerGroupedPairs(
+   session?: mongoose.ClientSession,
+ ): Promise<PairedLedgerBalance[]> {
+   const agg = await InventoryTransactionModel.aggregate<
+-    { _id: { first: string; second: string }; small: number; big: number }
++    { _id: { first: string; second: string }; small: number; big: number; hybrid: number; unclassified: number }
+   >(
+     [
+       { $match: { facilityId } },
+       {
+         $group: {
+           _id: { first: `$${first}`, second: `$${second}` },
+-          small: { $sum: ledgerSignedComposition.small },
+-          big: { $sum: ledgerSignedComposition.big },
++          ...SIGNED_SUM_STAGE,
+         },
+       },
+     ],
+@@ -99,26 +105,26 @@ export async function readLedgerGroupedPairs(
+   return agg.map((row) => ({
+     first: String(row._id.first),
+     second: String(row._id.second),
+-    ...toBalance(Number(row.small ?? 0), Number(row.big ?? 0)),
++    ...toBalance(Number(row.small ?? 0), Number(row.big ?? 0), Number(row.hybrid ?? 0), Number(row.unclassified ?? 0)),
+   }));
+ }
+ 
+ /** Net delivered bags for one GRN (outward deliveries). */
+ export async function readLedgerNetDelivered(facilityId: string, grnId: string, session?: mongoose.ClientSession): Promise<LedgerBalance> {
+   const row = await runBalanceAgg({ facilityId, grnId, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: movementReference } }, session);
+-  return row ? toBalance(Math.abs(Number(row.small ?? 0)), Math.abs(Number(row.big ?? 0))) : EMPTY;
++  return row ? toBalance(Math.abs(Number(row.small ?? 0)), Math.abs(Number(row.big ?? 0)), Math.abs(Number(row.hybrid ?? 0)), Math.abs(Number(row.unclassified ?? 0))) : EMPTY;
+ }
+ 
+ async function runGrnMapAgg(
+   match: Record<string, unknown>,
+-  mapFn: (small: number, big: number) => LedgerBalance,
++  mapFn: (small: number, big: number, hybrid: number, unclassified: number) => LedgerBalance,
+   session?: mongoose.ClientSession,
+ ): Promise<Map<string, LedgerBalance>> {
+-  const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number }>(
++  const agg = await InventoryTransactionModel.aggregate<{ _id: string; small: number; big: number; hybrid: number; unclassified: number }>(
+     [{ $match: match }, { $group: { _id: '$grnId', ...SIGNED_SUM_STAGE } }],
+     session ? { session } : {},
+   );
+-  return new Map(agg.map((r) => [String(r._id), mapFn(Number(r.small ?? 0), Number(r.big ?? 0))]));
++  return new Map(agg.map((r) => [String(r._id), mapFn(Number(r.small ?? 0), Number(r.big ?? 0), Number(r.hybrid ?? 0), Number(r.unclassified ?? 0))]));
+ }
+ 
+ /** Net delivered bags for many GRNs in one batch aggregation for list views. */
+@@ -126,7 +132,7 @@ export async function readLedgerNetDeliveredMany(facilityId: string, grnIds: str
+   if (grnIds.length === 0) return new Map();
+   return runGrnMapAgg(
+     { facilityId, grnId: { $in: grnIds }, transactionType: 'OUTWARD_DELIVERY', referenceId: { $not: movementReference } },
+-    (s, b) => toBalance(Math.abs(s), Math.abs(b)),
++    (s, b, h, u) => toBalance(Math.abs(s), Math.abs(b), Math.abs(h), Math.abs(u)),
+     session,
+   );
+ }
+@@ -136,7 +142,7 @@ export async function readLedgerBalanceMany(facilityId: string, grnIds: string[]
+   if (grnIds.length === 0) return new Map();
+   return runGrnMapAgg(
+     { facilityId, grnId: { $in: grnIds } },
+-    (s, b) => toBalance(Math.max(0, s), Math.max(0, b)),
++    (s, b, h, u) => toBalance(Math.max(0, s), Math.max(0, b), Math.max(0, h), Math.max(0, u)),
+     session,
+   );
+ }
+@@ -161,17 +167,18 @@ export async function readLedgerStockSnapshotsMany(
+ ): Promise<Map<string, LedgerStockSnapshot>> {
+   if (grnIds.length === 0) return new Map();
+   const agg = await InventoryTransactionModel.aggregate<{
+-    _id: string; small: number; big: number; deliveredSmall: number; deliveredBig: number;
++    _id: string; small: number; big: number; hybrid: number; unclassified: number;
++    deliveredSmall: number; deliveredBig: number; deliveredHybrid: number; deliveredUnclassified: number;
+   }>(
+     [
+       { $match: { facilityId, grnId: { $in: grnIds } } },
+       {
+         $group: {
+-          _id: '$grnId',
+-          small: { $sum: ledgerSignedComposition.small },
+-          big: { $sum: ledgerSignedComposition.big },
++          _id: '$grnId', ...SIGNED_SUM_STAGE,
+           deliveredSmall: { $sum: { $cond: [OUTWARD_MATCH_EXPR, ledgerSignedComposition.small, 0] } },
+           deliveredBig: { $sum: { $cond: [OUTWARD_MATCH_EXPR, ledgerSignedComposition.big, 0] } },
++          deliveredHybrid: { $sum: { $cond: [OUTWARD_MATCH_EXPR, ledgerSignedComposition.hybrid, 0] } },
++          deliveredUnclassified: { $sum: { $cond: [OUTWARD_MATCH_EXPR, ledgerSignedComposition.unclassified, 0] } },
+         },
+       },
+     ],
+@@ -181,15 +188,15 @@ export async function readLedgerStockSnapshotsMany(
+     agg.map((row) => [
+       String(row._id),
+       {
+-        balance: toBalance(Math.max(0, Number(row.small ?? 0)), Math.max(0, Number(row.big ?? 0))),
+-        netDelivered: toBalance(Math.abs(Number(row.deliveredSmall ?? 0)), Math.abs(Number(row.deliveredBig ?? 0))),
++        balance: toBalance(Math.max(0, Number(row.small ?? 0)), Math.max(0, Number(row.big ?? 0)), Math.max(0, Number(row.hybrid ?? 0)), Math.max(0, Number(row.unclassified ?? 0))),
++        netDelivered: toBalance(Math.abs(Number(row.deliveredSmall ?? 0)), Math.abs(Number(row.deliveredBig ?? 0)), Math.abs(Number(row.deliveredHybrid ?? 0)), Math.abs(Number(row.deliveredUnclassified ?? 0))),
+       },
+     ]),
+   );
+ }
+ 
+-/** The inward leg alone: what the GRN put into the chamber, per bag type. */
++/** The inward leg alone: what the GRN put into the chamber, per bucket. */
+ export async function readLedgerInward(facilityId: string, grnId: string, session?: mongoose.ClientSession): Promise<LedgerBalance> {
+   const row = await runBalanceAgg({ facilityId, grnId, transactionType: 'INWARD_PUTAWAY' }, session);
+-  return row ? toBalance(Number(row.small ?? 0), Number(row.big ?? 0)) : EMPTY;
++  return row ? toBalance(Number(row.small ?? 0), Number(row.big ?? 0), Number(row.hybrid ?? 0), Number(row.unclassified ?? 0)) : EMPTY;
+ }
+\ No newline at end of file
+diff --git a/packages/backend/src/modules/inventory/ledger-polarity.ts b/packages/backend/src/modules/inventory/ledger-polarity.ts
+index 3faf1e45..254d4397 100644
+--- a/packages/backend/src/modules/inventory/ledger-polarity.ts
++++ b/packages/backend/src/modules/inventory/ledger-polarity.ts
+@@ -12,17 +12,24 @@
+  * a future change to the composition shape has exactly one place to change.
+  */
+ 
+-/** Sum of a row's stored bag composition. Usable anywhere an aggregation references a field. */
++/** Sum of a row's four-bucket bag composition. Usable anywhere an aggregation references a field. */
+ export const ledgerBagQuantity = {
+-  $add: [{ $ifNull: ['$smallQuantity', 0] }, { $ifNull: ['$bigQuantity', 0] }],
++  $add: [
++    { $ifNull: ['$smallQuantity', 0] },
++    { $ifNull: ['$bigQuantity', 0] },
++    { $ifNull: ['$hybridQuantity', 0] },
++    { $ifNull: ['$unclassifiedQuantity', 0] },
++  ],
+ } as const;
+ 
+ /**
+- * Per-type composition of a row, used where a report must break a balance down by bag type.
++ * Per-bucket composition of a row, used where a report or balance derives bags by bucket.
+  */
+ export const ledgerBagComposition = {
+   small: { $ifNull: ['$smallQuantity', 0] },
+   big: { $ifNull: ['$bigQuantity', 0] },
++  hybrid: { $ifNull: ['$hybridQuantity', 0] },
++  unclassified: { $ifNull: ['$unclassifiedQuantity', 0] },
+ } as const;
+ 
+ export const movementReference = /^mov-/;
+@@ -63,4 +70,18 @@ export const ledgerSignedComposition = {
+       ledgerBagComposition.big,
+     ],
+   },
++  hybrid: {
++    $cond: [
++      { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
++      { $multiply: [ledgerBagComposition.hybrid, -1] },
++      ledgerBagComposition.hybrid,
++    ],
++  },
++  unclassified: {
++    $cond: [
++      { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
++      { $multiply: [ledgerBagComposition.unclassified, -1] },
++      ledgerBagComposition.unclassified,
++    ],
++  },
+ } as const;
+\ No newline at end of file
+diff --git a/packages/backend/src/modules/inventory/queries/stock-summary.queries.ts b/packages/backend/src/modules/inventory/queries/stock-summary.queries.ts
+index b8879b4c..6b627d70 100644
+--- a/packages/backend/src/modules/inventory/queries/stock-summary.queries.ts
++++ b/packages/backend/src/modules/inventory/queries/stock-summary.queries.ts
+@@ -15,9 +15,9 @@ export async function getAvailableComposition(
+   facilityId: string,
+   grnId: string,
+   session?: mongoose.ClientSession,
+-): Promise<{ bags: number; smallBags: number; bigBags: number }> {
++): Promise<{ bags: number; smallBags: number; bigBags: number; hybridBags: number; unclassifiedBags: number }> {
+   const balance = await readLedgerBalance(facilityId, grnId, session);
+-  return { bags: balance.total, smallBags: balance.smallBags, bigBags: balance.bigBags };
++  return { bags: balance.total, smallBags: balance.smallBags, bigBags: balance.bigBags, hybridBags: balance.hybridBags ?? 0, unclassifiedBags: balance.unclassifiedBags ?? 0 };
+ }
+ 
+ 
+@@ -40,5 +40,7 @@ export async function getGrnInventorySummary(
+     totalBags: grn.bags,
+     availableSmallBags: available.smallBags,
+     availableBigBags: available.bigBags,
++    availableHybridBags: available.hybridBags,
++    availableUnclassifiedBags: available.unclassifiedBags,
+   };
+ }
+diff --git a/packages/backend/src/modules/rent/rent-extension.service.ts b/packages/backend/src/modules/rent/rent-extension.service.ts
+index 0d4176d9..dc0a2193 100644
+--- a/packages/backend/src/modules/rent/rent-extension.service.ts
++++ b/packages/backend/src/modules/rent/rent-extension.service.ts
+@@ -1,5 +1,6 @@
+ import { randomUUID } from 'node:crypto';
+ import {
++  canCalculateAuthoritativeRent,
+   hybridSubscriptions, isHybridBagCategory,
+   extensionPeriodKey,
+   extensionSnapshotDate,
+@@ -7,6 +8,7 @@ import {
+   resolvePeriodEffectiveRate,
+   resolveSeasonalElapsedPeriods,
+   seasonYearForInwardDate, settledStoragePeriods,
++  type BagType,
+   type ExtensionPeriod,
+   type FinalizeExtensionInput,
+   type OverrideExtensionInput,
+@@ -105,17 +107,20 @@ export class RentExtensionService {
+           commodityId: grn.commodityId, period: input.period, snapshotDate,
+           legacySingleRate: grn.bagPrice ?? null, deductHamali: !isFirstEligible,
+         });
+-        if (!pair) {
+-          throw new Error(
+-            `Cannot price the ${input.period} extension for GRN '${grn.grnNumber}': no bag rate`,
+-          );
+-        }
++        if (!pair) throw new Error(`Cannot price the ${input.period} extension for GRN '${grn.grnNumber}': no bag rate`);
++        const authCheck = canCalculateAuthoritativeRent({
++          bagType: grn.bagType as BagType, bags: snapshot.total,
++          smallBags: snapshot.smallBags, bigBags: snapshot.bigBags, isCompositionVerified: grn.isCompositionVerified,
++          bagPrice: grn.bagPrice ?? null, smallBagPrice: grn.smallBagPrice ?? pair.smallRate, bigBagPrice: grn.bigBagPrice ?? pair.bigRate,
++        });
++        if (!authCheck.canCalculate) throw new Error(authCheck.reason ?? `Cannot finalize ${input.period} extension for GRN '${grn.grnNumber}': unverified bag composition`);
+ 
+         const { calculatedAmount, bagRate } = resolvePeriodEffectiveRate({
+           period: input.period,
+           bagType: grn.bagType,
+           snapshotSmallBags: snapshot.smallBags,
+           snapshotBigBags: snapshot.bigBags,
++          snapshotTotalBags: snapshot.total,
+           smallRate: pair.smallRate,
+           bigRate: pair.bigRate,
+         });
+diff --git a/packages/backend/src/scripts/migrate-inventory-ledger-buckets.ts b/packages/backend/src/scripts/migrate-inventory-ledger-buckets.ts
+new file mode 100644
+index 00000000..87106600
+--- /dev/null
++++ b/packages/backend/src/scripts/migrate-inventory-ledger-buckets.ts
+@@ -0,0 +1,157 @@
++/**
++ * Idempotent chronological migration for the 4-bucket InventoryTransaction model (EX-14).
++ *
++ * Defaults to DRY RUN (`--apply` required for writes, `--allow-live` required for `cold_storage`).
++ * Supports `--backup-file <path>` before writing and `--rollback <path>` to restore exact buckets.
++ * Never modifies bills, cash memos, payments, challans, rent extensions, or ambiguous GRNs.
++ */
++import fs from 'node:fs';
++import mongoose from 'mongoose';
++import { isHybridBagCategory, resolveStoredCompositionVerified, sumLedgerBuckets } from '@cold-storage/contracts';
++import { assertSafeDatabaseTarget, connectToDatabase } from '../database/connection.js';
++import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
++import { GrnModel } from '../database/models/grn.model.js';
++import { InternalMovementModel } from '../database/models/internal-movement.model.js';
++import { InventoryTransactionModel, type InventoryTransactionDoc } from '../database/models/inventory-transaction.model.js';
++import { logger } from '../utils/logger.js';
++
++interface BucketUpdate { id: string; smallQuantity: number; bigQuantity: number; hybridQuantity: number; unclassifiedQuantity: number; }
++interface BackupEntry { id: string; smallQuantity: number; bigQuantity: number; hybridQuantity: number; unclassifiedQuantity: number; }
++
++function argValue(flag: string): string | undefined {
++  const idx = process.argv.indexOf(flag);
++  return idx >= 0 && idx + 1 < process.argv.length ? process.argv[idx + 1] : undefined;
++}
++
++export async function runChronologicalClassification(): Promise<{
++  updates: BucketUpdate[]; backups: BackupEntry[]; skipped: number; ambiguous: Array<{ grnId: string; reason: string }>;
++}> {
++  const [grns, txs, movs, challans] = await Promise.all([
++    GrnModel.find().lean().exec(),
++    InventoryTransactionModel.find().sort({ createdAt: 1, _id: 1 }).lean<InventoryTransactionDoc[]>().exec(),
++    InternalMovementModel.find().sort({ movementDate: 1 }).lean().exec(),
++    DeliveryChallanModel.find().lean().exec(),
++  ]);
++  const movById = new Map(movs.map((m) => [m.id, m]));
++  const challanById = new Map(challans.map((c) => [c.id, c]));
++  const txByGrn = new Map<string, InventoryTransactionDoc[]>();
++  for (const t of txs) {
++    const list = txByGrn.get(t.grnId);
++    if (list) list.push(t); else txByGrn.set(t.grnId, [t]);
++  }
++
++  const updates: BucketUpdate[] = [];
++  const backups: BackupEntry[] = [];
++  const ambiguous: Array<{ grnId: string; reason: string }> = [];
++  let skipped = 0;
++
++  for (const grn of grns) {
++    const list = txByGrn.get(grn.id) ?? [];
++    if (!list.length) { skipped++; continue; }
++    const has4Bucket = list.some((t) => (t.hybridQuantity ?? 0) > 0 || (t.unclassifiedQuantity ?? 0) > 0);
++    if (has4Bucket) { skipped += list.length; continue; }
++
++    const genesis = list.find((t) => t.referenceType === 'PUT_AWAY' && t.referenceId === grn.id);
++    if (!genesis) { ambiguous.push({ grnId: grn.id, reason: 'Missing genesis PUT_AWAY ledger row' }); continue; }
++
++    const hasPriorMov = list.some((t) => t !== genesis && !challanById.has(t.referenceId) && movById.has(t.referenceId));
++    const verifiedAtGenesis = resolveStoredCompositionVerified({
++      isCompositionVerified: (grn as unknown as { isCompositionVerified?: boolean | null }).isCompositionVerified ?? null,
++      bagType: grn.bagType, bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
++    });
++
++    if (isHybridBagCategory(grn.bagType) && !hasPriorMov) {
++      let bal = 0;
++      const cand: BucketUpdate[] = [];
++      let valid = true;
++      for (const t of list) {
++        const qty = sumLedgerBuckets(t);
++        bal += t.transactionType === 'INWARD_PUTAWAY' ? qty : -qty;
++        if (bal < 0) { valid = false; break; }
++        cand.push({ id: t.id, smallQuantity: 0, bigQuantity: 0, hybridQuantity: qty, unclassifiedQuantity: 0 });
++      }
++      if (!valid) { ambiguous.push({ grnId: grn.id, reason: 'Negative running Hybrid balance' }); continue; }
++      for (const t of list) backups.push({ id: t.id, smallQuantity: t.smallQuantity, bigQuantity: t.bigQuantity, hybridQuantity: t.hybridQuantity ?? 0, unclassifiedQuantity: t.unclassifiedQuantity ?? 0 });
++      updates.push(...cand);
++      continue;
++    }
++
++    if (!verifiedAtGenesis && !hasPriorMov && genesis.smallQuantity === grn.bags && genesis.bigQuantity === 0) {
++      let bal = 0;
++      const cand: BucketUpdate[] = [];
++      let valid = true;
++      for (const t of list) {
++        const qty = sumLedgerBuckets(t);
++        bal += t.transactionType === 'INWARD_PUTAWAY' ? qty : -qty;
++        if (bal < 0 || (t !== genesis && !challanById.has(t.referenceId))) { valid = false; break; }
++        cand.push({ id: t.id, smallQuantity: 0, bigQuantity: 0, hybridQuantity: 0, unclassifiedQuantity: qty });
++      }
++      if (!valid) { ambiguous.push({ grnId: grn.id, reason: 'Non-delivery movement or negative unclassified balance' }); continue; }
++      for (const t of list) backups.push({ id: t.id, smallQuantity: t.smallQuantity, bigQuantity: t.bigQuantity, hybridQuantity: t.hybridQuantity ?? 0, unclassifiedQuantity: t.unclassifiedQuantity ?? 0 });
++      updates.push(...cand);
++      continue;
++    }
++
++    if (hasPriorMov && !verifiedAtGenesis) {
++      ambiguous.push({ grnId: grn.id, reason: 'Contains internal movements with unverified origin composition' });
++      continue;
++    }
++    skipped += list.length;
++  }
++  return { updates, backups, skipped, ambiguous };
++}
++
++async function main(): Promise<void> {
++  const apply = process.argv.includes('--apply');
++  const allowLive = process.argv.includes('--allow-live');
++  const backupFile = argValue('--backup-file');
++  const rollbackFile = argValue('--rollback');
++  const uri = process.env.MONGODB_URI;
++  if (!uri) throw new Error('MONGODB_URI is required');
++
++  assertSafeDatabaseTarget(uri);
++  const dbName = uri.split('?')[0].slice(uri.split('?')[0].lastIndexOf('/') + 1);
++  if (apply && dbName === 'cold_storage' && !allowLive) {
++    throw new Error('Refusing --apply on live "cold_storage" without --allow-live');
++  }
++  await connectToDatabase(uri);
++
++  if (rollbackFile) {
++    const entries = JSON.parse(fs.readFileSync(rollbackFile, 'utf8')) as BackupEntry[];
++    if (!apply) { logger.info(`[DRY RUN] Rollback would restore ${entries.length} rows`); await mongoose.disconnect(); return; }
++    for (const e of entries) {
++      await InventoryTransactionModel.updateOne({ id: e.id }, { $set: { smallQuantity: e.smallQuantity, bigQuantity: e.bigQuantity, hybridQuantity: e.hybridQuantity, unclassifiedQuantity: e.unclassifiedQuantity } }).exec();
++    }
++    logger.info(`Rollback restored ${entries.length} ledger rows`);
++    await mongoose.disconnect();
++    return;
++  }
++
++  const { updates, backups, skipped, ambiguous } = await runChronologicalClassification();
++  logger.info(`Pre-flight: recoverable=${updates.length}, skipped=${skipped}, ambiguous=${ambiguous.length}`);
++  if (ambiguous.length > 0) logger.warn(`Flagged ambiguous GRNs (untouched): ${JSON.stringify(ambiguous.slice(0, 20))}`);
++  if (backupFile && backups.length > 0) fs.writeFileSync(backupFile, JSON.stringify(backups, null, 2));
++
++  if (apply && updates.length > 0) {
++    const session = await mongoose.startSession();
++    try {
++      await session.withTransaction(async () => {
++        for (const u of updates) {
++          await InventoryTransactionModel.updateOne(
++            { id: u.id },
++            { $set: { smallQuantity: u.smallQuantity, bigQuantity: u.bigQuantity, hybridQuantity: u.hybridQuantity, unclassifiedQuantity: u.unclassifiedQuantity } },
++            { session },
++          ).exec();
++        }
++      });
++    } finally {
++      await session.endSession();
++    }
++    logger.info(`Applied ${updates.length} 4-bucket updates`);
++  }
++  await mongoose.disconnect();
++}
++
++if (import.meta.url === `file://${process.argv[1]}`) {
++  main().catch((err) => { logger.error(err); process.exit(1); });
++}
+diff --git a/packages/contracts/src/bags.ts b/packages/contracts/src/bags.ts
+index a9dfefe3..96151c5b 100644
+--- a/packages/contracts/src/bags.ts
++++ b/packages/contracts/src/bags.ts
+@@ -142,6 +142,7 @@ export interface AuthoritativeRentCheckInput {
+   bags: number;
+   smallBags?: number | null;
+   bigBags?: number | null;
++  isCompositionVerified?: boolean | null;
+   bagPrice?: number | null;
+   smallBagPrice?: number | null;
+   bigBagPrice?: number | null;
+diff --git a/packages/contracts/src/commodity-rate.ts b/packages/contracts/src/commodity-rate.ts
+index d5fa292a..19624024 100644
+--- a/packages/contracts/src/commodity-rate.ts
++++ b/packages/contracts/src/commodity-rate.ts
+@@ -121,10 +121,11 @@ export function calculatePeriodRent(input: {
+   bagType: BagType | null | undefined;
+   snapshotSmallBags: number;
+   snapshotBigBags: number;
++  snapshotTotalBags?: number;
+   smallRate: number;
+   bigRate: number;
+ }): number {
+-  const total = input.snapshotSmallBags + input.snapshotBigBags;
++  const total = input.snapshotTotalBags ?? input.snapshotSmallBags + input.snapshotBigBags;
+   const useSplit = input.bagType === 'S+B' || input.bagType === 'S/B';
+   return calculateRentAmount({
+     rentType: input.period === 'SEASON' ? 'Seasonal' : 'Monthly',
+@@ -149,11 +150,12 @@ export function resolvePeriodEffectiveRate(input: {
+   bagType: BagType | null | undefined;
+   snapshotSmallBags: number;
+   snapshotBigBags: number;
++  snapshotTotalBags?: number;
+   smallRate: number;
+   bigRate: number;
+ }): { calculatedAmount: number; bagRate: number } {
+   const calculatedAmount = calculatePeriodRent(input);
+-  const total = input.snapshotSmallBags + input.snapshotBigBags;
++  const total = input.snapshotTotalBags ?? input.snapshotSmallBags + input.snapshotBigBags;
+   return { calculatedAmount, bagRate: total > 0 ? Number((calculatedAmount / total).toFixed(2)) : 0 };
+ }
+ 
+diff --git a/packages/contracts/src/inventory.ts b/packages/contracts/src/inventory.ts
+index 38f48e13..d3ba701e 100644
+--- a/packages/contracts/src/inventory.ts
++++ b/packages/contracts/src/inventory.ts
+@@ -9,11 +9,24 @@ import { chamberTextSchema } from './common.js';
+  * is inward stock allocated into the free-text chamber recorded on that GRN. There are no
+  * racks, levels, positions, capacities or occupancy.
+  *
+- * Every ledger row carries a bag composition (`smallQuantity` + `bigQuantity`) rather than one
+- * signed total, so the small/big split survives inward and outward movements. The total is
+- * derived from the two parts at read time and is never stored beside them.
++ * Every ledger row carries a four-bucket bag composition (`smallQuantity` + `bigQuantity` +
++ * `hybridQuantity` + `unclassifiedQuantity`) rather than one signed total, so confirmed splits,
++ * Hybrid lots, and unconfirmed intake never bleed into one another. The total is derived via
++ * `sumLedgerBuckets` at read time and is never stored beside them.
+  */
+ 
++export interface LedgerBuckets {
++  smallQuantity: number;
++  bigQuantity: number;
++  hybridQuantity?: number;
++  unclassifiedQuantity?: number;
++}
++
++/** Canonical physical bag sum across all 4 ledger composition buckets. */
++export function sumLedgerBuckets(b: LedgerBuckets): number {
++  return (b.smallQuantity ?? 0) + (b.bigQuantity ?? 0) + (b.hybridQuantity ?? 0) + (b.unclassifiedQuantity ?? 0);
++}
++
+ export const inventoryTransactionTypeSchema = z.enum([
+   'INWARD_PUTAWAY',
+   'OUTWARD_DELIVERY',
+@@ -34,7 +47,9 @@ export const inventoryTransactionSchema = z.object({
+   transactionType: inventoryTransactionTypeSchema,
+   smallQuantity: z.number().int().min(0),
+   bigQuantity: z.number().int().min(0),
+-  /** Derived as smallQuantity + bigQuantity. Never persisted. */
++  hybridQuantity: z.number().int().min(0).default(0),
++  unclassifiedQuantity: z.number().int().min(0).default(0),
++  /** Derived via sumLedgerBuckets. Never persisted. */
+   quantity: z.number().int().positive(),
+   referenceType: inventoryReferenceTypeSchema,
+   referenceId: z.string().min(1),
+@@ -53,6 +68,8 @@ export const grnInventorySummarySchema = z.object({
+   totalBags: z.number().int().positive(),
+   availableSmallBags: z.number().int().min(0),
+   availableBigBags: z.number().int().min(0),
++  availableHybridBags: z.number().int().min(0).optional(),
++  availableUnclassifiedBags: z.number().int().min(0).optional(),
+ });
+ 
+ export type GrnInventorySummary = z.infer<typeof grnInventorySummarySchema>;
