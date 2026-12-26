@@ -58,9 +58,12 @@ describe('Exact S/B Bag Composition & Non-Negative Inventory (Phase 2)', () => {
       USER_ID,
     );
 
-    // Initial ledger balance
+    // Initial ledger balance rests in unclassifiedBags (not pre-allocated to smallBags)
     const initBalance = await readLedgerBalance(facilityId, grn.id);
     expect(initBalance.total).toBe(100);
+    expect(initBalance.unclassifiedBags).toBe(100);
+    expect(initBalance.smallBags).toBe(0);
+    expect(initBalance.bigBags).toBe(0);
 
     // Outward delivery with 40 Big bags from unsegregated lot succeeds and charges 40 * ₹15 = ₹600
     const del1 = await deliveryService.createDelivery(
@@ -72,10 +75,11 @@ describe('Exact S/B Bag Composition & Non-Negative Inventory (Phase 2)', () => {
     expect(del1.delivery.bigBags).toBe(40);
     expect(del1.delivery.rentCharge).toBe(600);
 
-    // Safe ledger drawdown: 60 remaining total, zero negative stock
+    // Safe 4-bucket drawdown: 60 remaining unclassified, zero negative stock, zero premature classification
     const afterDel1 = await readLedgerBalance(facilityId, grn.id);
     expect(afterDel1.total).toBe(60);
-    expect(afterDel1.smallBags).toBe(60);
+    expect(afterDel1.unclassifiedBags).toBe(60);
+    expect(afterDel1.smallBags).toBe(0);
     expect(afterDel1.bigBags).toBe(0);
 
     // Subsequent withdrawal of 20 Small bags succeeds and charges 20 * ₹10 = ₹200
@@ -88,9 +92,10 @@ describe('Exact S/B Bag Composition & Non-Negative Inventory (Phase 2)', () => {
     expect(del2.delivery.bigBags).toBe(0);
     expect(del2.delivery.rentCharge).toBe(200);
 
-    // Ledger balance has zero negative stock on either side
+    // Remaining 40 bags stay unclassified with zero negative stock
     const balance = await readLedgerBalance(facilityId, grn.id);
-    expect(balance.smallBags).toBe(40);
+    expect(balance.unclassifiedBags).toBe(40);
+    expect(balance.smallBags).toBe(0);
     expect(balance.bigBags).toBe(0);
     expect(balance.total).toBe(40);
     expect(del2.summary.remainingDeliveryBalance).toBe(40);
@@ -124,7 +129,8 @@ describe('Exact S/B Bag Composition & Non-Negative Inventory (Phase 2)', () => {
 
     let bal = await readLedgerBalance(facilityId, grn.id);
     expect(bal.total).toBe(40);
-    expect(bal.smallBags).toBe(40);
+    expect(bal.unclassifiedBags).toBe(40);
+    expect(bal.smallBags).toBe(0);
     expect(bal.bigBags).toBe(0);
 
     // Delivery 2: remaining 40 Small bags
@@ -136,6 +142,7 @@ describe('Exact S/B Bag Composition & Non-Negative Inventory (Phase 2)', () => {
 
     bal = await readLedgerBalance(facilityId, grn.id);
     expect(bal.total).toBe(0);
+    expect(bal.unclassifiedBags).toBe(0);
     expect(bal.smallBags).toBe(0);
     expect(bal.bigBags).toBe(0);
     expect(d2.summary.remainingDeliveryBalance).toBe(0);

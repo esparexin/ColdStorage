@@ -65,6 +65,8 @@ async function fetchLedgerStockData(
         referenceId: 1,
         smallQuantity: 1,
         bigQuantity: 1,
+        hybridQuantity: 1,
+        unclassifiedQuantity: 1,
         createdAt: 1,
       },
     },
@@ -141,7 +143,7 @@ export async function fetchRecentActivityData(facilityId: string) {
   })
     .sort({ createdAt: -1 })
     .limit(10)
-    .select('id transactionType grnNumber referenceId chamber createdAt smallQuantity bigQuantity')
+    .select('id transactionType grnNumber referenceId chamber createdAt smallQuantity bigQuantity hybridQuantity unclassifiedQuantity')
     .lean()
     .exec();
 

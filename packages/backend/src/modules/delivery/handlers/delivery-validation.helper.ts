@@ -78,7 +78,8 @@ export async function validateStockAndBalances(
   }
 
   // When a lot has verified composition or segregated pools (both > 0), enforce per-type pool limits
-  const enforcesPerSideLimits = !isUnclassifiedCombinedPool({
+  const hasUnclassifiedPool = (available.unclassifiedBags ?? 0) >= requestedTotal;
+  const enforcesPerSideLimits = !hasUnclassifiedPool && !isUnclassifiedCombinedPool({
     bagType: grn.bagType,
     isCompositionVerified: grn.isCompositionVerified,
     availableSmallBags: remainingSmall,
@@ -105,59 +106,51 @@ export async function validateStockAndBalances(
  * each requested side must fit its own available pool — cross-pool
  * reallocation is rejected so the challan and the ledger can never disagree.
  */
+export interface LedgerDrawdownBuckets {
+  smallQuantity: number; bigQuantity: number; hybridQuantity: number; unclassifiedQuantity: number;
+}
+
+const toBuckets = (smallQuantity: number, bigQuantity: number, hybridQuantity = 0, unclassifiedQuantity = 0): LedgerDrawdownBuckets =>
+  ({ smallQuantity, bigQuantity, hybridQuantity, unclassifiedQuantity });
+
+/** Resolves 4-bucket ledger transaction quantities for outward deliveries without mutating unclassified remaining stock. */
 export function resolveSafeLedgerDrawdown(
-  isHybrid: boolean,
-  bagType: string | undefined | null,
-  finalSmall: number,
-  finalBig: number,
-  available: { smallBags: number; bigBags: number },
-  hasUnclassifiedGenesis = false,
-): { smallQuantity: number; bigQuantity: number } {
-  if (isHybrid || (bagType !== 'S/B' && bagType !== 'S+B')) {
-    return { smallQuantity: finalSmall, bigQuantity: finalBig };
-  }
+  isHybrid: boolean, bagType: string | undefined | null, finalSmall: number, finalBig: number,
+  available: { smallBags: number; bigBags: number; hybridBags?: number; unclassifiedBags?: number },
+  hasUnclassifiedGenesis = false, requestedTotalOverride?: number, dispatchSection?: 'unclassified' | 'confirmed',
+): LedgerDrawdownBuckets {
   const availSmall = Math.max(0, available.smallBags);
   const availBig = Math.max(0, available.bigBags);
-  const requestedTotal = finalSmall + finalBig;
-  const availableTotal = availSmall + availBig;
+  const availHybrid = Math.max(0, available.hybridBags ?? 0);
+  const availUnclassified = Math.max(0, available.unclassifiedBags ?? 0);
+  const requestedTotal = requestedTotalOverride ?? finalSmall + finalBig;
+  const availableTotal = availSmall + availBig + availHybrid + availUnclassified;
 
-  if (requestedTotal > availableTotal) {
-    throw new Error(
-      `Requested ${requestedTotal} bags exceeds available stock of ${availableTotal} bags`,
-    );
+  if (requestedTotal > availableTotal) throw new Error(`Requested ${requestedTotal} bags exceeds available stock of ${availableTotal} bags`);
+  if (dispatchSection === 'unclassified' && availUnclassified >= requestedTotal) return toBuckets(0, 0, 0, requestedTotal);
+  if (isHybrid) {
+    return availHybrid >= requestedTotal && dispatchSection !== 'unclassified' ? toBuckets(0, 0, requestedTotal, 0) : toBuckets(finalSmall, finalBig);
   }
-
+  if (availUnclassified >= requestedTotal && dispatchSection !== 'confirmed') return toBuckets(0, 0, 0, requestedTotal);
+  if (bagType !== 'S/B' && bagType !== 'S+B') return toBuckets(finalSmall, finalBig);
   if (hasUnclassifiedGenesis) {
-    if (finalSmall <= availSmall && finalBig <= availBig) {
-      return { smallQuantity: finalSmall, bigQuantity: finalBig };
-    }
+    if (finalSmall <= availSmall && finalBig <= availBig) return toBuckets(finalSmall, finalBig);
     let drawSmall = Math.min(availSmall, finalSmall);
     let drawBig = Math.min(availBig, finalBig);
     const deficit = requestedTotal - (drawSmall + drawBig);
     if (deficit > 0) {
       const extraSmall = Math.min(availSmall - drawSmall, deficit);
       drawSmall += extraSmall;
-      const remainingDeficit = deficit - extraSmall;
-      drawBig += Math.min(availBig - drawBig, remainingDeficit);
+      drawBig += Math.min(availBig - drawBig, deficit - extraSmall);
     }
-    return { smallQuantity: drawSmall, bigQuantity: drawBig };
+    return toBuckets(drawSmall, drawBig);
   }
-
-  const isSegregated = availSmall > 0 && availBig > 0;
-
-  if (isSegregated) {
-    if (finalSmall > availSmall || finalBig > availBig) {
-      throw new Error(
-        `Requested ${finalSmall} small and ${finalBig} big bags exceeds the available pools of ` +
-          `${availSmall} small and ${availBig} big bags; small and big counts must reconcile exactly`,
-      );
-    }
-    return { smallQuantity: finalSmall, bigQuantity: finalBig };
+  if (availSmall > 0 && availBig > 0 && (finalSmall > availSmall || finalBig > availBig)) {
+    throw new Error(`Requested ${finalSmall} small and ${finalBig} big bags exceeds the available pools of ${availSmall} small and ${availBig} big bags; small and big counts must reconcile exactly`);
   }
-
+  if (availSmall > 0 && availBig > 0) return toBuckets(finalSmall, finalBig);
   const drawSmall = Math.min(availSmall, requestedTotal);
-  const drawBig = requestedTotal - drawSmall;
-  return { smallQuantity: drawSmall, bigQuantity: drawBig };
+  return toBuckets(drawSmall, requestedTotal - drawSmall);
 }
 
 export function validateDeliveryDate(

@@ -1,7 +1,6 @@
 import {
-  resolveStoredCompositionVerified,
-  type GrnMovementEntry,
-  type GrnMovementHistory,
+  resolveStoredCompositionVerified, sumLedgerBuckets,
+  type GrnMovementEntry, type GrnMovementHistory,
 } from '@cold-storage/contracts';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../database/models/delivery-challan.model.js';
 import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
@@ -29,7 +28,7 @@ export function buildGrnMovementHistory(
     bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
   });
 
-  const initialTotal = genesisTx ? genesisTx.smallQuantity + genesisTx.bigQuantity : grn.bags;
+  const initialTotal = genesisTx ? sumLedgerBuckets(genesisTx) : grn.bags;
   const initialSmall = isGenesisVerified
     ? (grn.bagType === 'S' ? initialTotal : grn.bagType === 'B' ? 0 : (genesisTx ? genesisTx.smallQuantity : grn.smallBags))
     : null;
@@ -114,7 +113,7 @@ export function buildGrnMovementHistory(
     }
 
     const t = item.tx;
-    const deltaTotal = t.smallQuantity + t.bigQuantity;
+    const deltaTotal = sumLedgerBuckets(t);
     const opening = runningBalance;
 
     if (t.transactionType === 'INWARD_PUTAWAY') {
@@ -178,13 +177,13 @@ export function buildGrnMovementHistory(
         });
       } else {
         const challan = challanMap.get(t.referenceId);
-        const isLive = challan?.status === 'ISSUED';
         const deliveryBagType = (challan?.bagCategory === 'Hybrid' || challan?.bagType === 'Hybrid' || t.bagType === 'Hybrid') ? 'Hybrid' : (challan?.bagType ?? t.bagType ?? null);
+        const challanSplit = challan && deliveryBagType !== 'Hybrid' && challan.smallBags + challan.bigBags === deltaTotal ? challan : null;
         entries.push({
           date: challan?.date ?? t.createdAt, grnId: grn.id, grnNumber: grn.grnNumber,
-          type: isLive && closing === 0 ? 'FINAL_OUTWARD' : 'PARTIAL_OUTWARD',
+          type: challan?.status === 'ISSUED' && closing === 0 ? 'FINAL_OUTWARD' : 'PARTIAL_OUTWARD',
           openingBags: opening, receivedBags: 0, deliveredBags: deltaTotal, closingBags: closing,
-          smallBags: t.smallQuantity, bigBags: t.bigQuantity, remainingSmallBags: closingSmall, remainingBigBags: closingBig, bagType: deliveryBagType,
+          smallBags: challanSplit ? challanSplit.smallBags : t.smallQuantity, bigBags: challanSplit ? challanSplit.bigBags : t.bigQuantity, remainingSmallBags: closingSmall, remainingBigBags: closingBig, bagType: deliveryBagType,
           challanNumber: challan?.challanNumber ?? null, deliveryId: challan?.id ?? t.referenceId,
           marks: challan?.marks ?? grn.partyMark ?? grn.storageMark ?? grn.marks ?? null, gpNumber: challan?.gpNumber ?? grn.gpNumber ?? null, vehicleNumber: challan?.vehicleNumber ?? null,
           driverName: challan?.driverName ?? null, remarks: challan?.remarks ?? t.notes ?? null, performedBy: challan?.issuedBy ?? t.createdBy,

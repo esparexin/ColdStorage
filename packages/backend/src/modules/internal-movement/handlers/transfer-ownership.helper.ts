@@ -2,14 +2,12 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
   isHybridBagCategory,
-  type ExtensionPeriod,
   type InternalMovementRecord,
   type TransferOwnershipInput,
 } from '@cold-storage/contracts';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import type { RentBalance } from '../../common/rent-balance.js';
-import { finalizeCompletedExtensions } from './movement-extensions.helper.js';
 export {
   calculateTransferDues,
   type CalculateTransferDuesParams,
@@ -28,7 +26,7 @@ export async function alignTransferLedger(params: {
   movementId: string;
   movementDate: Date;
   userId: string;
-  bal: { smallBags: number; bigBags: number; total: number };
+  bal: { smallBags: number; bigBags: number; hybridBags?: number; unclassifiedBags?: number; total: number };
   confSmall: number;
   confBig: number;
   resultingBagType: string;
@@ -53,6 +51,7 @@ export async function alignTransferLedger(params: {
         id: `tx-out-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
         chamber: grn.chamber, commodityId: grn.commodityId, bagType: grn.bagType,
         transactionType: 'OUTWARD_DELIVERY', smallQuantity: bal.smallBags, bigQuantity: bal.bigBags,
+        hybridQuantity: bal.hybridBags ?? 0, unclassifiedQuantity: bal.unclassifiedBags ?? 0,
         referenceType: 'DELIVERY', referenceId: movementId,
         notes: `Ownership Transfer Out (Lot ${grn.grnNumber}): ${bal.total} bags (${outCompStr})`,
         createdBy: userId, createdAt: movementDate,
@@ -60,7 +59,9 @@ export async function alignTransferLedger(params: {
       {
         id: `tx-in-${randomUUID()}`, facilityId, grnId: grn.id, grnNumber: grn.grnNumber,
         chamber: targetChamber, commodityId: grn.commodityId, bagType: resultingBagType,
-        transactionType: 'INWARD_PUTAWAY', smallQuantity: confSmall, bigQuantity: confBig,
+        transactionType: 'INWARD_PUTAWAY',
+        smallQuantity: isTargetHybrid ? 0 : confSmall, bigQuantity: isTargetHybrid ? 0 : confBig,
+        hybridQuantity: isTargetHybrid ? confSmall + confBig : 0, unclassifiedQuantity: 0,
         referenceType: 'PUT_AWAY', referenceId: movementId,
         notes: `Ownership Transfer In (Lot ${grn.grnNumber}): ${confSmall + confBig} bags (${inCompStr})`,
         createdBy: userId, createdAt: movementDate,
@@ -133,27 +134,4 @@ export async function createTransferMovement(
   );
 
   return docs[0].toObject() as InternalMovementRecord;
-}
-
-/** Finalizes completed post-origin periods in RentExtensionModel via shared SSOT helper. */
-export async function finalizeTransferCompletedExtensions(params: {
-  facilityId: string;
-  grn: {
-    id: string; grnNumber: string; date: Date; commodityId: string; bagType: string;
-    rentType: string; bags: number; rentAmount?: number | null; rentMonths?: number | null;
-    bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
-  };
-  confSmall: number; confBig: number; totalBags: number; isHybrid: boolean;
-  movementDate: Date; billedKeys: string[]; input: TransferOwnershipInput;
-  existing: Array<{ seasonYear: number; period: ExtensionPeriod }>;
-  userId: string; session: mongoose.ClientSession;
-}): Promise<string[]> {
-  const { input, ...rest } = params;
-  return finalizeCompletedExtensions({
-    ...rest,
-    effectiveBagType: input.sourceBagType ?? undefined,
-    hybridSeasonalOverride: input.sourceSeasonalBagPrice,
-    hybridMonthlyOverride: input.sourceMonthlyBagPrice,
-    hybridFlatOverride: input.sourceBagPrice,
-  });
 }

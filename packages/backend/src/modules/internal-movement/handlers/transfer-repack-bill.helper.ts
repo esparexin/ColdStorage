@@ -28,7 +28,7 @@ export async function applyTransferRepackTwoBillUpdates(params: {
   movementId?: string | null; hamaliGenerationMode?: 'GENERATE' | 'DEFER' | null;
   input: TransferOwnershipInput; movementDate: Date; userId: string; session: mongoose.ClientSession;
 }): Promise<{
-  updatedRentAmount: number;
+  updatedRentAmount: number | null;
   zeroHamali: boolean;
   fallbackRates: { smallRate: number; bigRate: number } | null;
 }> {

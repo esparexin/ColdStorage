@@ -1,4 +1,4 @@
-import type { ChamberStock, CommodityStock, RecentActivityItem } from '@cold-storage/contracts';
+import { sumLedgerBuckets, type ChamberStock, type CommodityStock, type RecentActivityItem } from '@cold-storage/contracts';
 
 export function projectChamberStock(
   byChamber: Array<{ _id: string; totalBags: number }>,
@@ -30,6 +30,8 @@ export function projectRecentActivity(
     createdAt: Date;
     smallQuantity: number;
     bigQuantity: number;
+    hybridQuantity?: number;
+    unclassifiedQuantity?: number;
   }>,
   challanMap: Map<string, string>,
 ): RecentActivityItem[] {
@@ -39,9 +41,7 @@ export function projectRecentActivity(
         ? t.grnNumber
         : challanMap.get(t.referenceId) ?? t.referenceId;
 
-    // The stored composition is summed for display. Sign is carried by the transaction type, so
-    // the activity feed always shows a positive quantity.
-    const bags = (t.smallQuantity ?? 0) + (t.bigQuantity ?? 0);
+    const bags = sumLedgerBuckets(t);
     const breakdown =
       t.bigQuantity > 0 ? ` (${t.smallQuantity} small, ${t.bigQuantity} big)` : '';
 

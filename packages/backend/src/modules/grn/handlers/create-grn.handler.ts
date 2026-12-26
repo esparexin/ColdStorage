@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   buildInwardReceiptNumber,
   getFinancialYearKey,
+  isHybridBagCategory,
   type CreateGrnInput, type Grn, type GrnAcknowledgement,
 } from '@cold-storage/contracts';
 import { GrnModel, type GrnDoc } from '../../../database/models/grn.model.js';
@@ -114,9 +115,12 @@ export async function createGrn(
 
         const created = docs[0];
 
-        // Physical intake tracking: unsegregated inward bags enter available chamber stock
-        const inSmall = isCompositionVerified ? composition.smallBags : input.bags;
-        const inBig = isCompositionVerified ? composition.bigBags : 0;
+        // Four-bucket intake: confirmed S/B -> small/big, Hybrid -> hybrid, unverified -> unclassified.
+        const isHybrid = isHybridBagCategory(effectiveBagType);
+        const inSmall = isCompositionVerified && !isHybrid ? composition.smallBags : 0;
+        const inBig = isCompositionVerified && !isHybrid ? composition.bigBags : 0;
+        const inHybrid = isHybrid ? input.bags : 0;
+        const inUnclassified = !isHybrid && !isCompositionVerified ? input.bags : 0;
         await InventoryTransactionModel.create(
           [
             {
@@ -130,6 +134,8 @@ export async function createGrn(
               transactionType: 'INWARD_PUTAWAY' as const,
               smallQuantity: inSmall,
               bigQuantity: inBig,
+              hybridQuantity: inHybrid,
+              unclassifiedQuantity: inUnclassified,
               referenceType: 'PUT_AWAY' as const,
               referenceId: id,
               notes: null,

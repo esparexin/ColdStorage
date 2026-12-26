@@ -102,9 +102,10 @@ export async function persistCorrection(params: PersistParams): Promise<LeanGrn>
               grn.commodityId,
             bagType: (inwardUpdate.bagType as BagType | undefined) ?? finalBagType,
             transactionType: 'INWARD_PUTAWAY' as const,
-            smallQuantity:
-              (inwardUpdate.smallQuantity as number | undefined) ?? finalSmallBags,
+            smallQuantity: (inwardUpdate.smallQuantity as number | undefined) ?? finalSmallBags,
             bigQuantity: (inwardUpdate.bigQuantity as number | undefined) ?? finalBigBags,
+            hybridQuantity: (inwardUpdate.hybridQuantity as number | undefined) ?? 0,
+            unclassifiedQuantity: (inwardUpdate.unclassifiedQuantity as number | undefined) ?? 0,
             referenceType: 'PUT_AWAY' as const,
             referenceId: grn.id,
             notes: `Backfilled by correction of GRN '${grn.grnNumber}': ${input.reason.trim()}`,

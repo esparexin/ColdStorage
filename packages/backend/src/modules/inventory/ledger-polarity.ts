@@ -12,17 +12,24 @@
  * a future change to the composition shape has exactly one place to change.
  */
 
-/** Sum of a row's stored bag composition. Usable anywhere an aggregation references a field. */
+/** Sum of a row's four-bucket bag composition. Usable anywhere an aggregation references a field. */
 export const ledgerBagQuantity = {
-  $add: [{ $ifNull: ['$smallQuantity', 0] }, { $ifNull: ['$bigQuantity', 0] }],
+  $add: [
+    { $ifNull: ['$smallQuantity', 0] },
+    { $ifNull: ['$bigQuantity', 0] },
+    { $ifNull: ['$hybridQuantity', 0] },
+    { $ifNull: ['$unclassifiedQuantity', 0] },
+  ],
 } as const;
 
 /**
- * Per-type composition of a row, used where a report must break a balance down by bag type.
+ * Per-bucket composition of a row, used where a report or balance derives bags by bucket.
  */
 export const ledgerBagComposition = {
   small: { $ifNull: ['$smallQuantity', 0] },
   big: { $ifNull: ['$bigQuantity', 0] },
+  hybrid: { $ifNull: ['$hybridQuantity', 0] },
+  unclassified: { $ifNull: ['$unclassifiedQuantity', 0] },
 } as const;
 
 export const movementReference = /^mov-/;
@@ -61,6 +68,20 @@ export const ledgerSignedComposition = {
       { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
       { $multiply: [ledgerBagComposition.big, -1] },
       ledgerBagComposition.big,
+    ],
+  },
+  hybrid: {
+    $cond: [
+      { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
+      { $multiply: [ledgerBagComposition.hybrid, -1] },
+      ledgerBagComposition.hybrid,
+    ],
+  },
+  unclassified: {
+    $cond: [
+      { $eq: ['$transactionType', 'OUTWARD_DELIVERY'] },
+      { $multiply: [ledgerBagComposition.unclassified, -1] },
+      ledgerBagComposition.unclassified,
     ],
   },
 } as const;

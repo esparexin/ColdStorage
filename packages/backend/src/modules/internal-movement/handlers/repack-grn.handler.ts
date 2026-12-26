@@ -108,7 +108,8 @@ export async function executeRepackGrn(
       await createRepackLedgerTransactions({
         facilityId, grn: { id: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: originalBagType },
         movementId, destinationChamber, resultingBagType, isHybrid, balTotal: bal.total,
-        outSmall: bal.smallBags, outBig: bal.bigBags, inSmall, inBig, actualRepackedBags, userId, movementDate, session,
+        outSmall: bal.smallBags, outBig: bal.bigBags, outHybrid: bal.hybridBags, outUnclassified: bal.unclassifiedBags,
+        inSmall, inBig, actualRepackedBags, userId, movementDate, session,
       });
 
       grn.chamber = destinationChamber;

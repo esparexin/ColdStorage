@@ -9,7 +9,7 @@ import type {
   GrnStatusCounts,
   UpdateGrnLoanStatusInput,
 } from '@cold-storage/contracts';
-import { hybridSubscriptions, calculateRentAmount, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveRunningStorageRates } from '@cold-storage/contracts';
+import { canCalculateAuthoritativeRent, hybridSubscriptions, calculateRentAmount, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveRunningStorageRates } from '@cold-storage/contracts';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { type LedgerBalance, readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered } from '../inventory/ledger-balance.js';
@@ -47,6 +47,12 @@ async function projectActiveRent(items: Grn[], balances: Map<string, LedgerBalan
     const manual = hybrid ? hybridSubscriptions(g, asOfDate).active?.net : undefined;
     const pair = hybrid ? undefined : resolveRunningStorageRates(g, asOfDate, doc);
     if (hybrid ? manual == null : !pair) { g.activeNetRent = null; continue; }
+    const auth = canCalculateAuthoritativeRent({
+      bagType: g.bagType, bags: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags,
+      isCompositionVerified: g.isCompositionVerified, bagPrice: manual ?? g.bagPrice ?? null,
+      smallBagPrice: pair?.small ?? g.smallBagPrice ?? null, bigBagPrice: pair?.big ?? g.bigBagPrice ?? null,
+    });
+    if (!auth.canCalculate) { g.activeNetRent = null; continue; }
     g.activeNetRent = calculateRentAmount({
       rentType, bags: bal.total, bagType: g.bagType, smallBags: bal.smallBags, bigBags: bal.bigBags,
       smallBagPrice: pair?.small, bigBagPrice: pair?.big,
