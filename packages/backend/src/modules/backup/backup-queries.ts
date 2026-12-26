@@ -42,22 +42,21 @@ export async function queryBackupHistory(
 }
 
 export async function getBackupStatus(): Promise<BackupStatusResponse> {
-  // The two backup-log reads are independent of each other and of the settings
-  // read, so they no longer run as three sequential round trips.
-  const [{ settings }, latestCompleted, totalCompleted] = await Promise.all([
+  // All four reads are independent so they execute in a single parallel wave.
+  const [{ settings }, latestCompleted, totalCompleted, lastScheduled] = await Promise.all([
     settingsService.getSettings(),
     BackupLogModel.findOne({ status: 'COMPLETED' }).sort({ createdAt: -1 }).lean().exec(),
     BackupLogModel.countDocuments({ status: 'COMPLETED' }).exec(),
+    BackupLogModel.findOne({ backupType: 'SCHEDULED', status: 'COMPLETED' })
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec(),
   ]);
 
   const enabled = settings.backupPolicy.backupEnabled ?? true;
   const keyConfigured = isEncryptionKeyConfigured();
   const offsite = getOffsiteStatus();
   const intervalMs = Math.max(config.backupScheduleIntervalMs ?? 24 * 60 * 60 * 1000, 60 * 1000);
-  const lastScheduled = await BackupLogModel.findOne({ backupType: 'SCHEDULED', status: 'COMPLETED' })
-    .sort({ createdAt: -1 })
-    .lean()
-    .exec();
 
   return {
     encryptedArchive: {

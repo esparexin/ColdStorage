@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { connectToDatabase, disconnectDatabase } from '../database/connection.js';
 import { BackupLogModel } from '../database/models/backup-log.model.js';
+import { CustomerModel } from '../database/models/customer.model.js';
 import { SystemSettingsModel } from '../database/models/system-settings.model.js';
 import { backupService } from '../modules/backup/backup.service.js';
 import { LocalEncryptedStorageDriver } from '../modules/backup/storage/storage.driver.js';
@@ -176,5 +177,23 @@ describe('Suite 4: Backup Service & Encryption — backup.service.test.ts', () =
     // Verify status updated to PRUNED
     const updated = await BackupLogModel.findOne({ id: result.backupLog.id }).lean();
     expect(updated?.status).toBe('PRUNED');
+  });
+
+  // 11. Multi-batch cursor streaming (>50 docs) produces valid JSON & matching checksum
+  it('streams multi-batch collections cleanly without corrupting encrypted JSON', async () => {
+    await CustomerModel.deleteMany({ id: /^cust-stream-/ });
+    const docs = Array.from({ length: 65 }, (_, i) => ({
+      id: `cust-stream-${i}`, name: `Stream Customer ${i}`, facilityIds: ['fac-stream-1'], isActive: true,
+    }));
+    await CustomerModel.insertMany(docs);
+
+    const result = await backupService.triggerManualBackup('usr-sa', testKey);
+    const fileBuffer = await fs.readFile(result.backupLog.storageLocation);
+    const decrypted = backupService.decryptBackupArchive(fileBuffer, testKey) as {
+      entities: { customers: Array<{ id: string }> };
+    };
+    const streamed = decrypted.entities.customers.filter((c) => c.id.startsWith('cust-stream-'));
+    expect(streamed).toHaveLength(65);
+    await CustomerModel.deleteMany({ id: /^cust-stream-/ });
   });
 });
