@@ -65,7 +65,7 @@ export function useLiveGrnValidation({
     setIsCheckingGrn(true);
 
     requestWithAuth(
-      `/api/facilities/${encodeURIComponent(facilityId)}/grns?search=${encodeURIComponent(trimmed)}&limit=100`,
+      `/api/facilities/${encodeURIComponent(facilityId)}/grns?grnNumber=${encodeURIComponent(trimmed)}&limit=1&includeCounts=false`,
       { signal: controller.signal },
     )
       .then((res) => (res.ok ? res.json() : null))

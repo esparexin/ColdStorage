@@ -2,6 +2,7 @@ import {
   buildGrnStockMetaMap, CHALLAN_ID_REGEX_PATTERNS, resolveGrnStockMovement,
   type GrnMergeInInfo, type GrnQuery, type GrnSortDirection, type GrnSortField, type GrnStatusCounts,
 } from '@cold-storage/contracts';
+import { type LedgerBalance } from '../inventory/ledger-balance.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
@@ -44,6 +45,7 @@ export function buildGrnListFilter(
   if (query.commodityId) filter.commodityId = query.commodityId;
   if (query.chamber) filter.chamber = query.chamber;
   if (query.groupId) filter.groupId = query.groupId;
+  if (query.grnNumber) filter.grnNumber = query.grnNumber;
   if (query.isBondForLoan === true) filter.isBondForLoan = true;
   else if (query.isBondForLoan === false) filter.isBondForLoan = { $ne: true };
   if (query.loanStatus) filter.loanStatus = query.loanStatus;
@@ -94,8 +96,8 @@ export async function readDeliveredBagsByGrnIds(facilityId: string, grnIds: stri
 
 export async function readFacilityStockStatusSummary(
   facilityId: string,
-  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, { total: number }>>,
-): Promise<{ counts: GrnStatusCounts; openIds: string[]; closedIds: string[] }> {
+  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, LedgerBalance>>,
+): Promise<{ counts: GrnStatusCounts; openIds: string[]; closedIds: string[]; balances: Map<string, LedgerBalance> }> {
   const rows = await GrnModel.find({ facilityId }).select('id bags status mergedIntoGrnId mergedIntoGrnNumber').lean().exec();
   const balances = await loadBalancesMany(facilityId, rows.map((r) => r.id));
   const openIds: string[] = [];
@@ -106,7 +108,7 @@ export async function readFacilityStockStatusSummary(
     if (r.status === 'CLOSED' || isMerged || closing <= 0) closedIds.push(r.id);
     else openIds.push(r.id);
   }
-  return { counts: { all: rows.length, open: openIds.length, closed: closedIds.length }, openIds, closedIds };
+  return { counts: { all: rows.length, open: openIds.length, closed: closedIds.length }, openIds, closedIds, balances };
 }
 
 export async function readMergeInMapForDocs(

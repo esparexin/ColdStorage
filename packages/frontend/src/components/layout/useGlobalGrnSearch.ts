@@ -38,7 +38,7 @@ export function useGlobalGrnSearch(onSelect?: (grn: Grn) => void) {
       }
       setLoading(true);
       try {
-        const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?search=${encodeURIComponent(term)}&limit=8`;
+        const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?search=${encodeURIComponent(term)}&limit=8&includeCounts=false`;
         const data = await requestApiJson<{ items?: Grn[] }>(url);
         if (!isCurrent()) return;
         setResults(data.items ?? []);

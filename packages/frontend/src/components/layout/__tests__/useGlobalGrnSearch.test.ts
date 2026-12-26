@@ -151,7 +151,7 @@ describe('useGlobalGrnSearch debounced search & guard', () => {
     view = renderSearch();
 
     expect(mockRequestApiJson).toHaveBeenCalledTimes(1);
-    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/grns?search=004&limit=8');
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/grns?search=004&limit=8&includeCounts=false');
 
     // Trailing space keeps the same trimmed term and avoids an extra request
     view.setQuery('004 ');
@@ -187,7 +187,7 @@ describe('useGlobalGrnSearch debounced search & guard', () => {
     currentFacilityId = 'fac-2';
     renderSearch();
     expect(mockRequestApiJson).toHaveBeenCalledTimes(2);
-    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-2/grns?search=1001&limit=8');
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-2/grns?search=1001&limit=8&includeCounts=false');
 
     req2.resolve({ items: [{ id: 'g-new', grnNumber: '1001' } as Grn] });
     await flushMicrotasks();

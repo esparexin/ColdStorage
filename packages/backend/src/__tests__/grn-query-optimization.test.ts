@@ -1,0 +1,116 @@
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../app.js';
+import { config } from '../config.js';
+import { connectToDatabase, disconnectDatabase } from '../database/connection.js';
+import { CommodityModel } from '../database/models/commodity.model.js';
+import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
+import { CustomerModel } from '../database/models/customer.model.js';
+import { FacilityModel } from '../database/models/facility.model.js';
+import { GrnModel } from '../database/models/grn.model.js';
+import { GroupModel } from '../database/models/group.model.js';
+import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
+import { createAuthSeeder } from './helpers/auth-fixtures.js';
+
+const app = createApp();
+const seedAuth = createAuthSeeder(config.jwtSecret);
+const facilityId = 'fac-grn-opt-01';
+
+describe('GRN & Group Query Optimization', () => {
+  let token: string;
+  let grnId: string;
+  let groupId: string;
+
+  beforeAll(async () => {
+    await connectToDatabase();
+    await Promise.all([
+      FacilityModel.deleteMany({ id: facilityId }),
+      CustomerModel.deleteMany({ facilityIds: facilityId }),
+      CommodityModel.deleteMany({ id: 'cmd-grn-opt-01' }),
+      CommodityRateModel.deleteMany({ commodityId: 'cmd-grn-opt-01' }),
+      GrnModel.deleteMany({ facilityId }),
+      GroupModel.deleteMany({ facilityId }),
+      InventoryTransactionModel.deleteMany({ facilityId }),
+    ]);
+    await Promise.all([
+      FacilityModel.create({ id: facilityId, code: 'GOPT1', name: 'Opt Facility', isActive: true }),
+      CustomerModel.create({ id: 'cust-grn-opt-01', name: 'Opt Customer', facilityIds: [facilityId], isActive: true }),
+      CommodityModel.create({ id: 'cmd-grn-opt-01', name: 'Opt Potato', normalizedName: 'opt potato', isActive: true }),
+      CommodityRateModel.create({ id: 'crt-grn-opt-01', commodityId: 'cmd-grn-opt-01', rentType: 'Seasonal', smallRate: 20, bigRate: 30, isActive: true }),
+    ]);
+    ({ token } = await seedAuth({
+      userId: 'usr-grn-opt-01',
+      username: 'grn.opt.admin',
+      role: 'SUPER_ADMIN',
+      facilityIds: [facilityId],
+    }));
+
+    const created = await request(app)
+      .post(`/api/facilities/${facilityId}/grns`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        grnNumber: '0911',
+        date: '2026-04-01',
+        customerId: 'cust-grn-opt-01',
+        commodityId: 'cmd-grn-opt-01',
+        chamber: 'CH-1',
+        bags: 50,
+        bagType: 'S',
+        smallBagWeight: 50,
+        rentType: 'Seasonal',
+        bagPrice: 20,
+        rentAmount: 1000,
+      });
+    expect(created.status).toBe(201);
+    grnId = created.body.grn.id as string;
+
+    const grp = await request(app)
+      .post(`/api/facilities/${facilityId}/groups`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Opt Group' });
+    expect(grp.status).toBe(201);
+    groupId = grp.body.group.id as string;
+    await request(app)
+      .post(`/api/facilities/${facilityId}/groups/${groupId}/grns`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ grnIds: [grnId] })
+      .expect(200);
+  });
+
+  afterAll(async () => {
+    await Promise.all([
+      FacilityModel.deleteMany({ id: facilityId }),
+      CustomerModel.deleteMany({ facilityIds: facilityId }),
+      CommodityModel.deleteMany({ id: 'cmd-grn-opt-01' }),
+      CommodityRateModel.deleteMany({ commodityId: 'cmd-grn-opt-01' }),
+      GrnModel.deleteMany({ facilityId }),
+      GroupModel.deleteMany({ facilityId }),
+      InventoryTransactionModel.deleteMany({ facilityId }),
+    ]);
+    await disconnectDatabase();
+  });
+
+  it('uses <= 5 MongoDB commands on includeCounts=false and exact grnNumber lookup', async () => {
+    const res = await request(app)
+      .get(`/api/facilities/${facilityId}/grns?grnNumber=0911&limit=1&includeCounts=false`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].id).toBe(grnId);
+    expect(res.body.counts).toEqual({ all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 });
+    const match = /desc="(\d+)q"/.exec(res.headers['server-timing'] || '');
+    expect(Number(match?.[1] ?? 99)).toBeLessThanOrEqual(5);
+  });
+
+  it('serves getGroupById without calling facility-wide tab aggregations', async () => {
+    const res = await request(app)
+      .get(`/api/facilities/${facilityId}/groups/${groupId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.stockSummary.totalBags).toBe(50);
+    expect(res.body.memberGrns).toHaveLength(1);
+    expect(res.body.memberGrns[0].closingBags).toBe(50);
+    const match = /desc="(\d+)q"/.exec(res.headers['server-timing'] || '');
+    expect(Number(match?.[1] ?? 99)).toBeLessThanOrEqual(14);
+  });
+});

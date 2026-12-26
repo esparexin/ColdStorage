@@ -102,7 +102,7 @@ export async function fetchAllPaginatedItems<T>(
  */
 export async function fetchAllFacilityGrns(
   facilityId: string,
-  options?: { status?: 'OPEN' | 'CLOSED' },
+  options?: { status?: 'OPEN' | 'CLOSED'; includeCounts?: boolean },
 ): Promise<{ ok: true; items: Grn[] } | { ok: false; error: string }> {
   return fetchAllPaginatedItems<Grn>(
     (page, limit) => {
@@ -111,6 +111,7 @@ export async function fetchAllFacilityGrns(
         limit: String(limit),
       });
       if (options?.status) params.set('status', options.status);
+      if (options?.includeCounts === false) params.set('includeCounts', 'false');
       return `/api/facilities/${encodeURIComponent(facilityId)}/grns?${params.toString()}`;
     },
     { fallbackError: 'Failed to load facility GRNs' },

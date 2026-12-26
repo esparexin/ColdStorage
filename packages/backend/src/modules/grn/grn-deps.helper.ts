@@ -77,9 +77,16 @@ export async function prepareCreateGrnValues(
   hamaliRate: number;
   hamaliAmount: number;
 }> {
-  await assertFacilityActive(facilityId);
-  const customer = await assertCustomerActiveInFacility(facilityId, input.customerId);
-  const commodity = await assertCommodityActive(input.commodityId);
+  const [facRes, custRes, commRes] = await Promise.allSettled([
+    assertFacilityActive(facilityId),
+    assertCustomerActiveInFacility(facilityId, input.customerId),
+    assertCommodityActive(input.commodityId),
+  ]);
+  if (facRes.status === 'rejected') throw facRes.reason;
+  if (custRes.status === 'rejected') throw custRes.reason;
+  if (commRes.status === 'rejected') throw commRes.reason;
+  const customer = custRes.value;
+  const commodity = commRes.value;
 
   const requestedType = rentTypeSchema.parse(input.rentType);
   const rentType = historicalImport ? requestedType : resolveInwardRentType(commodity.seasonDuration, requestedType);

@@ -45,7 +45,7 @@ export function useGrnMergePage() {
     setError(null);
     try {
       const [grnResult, commRes] = await Promise.all([
-        fetchAllFacilityGrns(selectedFacilityId, { status: 'OPEN' }),
+        fetchAllFacilityGrns(selectedFacilityId, { status: 'OPEN', includeCounts: false }),
         cachedRequestWithAuth('/api/commodities'),
       ]);
       const commData = await parseApiResponse<{ items?: Commodity[]; commodities?: Commodity[] }>(commRes);

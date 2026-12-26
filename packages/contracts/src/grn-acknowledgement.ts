@@ -234,12 +234,14 @@ export const grnQuerySchema = z.object({
     .preprocess((val) => (typeof val === 'string' ? val.trim().toUpperCase() : val), grnProfileTabSchema)
     .optional(),
   groupId: z.string().trim().optional(),
+  grnNumber: z.string().trim().max(32).optional(),
   search: z.string().trim().max(100).optional(),
   isBondForLoan: optionalBooleanQuery,
   loanStatus: loanStatusSchema.optional(),
   sortBy: grnSortFieldSchema.optional(),
   sortDir: grnSortDirectionSchema.optional(),
   includeStockMeta: optionalBooleanQuery,
+  includeCounts: optionalBooleanQuery,
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(500).default(20),
 });
