@@ -95,6 +95,8 @@ const auditLogSchema = new Schema<AuditLogDoc>(
 
 // Compound indexes for fast query filtering
 auditLogSchema.index({ facilityId: 1, timestamp: -1 });
+auditLogSchema.index({ facilityId: 1, eventType: 1, timestamp: -1 });
+auditLogSchema.index({ facilityId: 1, severity: 1, timestamp: -1 });
 auditLogSchema.index({ eventType: 1, timestamp: -1 });
 auditLogSchema.index({ severity: 1, timestamp: -1 });
 

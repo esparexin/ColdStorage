@@ -2,9 +2,12 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connectToDatabase, resolveAutoIndexOptions } from '../database/connection.js';
 import { findMissingGrnUniqueIndexes, findRedundantDeclaredIndexes, inspectDatabaseIndexesReadOnly, verifyIndexDeclarations } from '../database/indexes.js';
+import { AuditLogModel } from '../database/models/audit-log.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
+import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { InternalMovementModel } from '../database/models/internal-movement.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { RentExtensionModel } from '../database/models/rent-extension.model.js';
 import { RentPaymentModel } from '../database/models/rent-payment.model.js';
@@ -159,6 +162,9 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
       InventoryTransactionModel.collection.find({ facilityId: f1, transactionType: 'OUTWARD_DELIVERY' }).sort({ createdAt: -1 }).limit(10).explain('executionStats'),
       RentPaymentModel.collection.find({ facilityId: f1, grnId: sampleGrns[0] }).sort({ paymentDate: -1, _id: -1 }).explain('executionStats'),
       RentExtensionModel.collection.find({ facilityId: f1, grnId: sampleGrns[0] }).sort({ seasonYear: 1, period: 1 }).explain('executionStats'),
+      CustomerModel.collection.find({ facilityIds: f1 }).sort({ name: 1 }).explain('executionStats'),
+      InternalMovementModel.collection.find({ facilityId: f1 }).sort({ movementDate: -1, _id: -1 }).explain('executionStats'),
+      AuditLogModel.collection.find({ facilityId: f1, eventType: 'GRN_CREATED' }).sort({ timestamp: -1 }).explain('executionStats'),
     ]);
 
     const labels = [
@@ -166,6 +172,7 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
       'GRN OPEN page', 'Bonds page', 'Stock mergeIn $or', 'Deliveries page',
       'Rent challans facility', 'Rent challans scoped', 'Ledger single-GRN history',
       'Dashboard recent outward', 'RentPayment single-GRN', 'RentExtension by GRN',
+      'Customer facility sorted', 'InternalMovement facility sorted', 'AuditLog facility event sorted',
     ];
     const plans = raw.map((e, i) => parseExplain(labels[i], e as unknown as Record<string, unknown>));
 

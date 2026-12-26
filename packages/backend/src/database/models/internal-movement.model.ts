@@ -129,8 +129,9 @@ const internalMovementSchema = new Schema<InternalMovementDoc>(
   },
 );
 
-internalMovementSchema.index({ facilityId: 1, movementDate: -1 });
+internalMovementSchema.index({ facilityId: 1, movementDate: -1, _id: -1 });
 internalMovementSchema.index({ facilityId: 1, targetGrnId: 1 });
+internalMovementSchema.index({ facilityId: 1, sourceGrnIds: 1 });
 internalMovementSchema.index({ facilityId: 1, grnId: 1 });
 internalMovementSchema.index(
   { facilityId: 1, idempotencyKey: 1 },
