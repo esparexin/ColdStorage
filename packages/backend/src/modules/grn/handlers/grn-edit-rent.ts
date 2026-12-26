@@ -11,6 +11,7 @@ import {
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
+import { toEqId } from '../../../utils/query-sanitizer.js';
 import { commodityRateService } from '../../commodities/commodity-rate.service.js';
 
 export interface StoredRentState {
@@ -71,7 +72,7 @@ export async function resolveRentEdit(
 
   let finalRentType = grn.rentType;
   if (input.rentType !== undefined || params.finalCommodityId !== grn.commodityId) {
-    const commodity = await CommodityModel.findOne({ id: params.finalCommodityId }, { seasonDuration: 1 }, { session }).lean();
+    const commodity = await CommodityModel.findOne({ id: toEqId(params.finalCommodityId) }, { seasonDuration: 1 }, { session }).lean();
     if (!commodity) throw new Error('Commodity not found');
     finalRentType = resolveInwardRentType(commodity.seasonDuration, input.rentType ?? grn.rentType);
     if (input.rentType && input.rentType !== finalRentType) throw new Error('Rent type does not match commodity duration');

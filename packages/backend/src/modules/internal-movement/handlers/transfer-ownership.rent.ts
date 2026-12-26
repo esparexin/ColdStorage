@@ -57,7 +57,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   });
   const bill = await resolveTargetOldBagsBill({
     facilityId, targetGrn: grn, effectiveTargetRentType: effectiveOldRentType,
-    effectiveBagType: isHybrid ? 'Hybrid' : 'S/B', isTargetHybrid: isHybrid,
+    effectiveBagType: 'S/B', isTargetHybrid: false,
     confirmedTotalBags: bal.total, snapshotSmallBags: confSmall, snapshotBigBags: confBig,
     effectiveTargetHamaliRate: transferHamaliRate, moveDate: movementDate, storageOnly: true, session,
     input: { targetBagPrice: input.sourceBagPrice, targetSeasonalBagPrice: input.sourceSeasonalBagPrice, targetMonthlyBagPrice: input.sourceMonthlyBagPrice },
