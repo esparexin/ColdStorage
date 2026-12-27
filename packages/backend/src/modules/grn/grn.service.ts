@@ -12,7 +12,7 @@ import type {
 import { canCalculateAuthoritativeRent, hybridSubscriptions, calculateRentAmount, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveRunningStorageRates } from '@cold-storage/contracts';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
-import { type LedgerBalance, readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered } from '../inventory/ledger-balance.js';
+import { type LedgerBalance, readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered, readLedgerStockSnapshotsMany } from '../inventory/ledger-balance.js';
 import { getGrnMovementHistory } from '../common/grn-movement-history.js';
 import { toGrnAcknowledgement, toGrnEntity } from './grn.mappers.js';
 import { createGrn, type CreateGrnOptions } from './handlers/create-grn.handler.js';
@@ -31,7 +31,7 @@ import {
 const EMPTY_TAB_COUNTS = { all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 };
 
 // Reprice only the read model. No bill, payment or saved movement snapshot changes at rollover.
-async function projectActiveRent(items: Grn[], balances: Map<string, LedgerBalance>): Promise<Grn[]> {
+export async function projectActiveRent(items: Grn[], balances: Map<string, LedgerBalance>): Promise<Grn[]> {
   const open = items.filter(g => (isHybridBagCategory(g.bagType) || g.activeNetRent != null || g.completedRentThrough != null) && g.status === 'OPEN' && (g.closingBags ?? 0) > 0);
   if (!open.length) return items;
   const asOfDate = new Date();
@@ -126,8 +126,8 @@ export class GrnService {
     const limit = Math.min(500, Math.max(1, query.limit || 20));
     const skip = (page - 1) * limit;
 
-    // Direct DB-level path for Stock & Bonds when GRN profile tabs/rent statuses are not requested.
-    if (!query.tab && (query.isBondForLoan !== undefined || query.includeStockMeta)) {
+    // Direct DB-level path for Stock, Bonds, or lightweight includeCounts=false queries.
+    if (!query.tab && (query.isBondForLoan !== undefined || query.includeStockMeta || query.includeCounts === false)) {
       const stockSummary = query.includeStockMeta
         ? await readFacilityStockStatusSummary(facilityId, readLedgerBalanceMany)
         : undefined;
@@ -137,29 +137,27 @@ export class GrnService {
       const filter = buildGrnListFilter(facilityId, query, stockTargetIds);
       const { docs, total } = await fetchPagedGrnDocs({
         facilityId, filter, skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
+        closingMap: stockSummary ? new Map(Array.from(stockSummary.balances.entries(), ([k, v]) => [k, v.total])) : undefined,
         loadBalancesMany: readLedgerBalanceMany,
       });
 
       const grnIds = docs.map((d) => d.id);
-      const [balances, deliveredMap, mergeInMap] = await Promise.all([
-        readLedgerBalanceMany(facilityId, grnIds),
-        readDeliveredBagsByGrnIds(facilityId, grnIds),
-        query.includeStockMeta ? readMergeInMapForDocs(facilityId, docs) : Promise.resolve(undefined),
-      ]);
+      const [snapshots, deliveredMap, mergeInMap] = stockSummary
+        ? await Promise.all([null, readDeliveredBagsByGrnIds(facilityId, grnIds), readMergeInMapForDocs(facilityId, docs)])
+        : await Promise.all([readLedgerStockSnapshotsMany(facilityId, grnIds), null, undefined]);
+      const balances = stockSummary
+        ? stockSummary.balances
+        : new Map(Array.from(snapshots?.entries() ?? [], ([k, v]) => [k, v.balance]));
 
+      const items = await projectActiveRent(docs.map((d) => {
+        const netDelivered = stockSummary ? (deliveredMap?.get(d.id) ?? 0) : (snapshots?.get(d.id)?.netDelivered.total ?? 0);
+        const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
+        const closing = computeGrnClosingBags(isMergedSource, balances.get(d.id)?.total, d.bags, netDelivered);
+        const entity = toGrnEntity(d, { netDeliveredBags: netDelivered, closingBags: closing });
+        return query.includeStockMeta && closing <= 0 ? { ...entity, status: 'CLOSED' as const } : entity;
+      }), balances);
       return {
-        items: await projectActiveRent(docs.map((d) => {
-          const netDelivered = deliveredMap.get(d.id) ?? 0;
-          const bal = balances.get(d.id);
-          const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
-          const closing = computeGrnClosingBags(isMergedSource, bal?.total, d.bags, netDelivered);
-          const entity = toGrnEntity(d, { netDeliveredBags: netDelivered, closingBags: closing });
-          return query.includeStockMeta && closing <= 0 ? { ...entity, status: 'CLOSED' as const } : entity;
-        }), balances),
-        total,
-        page,
-        limit,
-        counts: EMPTY_TAB_COUNTS,
+        items, total, page, limit, counts: EMPTY_TAB_COUNTS,
         ...(stockSummary ? { statusCounts: stockSummary.counts } : {}),
         ...(mergeInMap ? { mergeInMap } : {}),
       };
@@ -173,28 +171,22 @@ export class GrnService {
       loadBalancesMany: readLedgerBalanceMany,
     });
 
-    const grnIds = docs.map((d) => d.id);
-    const balances = await readLedgerBalanceMany(facilityId, grnIds);
+    const mapped = docs.map((d) => {
+      const netDelivered = tabResolution.deliveredMap.get(d.id) ?? 0;
+      const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
+      const closing = computeGrnClosingBags(isMergedSource, tabResolution.ledgerMap.get(d.id), d.bags, netDelivered);
+      const rentBal = tabResolution.rentBalanceMap.get(d.id);
+      return toGrnEntity(d, {
+        netDeliveredBags: netDelivered, closingBags: closing,
+        rentPaymentStatus: rentBal?.paymentStatus, rentRemainingBalance: rentBal?.remainingBalance,
+      });
+    });
+    const activeRentIds = mapped
+      .filter((g) => (isHybridBagCategory(g.bagType) || g.activeNetRent != null || g.completedRentThrough != null) && g.status === 'OPEN' && (g.closingBags ?? 0) > 0)
+      .map((g) => g.id);
+    const balances = activeRentIds.length > 0 ? await readLedgerBalanceMany(facilityId, activeRentIds) : new Map();
 
-    return {
-      items: await projectActiveRent(docs.map((d) => {
-        const netDelivered = tabResolution.deliveredMap.get(d.id) ?? 0;
-        const bal = balances.get(d.id);
-        const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
-        const closing = computeGrnClosingBags(isMergedSource, bal?.total, d.bags, netDelivered);
-        const rentBal = tabResolution.rentBalanceMap.get(d.id);
-        return toGrnEntity(d, {
-          netDeliveredBags: netDelivered,
-          closingBags: closing,
-          rentPaymentStatus: rentBal?.paymentStatus,
-          rentRemainingBalance: rentBal?.remainingBalance,
-        });
-      }), balances),
-      total,
-      page,
-      limit,
-      counts: tabResolution.counts,
-    };
+    return { items: await projectActiveRent(mapped, balances), total, page, limit, counts: tabResolution.counts };
   }
 
   public async resolveFacilityIdForGrn(grnId: string): Promise<string | null> {

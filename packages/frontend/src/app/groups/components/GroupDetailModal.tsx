@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Grn, Group, GroupStockSummary } from '@cold-storage/contracts';
 import { Button, DataTable, FeedbackStates, Modal, StatCard } from '@/components/ui';
@@ -52,7 +52,7 @@ export function GroupDetailModal({
     void fetchDetails();
   }, [fetchDetails]);
 
-  const handleUnassign = async (grnId: string) => {
+  const handleUnassign = useCallback(async (grnId: string) => {
     setUnassigningId(grnId);
     setError(null);
     try {
@@ -65,14 +65,22 @@ export function GroupDetailModal({
     } finally {
       setUnassigningId(null);
     }
-  };
+  }, [selectedFacilityId, group.id, fetchDetails, onRefreshParent]);
 
-  const columns = createGroupDetailColumns({
-    canManage,
-    unassigningId,
-    onMoveGrn,
-    onUnassign: (id) => void handleUnassign(id),
-  });
+  const onUnassignRow = useCallback((id: string) => {
+    void handleUnassign(id);
+  }, [handleUnassign]);
+
+  const columns = useMemo(
+    () =>
+      createGroupDetailColumns({
+        canManage,
+        unassigningId,
+        onMoveGrn,
+        onUnassign: onUnassignRow,
+      }),
+    [canManage, unassigningId, onMoveGrn, onUnassignRow],
+  );
 
   return (
     <Modal isOpen onClose={onClose} title={`Group Details: ${group.name}`} size="xl">

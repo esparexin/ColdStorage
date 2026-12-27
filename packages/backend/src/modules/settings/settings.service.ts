@@ -51,7 +51,7 @@ export class SettingsService {
    * behaves exactly as before.
    */
   public async getSettings(): Promise<SettingsResult> {
-    const existing = await SystemSettingsModel.findById('SYSTEM_SETTINGS').exec();
+    const existing = await SystemSettingsModel.findById('SYSTEM_SETTINGS').lean().exec();
     const doc = existing ?? (await this.ensureInitialized());
     const isConfigured = Boolean(
       doc.orgName &&

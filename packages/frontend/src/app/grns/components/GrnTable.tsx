@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import type { Grn } from '@cold-storage/contracts';
 import { DataTable, type SortDirection } from '@/components/ui/DataTable';
 import {
@@ -61,20 +62,37 @@ export function GrnTable({
   sortDirection,
   onSortChange,
 }: GrnTableProps) {
-  const columns = createGrnTableColumns({
-    isMergedTab,
-    canPrint,
-    canCorrect,
-    canCreateChallan,
-    canInternalMove,
-    printingId,
-    onSelectGrn,
-    onCorrectGrn,
-    onCreateChallan,
-    onInternalMove,
-    onSortGrn,
-    onPrint,
-  });
+  const columns = useMemo(
+    () =>
+      createGrnTableColumns({
+        isMergedTab,
+        canPrint,
+        canCorrect,
+        canCreateChallan,
+        canInternalMove,
+        printingId,
+        onSelectGrn,
+        onCorrectGrn,
+        onCreateChallan,
+        onInternalMove,
+        onSortGrn,
+        onPrint,
+      }),
+    [
+      isMergedTab,
+      canPrint,
+      canCorrect,
+      canCreateChallan,
+      canInternalMove,
+      printingId,
+      onSelectGrn,
+      onCorrectGrn,
+      onCreateChallan,
+      onInternalMove,
+      onSortGrn,
+      onPrint,
+    ],
+  );
 
   return (
     <DataTable

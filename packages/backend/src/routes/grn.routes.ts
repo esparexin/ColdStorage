@@ -3,6 +3,7 @@ import { asyncRouter } from '../utils/async-handler.js';
 import {
   correctGrnSchema, confirmHybridRateSchema,
   createGrnSchema,
+  grnListResponseSchema,
   grnQuerySchema,
   updateGrnLoanStatusSchema,
 } from '@cold-storage/contracts';
@@ -61,7 +62,7 @@ grnRouter.get('/facilities/:facilityId/grns', requirePermission('grn:view'), fac
     return;
   }
   try {
-    res.status(200).json(await grnService.listGrns(facilityId, parseResult.data));
+    res.status(200).json(grnListResponseSchema.parse(await grnService.listGrns(facilityId, parseResult.data)));
   } catch (err: unknown) {
     sendServiceError(res, err, 'Failed to list GRNs');
   }

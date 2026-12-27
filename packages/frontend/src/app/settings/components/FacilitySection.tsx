@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Plus } from 'lucide-react';
 import type { Facility } from '@cold-storage/contracts';
@@ -37,15 +37,19 @@ export function FacilitySection() {
     handleToggleActive,
   } = useFacilitiesData();
 
-  const columns = buildFacilityColumns({
-    togglingId,
-    onEdit: setEditing,
-    onToggleActive: (row) => void handleToggleActive(row),
-    onRequestDelete: (row) => {
-      setActionError(null);
-      setDeleting(row);
-    },
-  });
+  const columns = useMemo(
+    () =>
+      buildFacilityColumns({
+        togglingId,
+        onEdit: setEditing,
+        onToggleActive: (row) => void handleToggleActive(row),
+        onRequestDelete: (row) => {
+          setActionError(null);
+          setDeleting(row);
+        },
+      }),
+    [togglingId, handleToggleActive, setActionError, setDeleting],
+  );
 
   return (
     <div className={styles.sectionCard}>

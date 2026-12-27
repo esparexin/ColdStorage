@@ -141,7 +141,7 @@ describe('useLiveGrnValidation hook debouncing & abort guard', () => {
 
     expect(mockRequestWithAuth).toHaveBeenCalledTimes(1);
     expect(mockRequestWithAuth).toHaveBeenLastCalledWith(
-      '/api/facilities/fac-1/grns?search=0042&limit=100',
+      '/api/facilities/fac-1/grns?grnNumber=0042&limit=1&includeCounts=false',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(resolved.isCheckingGrn).toBe(false);

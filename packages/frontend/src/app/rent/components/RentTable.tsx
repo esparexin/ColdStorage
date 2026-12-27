@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { RentDeliveryBill, RentSummaryDto } from '@cold-storage/contracts';
 import { DataTable } from '@/components/ui/DataTable';
 import { createRentColumns } from './RentTableColumns';
@@ -29,11 +29,15 @@ export function RentTable({
   onOpenCollect,
   onOpenHistory,
 }: RentTableProps) {
-  const columns = createRentColumns({
-    canCollect,
-    onOpenCollect,
-    onOpenHistory,
-  });
+  const columns = useMemo(
+    () =>
+      createRentColumns({
+        canCollect,
+        onOpenCollect,
+        onOpenHistory,
+      }),
+    [canCollect, onOpenCollect, onOpenHistory],
+  );
 
   return (
     <DataTable

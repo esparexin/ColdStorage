@@ -112,7 +112,7 @@ export class AssetService {
       // Asynchronously clean up old asset if it exists
       if (oldAssetId && oldAssetId !== assetId) {
         try {
-          const oldAsset = await AssetModel.findOne({ id: oldAssetId });
+          const oldAsset = await AssetModel.findOne({ id: oldAssetId }).select('publicId').lean().exec();
           if (oldAsset) {
             await cloudinary.uploader.destroy(oldAsset.publicId, { resource_type: 'image' });
             await AssetModel.deleteOne({ id: oldAssetId });
@@ -148,7 +148,7 @@ export class AssetService {
       return;
     }
 
-    const assetDoc = await AssetModel.findOne({ id: currentAssetId });
+    const assetDoc = await AssetModel.findOne({ id: currentAssetId }).select('publicId').lean().exec();
     if (assetDoc) {
       if (config.cloudinaryUrl) {
         cloudinary.config({ cloudinary_url: config.cloudinaryUrl });
@@ -183,11 +183,13 @@ export class AssetService {
   /**
    * Retrieves asset document by id.
    */
-  public async getAssetById(assetId: string): Promise<AssetDoc | null> {
+  public async getAssetById(
+    assetId: string,
+  ): Promise<Pick<AssetDoc, 'id' | 'secureUrl' | 'mimeType'> | null> {
     if (!assetId || !/^[a-zA-Z0-9_-]{1,128}$/.test(assetId)) {
       return null;
     }
-    return AssetModel.findOne({ id: assetId }).exec();
+    return AssetModel.findOne({ id: assetId }).select('id secureUrl mimeType').lean().exec();
   }
 }
 

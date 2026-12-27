@@ -3,6 +3,7 @@ import { asyncRouter } from '../utils/async-handler.js';
 import {
   assignGrnsSchema,
   createGroupSchema,
+  groupDetailResponseSchema,
   groupQuerySchema,
   moveGrnsSchema,
   unassignGrnsSchema,
@@ -99,7 +100,7 @@ groupRouter.get('/facilities/:facilityId/groups/:groupId', requirePermission('gr
       res.status(404).json({ error: 'Group not found' });
       return;
     }
-    res.status(200).json(result);
+    res.status(200).json(groupDetailResponseSchema.parse(result));
   } catch (err: unknown) {
     sendServiceError(res, err, 'Failed to get group');
   }

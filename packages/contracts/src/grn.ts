@@ -183,7 +183,7 @@ export const grnSchema = z.object({
   smallBags: z.number().int().min(0),
   bigBags: z.number().int().min(0),
   /** Explicit verification: false = total-only S/B placeholder, not a verified all-small lot. */
-  isCompositionVerified: z.boolean().optional(),
+  isCompositionVerified: z.boolean().nullable().optional(),
   /** Sorting gate: true when lot confirmation and rent billing have succeeded. */
   isSorted: z.boolean().optional(),
   sortedAt: z.coerce.date().nullable().optional(),
@@ -227,3 +227,14 @@ export const grnSchema = z.object({
 });
 
 export type Grn = z.infer<typeof grnSchema>;
+
+export const grnListResponseSchema = z.object({
+  items: z.array(grnSchema),
+  total: z.number().int().min(0),
+  page: z.number().int().min(1),
+  limit: z.number().int().min(1),
+  counts: z.object({ all: z.number().int().min(0), active: z.number().int().min(0), partial: z.number().int().min(0), pendingPayment: z.number().int().min(0), closed: z.number().int().min(0), merged: z.number().int().min(0) }),
+  statusCounts: z.object({ all: z.number().int().min(0), open: z.number().int().min(0), closed: z.number().int().min(0) }).optional(),
+  mergeInMap: z.record(z.string(), z.object({ sourceNumbers: z.array(z.string()), date: z.string().nullable(), lastActivityType: z.enum(['OUTWARD', 'REPACK', 'TRANSFER_OWNERSHIP', 'MERGE_OUT', 'MERGE_IN']).nullable().optional(), lastActivityDate: z.string().nullable().optional() })).optional(),
+});
+export type GrnListResponse = z.infer<typeof grnListResponseSchema>;

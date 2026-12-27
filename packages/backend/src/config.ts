@@ -46,6 +46,9 @@ export interface AppConfig {
   runtimeMetricsIntervalMs: number;
   eventLoopLagResolutionMs: number;
   eventLoopLagWarnMs: number;
+  httpKeepAliveTimeoutMs: number;
+  httpHeadersTimeoutMs: number;
+  healthIndexCacheTtlMs: number;
 }
 
 /** Parses and clamps a bounded integer env setting to prevent arbitrary invalid values. */
@@ -159,6 +162,8 @@ if (process.env.NODE_ENV === 'test') {
   }
 }
 
+const resolvedKeepAliveMs = readBoundedIntEnv('HTTP_KEEP_ALIVE_TIMEOUT_MS', 65_000, 5_000, 300_000);
+
 export const config: AppConfig = {
   port: Number(process.env.PORT) || 4000,
   jwtSecret: resolveJwtSecret(),
@@ -185,5 +190,11 @@ export const config: AppConfig = {
   runtimeMetricsIntervalMs: readBoundedIntEnv('RUNTIME_METRICS_INTERVAL_MS', 60_000, 5_000, 300_000),
   eventLoopLagResolutionMs: readBoundedIntEnv('EVENT_LOOP_LAG_RESOLUTION_MS', 20, 10, 100),
   eventLoopLagWarnMs: readBoundedIntEnv('EVENT_LOOP_LAG_WARN_MS', 50, 10, 5_000),
+  httpKeepAliveTimeoutMs: resolvedKeepAliveMs,
+  httpHeadersTimeoutMs: Math.max(
+    resolvedKeepAliveMs + 1_000,
+    readBoundedIntEnv('HTTP_HEADERS_TIMEOUT_MS', 66_000, 6_000, 305_000),
+  ),
+  healthIndexCacheTtlMs: readBoundedIntEnv('HEALTH_INDEX_CACHE_TTL_MS', 30_000, 0, 300_000),
 };
 

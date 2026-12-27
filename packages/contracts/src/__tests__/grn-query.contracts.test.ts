@@ -40,6 +40,10 @@ describe('grnQuerySchema centralized pagination, filters & sorting', () => {
     expect(parsed.sortDir).toBe('asc');
 
     expect(grnQuerySchema.parse({ isBondForLoan: 'false' }).isBondForLoan).toBe(false);
+    expect(grnQuerySchema.parse({ includeCounts: 'false', grnNumber: '0042' })).toMatchObject({
+      includeCounts: false,
+      grnNumber: '0042',
+    });
     expect(() => grnQuerySchema.parse({ sortBy: 'invalidField' })).toThrow();
     expect(() => grnQuerySchema.parse({ sortDir: 'sideways' })).toThrow();
   });

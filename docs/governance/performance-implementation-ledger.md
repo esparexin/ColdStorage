@@ -1,6 +1,6 @@
 # ColdStorage — Performance Implementation Ledger
 
-**Status**: `PLAN PREPARED` / `AWAITING OWNER APPROVAL`  
+**Status**: `GROUP 0 & GROUP 1 COMPLETED ON BRANCHES` / `GROUP 2 IN PROGRESS` / `GROUP 3 HOLD`  
 **Audit Baseline Commit**: `aac83588` (`main`)  
 **Governing Rules**: [`AGENTS.md`](../../AGENTS.md), [`.agents/rules/architecture-and-business-logic-protection.md`](../../.agents/rules/architecture-and-business-logic-protection.md), [`.agents/rules/strict-evidence-and-zero-assumptions.md`](../../.agents/rules/strict-evidence-and-zero-assumptions.md)
 
@@ -42,10 +42,28 @@
   - MongoDB: `MONGO_SERVER_SELECTION_TIMEOUT_MS = 5000`, `MONGO_CONNECT_TIMEOUT_MS = 5000`, `MONGO_SOCKET_TIMEOUT_MS = 10000`, `MONGO_MAX_POOL_SIZE = 50`, `MONGO_MIN_POOL_SIZE = 5` (`packages/backend/src/database/connection.ts`), zero `.maxTimeMS()` calls.
   - Rate limiter: `UPSTASH_FETCH_TIMEOUT_MS = 1500` (`packages/backend/src/middleware/rate-limiter.middleware.ts`).
 
-### 2.2 Verification Blockers (Preventing Live Phase 00 Baseline Completion)
+### 2.2 Post-Group 1 Measured Local Improvements (`perf/core-read-paths-and-frontend-caching` @ `59759f3b`)
+- **API & MongoDB Command Reduction (`cold_storage_test`, same 100-GRN seed)**:
+  - `GET /api/health` (warm index cache): `1q -> 0q`, `db: 1ms -> 0ms`, `app: 1.28ms -> 0.22ms` (`-100%` DB queries)
+  - `GET /grns?page=1&limit=20`: `10q -> 8q`, `db: 27ms -> 18ms` (`-20%` DB queries, `-33%` DB time)
+  - `GET /grns?search=0050&limit=8`: `10q -> 8q`; exact `?grnNumber=0911&limit=1&includeCounts=false`: `<= 4q`
+  - `GET /grns?page=1&limit=20&includeStockMeta=true`: `11q -> 9q`, `db: 54ms -> 30ms` (`-44%` DB time), `app: 38.93ms -> 24.41ms`
+  - `GET /groups/:groupId`: `23q -> 5q`, `db: 13ms -> 4ms` (`-78%` DB queries), `app: 14.14ms -> 5.6ms`
+  - `GET /dashboard/summary`: `10q -> 6q` (`-40%` DB queries)
+  - `GET /deliveries?tab=ACTIVE` (with Group 3 untouched): `16q -> 13q` (`-19%` DB queries)
+  - `GET /rent/summaries` (with Group 3 untouched): `16q -> 8q` (`-50%` DB queries), `app: 25.99ms -> 19.36ms`
+  - `explain("executionStats")`: `InternalMovement $or` examined `10/10 -> 1/1`; `Customer sort({name:1})` switched to `IXSCAN` (`1/1`, zero blocking `SORT`).
+- **Frontend `.next` Bundle Sizes (`app-build-manifest.json`, after `sideEffects: false` + `next/dynamic`)**:
+  - `/layout`: `556.8 KB -> 462.2 KB` (`-94.6 KB`, `-17.0%`)
+  - `/settings/page`: `543.5 KB -> 426.8 KB` (`-116.7 KB`, `-21.5%`)
+  - `/grns/page`: `541.3 KB -> 470.3 KB` (`-71.0 KB`, `-13.1%`)
+  - `/rent/page`: `544.6 KB -> 463.8 KB` (`-80.8 KB`, `-14.8%`)
+  - `/deliveries/page`: `651.5 KB -> 599.5 KB` (`-52.0 KB`, `-8.0%`)
+  - `/login/page`: `460.8 KB -> 365.8 KB` (`-95.0 KB`, `-20.6%`)
+
+### 2.3 Verification Blockers (Preventing Live Phase 00 Baseline Completion)
 1. **No live production telemetry/credentials in workspace**: `vercel` and `render` CLIs are not authenticated locally, and sandboxed network access is blocked (`EPERM`), so live Render HTTP logs, CPU/memory/event-loop lag, cold-start durations, and Vercel proxy timings cannot be observed yet.
 2. **No live MongoDB Atlas `explain()` / profiler access**: Production `cold_storage` Atlas cluster query plans, collection sizes, and connection pool saturation metrics are inaccessible without read-only credentials/exports.
-3. **No backend request-timing telemetry in source**: `packages/backend/src/app.ts` and `index.ts` do not yet emit `Server-Timing` or structured per-route/DB/event-loop-lag baselines.
 
 ---
 
@@ -54,8 +72,8 @@
 | Group / Branch | Lock Scope | Phases Included (Focused Commits) | Status |
 |---|---|---|---|
 | **Group 0**: `chore/perf-baselines-observability` | Unlocked | **Phase 00**: Lightweight `Server-Timing`, request/DB duration & event-loop-lag telemetry + local isolated baseline capture | `COMPLETED (LOCAL) — LIVE PROD BLOCKED` |
-| **Group 1**: `perf/core-read-paths-and-frontend-caching` | Unlocked | **Phase 1A**: GRN search/validation `includeCounts` opt-out, `grn.service` ledger reuse, `getGroupById` & `grn-deps` cleanup<br>**Phase 1B**: Role cache removing `$lookup` per request, auth double rate-limiter removal, `keepAliveTimeout`/`headersTimeout`, `/api/health` index check cache<br>**Phase 1C**: Unlocked model compound indexes (`InternalMovement`, `Customer`, `AuditLog`), `.lean()` hot reads, remove `internal-movement` JS double-sort<br>**Phase 1D**: `GlobalGrnSearch`/`useLiveGrnValidation` callers, `api-cache.ts` `inFlight` invalidation fix, `FacilityContext` early seed, `contracts` subpath exports, `useMemo` `DataTable` columns, `next/dynamic` on unlocked modals | `AWAITING OWNER APPROVAL` |
-| **Group 2**: `perf/backup-streaming-and-import-resilience` | Unlocked | **Phase 2A**: Streaming/chunked backup collection & non-blocking encryption + `BackupLog` index & `getBackupStatus` parallelization<br>**Phase 2B**: Bulk import/restore throughput (`bulkWrite`/batching) preserving exact row validation & transaction invariants | `AWAITING OWNER APPROVAL` |
+| **Group 1**: `perf/core-read-paths-and-frontend-caching` | Unlocked | **Phase 1A**: GRN search/validation `includeCounts` opt-out, `grn.service` ledger reuse, `getGroupById` & `grn-deps` cleanup<br>**Phase 1B**: Request-scoped `authenticate` deduplication, auth double rate-limiter removal, `keepAliveTimeout`/`headersTimeout`, `/api/health` index check cache<br>**Phase 1C**: Unlocked model compound indexes (`InternalMovement`, `Customer`, `AuditLog`), `.lean()` hot reads<br>**Phase 1D**: `GlobalGrnSearch`/`useLiveGrnValidation` callers, `api-cache.ts` `inFlight` invalidation fix, `FacilityContext` early seed, `contracts` `sideEffects: false`, `useMemo` `DataTable` columns, `next/dynamic` on unlocked Settings tabs | `COMPLETED — AWAITING OWNER PR REVIEW` |
+| **Group 2**: `perf/backup-streaming-and-import-resilience` | Unlocked | **Phase 2A**: Chunked/yielded backup collection & stream-cipher encryption + `BackupLog` index<br>**Phase 2B**: Bulk restore (`bulkWrite` in transaction) & batched customer/GRN import resilience | `IN PROGRESS` |
 | **Group 3**: `perf/protected-deliveries-rent-and-db-indexes` | **Protected** (`governance-pr-outward-lock.cjs` / `EX-*` + `CONFIRM_UNLOCK_HAMALI_2026` review) | **Phase 3A**: Locked model compound indexes (`DeliveryChallan`, `RentPayment` sort alignment), bounded `.maxTimeMS()` for reads, `document.service` `Promise.all`<br>**Phase 3B**: `useDeliveries` debounce, `DeliveryPageModals` `next/dynamic`, remove duplicate `enrichDeliveryChallans` queries/reconciliation, deduplicate `resolveOutwardLifecycleContext`<br>**Phase 3C**: `/rent/summaries` server pagination + KPI totals, `RentOutwardHistoryTab` prop reuse, cached rates in `deliveryFormLoader` | `HOLD — SEPARATE APPROVAL REQUIRED` |
 
 ---
@@ -65,7 +83,11 @@
 | Group | Phase | Branch | Commit SHA | Summary | Targeted Verification |
 |---|---|---|---|---|---|
 | Group 0 | Governance | `chore/perf-baselines-observability` | `1edfc460` | Adopt grouped PR strategy & initialize ledger | `npm run hygiene` PASS (22/22) |
-| Group 0 | Phase 00 | `chore/perf-baselines-observability` | _pending commit_ | Add `Server-Timing` + Mongo command timing + event-loop monitor & capture local baselines | `observability.test.ts` (3/3), `connectivity-and-guards.test.ts` (8/8), `type-check`, `lint`, `hygiene` PASS |
+| Group 0 | Phase 00 | `chore/perf-baselines-observability` | `6e8e08d1` | Add `Server-Timing` + Mongo command timing + event-loop monitor & capture local baselines | `observability.test.ts` (3/3), `connectivity-and-guards.test.ts` (8/8), `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Phase 1A | `perf/core-read-paths-and-frontend-caching` | `57dd7f53` | Skip facility-wide tab aggregations on GRN search/validation & `getGroupById` | 9 backend files (34/34), contracts (45/45), frontend (135/135), `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Phase 1B | `perf/core-read-paths-and-frontend-caching` | `b2231b18` | Deduplicate request-scoped `authenticate`, drop duplicate auth rate limiter, set `keepAliveTimeout`, cache `/api/health` index check | 8 backend files (40/40), `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Phase 1C | `perf/core-read-paths-and-frontend-caching` | `8923463e` | Add `InternalMovement`, `Customer`, `AuditLog` compound indexes & `.lean()` reads | 8 backend files (54/54), `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Phase 1D | `perf/core-read-paths-and-frontend-caching` | `59759f3b` | Fix `api-cache` `inFlight` invalidation race, break bootstrap waterfall, split settings tabs, memoize tables, mark `@cold-storage/contracts` `sideEffects: false` | Frontend (135/135, 936/936), `build`, `type-check`, `lint`, `hygiene` PASS |
 
 ---
 
@@ -73,14 +95,15 @@
 
 | Date | Scope | Command / Check | Result | Notes |
 |---|---|---|---|---|
-| 2026-12-26 | Governance & Ledger setup | `npm run hygiene` | `PASS` (22/22 governance tests, 0 line-budget exceptions) | Verified after final governance/ledger update |
+| 2026-12-26 | Governance & Ledger setup | `npm run hygiene` | `PASS` (22/22 governance tests, 0 line-budget exceptions) | Verified after initial governance/ledger update |
+| 2026-12-26 | Group 1 Complete Regression | `npm test --workspace=@cold-storage/backend` (isolated `cold_storage_test`) | `PASS` (`225/225` files, `1231/1231` tests) | Zero failures, zero skipped |
+| 2026-12-26 | Group 1 Contracts & Frontend | `npm test` (`@cold-storage/contracts`, `@cold-storage/frontend`) | `PASS` (45/45 contracts `409/409`; 135/135 frontend `936/936`) | Includes `api-cache` stale-flight & `grn-query-optimization` tests |
+| 2026-12-26 | Group 1 Build & Governance | `npm run build && npm run type-check && npm run lint && npm run line-budget && npm run hygiene` | `PASS` (0 warnings, 0 line-budget exceptions, 22/22 hygiene) | `scripts/governance-pr-outward-lock.cjs` intact (Group 3 untouched) |
 
 ---
 
 ## 6. Remaining Tasks & Next Session Resume Checklist
 
-1. Obtain owner approval for **Group 0** (and live Render/Vercel/Atlas baseline exports or `Server-Timing` PR).
-2. Execute Group 0 on branch `chore/perf-baselines-observability`, record measured P50/P95 & `explain()` numbers in §2/§4, and merge after owner acceptance.
-3. Obtain owner approval for **Group 1** (`perf/core-read-paths-and-frontend-caching`) and execute Phases 1A–1D as focused commits.
-4. Obtain owner approval for **Group 2** (`perf/backup-streaming-and-import-resilience`) and execute Phases 2A–2B.
-5. Obtain separate explicit owner approval (`EX-*` / `CONFIRM_UNLOCK_HAMALI_2026`) for **Group 3** before touching any locked delivery/rent/model file.
+1. Complete **Group 2** (`perf/backup-streaming-and-import-resilience`) Phases 2A–2B and run full regression suite.
+2. Live production baseline verification (Render logs, Vercel proxy timing, Atlas `explain()` / profiler) remains blocked until production CLI/read-only DB access is provided.
+3. Obtain separate explicit owner approval (`EX-*` / `CONFIRM_UNLOCK_HAMALI_2026`) for **Group 3** before touching any locked delivery/rent/model file; keep Group 3 on HOLD and do not merge/deploy without approval.

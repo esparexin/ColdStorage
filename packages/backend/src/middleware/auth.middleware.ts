@@ -36,6 +36,13 @@ export async function authenticate(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  // Overlapping /api router mounts evaluate router.use(authenticate) sequentially on a single
+  // Express request; reuse the already-verified request-scoped gateState without re-querying.
+  if (req.gateState && req.user) {
+    next();
+    return;
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Missing or malformed Authorization header' });

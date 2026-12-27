@@ -60,6 +60,12 @@ export function FacilityProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      const assignedIds = assignedFacilityIdsKey ? assignedFacilityIdsKey.split(',') : [];
+      if (assignedIds.length > 0) {
+        // Optimistically seed from assigned facilities so page fetches run in parallel with /api/facilities.
+        setSelectedFacilityId((current) => current ?? assignedIds[0]);
+      }
+
       setIsLoadingFacilities(true);
       try {
         if (force) {
@@ -76,7 +82,6 @@ export function FacilityProvider({ children }: { children: React.ReactNode }) {
         setAvailableFacilities(facilities);
         setFacilitiesError(null);
         const validIds = facilities.map((f) => f.id);
-        const assignedIds = assignedFacilityIdsKey ? assignedFacilityIdsKey.split(',') : [];
         const assignedValid = assignedIds.filter((fid) => validIds.includes(fid));
 
         setSelectedFacilityId((current) => {

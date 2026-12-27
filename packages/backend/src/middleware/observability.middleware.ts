@@ -38,6 +38,7 @@ export function attachMongoCommandMonitor(client: MongoClient | undefined | null
   };
 
   client.on('commandStarted', (event) => {
+    if (event.commandName === 'createIndexes') return;
     const store = metricsStorage.getStore();
     if (store) inFlight.set(event.requestId, store);
   });

@@ -27,6 +27,11 @@ interface InFlightResult {
 
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<InFlightResult>>();
+const staleFlights = new WeakSet<Promise<InFlightResult>>();
+
+function isMatchingUrl(key: string, pattern: string | RegExp): boolean {
+  return typeof pattern === 'string' ? key.startsWith(pattern) : pattern.test(key);
+}
 
 function createCachedResponse(entry: CacheEntry): Response {
   return new Response(JSON.stringify(entry.data), {
@@ -104,10 +109,14 @@ export async function cachedRequestWithAuth(
           expiresAt: Date.now() + ttlMs,
         };
 
-        cache.set(url, entry);
+        if (!staleFlights.has(flightPromise!)) {
+          cache.set(url, entry);
+        }
         return { entry };
       } finally {
-        inFlight.delete(url);
+        if (inFlight.get(url) === flightPromise) {
+          inFlight.delete(url);
+        }
       }
     })();
 
@@ -145,16 +154,20 @@ export async function fetchCachedJson<T>(
  */
 export function invalidateCache(pattern?: string | RegExp): void {
   if (!pattern) {
+    for (const flight of inFlight.values()) staleFlights.add(flight);
+    inFlight.clear();
     cache.clear();
     return;
   }
   for (const key of Array.from(cache.keys())) {
-    if (typeof pattern === 'string') {
-      if (key.startsWith(pattern)) {
-        cache.delete(key);
-      }
-    } else if (pattern.test(key)) {
+    if (isMatchingUrl(key, pattern)) {
       cache.delete(key);
+    }
+  }
+  for (const [key, flight] of Array.from(inFlight.entries())) {
+    if (isMatchingUrl(key, pattern)) {
+      staleFlights.add(flight);
+      inFlight.delete(key);
     }
   }
 }
@@ -163,6 +176,7 @@ export function invalidateCache(pattern?: string | RegExp): void {
  * Clears all cached entries and aborts in-flight references.
  */
 export function clearCache(): void {
+  for (const flight of inFlight.values()) staleFlights.add(flight);
   cache.clear();
   inFlight.clear();
 }

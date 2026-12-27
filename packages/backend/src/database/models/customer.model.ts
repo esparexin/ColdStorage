@@ -26,6 +26,8 @@ const customerSchema = new Schema<CustomerDoc>(
   },
 );
 
+customerSchema.index({ facilityIds: 1, name: 1 });
+
 export const CustomerModel: Model<CustomerDoc> =
   (mongoose.models.Customer as Model<CustomerDoc>) ||
   mongoose.model<CustomerDoc>('Customer', customerSchema);

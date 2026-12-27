@@ -1,7 +1,7 @@
 import cors from 'cors';
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import mongoose from 'mongoose';
-import type { HealthResponse } from '@cold-storage/contracts';
+import { healthResponseSchema } from '@cold-storage/contracts';
 import { config } from './config.js';
 import { getDatabaseState } from './database/connection.js';
 import { findMissingGrnUniqueIndexes, inspectDatabaseIndexesReadOnly } from './database/indexes.js';
@@ -87,6 +87,7 @@ export function createApp(): Express {
   // Connectivity probe for the administration UI. Registered under /api so the frontend
   // rewrite in next.config.mjs (which proxies /api/:path* only) can actually reach it, and
   // reports the observed datastore state rather than assuming it.
+  let cachedGrnIndexHealth: { checked: boolean; missing: string[]; expiresAt: number } | null = null;
   app.get('/api/health', async (_req: Request, res: Response) => {
     // Omit database name from unauthenticated payload (info minimization).
     const database = {
@@ -96,27 +97,37 @@ export function createApp(): Express {
     const healthy = database.state === 'connected';
     let grnUniqueness: { checked: boolean; missing: string[] } = { checked: false, missing: [] };
     if (healthy) {
-      try {
-        const live = await inspectDatabaseIndexesReadOnly(mongoose.connection, ['GRN']);
-        grnUniqueness = { checked: true, missing: findMissingGrnUniqueIndexes(live['GRN']) };
-        if (grnUniqueness.missing.length > 0) {
-          logger.warn('Health check: required GRN uniqueness indexes missing', {
-            missing: grnUniqueness.missing,
+      const now = Date.now();
+      const cacheTtlMs = config.healthIndexCacheTtlMs;
+      if (cacheTtlMs > 0 && cachedGrnIndexHealth && cachedGrnIndexHealth.expiresAt > now) {
+        grnUniqueness = { checked: cachedGrnIndexHealth.checked, missing: cachedGrnIndexHealth.missing };
+      } else {
+        try {
+          const live = await inspectDatabaseIndexesReadOnly(mongoose.connection, ['GRN']);
+          const missing = findMissingGrnUniqueIndexes(live['GRN']);
+          grnUniqueness = { checked: true, missing };
+          cachedGrnIndexHealth = cacheTtlMs > 0 ? { checked: true, missing, expiresAt: now + cacheTtlMs } : null;
+          if (missing.length > 0) {
+            logger.warn('Health check: required GRN uniqueness indexes missing', { missing });
+          }
+        } catch (err: unknown) {
+          cachedGrnIndexHealth = null;
+          logger.warn('Health check: GRN index inspection failed', {
+            error: err instanceof Error ? err.message : 'unknown',
           });
         }
-      } catch (err: unknown) {
-        logger.warn('Health check: GRN index inspection failed', {
-          error: err instanceof Error ? err.message : 'unknown',
-        });
       }
+    } else {
+      cachedGrnIndexHealth = null;
     }
-    res.status(healthy ? 200 : 503).json({
+    const payload = healthResponseSchema.parse({
       status: healthy ? 'ok' : 'degraded',
       service: 'cold-storage-backend',
       database,
       indexes: { grnUniqueness },
       checkedAt: new Date().toISOString(),
-    } satisfies HealthResponse);
+    });
+    res.status(healthy ? 200 : 503).json(payload);
   });
 
   app.use('/api', generalRateLimiter);
