@@ -42,7 +42,7 @@
   - MongoDB: `MONGO_SERVER_SELECTION_TIMEOUT_MS = 5000`, `MONGO_CONNECT_TIMEOUT_MS = 5000`, `MONGO_SOCKET_TIMEOUT_MS = 10000`, `MONGO_MAX_POOL_SIZE = 50`, `MONGO_MIN_POOL_SIZE = 5` (`packages/backend/src/database/connection.ts`), zero `.maxTimeMS()` calls.
   - Rate limiter: `UPSTASH_FETCH_TIMEOUT_MS = 1500` (`packages/backend/src/middleware/rate-limiter.middleware.ts`).
 
-### 2.2 Post-Group 1 Measured Local Improvements (`perf/core-read-paths-and-frontend-caching` @ `59759f3b`)
+### 2.2 Post-Group 1 Measured Local Improvements (`perf/core-read-paths-and-frontend-caching` @ `f12795df` / `84641e42`)
 - **API & MongoDB Command Reduction (`cold_storage_test`, same 100-GRN seed)**:
   - `GET /api/health` (warm index cache): `1q -> 0q`, `db: 1ms -> 0ms`, `app: 1.28ms -> 0.22ms` (`-100%` DB queries)
   - `GET /grns?page=1&limit=20`: `10q -> 8q`, `db: 27ms -> 18ms` (`-20%` DB queries, `-33%` DB time)
@@ -84,30 +84,45 @@
 |---|---|---|---|---|---|
 | Group 0 | Governance | `chore/perf-baselines-observability` | `1edfc460` | Adopt grouped PR strategy & initialize ledger | `npm run hygiene` PASS (22/22) |
 | Group 0 | Phase 00 | `chore/perf-baselines-observability` | `6e8e08d1` | Add `Server-Timing` + Mongo command timing + event-loop monitor & capture local baselines | `observability.test.ts` (3/3), `connectivity-and-guards.test.ts` (8/8), `type-check`, `lint`, `hygiene` PASS |
-| Group 1 | Phase 1A | `perf/core-read-paths-and-frontend-caching` | `57dd7f53` | Skip facility-wide tab aggregations on GRN search/validation & `getGroupById` | 9 backend files (34/34), contracts (45/45), frontend (135/135), `type-check`, `lint`, `hygiene` PASS |
-| Group 1 | Phase 1B | `perf/core-read-paths-and-frontend-caching` | `b2231b18` | Deduplicate request-scoped `authenticate`, drop duplicate auth rate limiter, set `keepAliveTimeout`, cache `/api/health` index check | 8 backend files (40/40), `type-check`, `lint`, `hygiene` PASS |
-| Group 1 | Phase 1C | `perf/core-read-paths-and-frontend-caching` | `8923463e` | Add `InternalMovement`, `Customer`, `AuditLog` compound indexes & `.lean()` reads | 8 backend files (54/54), `type-check`, `lint`, `hygiene` PASS |
-| Group 1 | Phase 1D | `perf/core-read-paths-and-frontend-caching` | `59759f3b` | Fix `api-cache` `inFlight` invalidation race, break bootstrap waterfall, split settings tabs, memoize tables, mark `@cold-storage/contracts` `sideEffects: false` | Frontend (135/135, 936/936), `build`, `type-check`, `lint`, `hygiene` PASS |
-| Group 1 | Ledger | `perf/core-read-paths-and-frontend-caching` | `1f68de02` | Record Group 1 local before/after benchmarks and full regression evidence | `hygiene` PASS (22/22) |
-| Group 2 | Phase 2A | `perf/backup-streaming-and-import-resilience` | `2ee515ca` | Stream cursor collections with incremental encryption, add `BackupLog` compound status indexes, parallelize `getBackupStatus` | 9 backend backup/index files (50/50) + multi-batch (11/11), `type-check`, `lint`, `hygiene` PASS |
-| Group 2 | Phase 2B | `perf/backup-streaming-and-import-resilience` | `e1324fb3` | Batch transactional restore `bulkWrite` (500-op chunks) + parallelize customer prechecks & bounded-concurrency customer CSV imports | 10 backend restore/import files (70/70), `type-check`, `lint`, `hygiene` PASS |
+| Group 0 | Audit Fix (FAIL-1) | `chore/perf-baselines-observability` | `af350baa` | Centralize bounded observability thresholds (`readBoundedIntEnv`) in `config.ts` SSOT | `observability.test.ts` (4/4), `connectivity-and-guards.test.ts` (8/8), `type-check`, `lint`, `hygiene` (22/22) PASS |
+| Group 1 | Phase 1A | `perf/core-read-paths-and-frontend-caching` | `c64525e6` | Skip facility-wide tab aggregations on GRN search/validation & `getGroupById` | 9 backend files (34/34), contracts (45/45), frontend (135/135), `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Phase 1B | `perf/core-read-paths-and-frontend-caching` | `d0283fcf` | Deduplicate request-scoped `authenticate`, drop duplicate auth rate limiter, set `keepAliveTimeout`, cache `/api/health` index check | 8 backend files (40/40), `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Phase 1C | `perf/core-read-paths-and-frontend-caching` | `1fa397d3` | Add `InternalMovement`, `Customer`, `AuditLog` compound indexes & `.lean()` reads | 8 backend files (54/54), `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Phase 1D | `perf/core-read-paths-and-frontend-caching` | `f12795df` | Fix `api-cache` `inFlight` invalidation race, break bootstrap waterfall, split settings tabs, memoize tables, mark `@cold-storage/contracts` `sideEffects: false` | Frontend (135/135, 936/936), `build`, `type-check`, `lint`, `hygiene` PASS |
+| Group 1 | Ledger | `perf/core-read-paths-and-frontend-caching` | `9ffc6e55` | Record Group 1 local before/after benchmarks and full regression evidence | `hygiene` PASS (22/22) |
+| Group 1 | Audit Fix (FAIL-1, FAIL-2) | `perf/core-read-paths-and-frontend-caching` | `84641e42` | Centralize server/health bounded config in `config.ts`; enforce `healthResponseSchema`, `grnListResponseSchema`, and `groupDetailResponseSchema` runtime `.parse()` validation | 14 targeted backend files (60/60), contracts (45/45, 409/409), `type-check`, `lint`, `hygiene` (22/22) PASS |
+| Group 2 | Phase 2A | `perf/backup-streaming-and-import-resilience` | `b311991c` | Stream cursor collections with incremental encryption, add `BackupLog` compound status indexes, parallelize `getBackupStatus` | 9 backend backup/index files (50/50) + multi-batch (11/11), `type-check`, `lint`, `hygiene` PASS |
+| Group 2 | Phase 2B | `perf/backup-streaming-and-import-resilience` | `31e8109d` | Batch transactional restore `bulkWrite` (500-op chunks) + parallelize customer prechecks & bounded-concurrency customer CSV imports | 10 backend restore/import files (70/70), `type-check`, `lint`, `hygiene` PASS |
+| Group 2 | Ledger | `perf/backup-streaming-and-import-resilience` | `1baa7ad5` | Record Group 2 initial regression evidence | `hygiene` PASS (22/22) |
+| Group 2 | Audit Fix (FAIL-1..4) | `perf/backup-streaming-and-import-resilience` | `da92cf30` | Centralize bounded backup/import config in `config.ts`, enforce `backupStatusResponseSchema` & `backupInspectResponseSchema` `.parse()`, recursively hydrate nested/DocumentArray `Date` paths and strip `undefined` in restore `bulkWrite` + roundtrip/rollback regression tests | 11 backup/restore/import backend files (76/76), `type-check`, `lint`, `hygiene` (22/22) PASS |
 
 ---
 
-## 5. Test & Governance Evidence Log
+## 5. Pre-Push Audit Findings & Resolutions (FAIL-1 .. FAIL-4)
+
+- **FAIL-1 (Centralized Bounded Operational Config SSOT — Fixed in G0 `af350baa`, G1 `84641e42`, G2 `da92cf30`)**: Added `readBoundedIntEnv(name, fallback, min, max)` in `packages/backend/src/config.ts` so observability thresholds (`slowRequestLogMs`, `slowQueryCountThreshold`, `runtimeMetricsIntervalMs`, `eventLoopLagResolutionMs`, `eventLoopLagWarnMs`), HTTP/health settings (`httpKeepAliveTimeoutMs`, `httpHeadersTimeoutMs`, `healthIndexCacheTtlMs`), and backup/import tuning (`backupStreamCursorBatchSize`, `backupStreamJsonChunkDocs`, `backupRestoreBatchSize`, `importCustomerConcurrency`) are validated, bounded, and consumed strictly from `config`.
+- **FAIL-2 (Runtime Response Contract Symmetry — Fixed in G1 `84641e42`, G2 `da92cf30`)**: Aligned `grnSchema.isCompositionVerified` (`z.boolean().nullable().optional()`) and added `grnListResponseSchema` (`packages/contracts/src/grn.ts`) and `groupDetailResponseSchema` (`packages/contracts/src/group.ts`); enforced runtime `.parse(...)` on `GET /api/health` (`app.ts`), `GET /api/facilities/:facilityId/grns` (`grn.routes.ts`), `GET /api/facilities/:facilityId/groups/:groupId` (`group.routes.ts`), `getBackupStatus()` (`backup-queries.ts`), and `inspectBackup()` (`backup-restore.service.ts`).
+- **FAIL-3 (Historical Backup Compatibility & Nested Date Hydration — Fixed in G2 `da92cf30`)**: Upgraded `hydrateBypassedSchemaDates()` (`backup-restore.service.ts` & `RestorableSchema` in `backup-restore-targets.ts`) to recursively hydrate nested subdocuments and `DocumentArray` `Date` paths (e.g. `CommodityRate.rateHistory[].effectiveFrom`) in addition to top-level `Date` fields; verified via regression test in `backup-restore-roundtrip.test.ts` covering nested `CommodityRate.rateHistory` dates, legacy partial-field `Grn` compatibility, and invalid `DeliveryChallan` (`smallBags: -1`) transactional rollback.
+- **FAIL-4 (`ignoreUndefined` Audit & GRN Optional Fields — Audited Without Global DB Flip)**:
+  - `packages/backend/src/database/connection.ts#L156-L176` (`connectionOptions`) does not enable Mongoose `ignoreUndefined: true` globally (`strictQuery: true` only). Several write handlers (`grn-edit-persist.ts`, `merge-grn.handler.ts`, `transfer-ownership.handler.ts`, `commodity-rate.service.ts`, plus locked delivery/rent modules) rely on current Mongoose update semantics, so flipping `ignoreUndefined: true` globally is deferred pending explicit owner approval. Inside Group 2's bypassed `bulkWrite` restore path (`hydrateBypassedSchemaDates`), `undefined` keys are stripped safely before persistence.
+  - Omitting `rentPaymentStatus` and `rentRemainingBalance` when `includeCounts=false` (`grn.service.ts`) and in `getGroupById` (`get-group.handler.ts`) matches existing `includeBondForLoan`/`includeStockMeta` behavior; audited frontend callers (`useGlobalGrnSearch.ts`, `useLiveGrnValidation.ts`, `useGrnMergePage.ts`, `GroupDetailColumns.tsx`) do not read those fields from list/group payloads.
+
+---
+
+## 6. Test & Governance Evidence Log
 
 | Date | Scope | Command / Check | Result | Notes |
 |---|---|---|---|---|
 | 2026-12-26 | Governance & Ledger setup | `npm run hygiene` | `PASS` (22/22 governance tests, 0 line-budget exceptions) | Verified after initial governance/ledger update |
-| 2026-12-26 | Group 1 Complete Regression | `npm test --workspace=@cold-storage/backend` (isolated `cold_storage_test`) | `PASS` (`225/225` files, `1231/1231` tests) | Zero failures, zero skipped |
-| 2026-12-26 | Group 1 Contracts & Frontend | `npm test` (`@cold-storage/contracts`, `@cold-storage/frontend`) | `PASS` (45/45 contracts `409/409`; 135/135 frontend `936/936`) | Includes `api-cache` stale-flight & `grn-query-optimization` tests |
-| 2026-12-26 | Group 1 Build & Governance | `npm run build && npm run type-check && npm run lint && npm run line-budget && npm run hygiene` | `PASS` (0 warnings, 0 line-budget exceptions, 22/22 hygiene) | `scripts/governance-pr-outward-lock.cjs` intact (Group 3 untouched) |
-| 2026-12-26 | Group 2 Complete Regression | `npm test --workspace=@cold-storage/backend` (isolated `cold_storage_test`) | `PASS` (`225/225` files, `1232/1232` tests) | Includes streaming multi-batch backup (11/11), restore roundtrip (5/5), and import suites |
-| 2026-12-26 | Group 2 Contracts, Frontend, Build & Governance | `npm test` (`contracts`, `frontend`) + `build && type-check && lint && line-budget && hygiene` | `PASS` (`45/45` `409/409`; `135/135` `936/936`; 0 warnings; `22/22` hygiene) | All Group 3 protected files completely untouched |
+| 2026-12-26 | Group 1 Complete Regression (pre-rebase) | `npm test --workspace=@cold-storage/backend` (isolated `cold_storage_test`) | `PASS` (`225/225` files, `1231/1231` tests) | Zero failures, zero skipped |
+| 2026-12-26 | Group 2 Complete Regression (pre-rebase) | `npm test --workspace=@cold-storage/backend` (isolated `cold_storage_test`) | `PASS` (`225/225` files, `1232/1232` tests) | Includes streaming multi-batch backup (11/11), restore roundtrip (5/5), and import suites |
+| 2026-12-27 | Post-Audit-Fix Targeted Backend Suites (`da92cf30`) | Targeted Vitest (`14` G1 files + `11` G2 backup/restore/import files + `2` G0 observability/guard files) | `PASS` (G0 `12/12`; G1 `60/60`; G2 `76/76`) | Run after `af350baa`, `84641e42`, `da92cf30` |
+| 2026-12-27 | Post-Audit-Fix Full Backend Suite (`da92cf30`) | `MONGODB_TEST_URI=mongodb://127.0.0.1:27017/cold_storage_test npm test --workspace=@cold-storage/backend` | Run 1: `223/225` PASS (`2` timed out at `5000ms`, rerun `2/2` `42/42` PASS); Run 2: `220/225` PASS (`5` timed out at `5000ms`, rerun `5/5` `42/42` PASS) | Zero assertion failures; every test file (`225/225`, `1234` tests) passed with intermittent local 5000ms timeout under 225-worker sequential spawning |
+| 2026-12-27 | Post-Audit-Fix Contracts, Frontend, Build & Governance (`da92cf30`) | `npm test` (`contracts`, `frontend`) + `build` + `type-check` + `lint` + `line-budget` + `hygiene` + `commitlint --from=main --to=HEAD` + `node scripts/governance-pr-outward-lock.cjs` | `PASS` (`contracts 45/45` `409/409`; `frontend 135/135` `936/936`; `build` PASS; `type-check` PASS; `eslint --max-warnings=0` PASS; `line-budget` `1155` scanned `0` baselined; `hygiene` `22/22`; `commitlint` PASS; `governance-pr-outward-lock` PASS) | Zero duplicate commits via `git cherry -v`; all Group 3 protected files strictly untouched (`HOLD`) |
 
 ---
 
-## 6. Remaining Tasks & Next Session Resume Checklist
+## 7. Remaining Tasks & Next Session Resume Checklist
 
 1. Owner review & acceptance of stacked branches/PRs: `chore/perf-baselines-observability` (Group 0), `perf/core-read-paths-and-frontend-caching` (Group 1), and `perf/backup-streaming-and-import-resilience` (Group 2); do not merge or deploy without explicit approval.
 2. Live production baseline verification (Render HTTP/CPU/event-loop logs, Vercel proxy latency, Atlas `explain()` / profiler) remains blocked until production CLI/read-only DB access is granted.
