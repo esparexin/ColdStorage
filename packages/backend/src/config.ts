@@ -41,6 +41,20 @@ export interface AppConfig {
   backupOffsiteDestination?: string;
   /** Must be true to allow restore writes into live cold_storage. Defaults false. */
   backupAllowLiveRestore?: boolean;
+  slowRequestLogMs: number;
+  slowQueryCountThreshold: number;
+  runtimeMetricsIntervalMs: number;
+  eventLoopLagResolutionMs: number;
+  eventLoopLagWarnMs: number;
+}
+
+/** Parses and clamps a bounded integer env setting to prevent arbitrary invalid values. */
+export function readBoundedIntEnv(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
 }
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -166,5 +180,10 @@ export const config: AppConfig = {
   backupOffsiteProvider: process.env.BACKUP_OFFSITE_PROVIDER,
   backupOffsiteDestination: process.env.BACKUP_OFFSITE_DESTINATION,
   backupAllowLiveRestore: process.env.BACKUP_ALLOW_LIVE_RESTORE === 'true',
+  slowRequestLogMs: readBoundedIntEnv('SLOW_REQUEST_LOG_MS', 500, 50, 60_000),
+  slowQueryCountThreshold: readBoundedIntEnv('SLOW_QUERY_COUNT_THRESHOLD', 25, 1, 1_000),
+  runtimeMetricsIntervalMs: readBoundedIntEnv('RUNTIME_METRICS_INTERVAL_MS', 60_000, 5_000, 300_000),
+  eventLoopLagResolutionMs: readBoundedIntEnv('EVENT_LOOP_LAG_RESOLUTION_MS', 20, 10, 100),
+  eventLoopLagWarnMs: readBoundedIntEnv('EVENT_LOOP_LAG_WARN_MS', 50, 10, 5_000),
 };
 

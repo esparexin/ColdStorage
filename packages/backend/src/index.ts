@@ -4,6 +4,7 @@ import { connectToDatabase, disconnectDatabase } from './database/connection.js'
 import { roleService } from './modules/roles/role.service.js';
 import { userRepository } from './modules/users/user.repository.js';
 import { logger } from './utils/logger.js';
+import { startRuntimeMetricsMonitor, stopRuntimeMetricsMonitor } from './middleware/observability.middleware.js';
 import { stopMemoryStoreSweep } from './middleware/rate-limiter.middleware.js';
 
 export * from './app.js';
@@ -13,14 +14,28 @@ export * from './modules/users/user.service.js';
 export * from './modules/auth/auth.service.js';
 
 if (process.env.NODE_ENV !== 'test') {
+  const bootStart = Date.now();
   const app = createApp();
+  const dbStart = Date.now();
   await connectToDatabase();
+  const connectMs = Date.now() - dbStart;
+  const roleStart = Date.now();
   await roleService.seedSystemRoles();
+  const seedRolesMs = Date.now() - roleStart;
+  const adminStart = Date.now();
   await userRepository.bootstrapSuperAdminFromEnv();
+  const bootstrapMs = Date.now() - adminStart;
   const { startBackupScheduler, stopBackupScheduler } = await import('./modules/backup/backup.scheduler.js');
   startBackupScheduler();
+  startRuntimeMetricsMonitor();
   const server = app.listen(config.port, () => {
-    logger.info('Backend server listening', { port: config.port });
+    logger.info('Backend server listening', {
+      port: config.port,
+      connectMs,
+      seedRolesMs,
+      bootstrapMs,
+      totalBootMs: Date.now() - bootStart,
+    });
   });
   // Process-level safety net. asyncRouter() already routes handler rejections
   // to the terminal JSON error handler, so these are defence in depth for
@@ -52,6 +67,7 @@ if (process.env.NODE_ENV !== 'test') {
     });
     void stopMemoryStoreSweep();
     stopBackupScheduler();
+    stopRuntimeMetricsMonitor();
     setTimeout(() => {
       if (typeof server.closeAllConnections === 'function') {
         server.closeAllConnections();

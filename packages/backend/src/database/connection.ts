@@ -2,6 +2,7 @@ import dns from 'node:dns';
 import mongoose from 'mongoose';
 import type { DatabaseState } from '@cold-storage/contracts';
 import { config, isAtlasMongoUri } from '../config.js';
+import { attachMongoCommandMonitor } from '../middleware/observability.middleware.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -133,6 +134,7 @@ export async function connectToDatabase(uri?: string): Promise<boolean> {
         'FATAL SAFETY VIOLATION: Active connection is pointing to live database "cold_storage" during test execution.',
       );
     }
+    attachMongoCommandMonitor(mongoose.connection.getClient());
     return true;
   }
 
@@ -168,6 +170,7 @@ export async function connectToDatabase(uri?: string): Promise<boolean> {
     waitQueueTimeoutMS: MONGO_WAIT_QUEUE_TIMEOUT_MS,
     maxConnecting: MONGO_MAX_CONNECTING,
     bufferCommands: false,
+    monitorCommands: true,
     ...resolveAutoIndexOptions(),
   };
 
@@ -208,6 +211,7 @@ export async function connectToDatabase(uri?: string): Promise<boolean> {
     );
   }
 
+  attachMongoCommandMonitor(mongoose.connection.getClient());
   return true;
 }
 
