@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
-import type { BackupInspectResponse } from '@cold-storage/contracts';
+import { backupInspectResponseSchema, type BackupInspectResponse } from '@cold-storage/contracts';
 import { config } from '../../config.js';
 import { assertSafeDatabaseTarget } from '../../database/connection.js';
 import { BackupLogModel } from '../../database/models/backup-log.model.js';
@@ -13,19 +13,38 @@ import { COMPOUND_IDENTITY_FIELDS, RESTORE_TARGETS, type RestorableSchema } from
 
 const EXPECTED_FORMAT = 'COLD_STORAGE_BACKUP';
 
-/** Hydrates ISO date strings back into Date objects for native-driver upserts. */
+/**
+ * Recursively hydrates ISO date strings back into Date objects across top-level,
+ * subdocument, and DocumentArray paths, while stripping undefined keys.
+ */
 export function hydrateBypassedSchemaDates(
   schema: RestorableSchema,
   doc: Record<string, unknown>,
 ): Record<string, unknown> {
-  const hydrated: Record<string, unknown> = { ...doc };
+  const hydrated: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(doc)) {
+    if (v !== undefined) hydrated[k] = v;
+  }
   schema.eachPath((pathname, schemaType) => {
-    if (schemaType.instance !== 'Date') return;
     const val = hydrated[pathname];
-    if (typeof val === 'string') {
+    if (val === undefined) return;
+    if (schemaType.instance === 'Date' && typeof val === 'string') {
       const parsed = new Date(val);
-      if (!Number.isNaN(parsed.getTime())) {
-        hydrated[pathname] = parsed;
+      if (!Number.isNaN(parsed.getTime())) hydrated[pathname] = parsed;
+      return;
+    }
+    if (schemaType.schema) {
+      if (Array.isArray(val)) {
+        hydrated[pathname] = val.map((item) =>
+          item && typeof item === 'object'
+            ? hydrateBypassedSchemaDates(schemaType.schema!, item as Record<string, unknown>)
+            : item,
+        );
+      } else if (val && typeof val === 'object') {
+        hydrated[pathname] = hydrateBypassedSchemaDates(
+          schemaType.schema,
+          val as Record<string, unknown>,
+        );
       }
     }
   });
@@ -69,14 +88,14 @@ export async function inspectBackup(
   for (const [k, v] of Object.entries(entities)) {
     entityCounts[k] = Array.isArray(v) ? v.length : 0;
   }
-  return {
+  return backupInspectResponseSchema.parse({
     id: backupId,
     format: payload.metadata?.format ?? 'unknown',
     version: payload.metadata?.version ?? 'unknown',
     createdAt: payload.metadata?.createdAt ?? new Date(0).toISOString(),
     checksumMatch,
     entityCounts,
-  };
+  });
 }
 
 export interface RestoreResult {
@@ -141,7 +160,7 @@ export async function restoreBackup(
   }
   // The restore writes to up to 16 collections atomically via batched bulkWrite
   // inside one transaction; native-driver bulkWrite bypasses immutability hooks.
-  const RESTORE_BATCH_SIZE = 500;
+  const restoreBatchSize = config.backupRestoreBatchSize;
   const upsertedCounts = await runInTransaction<Record<string, number>>(async (session) => {
     const counts: Record<string, number> = {};
     for (const target of RESTORE_TARGETS) {
@@ -181,15 +200,15 @@ export async function restoreBackup(
         const collName = (modelRef as unknown as { collection: { collectionName: string } })
           .collection.collectionName;
         const coll = mongoose.connection.collection(collName);
-        for (let i = 0; i < bulkOps.length; i += RESTORE_BATCH_SIZE) {
-          await coll.bulkWrite(bulkOps.slice(i, i + RESTORE_BATCH_SIZE) as never, {
+        for (let i = 0; i < bulkOps.length; i += restoreBatchSize) {
+          await coll.bulkWrite(bulkOps.slice(i, i + restoreBatchSize) as never, {
             ordered: true,
             session,
           } as never);
         }
       } else {
-        for (let i = 0; i < bulkOps.length; i += RESTORE_BATCH_SIZE) {
-          await modelRef.bulkWrite(bulkOps.slice(i, i + RESTORE_BATCH_SIZE), {
+        for (let i = 0; i < bulkOps.length; i += restoreBatchSize) {
+          await modelRef.bulkWrite(bulkOps.slice(i, i + restoreBatchSize), {
             ordered: true,
             session,
           });

@@ -1,4 +1,5 @@
 import { customerNameSchema, type ImportRowResult, type ImportSummary } from '@cold-storage/contracts';
+import { config } from '../../../config.js';
 import { CustomerModel } from '../../../database/models/customer.model.js';
 import { auditService } from '../../audit/audit.service.js';
 import type { CustomerService } from '../../customers/customer.service.js';
@@ -86,9 +87,9 @@ export async function executeCustomerImport(
     validRows.push({ index: i, rowNumber: row.rowNumber, name: row.name });
   }
 
-  const IMPORT_CONCURRENCY = 10;
-  for (let offset = 0; offset < validRows.length; offset += IMPORT_CONCURRENCY) {
-    const batch = validRows.slice(offset, offset + IMPORT_CONCURRENCY);
+  const importConcurrency = config.importCustomerConcurrency;
+  for (let offset = 0; offset < validRows.length; offset += importConcurrency) {
+    const batch = validRows.slice(offset, offset + importConcurrency);
     await Promise.all(
       batch.map(async (item) => {
         try {

@@ -1,4 +1,4 @@
-import type { BackupQuery, BackupStatusResponse } from '@cold-storage/contracts';
+import { backupStatusResponseSchema, type BackupQuery, type BackupStatusResponse } from '@cold-storage/contracts';
 import { config } from '../../config.js';
 import { BackupLogModel, type BackupLogDoc } from '../../database/models/backup-log.model.js';
 import { settingsService } from '../settings/settings.service.js';
@@ -58,7 +58,7 @@ export async function getBackupStatus(): Promise<BackupStatusResponse> {
   const offsite = getOffsiteStatus();
   const intervalMs = Math.max(config.backupScheduleIntervalMs ?? 24 * 60 * 60 * 1000, 60 * 1000);
 
-  return {
+  return backupStatusResponseSchema.parse({
     encryptedArchive: {
       enabled,
       keyConfigured,
@@ -79,5 +79,5 @@ export async function getBackupStatus(): Promise<BackupStatusResponse> {
       lastUploadedAt: offsite.lastUploadedAt,
       lastError: offsite.lastError,
     },
-  };
+  });
 }

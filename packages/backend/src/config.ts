@@ -49,6 +49,10 @@ export interface AppConfig {
   httpKeepAliveTimeoutMs: number;
   httpHeadersTimeoutMs: number;
   healthIndexCacheTtlMs: number;
+  backupStreamCursorBatchSize: number;
+  backupStreamJsonChunkDocs: number;
+  backupRestoreBatchSize: number;
+  importCustomerConcurrency: number;
 }
 
 /** Parses and clamps a bounded integer env setting to prevent arbitrary invalid values. */
@@ -196,5 +200,9 @@ export const config: AppConfig = {
     readBoundedIntEnv('HTTP_HEADERS_TIMEOUT_MS', 66_000, 6_000, 305_000),
   ),
   healthIndexCacheTtlMs: readBoundedIntEnv('HEALTH_INDEX_CACHE_TTL_MS', 30_000, 0, 300_000),
+  backupStreamCursorBatchSize: readBoundedIntEnv('BACKUP_STREAM_CURSOR_BATCH_SIZE', 250, 50, 2_000),
+  backupStreamJsonChunkDocs: readBoundedIntEnv('BACKUP_STREAM_JSON_CHUNK_DOCS', 50, 10, 500),
+  backupRestoreBatchSize: readBoundedIntEnv('BACKUP_RESTORE_BATCH_SIZE', 500, 50, 2_000),
+  importCustomerConcurrency: readBoundedIntEnv('IMPORT_CUSTOMER_CONCURRENCY', 10, 1, 25),
 };
 

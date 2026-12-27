@@ -1,3 +1,4 @@
+import { config } from '../../config.js';
 import { AssetModel } from '../../database/models/asset.model.js';
 import { AuditLogModel } from '../../database/models/audit-log.model.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
@@ -78,7 +79,6 @@ export async function collectBackupEntities(): Promise<Record<string, unknown>> 
   return Object.fromEntries(BACKUP_COLLECTOR_KEYS.map((key, idx) => [key, results[idx]]));
 }
 
-const STREAM_BATCH_DOCS = 50;
 const yieldEventLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 /**
@@ -89,17 +89,19 @@ export async function streamBackupArchiveChunks(
   metadata: Record<string, string>,
   onChunk: (chunk: string) => void,
 ): Promise<void> {
+  const chunkDocs = config.backupStreamJsonChunkDocs;
+  const cursorBatchSize = config.backupStreamCursorBatchSize;
   onChunk(`{"metadata":${JSON.stringify(metadata)},"entities":{`);
   for (let i = 0; i < BACKUP_COLLECTOR_KEYS.length; i++) {
     const key = BACKUP_COLLECTOR_KEYS[i];
     if (i > 0) onChunk(',');
     onChunk(`${JSON.stringify(key)}:[`);
-    const cursor = COLLECTION_QUERY_MAP[key]().lean().cursor({ batchSize: 250 });
+    const cursor = COLLECTION_QUERY_MAP[key]().lean().cursor({ batchSize: cursorBatchSize });
     let buffer: string[] = [];
     let firstDoc = true;
     for await (const doc of cursor) {
       buffer.push(JSON.stringify(doc));
-      if (buffer.length >= STREAM_BATCH_DOCS) {
+      if (buffer.length >= chunkDocs) {
         onChunk((firstDoc ? '' : ',') + buffer.join(','));
         firstDoc = false;
         buffer = [];

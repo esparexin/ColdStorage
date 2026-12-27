@@ -39,7 +39,12 @@ export const COMPOUND_IDENTITY_FIELDS = ['facilityId', 'counterType', 'financial
  * structurally assignable to this via their `updateOne` overloads.
  */
 export interface RestorableSchema {
-  eachPath(fn: (pathname: string, schemaType: { instance: string }) => void): unknown;
+  eachPath(
+    fn: (
+      pathname: string,
+      schemaType: { instance: string; schema?: RestorableSchema },
+    ) => void,
+  ): unknown;
 }
 
 export interface RestorableModel {
