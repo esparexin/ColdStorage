@@ -38,8 +38,8 @@ if (process.env.NODE_ENV !== 'test') {
     });
   });
   // Exceed reverse-proxy idle timeouts (Render/Vercel ~60s) to avoid ECONNRESET / 502 on socket reuse.
-  server.keepAliveTimeout = 65_000;
-  server.headersTimeout = 66_000;
+  server.keepAliveTimeout = config.httpKeepAliveTimeoutMs;
+  server.headersTimeout = config.httpHeadersTimeoutMs;
   // Process-level safety net. asyncRouter() already routes handler rejections
   // to the terminal JSON error handler, so these are defence in depth for
   // rejections thrown outside a request (background jobs, the backup

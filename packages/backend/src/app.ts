@@ -1,7 +1,7 @@
 import cors from 'cors';
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import mongoose from 'mongoose';
-import type { HealthResponse } from '@cold-storage/contracts';
+import { healthResponseSchema } from '@cold-storage/contracts';
 import { config } from './config.js';
 import { getDatabaseState } from './database/connection.js';
 import { findMissingGrnUniqueIndexes, inspectDatabaseIndexesReadOnly } from './database/indexes.js';
@@ -98,14 +98,15 @@ export function createApp(): Express {
     let grnUniqueness: { checked: boolean; missing: string[] } = { checked: false, missing: [] };
     if (healthy) {
       const now = Date.now();
-      if (cachedGrnIndexHealth && cachedGrnIndexHealth.expiresAt > now) {
+      const cacheTtlMs = config.healthIndexCacheTtlMs;
+      if (cacheTtlMs > 0 && cachedGrnIndexHealth && cachedGrnIndexHealth.expiresAt > now) {
         grnUniqueness = { checked: cachedGrnIndexHealth.checked, missing: cachedGrnIndexHealth.missing };
       } else {
         try {
           const live = await inspectDatabaseIndexesReadOnly(mongoose.connection, ['GRN']);
           const missing = findMissingGrnUniqueIndexes(live['GRN']);
           grnUniqueness = { checked: true, missing };
-          cachedGrnIndexHealth = { checked: true, missing, expiresAt: now + 30_000 };
+          cachedGrnIndexHealth = cacheTtlMs > 0 ? { checked: true, missing, expiresAt: now + cacheTtlMs } : null;
           if (missing.length > 0) {
             logger.warn('Health check: required GRN uniqueness indexes missing', { missing });
           }
@@ -119,13 +120,14 @@ export function createApp(): Express {
     } else {
       cachedGrnIndexHealth = null;
     }
-    res.status(healthy ? 200 : 503).json({
+    const payload = healthResponseSchema.parse({
       status: healthy ? 'ok' : 'degraded',
       service: 'cold-storage-backend',
       database,
       indexes: { grnUniqueness },
       checkedAt: new Date().toISOString(),
-    } satisfies HealthResponse);
+    });
+    res.status(healthy ? 200 : 503).json(payload);
   });
 
   app.use('/api', generalRateLimiter);

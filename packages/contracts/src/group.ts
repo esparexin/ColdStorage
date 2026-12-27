@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { grnSchema } from './grn.js';
 
 export const groupNameSchema = z
   .string()
@@ -84,3 +85,10 @@ export type UnassignGrnsInput = z.infer<typeof unassignGrnsSchema>;
 export type MoveGrnsInput = z.infer<typeof moveGrnsSchema>;
 export type GroupQuery = z.infer<typeof groupQuerySchema>;
 export type GroupQueryInput = z.input<typeof groupQuerySchema>;
+
+export const groupDetailResponseSchema = z.object({
+  group: groupSchema,
+  stockSummary: groupStockSummarySchema,
+  memberGrns: z.array(grnSchema),
+});
+export type GroupDetailResponse = z.infer<typeof groupDetailResponseSchema>;
