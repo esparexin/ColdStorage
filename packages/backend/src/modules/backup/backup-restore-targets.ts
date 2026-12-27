@@ -39,16 +39,26 @@ export const COMPOUND_IDENTITY_FIELDS = ['facilityId', 'counterType', 'financial
  * structurally assignable to this via their `updateOne` overloads.
  */
 export interface RestorableSchema {
-  eachPath(fn: (pathname: string, schemaType: { instance: string }) => void): unknown;
+  eachPath(
+    fn: (
+      pathname: string,
+      schemaType: { instance: string; schema?: RestorableSchema },
+    ) => void,
+  ): unknown;
 }
 
 export interface RestorableModel {
   readonly schema: RestorableSchema;
+  hydrate?(doc: Record<string, unknown>): { validateSync(): Error | null | undefined };
   updateOne(
     filter: Record<string, unknown>,
     update: Record<string, unknown>,
     options: Record<string, unknown>,
   ): { exec(): Promise<unknown> };
+  bulkWrite(
+    ops: Array<Record<string, unknown>>,
+    options?: Record<string, unknown>,
+  ): Promise<unknown>;
 }
 
 export interface RestoreTarget {

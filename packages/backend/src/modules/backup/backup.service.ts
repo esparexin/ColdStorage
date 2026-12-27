@@ -8,10 +8,10 @@ import type {
 import { BackupLogModel, type BackupLogDoc } from '../../database/models/backup-log.model.js';
 import { auditService } from '../audit/audit.service.js';
 import { settingsService } from '../settings/settings.service.js';
-import { collectBackupEntities } from './backup-collector.js';
+import { streamBackupArchiveChunks } from './backup-collector.js';
 import {
+  createStreamingBackupEncryptor,
   decryptBackupArchive,
-  encryptBackupPayload,
   getValidEncryptionKey,
   isEncryptionKeyConfigured,
 } from './backup-crypto.js';
@@ -90,19 +90,17 @@ export class BackupService {
       });
       runRegistered = true;
 
-      const entities = await collectBackupEntities();
-      const payload = {
-        metadata: {
+      const encryptor = createStreamingBackupEncryptor(keyBuffer);
+      await streamBackupArchiveChunks(
+        {
           format: 'COLD_STORAGE_BACKUP',
           version: '1.0',
           createdAt: new Date().toISOString(),
           appVersion: '0.1.0',
         },
-        entities,
-      };
-
-      const plainTextBuffer = Buffer.from(JSON.stringify(payload), 'utf8');
-      const { finalArchive, checksum } = encryptBackupPayload(plainTextBuffer, keyBuffer);
+        (chunk) => encryptor.write(chunk),
+      );
+      const { finalArchive, checksum } = encryptor.finalize();
 
       const writeResult = await this.storageDriver.write(filename, finalArchive);
 

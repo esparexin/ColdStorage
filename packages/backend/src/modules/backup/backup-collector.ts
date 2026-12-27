@@ -1,3 +1,4 @@
+import { config } from '../../config.js';
 import { AssetModel } from '../../database/models/asset.model.js';
 import { AuditLogModel } from '../../database/models/audit-log.model.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
@@ -47,59 +48,70 @@ export const BACKUP_COLLECTOR_KEYS = [
   'auditLogs',
 ] as const;
 
-export async function collectBackupEntities(): Promise<Record<string, unknown>> {
-  const [
-    systemSettings,
-    users,
-    facilities,
-    customers,
-    commodities,
-    commodityRates,
-    grns,
-    inventoryTransactions,
-    deliveryChallans,
-    rentPayments,
-    rentExtensions,
-    assets,
-    counters,
-    groups,
-    internalMovements,
-    auditLogs,
-  ] = await Promise.all([
-    SystemSettingsModel.find().lean().exec(),
-    UserModel.find().select('+passwordHash').lean().exec(),
-    FacilityModel.find().lean().exec(),
-    CustomerModel.find().lean().exec(),
-    CommodityModel.find().lean().exec(),
-    CommodityRateModel.find().lean().exec(),
-    GrnModel.find().lean().exec(),
-    InventoryTransactionModel.find().lean().exec(),
-    DeliveryChallanModel.find().lean().exec(),
-    RentPaymentModel.find().lean().exec(),
-    RentExtensionModel.find().lean().exec(),
-    AssetModel.find().lean().exec(),
-    CounterModel.find().lean().exec(),
-    GroupModel.find().lean().exec(),
-    InternalMovementModel.find().lean().exec(),
-    AuditLogModel.find().lean().exec(),
-  ]);
+type BackupKey = (typeof BACKUP_COLLECTOR_KEYS)[number];
+type LeanQueryFactory = () => {
+  lean(): { exec(): Promise<unknown[]>; cursor(opts: { batchSize: number }): AsyncIterable<unknown> };
+};
 
-  return {
-    systemSettings,
-    users,
-    facilities,
-    customers,
-    commodities,
-    commodityRates,
-    grns,
-    inventoryTransactions,
-    deliveryChallans,
-    rentPayments,
-    rentExtensions,
-    assets,
-    counters,
-    groups,
-    internalMovements,
-    auditLogs,
-  };
+const COLLECTION_QUERY_MAP: Record<BackupKey, LeanQueryFactory> = {
+  systemSettings: () => SystemSettingsModel.find(),
+  users: () => UserModel.find().select('+passwordHash'),
+  facilities: () => FacilityModel.find(),
+  customers: () => CustomerModel.find(),
+  commodities: () => CommodityModel.find(),
+  commodityRates: () => CommodityRateModel.find(),
+  grns: () => GrnModel.find(),
+  inventoryTransactions: () => InventoryTransactionModel.find(),
+  deliveryChallans: () => DeliveryChallanModel.find(),
+  rentPayments: () => RentPaymentModel.find(),
+  rentExtensions: () => RentExtensionModel.find(),
+  assets: () => AssetModel.find(),
+  counters: () => CounterModel.find(),
+  groups: () => GroupModel.find(),
+  internalMovements: () => InternalMovementModel.find(),
+  auditLogs: () => AuditLogModel.find(),
+};
+
+export async function collectBackupEntities(): Promise<Record<string, unknown>> {
+  const results = await Promise.all(
+    BACKUP_COLLECTOR_KEYS.map((key) => COLLECTION_QUERY_MAP[key]().lean().exec()),
+  );
+  return Object.fromEntries(BACKUP_COLLECTOR_KEYS.map((key, idx) => [key, results[idx]]));
+}
+
+const yieldEventLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * Streams backup JSON entity collections sequentially using cursors and event-loop yields
+ * so large databases do not spike heap memory or block HTTP requests during encryption.
+ */
+export async function streamBackupArchiveChunks(
+  metadata: Record<string, string>,
+  onChunk: (chunk: string) => void,
+): Promise<void> {
+  const chunkDocs = config.backupStreamJsonChunkDocs;
+  const cursorBatchSize = config.backupStreamCursorBatchSize;
+  onChunk(`{"metadata":${JSON.stringify(metadata)},"entities":{`);
+  for (let i = 0; i < BACKUP_COLLECTOR_KEYS.length; i++) {
+    const key = BACKUP_COLLECTOR_KEYS[i];
+    if (i > 0) onChunk(',');
+    onChunk(`${JSON.stringify(key)}:[`);
+    const cursor = COLLECTION_QUERY_MAP[key]().lean().cursor({ batchSize: cursorBatchSize });
+    let buffer: string[] = [];
+    let firstDoc = true;
+    for await (const doc of cursor) {
+      buffer.push(JSON.stringify(doc));
+      if (buffer.length >= chunkDocs) {
+        onChunk((firstDoc ? '' : ',') + buffer.join(','));
+        firstDoc = false;
+        buffer = [];
+        await yieldEventLoop();
+      }
+    }
+    if (buffer.length > 0) {
+      onChunk((firstDoc ? '' : ',') + buffer.join(','));
+    }
+    onChunk(']');
+  }
+  onChunk('}}');
 }

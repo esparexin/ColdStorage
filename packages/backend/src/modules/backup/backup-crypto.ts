@@ -36,16 +36,36 @@ export function encryptBackupPayload(
   plainTextBuffer: Buffer,
   keyBuffer: Buffer,
 ): { finalArchive: Buffer; checksum: string } {
+  const stream = createStreamingBackupEncryptor(keyBuffer);
+  stream.write(plainTextBuffer);
+  return stream.finalize();
+}
+
+/**
+ * Incremental AES-256-GCM archive writer yielding the exact binary format
+ * `[IV (12 bytes)][AuthTag (16 bytes)][Ciphertext]` without holding duplicate plaintext buffers.
+ */
+export function createStreamingBackupEncryptor(keyBuffer: Buffer): {
+  write: (chunk: string | Buffer) => void;
+  finalize: () => { finalArchive: Buffer; checksum: string };
+} {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', keyBuffer, iv);
-
-  const encryptedData = Buffer.concat([cipher.update(plainTextBuffer), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-
-  const finalArchive = Buffer.concat([iv, authTag, encryptedData]);
-  const checksum = createHash('sha256').update(finalArchive).digest('hex');
-
-  return { finalArchive, checksum };
+  const cipherChunks: Buffer[] = [];
+  return {
+    write(chunk: string | Buffer): void {
+      const out = typeof chunk === 'string' ? cipher.update(chunk, 'utf8') : cipher.update(chunk);
+      if (out.length > 0) cipherChunks.push(out);
+    },
+    finalize(): { finalArchive: Buffer; checksum: string } {
+      const tail = cipher.final();
+      if (tail.length > 0) cipherChunks.push(tail);
+      const authTag = cipher.getAuthTag();
+      const finalArchive = Buffer.concat([iv, authTag, ...cipherChunks]);
+      const checksum = createHash('sha256').update(finalArchive).digest('hex');
+      return { finalArchive, checksum };
+    },
+  };
 }
 
 /**

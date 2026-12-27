@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
-import type { BackupInspectResponse } from '@cold-storage/contracts';
+import { backupInspectResponseSchema, type BackupInspectResponse } from '@cold-storage/contracts';
 import { config } from '../../config.js';
 import { assertSafeDatabaseTarget } from '../../database/connection.js';
 import { BackupLogModel } from '../../database/models/backup-log.model.js';
@@ -13,19 +13,38 @@ import { COMPOUND_IDENTITY_FIELDS, RESTORE_TARGETS, type RestorableSchema } from
 
 const EXPECTED_FORMAT = 'COLD_STORAGE_BACKUP';
 
-/** Hydrates ISO date strings back into Date objects for native-driver upserts. */
+/**
+ * Recursively hydrates ISO date strings back into Date objects across top-level,
+ * subdocument, and DocumentArray paths, while stripping undefined keys.
+ */
 export function hydrateBypassedSchemaDates(
   schema: RestorableSchema,
   doc: Record<string, unknown>,
 ): Record<string, unknown> {
-  const hydrated: Record<string, unknown> = { ...doc };
+  const hydrated: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(doc)) {
+    if (v !== undefined) hydrated[k] = v;
+  }
   schema.eachPath((pathname, schemaType) => {
-    if (schemaType.instance !== 'Date') return;
     const val = hydrated[pathname];
-    if (typeof val === 'string') {
+    if (val === undefined) return;
+    if (schemaType.instance === 'Date' && typeof val === 'string') {
       const parsed = new Date(val);
-      if (!Number.isNaN(parsed.getTime())) {
-        hydrated[pathname] = parsed;
+      if (!Number.isNaN(parsed.getTime())) hydrated[pathname] = parsed;
+      return;
+    }
+    if (schemaType.schema) {
+      if (Array.isArray(val)) {
+        hydrated[pathname] = val.map((item) =>
+          item && typeof item === 'object'
+            ? hydrateBypassedSchemaDates(schemaType.schema!, item as Record<string, unknown>)
+            : item,
+        );
+      } else if (val && typeof val === 'object') {
+        hydrated[pathname] = hydrateBypassedSchemaDates(
+          schemaType.schema,
+          val as Record<string, unknown>,
+        );
       }
     }
   });
@@ -69,14 +88,14 @@ export async function inspectBackup(
   for (const [k, v] of Object.entries(entities)) {
     entityCounts[k] = Array.isArray(v) ? v.length : 0;
   }
-  return {
+  return backupInspectResponseSchema.parse({
     id: backupId,
     format: payload.metadata?.format ?? 'unknown',
     version: payload.metadata?.version ?? 'unknown',
     createdAt: payload.metadata?.createdAt ?? new Date(0).toISOString(),
     checksumMatch,
     entityCounts,
-  };
+  });
 }
 
 export interface RestoreResult {
@@ -139,8 +158,9 @@ export async function restoreBackup(
     });
     return { backupId, dryRun: true, targetDatabase: targetDb, entityCounts };
   }
-  // The restore writes to up to 17 collections atomically; native-driver
-  // updates bypass RentPaymentModel immutability hooks inside the transaction.
+  // The restore writes to up to 16 collections atomically via batched bulkWrite
+  // inside one transaction; native-driver bulkWrite bypasses immutability hooks.
+  const restoreBatchSize = config.backupRestoreBatchSize;
   const upsertedCounts = await runInTransaction<Record<string, number>>(async (session) => {
     const counts: Record<string, number> = {};
     for (const target of RESTORE_TARGETS) {
@@ -149,56 +169,53 @@ export async function restoreBackup(
         counts[target.key] = 0;
         continue;
       }
-        const { modelRef, identity, key } = target;
-        let upserted = 0;
-        for (const doc of docs as Array<Record<string, unknown>>) {
-          const { _id, __v, ...rest } = doc;
-          void _id;
-          void __v;
+      const { modelRef, identity, key } = target;
+      const bulkOps: Array<Record<string, unknown>> = [];
+      for (const doc of docs as Array<Record<string, unknown>>) {
+        const { _id, __v, ...rest } = doc;
+        void _id;
+        void __v;
 
-          let filter: Record<string, unknown>;
-          if (identity === 'compound') {
-            // No `id` on the model; the natural key is the composite tuple.
-            filter = Object.fromEntries(
-              COMPOUND_IDENTITY_FIELDS.map((f) => [f, doc[f] as unknown]),
-            );
-            if (COMPOUND_IDENTITY_FIELDS.some((f) => doc[f] === undefined)) continue;
-          } else {
-            const docId = doc[identity];
-            if (typeof docId !== 'string' || !docId) continue;
-            // SystemSettings has no `id`; its document key is the fixed _id.
-            filter = { [identity]: docId };
-          }
-
-          if (target.bypassImmutabilityGuard) {
-            // Native driver: the model's blocking immutability hook would
-            // otherwise abort the whole (now transactional) restore. See
-            // RESTORE_TARGETS.bypassImmutabilityGuard for the rationale.
-            const hydrated = hydrateBypassedSchemaDates(modelRef.schema, rest);
-            const collName = (modelRef as unknown as { collection: { collectionName: string } })
-              .collection.collectionName;
-            await mongoose.connection
-              .collection(collName)
-              .updateOne(filter as never, { $set: hydrated } as never, {
-                upsert: true,
-                session,
-              } as never);
-          } else {
-            // runValidators was absent, so no schema validation ran on write
-            // and an archive could insert documents the model itself would
-            // have rejected (for example a DeliveryChallan with zero bags).
-            await modelRef
-              .updateOne(filter, { $set: rest }, {
-                upsert: true,
-                runValidators: true,
-                session,
-              })
-              .exec();
-          }
-          upserted += 1;
+        let filter: Record<string, unknown>;
+        if (identity === 'compound') {
+          filter = Object.fromEntries(COMPOUND_IDENTITY_FIELDS.map((f) => [f, doc[f] as unknown]));
+          if (COMPOUND_IDENTITY_FIELDS.some((f) => doc[f] === undefined)) continue;
+        } else {
+          const docId = doc[identity];
+          if (typeof docId !== 'string' || !docId) continue;
+          filter = { [identity]: docId };
         }
-        counts[key] = upserted;
+
+        const hydrated = hydrateBypassedSchemaDates(modelRef.schema, rest);
+        if (!target.bypassImmutabilityGuard && typeof modelRef.hydrate === 'function') {
+          const validationErr = modelRef.hydrate(hydrated).validateSync();
+          if (validationErr) throw validationErr;
+        }
+        bulkOps.push({
+          updateOne: { filter, update: { $set: hydrated }, upsert: true },
+        });
       }
+
+      if (target.bypassImmutabilityGuard) {
+        const collName = (modelRef as unknown as { collection: { collectionName: string } })
+          .collection.collectionName;
+        const coll = mongoose.connection.collection(collName);
+        for (let i = 0; i < bulkOps.length; i += restoreBatchSize) {
+          await coll.bulkWrite(bulkOps.slice(i, i + restoreBatchSize) as never, {
+            ordered: true,
+            session,
+          } as never);
+        }
+      } else {
+        for (let i = 0; i < bulkOps.length; i += restoreBatchSize) {
+          await modelRef.bulkWrite(bulkOps.slice(i, i + restoreBatchSize), {
+            ordered: true,
+            session,
+          });
+        }
+      }
+      counts[key] = bulkOps.length;
+    }
     return counts;
   });
   await auditService.log({

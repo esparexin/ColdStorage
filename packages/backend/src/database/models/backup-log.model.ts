@@ -40,6 +40,8 @@ const backupLogSchema = new Schema<BackupLogDoc>(
 );
 
 backupLogSchema.index({ status: 1, retentionExpiresAt: 1 });
+backupLogSchema.index({ status: 1, createdAt: -1 });
+backupLogSchema.index({ backupType: 1, status: 1, createdAt: -1 });
 backupLogSchema.index({ createdAt: -1 });
 
 export const BackupLogModel: Model<BackupLogDoc> =
