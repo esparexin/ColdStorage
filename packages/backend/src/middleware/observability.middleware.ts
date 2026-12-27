@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { NextFunction, Request, Response } from 'express';
 import type { MongoClient } from 'mongodb';
+import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
 
 type LoopHistogram = ReturnType<typeof monitorEventLoopDelay>;
@@ -14,8 +15,6 @@ interface RequestMetricsContext {
 
 const metricsStorage = new AsyncLocalStorage<RequestMetricsContext>();
 const monitoredClients = new WeakSet<MongoClient>();
-const SLOW_REQUEST_MS = Number(process.env.SLOW_REQUEST_LOG_MS) || 500;
-const SLOW_QUERY_COUNT = Number(process.env.SLOW_QUERY_COUNT_THRESHOLD) || 25;
 
 let loopHistogram: LoopHistogram | null = null;
 let runtimeMetricsTimer: NodeJS.Timeout | null = null;
@@ -75,7 +74,7 @@ export function observabilityMiddleware(req: Request, res: Response, next: NextF
     res.on('finish', () => {
       if (process.env.NODE_ENV === 'test') return;
       const totalMs = toMs(process.hrtime.bigint() - store.startNs);
-      if (totalMs >= SLOW_REQUEST_MS || store.dbQueries >= SLOW_QUERY_COUNT) {
+      if (totalMs >= config.slowRequestLogMs || store.dbQueries >= config.slowQueryCountThreshold) {
         logger.warn('Slow HTTP request', {
           method: req.method,
           path: (req.originalUrl || req.path).split('?')[0],
@@ -113,13 +112,13 @@ export function getRuntimeMetricsSnapshot() {
 }
 
 /** Starts unref'd periodic event-loop lag and memory monitoring outside test mode. */
-export function startRuntimeMetricsMonitor(intervalMs = 60_000): void {
+export function startRuntimeMetricsMonitor(intervalMs = config.runtimeMetricsIntervalMs): void {
   if (runtimeMetricsTimer) return;
-  loopHistogram = monitorEventLoopDelay({ resolution: 20 });
+  loopHistogram = monitorEventLoopDelay({ resolution: config.eventLoopLagResolutionMs });
   loopHistogram.enable();
   runtimeMetricsTimer = setInterval(() => {
     const snap = getRuntimeMetricsSnapshot();
-    if (snap.eventLoopLag && snap.eventLoopLag.p95Ms > 50) {
+    if (snap.eventLoopLag && snap.eventLoopLag.p95Ms > config.eventLoopLagWarnMs) {
       logger.warn('Event loop lag elevated', snap);
     }
     loopHistogram?.reset();
