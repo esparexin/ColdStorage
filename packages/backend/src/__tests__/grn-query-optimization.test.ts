@@ -50,7 +50,7 @@ describe('GRN & Group Query Optimization', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({
         grnNumber: '0911',
-        date: '2026-04-01',
+        date: new Date().toISOString().slice(0, 10),
         customerId: 'cust-grn-opt-01',
         commodityId: 'cmd-grn-opt-01',
         chamber: 'CH-1',
