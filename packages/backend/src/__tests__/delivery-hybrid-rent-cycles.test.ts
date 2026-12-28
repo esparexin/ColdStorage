@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CommodityModel } from '../database/models/commodity.model.js';
-import { GrnModel } from '../database/models/grn.model.js';
-import { resolveMonthlyCycleBoundaryDates, toKolkataDateParts } from '@cold-storage/contracts';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
 import {
@@ -53,10 +51,6 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
       date: inwardDate,
     });
 
-    const hybridRenewals = resolveMonthlyCycleBoundaryDates(inwardDate, deliveryDate).slice(1).map(confirmedAt => ({
-      start: toKolkataDateParts(confirmedAt)!.ymd, rate: 15, hamaliRate: 0, confirmedAt, confirmedBy: USER_ID,
-    }));
-    await GrnModel.updateOne({ id: grnId }, { $set: { hybridRenewals } });
     const del = await deliveryService.createDelivery(
       facilityId,
       {
@@ -70,8 +64,8 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
       USER_ID,
     );
 
-    // 50 bags × ₹15/bag/mo × 3 cycles = ₹2,250
-    expect(del.delivery.rentCharge).toBe(2250);
+    // Single inclusive Hybrid rate per §1.4: 50 bags × ₹15/bag = ₹750 (no multi-cycle multiplication)
+    expect(del.delivery.rentCharge).toBe(750);
     expect(del.summary.remainingDeliveryBalance).toBe(50);
   });
 

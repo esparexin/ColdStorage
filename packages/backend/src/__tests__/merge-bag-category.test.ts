@@ -207,14 +207,10 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
     expect(persistedTarget?.bags).toBe(100);
   });
 
-  it('transfers ownership with Hybrid confirmation and applies authoritative rates', async () => {
+  it('transfers ownership with Hybrid confirmation without overwriting existing running bagPrice', async () => {
     const { source } = await seedPair({ sourceBags: 40, sourceBagType: 'Hybrid', sourceDate: new Date('2025-07-01') });
     await GrnModel.updateOne({ id: source }, { $set: { bagPrice: 110, hamaliRate: 0 } });
     await CommodityRateModel.updateMany({ commodityId }, { $set: { hamaliSnapshot: 0 } });
-    for (const start of ['2026-01-01', '2026-02-01', '2026-03-01']) {
-      await request(app).post(`/api/facilities/${facilityId}/grns/${source}/hybrid-renewals`)
-        .set('Authorization', `Bearer ${adminToken}`).send({ start, rate: start === '2026-03-01' ? 120 : 40 }).expect(200);
-    }
     const customerB = await seedCustomer({ id: 'cust-bc-b', facilityId, name: 'Trader Buyer' });
     const res = await request(app)
       .post(`/api/facilities/${facilityId}/internal-movements/transfer-ownership`)
@@ -226,7 +222,7 @@ describe('Internal Move bag-category confirmation (outward SSOT)', () => {
       });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.grn).toMatchObject({ rentAmount: 1000, activeNetRent: 4800 });
+    expect(res.body.grn).toMatchObject({ rentAmount: 1000, activeNetRent: 4400 });
     const updated = await GrnModel.findOne({ id: source }).lean().exec();
     expect(updated?.rentAmount).toBe(1000);
     expect(updated?.customerId).toBe(customerB);

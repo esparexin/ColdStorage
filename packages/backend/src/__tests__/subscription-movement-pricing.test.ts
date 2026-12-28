@@ -37,7 +37,7 @@ describe('Monthly and three-month historical pricing', () => {
     await seedFacility({ id: facilityId, code: 'CAL', name: 'Calendar Storage' });
     customerId = await seedCustomer({ facilityId, name: 'Seller' });
   });
-  it('uses agreed Hybrid prices for February and March on the same GRN', async () => {
+  it('uses agreed Hybrid price on March delivery without requiring GRN-details renewal prompt', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-28T08:00:00Z') });
     await seedCommodityWithRates({ id: commodityId, name: 'Mirchi', hamaliApplicable: true, hamaliRate: 4,
       seasonal: { small: 50, big: 80 }, monthly: { small: 10, big: 15 } });
@@ -51,19 +51,12 @@ describe('Monthly and three-month historical pricing', () => {
       resultingBagType: 'Hybrid', repackedQuantity: 10, repackBagPrice: 14, remarks: 'Confirm Hybrid via repack',
     }).expect(200);
     vi.setSystemTime(new Date('2026-03-01T08:00:00Z'));
-    const path = `grns/${created.body.grn.id}/hybrid-renewals`;
-    const start = '2026-03-01';
-    await post(path).send({ start, rate: 4 }).expect(400);
-    await post(path).send({ start, rate: 64, hamaliRate: 0 }).expect(400);
-    const confirmed = await post(path).send({ start, rate: 64 }).expect(200);
-    expect(confirmed.body.grn.activeNetRent).toBe(600);
-    await post(path).send({ start, rate: 80 }).expect(400);
     expect(await DeliveryChallanModel.countDocuments({ grnId: created.body.grn.id })).toBe(0);
     const out = await post('deliveries').send({
       grnId: created.body.grn.id, date: '2026-03-01', bagCategory: 'Hybrid', quantity: 10,
-      seasonalBagPrice: 64, monthlyBagPrice: 14, gpNumber: 'GP-0314', vehicleNumber: 'AP 26 TA 1234', driverName: 'Ramu',
+      seasonalBagPrice: 64, gpNumber: 'GP-0314', vehicleNumber: 'AP 26 TA 1234', driverName: 'Ramu',
     }).expect(201);
-    expect(out.body.delivery).toMatchObject({ rentCharge: 740, billedNetRentAmount: 700, billedHamaliAmount: 40 });
+    expect(out.body.delivery).toMatchObject({ rentCharge: 640, billedNetRentAmount: 600, billedHamaliAmount: 40 });
   });
 
   it.each(['S/B', 'Hybrid'])('keeps ₹95 storage for %s and prices only dispatched bags at the latest Hamali', async bagType => {
@@ -102,7 +95,7 @@ describe('Monthly and three-month historical pricing', () => {
     expect((await grnService.getGrnById(grnId))?.closingBags).toBe(60);
   });
 
-  it.each(['Monthly', 'Seasonal_3M'] as const)('confirms each %s Hybrid renewal once and preserves partial dispatches', async rentType => {
+  it.each(['Monthly', 'Seasonal_3M'] as const)('carries forward %s Hybrid price without GRN-details confirmation and preserves partial dispatches', async rentType => {
     const start = new Date('2026-04-10');
     vi.useFakeTimers({ toFake: ['Date'], now: start });
     await seedCommodityWithRates({ id: commodityId, name: 'Beans', seasonDuration: 'Seasonal_3M',
@@ -120,18 +113,13 @@ describe('Monthly and three-month historical pricing', () => {
     vi.setSystemTime(change);
     await commodityService.updateCommodity(commodityId, { hamaliRate: 8, effectiveFrom: change });
     const dispatch = (gpNumber: string) => post('deliveries').send({ grnId, date: new Date(), gpNumber, vehicleNumber: 'AP 26 TA 1234',
-      driverName: 'Ramu', quantity: 2, bagCategory: 'Hybrid', seasonalBagPrice: 999, monthlyBagPrice: 999 });
+      driverName: 'Ramu', quantity: 2, bagCategory: 'Hybrid' });
     const before = await dispatch('GP-101').expect(201);
     expect(before.body.delivery.rentCharge).toBe(206);
-    vi.setSystemTime(new Date(renewal));
-    await dispatch('GP-102').expect(400);
-    const confirmed = await post(`grns/${grnId}/hybrid-renewals`).send({ start: renewal, rate: 120 });
-    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
-    expect(confirmed.body.grn.activeNetRent).toBe(896);
     vi.setSystemTime(new Date(new Date(renewal).getTime() + 86400000));
     await commodityService.updateCommodity(commodityId, { hamaliRate: 10, effectiveFrom: new Date() });
     const after = await dispatch('GP-103').expect(201);
-    expect(after.body.delivery).toMatchObject({ billedNetRentAmount: 414, billedHamaliAmount: 20, rentCharge: 434 });
+    expect(after.body.delivery).toMatchObject({ billedNetRentAmount: 190, billedHamaliAmount: 20, rentCharge: 210 });
     expect(await DeliveryChallanModel.countDocuments({ grnId })).toBe(2);
     expect(await DeliveryChallanModel.findOne({ id: before.body.delivery.id })).toMatchObject({ rentCharge: 206 });
   });

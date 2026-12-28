@@ -95,9 +95,13 @@ export function deriveCreateDeliveryFormState(params: {
   const effMonthlyHybrid = isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined;
 
   const inwardDate = selectedGrn && isSeasonalTransitioned ? activeStorageStart(selectedGrn) : selectedGrn?.date;
+  const storedHybrid = selectedGrn && isHybrid ? resolveHybridAgreement(selectedGrn) : null;
   const plan = selectedGrn && isHybrid ? hybridSubscriptions({ ...selectedGrn, hamaliRate: selectedGrn.hamaliRate ?? activeHamali,
-    completedRentThrough: repackDate }, deliveryDateVal, resolveHybridAgreement(selectedGrn, {
-      seasonalBagPrice: effSeasonalHybrid, monthlyBagPrice: effMonthlyHybrid, bagPrice: effManualHybrid }), excludePeriodKeys) : null;
+    completedRentThrough: repackDate }, deliveryDateVal, {
+      seasonalRate: effSeasonalHybrid ?? effManualHybrid ?? storedHybrid?.seasonalRate ?? null,
+      monthlyRate: effMonthlyHybrid ?? effManualHybrid ?? storedHybrid?.monthlyRate ?? null,
+      flatRate: effManualHybrid ?? effSeasonalHybrid ?? effMonthlyHybrid ?? storedHybrid?.flatRate ?? null,
+    }, excludePeriodKeys) : null;
   const periodRatesByKey = selectedGrn && !isHybrid && inwardDate && isSeasonalTransitioned && selectedGrn.rentType !== 'Seasonal_3M' && commodityRateDocs
     ? resolveCalendarPeriodRates({
         grn: selectedGrn, inwardDate, deliveryDate: deliveryDateVal,
@@ -214,7 +218,7 @@ export function runDeliveryFormValidation(params: {
     showSeasonalRate: derived.isHybrid && derived.rateVisibility.showSeasonalRate,
     showMonthlyRate: derived.isHybrid && derived.rateVisibility.showMonthlyRate,
     // Confirmed prices have already been checked against their own boundary Hamali.
-    hamaliRate: selectedGrn?.hybridRenewals?.length ? undefined : derived.activeHamaliRate,
+    hamaliRate: derived.activeHamaliRate,
     createVehicleNumber: params.createVehicleNumber, createGpNumber: params.createGpNumber, createDriverName: params.createDriverName,
     isLoanHoldActive: derived.isLoanHoldActive, selectedGrnNumber: selectedGrn?.grnNumber, selectedGrnDate: selectedGrn?.date,
   });

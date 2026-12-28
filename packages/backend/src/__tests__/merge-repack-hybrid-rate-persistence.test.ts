@@ -51,7 +51,7 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
     await seedControllerRates(commodityId, { small: 100, big: 150 }, { small: 30, big: 40 });
   });
 
-  it('requires a January confirmation after Merge+Repack despite a stored monthly price', async () => {
+  it('persists agreed Hybrid rate after Merge+Repack and delivers cleanly in January without GRN-details renewal prompt', async () => {
     const targetGrnId = await seedGrn({
       facilityId, customerId: customerBalaji, customerName: 'Balaji', commodityId, commodityName: 'Chilli',
       chamber: 'CH-01', bags: 50, smallBags: 20, bigBags: 30, bagType: 'S/B', rentType: 'Seasonal', rentAmount: 6500,
@@ -81,11 +81,7 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
     expect(persisted?.smallBagPrice).toBe(120);
     expect(persisted?.bigBagPrice).toBe(35);
 
-    await request(app).post(`/api/facilities/${facilityId}/deliveries`).set('Authorization', `Bearer ${adminToken}`)
-      .send({ grnId: targetGrnId, bagType: 'Hybrid', bagCategory: 'Hybrid', quantity: 135, date: new Date('2026-01-15') }).expect(400);
     await CommodityRateModel.updateMany({ commodityId }, { $set: { hamaliSnapshot: 10 } });
-    await request(app).post(`/api/facilities/${facilityId}/grns/${targetGrnId}/hybrid-renewals`)
-      .set('Authorization', `Bearer ${adminToken}`).send({ start: '2026-01-01', rate: 35 }).expect(200);
     const janDelivRes = await request(app)
       .post(`/api/facilities/${facilityId}/deliveries`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -94,6 +90,6 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
         date: new Date('2026-01-15'), remarks: 'Jan 2026 outward via persisted Hybrid rates',
       });
     expect(janDelivRes.status).toBe(201);
-    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 19575, billedNetRentAmount: 18225, billedHamaliAmount: 1350 });
+    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 4725, billedNetRentAmount: 3375, billedHamaliAmount: 1350 });
   });
 });

@@ -24,7 +24,7 @@ export interface InsertMovementChallanParams {
   bagType: string;
   smallBags: number;
   bigBags: number;
-  marks: string | null;
+  marks?: string | null;
   rentCharge: number;
   remarks: string;
   date: Date;
@@ -72,19 +72,18 @@ export async function insertInternalMovementChallanBill(
         bagType: params.bagType,
         smallBags: params.smallBags,
         bigBags: params.bigBags,
-        marks: params.marks,
-        gpNumber: null,
+        marks: params.marks ?? undefined,
         rentCharge: params.rentCharge,
         status: 'ISSUED',
         issuedBy: params.userId,
         remarks: params.remarks,
-        movementId: params.movementId ?? null,
-        billScope: params.billScope ?? null,
-        hamaliGenerationMode: params.hamaliGenerationMode ?? null,
-        billedSmallRate: params.billedSmallRate ?? null,
-        billedBigRate: params.billedBigRate ?? null,
-        billedHamaliRate: params.billedHamaliRate ?? null,
-        billedHamaliBags: params.billedHamaliBags ?? null,
+        movementId: params.movementId ?? undefined,
+        billScope: params.billScope ?? undefined,
+        hamaliGenerationMode: params.hamaliGenerationMode ?? undefined,
+        billedSmallRate: params.billedSmallRate ?? undefined,
+        billedBigRate: params.billedBigRate ?? undefined,
+        billedHamaliRate: params.billedHamaliRate ?? undefined,
+        billedHamaliBags: params.billedHamaliBags ?? undefined,
         billedNetRentAmount: params.billedNetRentAmount ?? params.rentCharge,
         billedHamaliAmount: 0,
       },

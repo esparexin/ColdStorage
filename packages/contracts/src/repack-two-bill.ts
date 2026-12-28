@@ -1,9 +1,9 @@
 import { isHybridBagCategory, type BagType } from './bags.js';
-import { hybridSubscriptions, type HybridRenewal } from './hybrid-subscription.js';
 import { hasCompletedStorage, resolveCalendarPeriodRates } from './calendar-rates.js';
 import type { RateVersionSnapshot } from './commodity-rate.js';
 import type { RentType } from './grn-rent.js';
 import { calculateHamaliAmount, deriveNetStorageRate } from './hamali.js';
+import type { HybridRenewal } from './hybrid-subscription.js';
 import { resolveCompletedMergePeriods, resolveUncompletedPeriodKeys } from './merge-periods.js';
 import { resolveInitialSubscriptionRates, completedThreeMonthStorage, calculateBoundaryMonthlySubscription, resolveCompletedMonthlyPreRepackCycles } from './monthly-boundary-pricing.js';
 import { calculateMonthlyElapsedCycles, calculateRentAmount, deriveBagPrice } from './pricing.js';
@@ -53,7 +53,7 @@ export function computeRepackPriorStockBill(params: ComputeRepackPriorStockBillI
     isHybrid = false, seasonalRates, monthlyRates, bagPrice, smallBagPrice, bigBagPrice,
     hamaliRate, hamaliAlreadyZero = false, excludePeriodKeys = [], alreadyBilledAmount = 0, alreadyBilledHamali = 0,
   } = params;
-  if (oldTotalBags <= 0 || (params.storageOnly && !isHybrid && !hasCompletedStorage(params))) return null;
+  if (oldTotalBags <= 0 || (params.storageOnly && !hasCompletedStorage(params))) return null;
   const hamaliForOld = hamaliAlreadyZero && !params.storageOnly ? 0 : Math.max(0, Number(hamaliRate ?? 0));
   const effSmall = isHybrid && oldSmallBags === 0 && oldBigBags === 0 ? oldTotalBags : oldSmallBags;
   const effBig = isHybrid && oldSmallBags === 0 && oldBigBags === 0 ? 0 : oldBigBags;
@@ -65,12 +65,12 @@ export function computeRepackPriorStockBill(params: ComputeRepackPriorStockBillI
   let completedNetRent = 0;
   let hamaliAmt = 0;
   if (isHybrid && params.storageOnly) {
-    const plan = hybridSubscriptions({ date: inwardDate, rentType: effectiveRentType, hybridRenewals: params.hybridRenewals,
-      completedRentThrough: params.completedRentThrough, hamaliRate: params.intakeHamaliRate ?? hamaliForOld }, movementDate,
-      { monthlyRate: monthlyRates.small, seasonalRate: seasonalRates.small, flatRate: bagPrice ?? null }, excludePeriodKeys);
-    if (params.hybridMovement && plan.error && (params.hybridMovement === 'continuing' || plan.completed == null)) throw new Error(plan.error);
-    if (!plan.completed) return null;
-    completedNetRent = plan.completed * oldTotalBags;
+    if (excludePeriodKeys.length > 0 && resolveCompletedMergePeriods({
+      inwardDate, movementDate, billedExtensionKeys: [...excludePeriodKeys, ...settledStoragePeriods(inwardDate, params.completedRentThrough)],
+    }).completedPeriods.length === 0) return null;
+    const rate = (effectiveRentType === 'Monthly' ? monthlyRates.small : seasonalRates.small) || seasonalRates.small || monthlyRates.small || bagPrice || 0;
+    if (rate <= 0 && params.hybridMovement) throw new Error('Hybrid rate is required and must exceed Hamali');
+    if (rate > 0) completedNetRent = deriveNetStorageRate(rate, params.intakeHamaliRate ?? hamaliForOld) * oldTotalBags;
   } else if (effectiveRentType === 'Seasonal_3M' && params.storageOnly) {
     completedNetRent = completedThreeMonthStorage({
       inwardDate, deliveryDate: movementDate, completedRentThrough: params.completedRentThrough, seasonalRates: initial ?? seasonalRates,

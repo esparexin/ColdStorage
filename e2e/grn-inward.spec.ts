@@ -15,25 +15,19 @@ test.describe('Phase 3 — Inward Goods Receipt (GRN & Ledger)', () => {
     await mockAuthenticatedSession(page, { role: 'ADMIN' });
   });
 
-  test('Hybrid renewals require a separate blank operator entry for every month', async ({ page }) => {
+  test('Continuing Hybrid GRN details display agreed state without annual renewal form', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-06-14T10:00:00Z'));
     const grn = { ...MOCK_GRN_OPEN, bagType: 'Hybrid', rentType: 'Monthly', closingBags: 500,
       smallBagPrice: null, bigBagPrice: null, bagPrice: 100, hamaliRate: 5, rentAmount: 0 };
     await page.route('**/api/commodities*', r => r.fulfill({ json: { items: MOCK_COMMODITIES } }));
     await page.route('**/api/customers*', r => r.fulfill({ json: { items: MOCK_CUSTOMERS } }));
     await page.route('**/api/facilities/**/grns*', r => r.fulfill({ json: { items: [grn], total: 1 } }));
-    await page.route('**/api/facilities/**/grns/*/hybrid-renewals', async r => {
-      const data = r.request().postDataJSON();
-      expect(data).toEqual({ start: '2026-05-10', rate: 120 });
-      await r.fulfill({ json: { grn: { ...grn, hybridRenewals: [{ ...data, hamaliRate: 8, confirmedBy: 'admin', confirmedAt: new Date() }] } } });
-    });
+    await page.route('**/api/facilities/**/internal-movements/grn/*', r => r.fulfill({ json: { movements: [] } }));
     await page.goto('/grns');
     await page.locator('tbody tr').filter({ hasText: '0101' }).first().click();
-    const rate = page.getByLabel(/Hybrid Rate.*2026-05-10/);
-    await expect(rate).toHaveValue('');
-    await rate.fill('120');
-    await page.getByRole('button', { name: 'Confirm Renewal' }).click();
-    await expect(page.getByLabel(/Hybrid Rate.*2026-06-10/)).toHaveValue('');
+    await expect(page.getByRole('dialog')).toContainText('Acknowledgement Details: 0101');
+    await expect(page.getByLabel(/Hybrid Rate/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Confirm Renewal' })).toHaveCount(0);
   });
 
   test('TC-GRN-001: Standard Seasonal Inward Entry (Positive Path)', async ({ page }, testInfo) => {

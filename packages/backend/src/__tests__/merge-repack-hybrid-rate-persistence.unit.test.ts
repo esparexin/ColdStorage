@@ -102,4 +102,62 @@ describe('buildMergeTargetUpdates — Hybrid rate persistence parity', () => {
     expect(targetUpdateFields.smallBagPrice).toBe(120);
     expect(targetUpdateFields.bigBagPrice).toBe(35);
   });
+
+  it('preserves existing Target running rates during Merge Without Repacking and updates on Hybrid+Repack without null writes', () => {
+    const { targetUpdateFields: preservedHybrid } = buildMergeTargetUpdates(
+      baseParams({
+        targetGrn: { bagType: 'Hybrid', bagPrice: 110, smallBagPrice: 110, bigBagPrice: 110, rentType: 'Seasonal' },
+        input: {
+          targetGrnId: 'grn-tgt',
+          sourceGrnIds: ['grn-src'],
+          movementDate: new Date('2026-12-06'),
+          additionalRentAmount: 0,
+          isRepackSelected: false,
+          targetBagType: 'Hybrid',
+          targetBagPrice: 999,
+          remarks: 'Merge without repacking keeps target Hybrid rate',
+        },
+      }),
+    );
+    expect(preservedHybrid.bagPrice).toBeUndefined();
+    expect(preservedHybrid.smallBagPrice).toBeUndefined();
+    expect(preservedHybrid.bigBagPrice).toBeUndefined();
+
+    const { targetUpdateFields: preservedSb } = buildMergeTargetUpdates(
+      baseParams({
+        resultingBagType: 'S/B',
+        repackFallbackRates: { smallRate: 999, bigRate: 999 },
+        targetGrn: { bagType: 'S/B', smallBagPrice: 100, bigBagPrice: 150, rentType: 'Seasonal' },
+        input: {
+          targetGrnId: 'grn-tgt',
+          sourceGrnIds: ['grn-src'],
+          movementDate: new Date('2026-12-06'),
+          additionalRentAmount: 0,
+          isRepackSelected: false,
+          remarks: 'Merge without repacking keeps target S/B rates',
+        },
+      }),
+    );
+    expect(preservedSb.smallBagPrice).toBeUndefined();
+    expect(preservedSb.bigBagPrice).toBeUndefined();
+
+    const { targetUpdateFields: repackedHybrid } = buildMergeTargetUpdates(
+      baseParams({
+        targetGrn: { bagType: 'Hybrid', bagPrice: 110, smallBagPrice: 110, bigBagPrice: 110, rentType: 'Seasonal' },
+        input: {
+          targetGrnId: 'grn-tgt',
+          sourceGrnIds: ['grn-src'],
+          movementDate: new Date('2026-12-06'),
+          additionalRentAmount: 0,
+          isRepackSelected: true,
+          repackedBagCount: 135,
+          repackBagPrice: 130,
+          remarks: 'Repacking existing Hybrid target updates agreed rate cleanly',
+        },
+      }),
+    );
+    expect(repackedHybrid.bagPrice).toBe(130);
+    expect(repackedHybrid.smallBagPrice).toBe(130);
+    expect(repackedHybrid.bigBagPrice).toBe(130);
+  });
 });

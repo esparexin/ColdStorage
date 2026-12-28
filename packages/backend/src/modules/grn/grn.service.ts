@@ -9,7 +9,7 @@ import type {
   GrnStatusCounts,
   UpdateGrnLoanStatusInput,
 } from '@cold-storage/contracts';
-import { canCalculateAuthoritativeRent, hybridSubscriptions, calculateRentAmount, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveRunningStorageRates } from '@cold-storage/contracts';
+import { canCalculateAuthoritativeRent, calculateRentAmount, hybridNetRate, isHybridBagCategory, resolveActiveGrnRateType, resolveControllerRentType, resolveHybridAgreement, resolveRunningStorageRates } from '@cold-storage/contracts';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { type LedgerBalance, readLedgerBalance, readLedgerBalanceMany, readLedgerNetDelivered, readLedgerStockSnapshotsMany } from '../inventory/ledger-balance.js';
@@ -32,7 +32,7 @@ const EMPTY_TAB_COUNTS = { all: 0, active: 0, partial: 0, pendingPayment: 0, clo
 
 // Reprice only the read model. No bill, payment or saved movement snapshot changes at rollover.
 export async function projectActiveRent(items: Grn[], balances: Map<string, LedgerBalance>): Promise<Grn[]> {
-  const open = items.filter(g => (isHybridBagCategory(g.bagType) || g.activeNetRent != null || g.completedRentThrough != null) && g.status === 'OPEN' && (g.closingBags ?? 0) > 0);
+  const open = items.filter(g => (isHybridBagCategory(g.bagType) || g.activeMovementId != null || g.activeNetRent != null || g.completedRentThrough != null) && g.status === 'OPEN' && (g.closingBags ?? 0) > 0);
   if (!open.length) return items;
   const asOfDate = new Date();
   const ids = [...new Set(open.map(g => g.commodityId))];
@@ -44,7 +44,10 @@ export async function projectActiveRent(items: Grn[], balances: Map<string, Ledg
     const rentType = resolveActiveGrnRateType({ rentType: g.rentType, inwardDate: g.date, asOfDate });
     const doc = rates.get(g.commodityId + '/' + resolveControllerRentType(rentType));
     const hybrid = isHybridBagCategory(g.bagType);
-    const manual = hybrid ? hybridSubscriptions(g, asOfDate).active?.net : undefined;
+    const agree = hybrid ? resolveHybridAgreement(g) : undefined;
+    const grossHybrid = agree ? ((rentType === 'Monthly' ? agree.monthlyRate : agree.seasonalRate) ?? agree.flatRate) : null;
+    const hybridHamali = g.activeHamaliRate ?? g.hamaliRate ?? 0;
+    const manual = hybrid && grossHybrid && grossHybrid > hybridHamali ? hybridNetRate(grossHybrid, hybridHamali) : undefined;
     const pair = hybrid ? undefined : resolveRunningStorageRates(g, asOfDate, doc);
     if (hybrid ? manual == null : !pair) { g.activeNetRent = null; continue; }
     const auth = canCalculateAuthoritativeRent({

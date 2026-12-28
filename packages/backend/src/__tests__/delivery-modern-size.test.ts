@@ -2,7 +2,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
-import { confirmHybridRate } from '../modules/grn/handlers/confirm-hybrid-rate.handler.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
 import { grnService } from '../modules/grn/grn.service.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
@@ -208,9 +207,6 @@ describe('Hybrid Bag Outward Delivery Flow', () => {
       vi.useRealTimers();
     }
     await CommodityRateModel.updateMany({ commodityId: 'cmd-potato' }, { $set: { hamaliSnapshot: 0 } });
-    for (const start of ['2025-01-01', '2025-02-01', '2025-03-01', '2026-01-01', '2026-02-01', '2026-03-01']) {
-      await confirmHybridRate(facilityId, grn.id, { start, rate: start.endsWith('03-01') ? 100 : 10 }, USER_ID);
-    }
 
     const result = await deliveryService.createDelivery(
       facilityId,
@@ -225,11 +221,8 @@ describe('Hybrid Bag Outward Delivery Flow', () => {
       USER_ID,
     );
 
-    // 20 bags:
-    // 3 seasons × (20 bags × ₹100) = ₹6,000
-    // 4 extensions × (20 bags × ₹10) = ₹800
-    // Total = ₹6,800
-    expect(result.delivery.rentCharge).toBe(6800);
+    // Approved §1.4 single agreed Hybrid inclusive price: 20 bags × ₹100 = ₹2,000
+    expect(result.delivery.rentCharge).toBe(2000);
     expect(result.delivery.bagCategory).toBe('Hybrid');
     expect(result.delivery.seasonalBagPrice).toBe(100);
     expect(result.delivery.monthlyBagPrice).toBe(10);

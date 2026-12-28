@@ -9,9 +9,6 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
     rentType: 'Monthly' as const,
     commodityId: 'cmd-1',
     bagType: 'Hybrid',
-    hybridRenewals: ['2026-06-01', '2026-07-01'].map(start => ({
-      start, rate: 30, hamaliRate: 10, confirmedAt: new Date(start), confirmedBy: 'admin',
-    })),
     bagPrice: 30,
     bigBagPrice: 30,
     smallBagPrice: 30,
@@ -71,7 +68,7 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
       monthlyBagPrice: 30,
       session,
     });
-    expect(julyImmRes.expectedRentCharge).toBe(5400); // June (2700) + July (2700)
+    expect(julyImmRes.expectedRentCharge).toBe(2700); // Single agreed net Hybrid price per §1.4 (no multi-month multiplication)
   });
 
   it('preserves cycle 0 when repacked in Month 1 (0 completed cycles)', async () => {

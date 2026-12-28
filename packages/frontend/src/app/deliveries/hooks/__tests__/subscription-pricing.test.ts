@@ -47,23 +47,24 @@ describe('Subscription breakdown and outward preview', () => {
     expect(state).toMatchObject({ totalAmount: expected, hamaliAmount: 60, netStorageRent: expected - 60 });
   });
 
-  it('requires a manual renewal and uses confirmed storage and dispatch labour in preview and breakdown', () => {
+  it('carries forward agreed Hybrid rate without GRN-details renewal prompt and reflects Outward Without Repacking override', () => {
     const selectedGrn = { rentType: 'Monthly', date: new Date('2026-04-10'), bagType: 'Hybrid', bagPrice: 100,
       closingBags: 10, hamaliRate: 5, activeHamaliRate: 5 } as Grn;
-    const preview = () => deriveCreateDeliveryFormState({
-      selectedGrn, grnSummary: null, createDate: '2026-05-11', bagCategory: 'Hybrid', manualBagPrice: 999, seasonalBagPrice: '', monthlyBagPrice: 999,
+    const preview = (manualBagPrice: number | '' = '', monthlyBagPrice: number | '' = '') => deriveCreateDeliveryFormState({
+      selectedGrn, grnSummary: null, createDate: '2026-05-11', bagCategory: 'Hybrid', manualBagPrice, seasonalBagPrice: '', monthlyBagPrice,
       withdrawal: { availableSmall: 10, availableBig: 0, smallBags: '', bigBags: '', quantity: 2 },
       createVehicleNumber: 'AP 26 TA 1234', createGpNumber: 'GP-A', createDriverName: 'Ramu', submitting: false, hamaliRate: 5,
       seasonalCommodityRates: null, monthlyCommodityRates: null, currentCommodityHamaliRate: 10, excludePeriodKeys: [],
     });
-    expect(preview().rateGap).toContain('2026-05-10');
-    selectedGrn.hybridRenewals = [{ start: '2026-05-10', rate: 120, hamaliRate: 8, confirmedAt: new Date(), confirmedBy: 'admin' }];
-    const form = preview();
-    expect(form.outwardRent).toBe(434);
+    const carried = preview();
+    expect(carried.rateGap).toBeUndefined();
+    expect(carried.outwardRent).toBe(210);
+    const overridden = preview(120, 120);
+    expect(overridden.outwardRent).toBe(250);
     const state = buildOutwardBreakdownState({ rentType: 'Monthly', bagType: 'Hybrid', deliveryDate: '2026-05-11',
       seasonalRates: { small: 900, big: 950 }, monthlyRates: { small: 400, big: 500 }, smallBags: 2, bigBags: 0,
-      monthlyPricing: form.monthlyPricing, totalRent: form.outwardRent, hamaliRate: 5 });
-    expect(state.rows.map(row => row.amount)).toEqual([190, 224, 20]);
+      monthlyPricing: overridden.monthlyPricing, totalRent: overridden.outwardRent, hamaliRate: 5 });
+    expect(state.totalAmount).toBe(250);
   });
 
   it('blocks an unpriced April intake when only June prices exist', () => {

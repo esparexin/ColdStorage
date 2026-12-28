@@ -29,13 +29,11 @@ describe('commodity rate versioning and renewal boundary resolution', () => {
     expect(resolvePhysicalOutward(bill)).toEqual({ rate: 8, netStorageRent: 2850, hamaliAmount: 240, totalAmount: 3090 });
     expect(resolvePhysicalOutward({ ...bill, configuredHamali: 0 }).totalAmount).toBe(2850);
     expect(resolvePhysicalOutward({ ...bill, gross: 2850, settled: true }).totalAmount).toBe(2850);
-    const hybridGrn = { date: '2026-02-15', rentType: 'Seasonal' as const, bagType: 'Hybrid', bagPrice: 25, hamaliRate: 5 };
-    expect(hybridSubscriptions(hybridGrn, '2026-03-10').net).toBeNull();
-    const hybrid = hybridSubscriptions({ ...hybridGrn, hybridRenewals: [
-      { start: '2026-03-01', rate: 120, hamaliRate: 8, confirmedAt: new Date(), confirmedBy: 'operator' },
-    ] }, '2026-03-10');
-    expect(hybrid.active?.net).toBe(112);
-    expect(hybrid.net).toBe(132);
+    const hybridGrn = { date: '2026-02-15', rentType: 'Seasonal' as const, bagType: 'Hybrid', bagPrice: 120, hamaliRate: 5 };
+    const hybrid = hybridSubscriptions(hybridGrn, '2026-03-10');
+    expect(hybrid.active?.net).toBe(115);
+    expect(hybrid.net).toBe(115);
+    expect(hybrid.gross(2, 5)).toBe(240);
   });
 
   const sampleRateDoc = {

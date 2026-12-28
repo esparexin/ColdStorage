@@ -86,8 +86,8 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    // Grand Total uses two net seasons and four net months for Hybrid. Rates below Hamali contribute zero.
-    expect(grandTotal).toBe(3500);
+    // Single agreed Hybrid storage without period multiplication: 10 * (110 - 25) = 850.
+    expect(grandTotal).toBe(850);
   });
 
   it('preserves confirmed periods when a movement submits a different price', () => {
@@ -120,9 +120,9 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(initialTotal).toBe(3500); // Net seasonal rent (2024: 850, Jan 25 Net: 450, Feb 25 Net: 450, 2025 Net: 850, Jan 26 Net: 450, Feb 26 Net: 450)
+    expect(initialTotal).toBe(850);
 
-    // Increase seasonal rate from 110 to 120
+    // Increase seasonal rate from 110 to 120; stored bagPrice remains preserved on move without repack
     const updatedTotal = sumMergeSourcesTotal({
       selectedSources: [grn0010],
       sourceConfirmations: {
@@ -141,7 +141,7 @@ describe('mergeRentAssessment.helper - multi-source rent aggregation', () => {
       commodityHamaliRate: 25,
     });
 
-    expect(updatedTotal).toBe(3500);
+    expect(updatedTotal).toBe(850);
   });
 
   it('keeps stored obligations separate from new bills when no agreed rates exist', () => {
