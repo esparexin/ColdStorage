@@ -103,11 +103,14 @@ export function buildTransferGrnUpdateFields(params: {
       updateFields.activeHamaliRate = repackedCommodityHamaliRate;
     }
   }
-  if (!isResHybrid && fallbackRates) {
+  if (!isExplicitRepack && !isResHybrid && fallbackRates) {
+    if (existingSmallBagPrice == null && fallbackRates.smallRate > 0) updateFields.smallBagPrice = fallbackRates.smallRate;
+    if (existingBigBagPrice == null && fallbackRates.bigRate > 0) updateFields.bigBagPrice = fallbackRates.bigRate;
+  } else if (isExplicitRepack && !isResHybrid && fallbackRates) {
     if (existingSmallBagPrice == null && fallbackRates.smallRate > 0) updateFields.smallBagPrice = fallbackRates.smallRate;
     if (existingBigBagPrice == null && fallbackRates.bigRate > 0) updateFields.bigBagPrice = fallbackRates.bigRate;
   }
-  if (!params.preserveHybridAgreement && (isHybrid || isResHybrid)) {
+  if ((isExplicitRepack || !params.preserveHybridAgreement) && (isHybrid || isResHybrid)) {
     const seasonal = isExplicitRepack ? (input.repackSeasonalBagPrice ?? input.repackBagPrice) : input.sourceSeasonalBagPrice;
     const monthly = isExplicitRepack ? (input.repackMonthlyBagPrice ?? input.repackBagPrice) : input.sourceMonthlyBagPrice;
     const flat = isExplicitRepack ? (input.repackBagPrice ?? seasonal ?? monthly) : input.sourceBagPrice;

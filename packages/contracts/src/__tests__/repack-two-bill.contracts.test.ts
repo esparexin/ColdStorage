@@ -223,3 +223,27 @@ it('settles the three-month base once and only completed extra months, net of Ha
   expect(at('2026-07-25', '2026-07-15')).toBeNull();
   expect(at('2026-08-15', '2026-07-15')).toMatchObject({ amount: 60, hamaliAmount: 0 });
 });
+
+it('prices completed unpaid Hybrid prior stock once without renewal blocking or period multiplication and skips settled periods', () => {
+  const unpaid = computeRepackPriorStockBill({
+    inwardDate: '2024-03-01', movementDate: '2026-10-23', effectiveRentType: 'Seasonal',
+    bagType: 'Hybrid', isHybrid: true, oldTotalBags: 100, oldSmallBags: 100, oldBigBags: 0,
+    storageOnly: true, seasonalRates: { small: 110, big: 110 }, monthlyRates: { small: 110, big: 110 },
+    bagPrice: 110, hamaliRate: 25,
+  });
+  expect(unpaid).toMatchObject({ amount: 8500, netRentAmount: 8500, hamaliAmount: 0 });
+
+  expect(computeRepackPriorStockBill({
+    inwardDate: '2026-04-01', movementDate: '2026-08-01', effectiveRentType: 'Seasonal',
+    bagType: 'Hybrid', isHybrid: true, oldTotalBags: 100, oldSmallBags: 100, oldBigBags: 0,
+    storageOnly: true, seasonalRates: { small: 110, big: 110 }, monthlyRates: { small: 110, big: 110 },
+    bagPrice: 110, hamaliRate: 25,
+  })).toBeNull();
+
+  expect(computeRepackPriorStockBill({
+    inwardDate: '2024-03-01', movementDate: '2026-10-23', effectiveRentType: 'Seasonal',
+    bagType: 'Hybrid', isHybrid: true, oldTotalBags: 100, oldSmallBags: 100, oldBigBags: 0,
+    storageOnly: true, seasonalRates: { small: 110, big: 110 }, monthlyRates: { small: 110, big: 110 },
+    bagPrice: 110, hamaliRate: 25, storedRentAmount: 8500,
+  })).toBeNull();
+});

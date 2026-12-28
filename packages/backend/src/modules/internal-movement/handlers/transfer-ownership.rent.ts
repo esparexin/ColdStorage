@@ -44,21 +44,15 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     rentRepository.findPaymentsByGrnId(facilityId, grn.id, session),
   ]);
   const transferHamaliRate = resolveEffectiveHamaliRate(grn.activeHamaliRate ?? grn.hamaliRate, transferCommodity);
-  const transferHamaliShare = grn.hamaliAmount ?? 0;
+  const transferHamaliShare = isHybrid ? 0 : (grn.hamaliAmount ?? 0);
   const totalPaid = existingPayments.reduce((sum, p) => sum + p.amountPaid, 0);
-  if (isHybrid) {
-    const totalDue = await resolveMovementObligation(facilityId, { id: grn.id, rentAmount: 0, rentType: grn.rentType }, session);
-    return { effectiveObligation: 0, transferHamaliShare: 0, transferHamaliRate, transferCommodity,
-      totalDue, totalPaid, rentBal: computeRentBalance(totalDue, totalPaid), incrementalBillAmount: 0,
-      isActiveSeasonalRepack: false };
-  }
   const effectiveOldRentType = resolveEffectiveGrnRentType({
     rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate,
   });
   const bill = await resolveTargetOldBagsBill({
     facilityId, targetGrn: grn, effectiveTargetRentType: effectiveOldRentType,
-    effectiveBagType: 'S/B', isTargetHybrid: false,
-    confirmedTotalBags: bal.total, snapshotSmallBags: confSmall, snapshotBigBags: confBig,
+    effectiveBagType: isHybrid ? 'Hybrid' : 'S/B', isTargetHybrid: isHybrid,
+    confirmedTotalBags: bal.total, snapshotSmallBags: isHybrid ? bal.total : confSmall, snapshotBigBags: isHybrid ? 0 : confBig,
     effectiveTargetHamaliRate: transferHamaliRate, moveDate: movementDate, storageOnly: true, session,
     input: { targetBagPrice: input.sourceBagPrice, targetSeasonalBagPrice: input.sourceSeasonalBagPrice, targetMonthlyBagPrice: input.sourceMonthlyBagPrice },
   });

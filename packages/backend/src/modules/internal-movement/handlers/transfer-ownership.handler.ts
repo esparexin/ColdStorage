@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
-  initialHybridConfirmation, resolveHybridAgreement, appendGrnRemarks, isHybridBagCategory, resolveStoredCompositionVerified,
+  resolveEffectiveGrnRentType, resolveHybridAgreement, appendGrnRemarks, isHybridBagCategory, resolveStoredCompositionVerified,
   type TransferOwnershipInput, type Grn, type InternalMovementRecord, type RentPayment,
 } from '@cold-storage/contracts';
+import { resolveSettledThroughDate } from '../movement-historical-rent.helper.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../../database/models/internal-movement.model.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
@@ -93,12 +94,6 @@ export async function transferOwnership(
         facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack, movementDate, input, userId, session,
       });
 
-      const initial = isRepackedHybrid && !isHybridBagCategory(grn.bagType)
-        ? initialHybridConfirmation(grn, movementDate, resolveHybridAgreement(grn, {
-          bagPrice: input.repackBagPrice ?? input.sourceBagPrice, monthlyBagPrice: input.repackMonthlyBagPrice ?? input.sourceMonthlyBagPrice,
-          seasonalBagPrice: input.repackSeasonalBagPrice ?? input.sourceSeasonalBagPrice,
-        }), transferHamaliRate, userId) : undefined;
-      if (initial) grn.hybridRenewals = [...(grn.hybridRenewals ?? []), initial];
       const repackGenerationMode = 'DEFER';
       const repackHamali = await resolveMergeRepackHamali({
         movementDate, commodityId: grn.commodityId, targetHamaliRate: grn.activeHamaliRate ?? grn.hamaliRate, isRepackSelected: isExplicitRepack,
@@ -146,13 +141,21 @@ export async function transferOwnership(
         updatedRemarks, referenceWeight: input.referenceWeight, effectiveObligation, isHybrid, input,
         existingGrnBags: grn.bags, isExplicitRepack, movementId, repackedCommodityHamaliRate: repackHamali.repackHamaliRate, lockInwardHamaliRate,
         lockInwardHamaliAmount: isExplicitRepack && !grn.rentAmount ? 0 : lockInwardHamaliAmount,
-        preserveHybridAgreement: Boolean(stored.seasonalRate || stored.monthlyRate),
+        preserveHybridAgreement: Boolean(stored.flatRate || stored.seasonalRate || stored.monthlyRate),
         fallbackRates: twoBill?.fallbackRates, existingSmallBagPrice: grn.smallBagPrice, existingBigBagPrice: grn.bigBagPrice,
       });
 
       if (!isExplicitRepack && grn.hamaliAmount == null) updateFields.activeHamaliRate = transferHamaliRate;
+      const settledThrough = resolveSettledThroughDate({
+        effectiveRentType: resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate: movementDate }),
+        inwardDate: grn.date, movementDate, currentCompletedRentThrough: grn.completedRentThrough,
+        settled: incrementalBillAmount > 0,
+      });
+      const transferUpdate: Record<string, unknown> = { ...updateFields };
+      if (twoBill.updatedRentAmount != null) transferUpdate.activeNetRent = twoBill.updatedRentAmount;
+      if (settledThrough) transferUpdate.completedRentThrough = settledThrough;
       const updatedGrn = await GrnModel.findOneAndUpdate(
-        { id: grn.id }, { $set: { ...updateFields, ...(initial && { hybridRenewals: grn.hybridRenewals }), activeNetRent: twoBill.updatedRentAmount, completedRentThrough: movementDate } }, { session, new: true },
+        { id: grn.id }, { $set: transferUpdate }, { session, new: true },
       ).lean().exec();
 
       const movementDoc = await createTransferMovement({

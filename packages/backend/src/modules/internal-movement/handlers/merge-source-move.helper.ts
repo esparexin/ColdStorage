@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { isHybridBagCategory, resolveEffectiveGrnRentType, type MergeGrnInput } from '@cold-storage/contracts';
+import { resolveSettledThroughDate } from '../movement-historical-rent.helper.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
 import { readLedgerBalance, type LedgerBalance } from '../../inventory/ledger-balance.js';
@@ -57,22 +58,21 @@ export async function closeSourceGrnOnMerge(
   });
   const updatedSourceRemarks = sourceGrn.remarks ? `${sourceGrn.remarks}\n${sourceNote}` : sourceNote;
 
-  await GrnModel.updateOne(
-    { id: sourceGrn.id },
-    {
-      $set: {
-        status: 'CLOSED', remarks: updatedSourceRemarks,
-        mergedIntoGrnId: targetGrnId, mergedIntoGrnNumber: targetGrnNumber,
-        bagType: resolvedBagType,
-        smallBags: isHybrid ? 0 : (params.confirmedSmallBags ?? sourceGrn.smallBags ?? ledgerBalance.smallBags),
-        bigBags: isHybrid ? 0 : (params.confirmedBigBags ?? sourceGrn.bigBags ?? ledgerBalance.bigBags),
-        isCompositionVerified: true,
-        activeNetRent: 0, completedRentThrough: movementDate,
-        updatedAt: new Date(),
-      },
+  const settledThrough = resolveSettledThroughDate({
+    effectiveRentType: resolveEffectiveGrnRentType({ rentType: sourceGrn.rentType, inwardDate: sourceGrn.date, asOfDate: movementDate }),
+    inwardDate: sourceGrn.date, movementDate, currentCompletedRentThrough: sourceGrn.completedRentThrough,
+    settled: Boolean(settlementBill) || rentResolution.totalPaid >= rentResolution.sourceTotalDue,
+  });
+  await GrnModel.updateOne({ id: sourceGrn.id }, {
+    $set: {
+      status: 'CLOSED', remarks: updatedSourceRemarks,
+      mergedIntoGrnId: targetGrnId, mergedIntoGrnNumber: targetGrnNumber, bagType: resolvedBagType,
+      smallBags: isHybrid ? 0 : (params.confirmedSmallBags ?? sourceGrn.smallBags ?? ledgerBalance.smallBags),
+      bigBags: isHybrid ? 0 : (params.confirmedBigBags ?? sourceGrn.bigBags ?? ledgerBalance.bigBags),
+      isCompositionVerified: true, activeNetRent: 0, updatedAt: new Date(),
+      ...(settledThrough ? { completedRentThrough: settledThrough } : {}),
     },
-    { session },
-  );
+  }, { session });
 
   const summary = formatMergeSourceSummary({
     grnNumber: sourceGrn.grnNumber, inwardReceiptNumber: sourceGrn.inwardReceiptNumber, inwardDate: sourceGrn.date,

@@ -18,6 +18,7 @@ export interface MergeSourceGrn {
   smallBagPrice?: number | null; bigBagPrice?: number | null; remarks?: string | null;
   hamaliRate?: number | null; hamaliAmount?: number | null; activeHamaliRate?: number | null;
   isCompositionVerified?: boolean | null; status?: string; loanStatus?: string | null;
+  completedRentThrough?: Date | null;
 }
 
 export interface SourceRentResolution {

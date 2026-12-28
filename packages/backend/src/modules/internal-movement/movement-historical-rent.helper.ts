@@ -1,7 +1,7 @@
 import type { ClientSession } from 'mongoose';
 import {
-  canCalculateAuthoritativeRent,
-  hybridSubscriptions, resolveHybridAgreement, HYBRID_RATE_REQUIRED_MESSAGE, computeRepackedProspectiveRent, type ComputeRepackedProspectiveRentInput,
+  canCalculateAuthoritativeRent, hasCompletedStorage,
+  hybridNetRate, resolveHybridAgreement, HYBRID_RATE_REQUIRED_MESSAGE, computeRepackedProspectiveRent, type ComputeRepackedProspectiveRentInput,
   resolveControllerRentType, resolveRunningStorageRates,
   isHybridBagCategory,
   resolveActiveGrnRateType,
@@ -16,6 +16,20 @@ import {
 
 export interface ComputeMovementHistoricalNetRentParams extends ComputeDeliveryRentParams {
   hamaliShare: number;
+}
+
+/** Advances completedRentThrough only when completed periods actually existed and settled. */
+export function resolveSettledThroughDate(params: {
+  effectiveRentType: RentType; inwardDate: Date | string; movementDate: Date;
+  currentCompletedRentThrough?: Date | null; settled?: boolean;
+}): Date | undefined {
+  const { effectiveRentType, inwardDate, movementDate, currentCompletedRentThrough, settled = true } = params;
+  if (!settled) return currentCompletedRentThrough ?? undefined;
+  if (currentCompletedRentThrough && movementDate.toISOString().slice(0, 10) <= new Date(currentCompletedRentThrough).toISOString().slice(0, 10)) {
+    return currentCompletedRentThrough;
+  }
+  return hasCompletedStorage({ effectiveRentType, inwardDate, movementDate, completedRentThrough: currentCompletedRentThrough })
+    ? movementDate : (currentCompletedRentThrough ?? undefined);
 }
 
 export interface ResolvedHybridRatesResult {
@@ -41,11 +55,12 @@ export async function resolveCentralizedHybridRates(params: {
   explicitMonthlyBagPrice?: number | null;
 }): Promise<ResolvedHybridRatesResult> {
   const { grn, asOfDate } = params;
-  const { seasonalRate, monthlyRate } = resolveHybridAgreement(grn, {
-    bagPrice: params.explicitBagPrice, seasonalBagPrice: params.explicitSeasonalBagPrice, monthlyBagPrice: params.explicitMonthlyBagPrice,
-  });
+  const stored = resolveHybridAgreement(grn);
+  const seasonalRate = params.explicitSeasonalBagPrice ?? params.explicitBagPrice ?? stored.seasonalRate;
+  const monthlyRate = params.explicitMonthlyBagPrice ?? params.explicitBagPrice ?? stored.monthlyRate;
   const type = resolveActiveGrnRateType({ rentType: grn.rentType, inwardDate: grn.date, asOfDate });
-  const flatRate = resolveHybridAgreement(grn).flatRate ?? (type === 'Monthly' ? monthlyRate : seasonalRate);
+  const explicit = params.explicitBagPrice ?? (type === 'Monthly' ? params.explicitMonthlyBagPrice : params.explicitSeasonalBagPrice);
+  const flatRate = (explicit && explicit > 0 ? explicit : null) ?? stored.flatRate ?? (type === 'Monthly' ? monthlyRate : seasonalRate);
   if (!flatRate || flatRate <= 0) throw new Error(HYBRID_RATE_REQUIRED_MESSAGE);
   return { seasonalRate, monthlyRate, flatRate };
 }
@@ -86,9 +101,9 @@ export async function resolveActiveStorageRent(
       seasonalBagPrice: input.repackSeasonalBagPrice, monthlyBagPrice: input.repackMonthlyBagPrice,
       bagPrice: input.repackSeasonalBagPrice == null && input.repackMonthlyBagPrice == null ? input.repackBagPrice : null,
     });
-    const plan = hybridSubscriptions({ ...grn, rentType: input.rentType, hamaliRate: grn.hamaliRate ?? input.hamaliRate }, asOfDate, agreement);
-    const net = plan.active?.net;
-    if (!net) throw new Error(plan.error ?? HYBRID_RATE_REQUIRED_MESSAGE);
+    const agreed = (rentType === 'Monthly' ? agreement.monthlyRate : agreement.seasonalRate) ?? agreement.flatRate;
+    if (!agreed || agreed <= 0) throw new Error(HYBRID_RATE_REQUIRED_MESSAGE);
+    const net = hybridNetRate(agreed, grn.hamaliRate ?? input.hamaliRate ?? 0);
     return computeRepackedProspectiveRent({ ...active, repackBagPrice: net, repackMonthlyBagPrice: null, repackSeasonalBagPrice: null, hamaliRate: 0 });
   }
   const rates = resolveRunningStorageRates({

@@ -1,6 +1,6 @@
 import type mongoose from 'mongoose';
 import {
-  initialHybridConfirmation, resolveCommodityRateAtDate, subscriptionRateGap, resolveHybridAgreement, type HybridRenewal, computeRepackPriorStockBill, resolveControllerRentType,
+  resolveCommodityRateAtDate, subscriptionRateGap, resolveHybridAgreement, type HybridRenewal, computeRepackPriorStockBill, resolveControllerRentType,
   isHybridBagCategory,
   resolveEffectiveGrnRentType,
   toExcludedPeriodKeys,
@@ -14,7 +14,7 @@ import type { GrnDoc } from '../../database/models/grn.model.js';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { commodityRateService } from '../commodities/commodity-rate.service.js';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
-import type { ResolvedHybridRatesResult } from './movement-historical-rent.helper.js';
+import { resolveSettledThroughDate, type ResolvedHybridRatesResult } from './movement-historical-rent.helper.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
 import { insertInternalMovementChallanBill } from './movement-challan.helper.js';
 
@@ -169,13 +169,13 @@ export async function createTargetOldBagsBill(params: {
     bagType: oldBagsBill.bagType,
     smallBags: oldBagsBill.smallBags,
     bigBags: oldBagsBill.bigBags,
-    marks: targetGrn.marks || null,
+    marks: targetGrn.marks || undefined,
     rentCharge: oldBagsBill.amount,
     remarks: params.mergeSettlement ? `Merge Target Rent Bill (${totalBags} bags)` : `Old-Bags Rent Settlement prior to Repack (${totalBags} bags)`,
     date: moveDate,
     userId,
     session,
-    movementId: movementId ?? null,
+    movementId: movementId ?? undefined,
     billScope: 'PRIOR_STOCK',
     billedHamaliRate: oldBagsBill.hamaliRate,
     billedHamaliBags: oldBagsBill.hamaliBags,
@@ -216,15 +216,12 @@ export async function applySortRepackTwoBillUpdates(params: {
     smallBagPrice: grn.smallBagPrice, bigBagPrice: grn.bigBagPrice, bagPrice: grn.bagPrice,
   });
 
-  if (isHybrid && !isOldHybrid && resolvedHybridRates) {
-    const initial = initialHybridConfirmation(grn, movementDate, resolvedHybridRates, effectiveIntakeHamaliRate, userId);
-    if (initial) grn.hybridRenewals = [...(grn.hybridRenewals ?? []), initial];
-  }
   grn.bagType = resultingBagType;
   if (isHybrid) {
-    grn.bagPrice = resolvedHybridRates?.flatRate ?? grn.bagPrice ?? null;
-    grn.smallBagPrice = resolvedHybridRates?.seasonalRate ?? null;
-    grn.bigBagPrice = resolvedHybridRates?.monthlyRate ?? null;
+    const boundFlat = resolvedHybridRates?.flatRate ?? grn.bagPrice;
+    if (boundFlat != null) grn.bagPrice = boundFlat;
+    if (resolvedHybridRates?.seasonalRate != null) grn.smallBagPrice = resolvedHybridRates.seasonalRate;
+    if (resolvedHybridRates?.monthlyRate != null) grn.bigBagPrice = resolvedHybridRates.monthlyRate;
   }
   if (!isHybrid && fallbackRates) {
     if (grn.smallBagPrice == null && fallbackRates.smallRate > 0) grn.smallBagPrice = fallbackRates.smallRate;
@@ -234,7 +231,12 @@ export async function applySortRepackTwoBillUpdates(params: {
   grn.activeMovementId = movementId;
   grn.activeHamaliRate = newRepackHamaliRate;
 
-  grn.completedRentThrough = movementDate;
+  const settledThrough = resolveSettledThroughDate({
+    effectiveRentType, inwardDate: grn.date, movementDate,
+    currentCompletedRentThrough: grn.completedRentThrough,
+    settled: Boolean(oldBagsBill && oldBagsBill.amount > 0),
+  });
+  if (settledThrough) grn.completedRentThrough = settledThrough;
   // Only stock changes here. The GRN read model projects unbilled storage when requested.
   grn.activeNetRent = null;
   return { oldBagsDeliveryId: oldBagsCreated?.deliveryId, oldBagsChallanNumber: oldBagsCreated?.challanNumber, oldBagsBillAmount: oldBagsBill?.amount };

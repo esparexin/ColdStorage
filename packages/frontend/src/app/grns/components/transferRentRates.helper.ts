@@ -1,5 +1,5 @@
 import {
-  hybridSubscriptions, resolveHybridAgreement, isHybridBagCategory,
+  resolveHybridAgreement, isHybridBagCategory,
   resolveOutwardRates, resolveRunningStorageRates, resolveActiveGrnRateType, resolveControllerRentType,
   type Commodity,
   type Grn,
@@ -30,10 +30,6 @@ export function resolveInitialHybridTransferRates(
   grn: Pick<Grn, 'bagType' | 'rentType' | 'bagPrice' | 'smallBagPrice' | 'bigBagPrice'> & Partial<Pick<Grn, 'date' | 'hybridRenewals' | 'hamaliRate'>>,
   _commodity?: Pick<Commodity, 'rates'> | null,
 ): InitialHybridTransferRates {
-  if (grn.date && grn.hybridRenewals?.length && isHybridBagCategory(grn.bagType)) {
-    const { prices } = hybridSubscriptions({ ...grn, date: grn.date }, new Date());
-    return { bagPrice: prices.bagPrice ?? '', seasonalBagPrice: prices.seasonalBagPrice ?? '', monthlyBagPrice: prices.monthlyBagPrice ?? '' };
-  }
   const { seasonalRate, monthlyRate, flatRate } = resolveHybridAgreement(grn);
   return {
     bagPrice: flatRate ?? (grn.rentType === 'Monthly' ? monthlyRate : seasonalRate) ?? '',
