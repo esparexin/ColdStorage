@@ -3,6 +3,7 @@ import { CommodityModel } from '../database/models/commodity.model.js';
 import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { InventoryTransactionModel } from '../database/models/inventory-transaction.model.js';
 import { deliveryService } from '../modules/delivery/delivery.service.js';
+import { grnService } from '../modules/grn/grn.service.js';
 import { inventoryService } from '../modules/inventory/inventory.service.js';
 import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
 import {
@@ -181,5 +182,39 @@ describe('InventoryService GRN Chamber SSOT tests', () => {
     await expect(
       inventoryService.getCustomerStockSummary(facilityId, 'cust-missing'),
     ).rejects.toThrow(/not found in facility/);
+  });
+
+  it('10. Customer rollup counts Unclassified and Hybrid buckets using centralized ledger total', async () => {
+    const cust2 = await seedCustomer({ facilityId, name: 'Unclassified & Hybrid Customer' });
+    const { grn: unverifiedGrn } = await grnService.createGrn(facilityId, {
+      grnNumber: '4000', date: new Date(), customerId: cust2, commodityId: 'cmd-potatoes',
+      chamber: 'Chamber 3', bags: 10, rentType: 'Seasonal',
+    } as never, userId);
+    const { grn: hybridGrn } = await grnService.createGrn(facilityId, {
+      grnNumber: '4001', date: new Date(), customerId: cust2, commodityId: 'cmd-onions',
+      chamber: 'Chamber 4', bags: 25, bagType: 'Hybrid', rentType: 'Seasonal',
+    } as never, userId);
+
+    const beforeOut = await inventoryService.getCustomerStockSummary(facilityId, cust2);
+    expect(beforeOut).toMatchObject({
+      grnCount: 2,
+      totalReceivedBags: 35,
+      netDeliveredBags: 0,
+      remainingBags: 35,
+      remainingSmallBags: 0,
+      remainingBigBags: 0,
+    });
+
+    await deliveryService.createDelivery(facilityId, { grnId: unverifiedGrn.id, smallBags: 3, bigBags: 1 }, userId);
+    await deliveryService.createDelivery(facilityId, { grnId: hybridGrn.id, quantity: 5, bagType: 'Hybrid', bagCategory: 'Hybrid', bagPrice: 120 }, userId);
+
+    const afterOut = await inventoryService.getCustomerStockSummary(facilityId, cust2);
+    expect(afterOut).toMatchObject({
+      totalReceivedBags: 35,
+      netDeliveredBags: 9,
+      remainingBags: 26,
+      remainingSmallBags: 0,
+      remainingBigBags: 0,
+    });
   });
 });

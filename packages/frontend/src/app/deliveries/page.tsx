@@ -47,7 +47,6 @@ export default function DeliveriesPage() {
                 if (newDelivery.rentCharge && newDelivery.rentCharge > 0 && ctrl.canCollectRent) ctrl.setRentPromptDelivery(newDelivery);
                 else ctrl.setSelectedDelivery(newDelivery);
               }}
-              onPayRent={ctrl.setRentPayAccount} rentPaidTick={ctrl.rentPaidTick} canPayRent={ctrl.canCollectRent}
               onClearLoan={ctrl.setLoanClearGrn} loanClearedTick={ctrl.loanClearedTick} canClearLoan={ctrl.canUpdateLoan}
             />
           ) : (

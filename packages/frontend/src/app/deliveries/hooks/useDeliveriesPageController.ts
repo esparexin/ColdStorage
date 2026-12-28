@@ -27,7 +27,6 @@ export function useDeliveriesPageController() {
   const [printError, setPrintError] = useState<string | null>(null);
   const [rentPayAccount, setRentPayAccount] = useState<RentSummaryDto | null>(null);
   const [rentPayDelivery, setRentPayDelivery] = useState<DeliveryChallan | null>(null);
-  const [rentPaidTick, setRentPaidTick] = useState(0);
   const [loanClearGrn, setLoanClearGrn] = useState<Grn | null>(null);
   const [loanClearedTick, setLoanClearedTick] = useState(0);
   const [initialGrnId, setInitialGrnId] = useState<string | undefined>(undefined);
@@ -89,7 +88,6 @@ export function useDeliveriesPageController() {
   const handleRentPaidFromDelivery = () => {
     setRentPayAccount(null);
     setRentPayDelivery(null);
-    setRentPaidTick((t) => t + 1);
     void deliveryData.fetchDeliveries();
   };
 
@@ -130,7 +128,7 @@ export function useDeliveriesPageController() {
 
   return {
     selectedFacilityId, deliveryData, activeView, selectedDelivery, setSelectedDelivery, printingId, printError,
-    rentPayAccount, setRentPayAccount, rentPayDelivery, setRentPayDelivery, rentPaidTick,
+    rentPayAccount, setRentPayAccount, rentPayDelivery, setRentPayDelivery,
     loanClearGrn, setLoanClearGrn, loanClearedTick, initialGrnId, rentPromptDelivery, setRentPromptDelivery,
     canCreate: hasPermission('delivery:create'), canPrint: hasPermission('document:print'),
     canCollectRent: hasPermission('rent:collect'), canUpdateLoan: hasPermission('grn:create'),

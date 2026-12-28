@@ -16,7 +16,7 @@ import {
 import type { GrnWithdrawal } from '../types';
 import { computeOutwardRentCharge, resolveOutwardBillableMonths } from './deliveryRent.helper';
 import { validateDeliveryForm } from './deliveryFormValidation.helper';
-import { resolveValidationStock } from './eligibleGrn.helper';
+import { resolveValidationStock, sumGrnAvailableBags } from './eligibleGrn.helper';
 
 export function deriveCreateDeliveryFormState(params: {
   selectedGrn: Grn | null;
@@ -156,7 +156,7 @@ export function deriveCreateDeliveryFormState(params: {
     : rawOutwardRent;
 
   const availableStock = grnSummary
-    ? grnSummary.availableSmallBags + grnSummary.availableBigBags
+    ? sumGrnAvailableBags(grnSummary)
     : (selectedGrn?.closingBags ?? selectedGrn?.bags ?? 0);
   const isUnsegregatedLot = isUnclassifiedCombinedPool({
     bagType: selectedGrn?.bagType,
@@ -199,7 +199,7 @@ export function runDeliveryFormValidation(params: {
   createVehicleNumber: string; createGpNumber: string; createDriverName: string;
 }) {
   const { selectedGrn, grnSummary, withdrawal, derived } = params;
-  const totalAvail = (grnSummary?.availableSmallBags ?? 0) + (grnSummary?.availableBigBags ?? 0);
+  const totalAvail = grnSummary ? sumGrnAvailableBags(grnSummary) : 0;
   const isCombinedPool = isUnclassifiedCombinedPool({
     bagType: selectedGrn?.bagType, isCompositionVerified: selectedGrn?.isCompositionVerified,
     availableSmallBags: grnSummary?.availableSmallBags, availableBigBags: grnSummary?.availableBigBags,
@@ -210,8 +210,8 @@ export function runDeliveryFormValidation(params: {
     createGrnId: params.createGrnId, createDate: params.createDate,
     totalWithdrawingBags: derived.totalWithdrawingBags,
     smallBags: derived.isHybrid ? 0 : derived.smallBags, bigBags: derived.isHybrid ? 0 : derived.bigBags,
-    availableSmall: isCombinedPool ? totalAvail : (grnSummary?.availableSmallBags ?? validationStock.availableSmall),
-    availableBig: isCombinedPool ? totalAvail : (grnSummary?.availableBigBags ?? validationStock.availableBig),
+    availableSmall: grnSummary?.availableSmallBags ?? validationStock.availableSmall,
+    availableBig: grnSummary?.availableBigBags ?? validationStock.availableBig,
     availableTotal: totalAvail, isCombinedPool, isHybrid: derived.isHybrid, bagPrice: params.manualBagPrice,
     seasonalBagPrice: typeof params.seasonalBagPrice === 'number' ? params.seasonalBagPrice : undefined,
     monthlyBagPrice: typeof params.monthlyBagPrice === 'number' ? params.monthlyBagPrice : undefined,

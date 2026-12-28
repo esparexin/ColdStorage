@@ -76,7 +76,7 @@ export async function getCustomerStockSummary(
   const receivedBigBags = grns.reduce((sum, g) => sum + (g.isCompositionVerified ? g.bigBags : 0), 0);
   const remainingSmallBags = grns.reduce((sum, g) => sum + (balanceMap.get(g.id)?.smallBags ?? 0), 0);
   const remainingBigBags = grns.reduce((sum, g) => sum + (balanceMap.get(g.id)?.bigBags ?? 0), 0);
-  const remainingBags = remainingSmallBags + remainingBigBags;
+  const remainingBags = grns.reduce((sum, g) => sum + (balanceMap.get(g.id)?.total ?? 0), 0);
   const netDeliveredBags = Math.max(0, totalReceivedBags - remainingBags);
 
   return {

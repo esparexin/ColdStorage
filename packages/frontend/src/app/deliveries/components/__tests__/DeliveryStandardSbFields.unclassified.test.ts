@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Grn, GrnInventorySummary } from '@cold-storage/contracts';
 import { deriveBagCompositionState, deriveStandardSbRateLabels } from '../deliveryBagComposition.helper';
 import { deriveCreateDeliveryFormState, runDeliveryFormValidation } from '../../hooks/deliveryFormDerived.helper';
+import { deriveSelectedGrnMeta } from '../../hooks/eligibleGrn.helper';
 
 const baseSummary: GrnInventorySummary = {
   facilityId: 'fac-1',
@@ -146,5 +147,54 @@ describe('Outward unclassified combined-pool semantics & UI labels', () => {
       excludePeriodKeys: [],
     });
     expect(derived.isFormValid).toBe(false);
+  });
+
+  it('derives full available stock for 4-bucket Unclassified and Hybrid ledger summaries without inflating S/B sides', () => {
+    const unclassifiedSummary: GrnInventorySummary = {
+      ...baseSummary, grnNumber: '4000', totalBags: 10,
+      availableSmallBags: 0, availableBigBags: 0, availableHybridBags: 0, availableUnclassifiedBags: 10,
+    };
+    const metaU = deriveSelectedGrnMeta({ grn: { ...baseGrn, bags: 10, grnNumber: '4000' }, summary: unclassifiedSummary, hasTypeHandlers: true });
+    expect(metaU.availableBags).toBe(10);
+
+    const stateU = deriveBagCompositionState({
+      summary: unclassifiedSummary, bagType: 'S/B', isCompositionVerified: false, rentType: 'Seasonal',
+      withdrawal: { availableSmall: 0, availableBig: 0, smallBags: 4, bigBags: 6, quantity: '' },
+    });
+    expect(stateU.availableTotal).toBe(10);
+    expect(stateU.remainingStock).toBe(0);
+
+    const derivedU = deriveCreateDeliveryFormState({
+      selectedGrn: { ...baseGrn, bags: 10 }, grnSummary: unclassifiedSummary, createDate: '2026-12-05', bagCategory: 'S/B',
+      manualBagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '',
+      withdrawal: { availableSmall: 0, availableBig: 0, smallBags: 4, bigBags: 6, quantity: '' },
+      createVehicleNumber: 'AP09AB1234', createGpNumber: 'GP-4000', createDriverName: 'Ramesh', submitting: false,
+      hamaliRate: 25, seasonalCommodityRates: { small: 135, big: 225 }, monthlyCommodityRates: { small: 40, big: 60 }, excludePeriodKeys: [],
+    });
+    expect(derivedU.isFormValid).toBe(true);
+    expect(runDeliveryFormValidation({
+      selectedGrn: { ...baseGrn, bags: 10 }, grnSummary: unclassifiedSummary,
+      withdrawal: { availableSmall: 0, availableBig: 0, smallBags: 4, bigBags: 6, quantity: '' },
+      createGrnId: baseGrn.id, createDate: '2026-12-05', derived: derivedU,
+      manualBagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '',
+      createVehicleNumber: 'AP09AB1234', createGpNumber: 'GP-4000', createDriverName: 'Ramesh',
+    }).isValid).toBe(true);
+
+    const hybridSummary: GrnInventorySummary = {
+      ...baseSummary, grnNumber: '4001', totalBags: 12,
+      availableSmallBags: 0, availableBigBags: 0, availableHybridBags: 12, availableUnclassifiedBags: 0,
+    };
+    const metaH = deriveSelectedGrnMeta({ grn: { ...baseGrn, bags: 12, bagType: 'Hybrid', isCompositionVerified: true }, summary: hybridSummary, hasTypeHandlers: false });
+    expect(metaH.availableBags).toBe(12);
+    expect(deriveBagCompositionState({
+      summary: hybridSummary, bagType: 'Hybrid', isCompositionVerified: true, rentType: 'Seasonal',
+      withdrawal: { availableSmall: 0, availableBig: 0, smallBags: '', bigBags: '', quantity: 12 },
+    }).availableTotal).toBe(12);
+
+    const dualSummary: GrnInventorySummary = {
+      ...baseSummary, grnNumber: '4002', totalBags: 15,
+      availableSmallBags: 3, availableBigBags: 2, availableHybridBags: 0, availableUnclassifiedBags: 10,
+    };
+    expect(deriveSelectedGrnMeta({ grn: { ...baseGrn, bags: 15 }, summary: dualSummary, hasTypeHandlers: true }).availableBags).toBe(15);
   });
 });
