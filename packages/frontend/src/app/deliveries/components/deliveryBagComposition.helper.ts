@@ -9,7 +9,7 @@ import {
   type OutwardBagCategory,
   type RentType,
 } from '@cold-storage/contracts';
-import { clampBagAllocation } from '../hooks/eligibleGrn.helper';
+import { clampBagAllocation, sumGrnAvailableBags } from '../hooks/eligibleGrn.helper';
 import type { GrnWithdrawal } from '../types';
 
 export function deriveBagCompositionState(params: {
@@ -35,7 +35,7 @@ export function deriveBagCompositionState(params: {
     inwardDate, deliveryDate, seasonalRates, monthlyRates,
   } = params;
 
-  const availableTotal = summary.availableSmallBags + summary.availableBigBags;
+  const availableTotal = sumGrnAvailableBags(summary);
   const isHybrid = bagCategory
     ? isHybridBagCategory(bagCategory)
     : (bagType === 'Hybrid' || isHybridBagCategory(bagType));

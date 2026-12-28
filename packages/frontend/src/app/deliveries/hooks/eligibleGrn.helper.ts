@@ -2,6 +2,7 @@ import {
   formatDisplayBagType,
   isHybridBagCategory,
   parseMergedConsignmentBreakdown,
+  sumLedgerBuckets,
   toOperationalBagType,
   type BagType,
   type Grn,
@@ -131,8 +132,16 @@ export function getEligibleGrnMarks(grn: Grn): {
   return { primaryMark, partyMarkSub };
 }
 
+/** Total physical bags across all four ledger buckets (Small, Big, Hybrid, Unclassified). */
+export function sumGrnAvailableBags(
+  summary: Pick<GrnInventorySummary, 'availableSmallBags' | 'availableBigBags' | 'availableHybridBags' | 'availableUnclassifiedBags'>,
+): number {
+  const { availableSmallBags: smallQuantity, availableBigBags: bigQuantity, availableHybridBags: hybridQuantity, availableUnclassifiedBags: unclassifiedQuantity } = summary;
+  return sumLedgerBuckets({ smallQuantity, bigQuantity, hybridQuantity, unclassifiedQuantity });
+}
+
 /**
- * Returns available stock bags with fallback to inward bags, clamped at 0.
+ * Resolves available stock bags with fallback to inward bags, clamped at 0.
  */
 export function getAvailableStockBags(grn: Grn): number {
   if (grn.status === 'CLOSED' || Boolean(grn.mergedIntoGrnId)) return 0;
@@ -203,7 +212,7 @@ export function deriveSelectedGrnMeta(params: {
   hasTypeHandlers: boolean;
 }) {
   const { grn, summary, rentSummary, bagType, bagCategory, hasTypeHandlers } = params;
-  const availableBags = summary ? summary.availableSmallBags + summary.availableBigBags : (grn.closingBags ?? grn.bags);
+  const availableBags = summary ? sumGrnAvailableBags(summary) : (grn.closingBags ?? grn.bags);
   const breakdown = rentSummary?.mergedConsignment ?? parseMergedConsignmentBreakdown(grn.remarks, grn.bags, grn.customerName);
   const isAlreadyConfirmed = Boolean(grn.isCompositionVerified === true);
   const selectedBagCategory = bagCategory ?? (bagType ? toOperationalBagType(bagType) : undefined);

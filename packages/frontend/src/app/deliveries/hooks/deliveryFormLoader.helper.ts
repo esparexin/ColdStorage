@@ -78,10 +78,9 @@ export async function loadGrnDeliveryContext(params: {
     const data = (await invRes.json()) as { summary: GrnInventorySummary };
     summary = data.summary;
     const { availableSmallBags: s, availableBigBags: b } = data.summary;
-    const isSb = matched?.bagType === 'S/B' && !matched?.isCompositionVerified;
     withdrawal = {
-      availableSmall: isSb ? s + b : s,
-      availableBig: isSb ? s + b : b,
+      availableSmall: s,
+      availableBig: b,
       smallBags: '',
       bigBags: '',
       quantity: '',

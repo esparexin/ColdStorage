@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
-import type { Grn, RentSummaryDto } from '@cold-storage/contracts';
+import type { Grn } from '@cold-storage/contracts';
 import { Button, Modal } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import type { useCreateDeliveryForm } from '../hooks/useCreateDeliveryForm';
@@ -15,8 +15,6 @@ export interface IssueDeliveryChallanModalProps {
   facilityId: string;
   isOpen?: boolean;
   onClose: () => void;
-  onPayRent: (account: RentSummaryDto) => void;
-  canPayRent: boolean;
   onClearLoan?: (grn: Grn) => void;
   canClearLoan?: boolean;
   onChangeGrn?: () => void;
@@ -26,8 +24,6 @@ export function IssueDeliveryChallanModal({
   form,
   isOpen = true,
   onClose,
-  onPayRent,
-  canPayRent,
   onClearLoan,
   canClearLoan = false,
   onChangeGrn,
@@ -85,19 +81,7 @@ export function IssueDeliveryChallanModal({
   return (
     <Modal isOpen={isOpen} onClose={() => handleGuardedExit(onClose)} title="Issue Outward Delivery Challan" size="xl" footer={modalFooter}>
       <form onSubmit={handleAttemptSubmit} className={styles.modalForm}>
-        {form.modalError && (
-          <Banner
-            message={form.modalError}
-            id="delivery-issue-error"
-            action={
-              canPayRent && form.rentSummary && form.rentSummary.remainingBalance > 0 ? (
-                <Button type="button" variant="primary" size="sm" onClick={() => onPayRent(form.rentSummary!)}>
-                  Pay Rent Now
-                </Button>
-              ) : undefined
-            }
-          />
-        )}
+        {form.modalError && <Banner message={form.modalError} id="delivery-issue-error" />}
         <IssueDeliveryFormFields form={form} onChangeGrn={onChangeGrn} onClearLoan={onClearLoan} canClearLoan={canClearLoan} />
       </form>
       <IssueDeliveryConfirmDialogs
