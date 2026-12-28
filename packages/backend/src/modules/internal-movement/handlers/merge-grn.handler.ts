@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   isHybridBagCategory, resolveMergeParticipantBagFamily, resolveMergedBagType,
-  type BagType, type Grn, type InternalMovementRecord,
-  type MergeGrnInput, type RentPayment,
+  type BagType, type Grn, type InternalMovementRecord, type MergeGrnInput, type RentPayment,
 } from '@cold-storage/contracts';
 import { resolveSettledThroughDate } from '../movement-historical-rent.helper.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
@@ -21,7 +20,7 @@ import { finalizeTargetCompletedMergePeriods } from './merge-target-settlement.h
 import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
 import { findMergeReplayPayments } from './merge-source-settlement-bill.helper.js';
 import { createTargetOldBagsBill } from '../target-prior-stock-bill.helper.js';
-import { validateOperationalDate } from '../../common/operational-date.helper.js';
+import { assertDateNotBeforeGrnReceipts, validateOperationalDate } from '../../common/operational-date.helper.js';
 import { findIdempotentMerge, logMergeAuditEvent, resolveMergeCompositionFlags } from '../merge-persistence.helper.js';
 export async function mergeGrn(
   facilityId: string,
@@ -72,6 +71,7 @@ export async function mergeGrn(
       const txPaymentDocs: RentPayment[] = [];
       const sourceSummaries: string[] = [];
       const moveDate = validateOperationalDate(input.movementDate, { label: 'Merge' });
+      assertDateNotBeforeGrnReceipts(moveDate, [targetGrn, ...sourceGrns], 'Merge');
       const { smallMoved, bigMoved, actualMovedBags, repackVariance, explicitConfirmation } = await validateProspectiveMergeMove({
         facilityId, targetGrn, sourceGrns, input, moveDate, session,
       });
@@ -191,9 +191,7 @@ export async function mergeGrn(
   const movementRecord = resultMovementDoc as InternalMovementRecord;
   const targetEntity = toGrnEntity(resultTargetDoc as import('../../../database/models/grn.model.js').GrnDoc);
 
-  if (!idempotentHit) {
-    await logMergeAuditEvent({ userId, facilityId, targetEntity, movementRecord, previousStock, finalCarriedRent, repackHamaliCharge, totalSourcePendingRent, input });
-  }
+  if (!idempotentHit) await logMergeAuditEvent({ userId, facilityId, targetEntity, movementRecord, previousStock, finalCarriedRent, repackHamaliCharge, totalSourcePendingRent, input });
 
   return { targetGrn: targetEntity, movement: movementRecord, payment: resultPaymentDocs[0], ...(resultPaymentDocs.length > 0 ? { payments: resultPaymentDocs } : {}) };
 }

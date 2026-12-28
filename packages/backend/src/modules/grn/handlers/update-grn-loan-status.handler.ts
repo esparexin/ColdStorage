@@ -1,6 +1,7 @@
-import type { Grn, UpdateGrnLoanStatusInput } from '@cold-storage/contracts';
+import { toKolkataDateParts, type Grn, type UpdateGrnLoanStatusInput } from '@cold-storage/contracts';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { auditService } from '../../audit/audit.service.js';
+import { validateOperationalDate } from '../../common/operational-date.helper.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { readLedgerBalance, readLedgerNetDelivered } from '../../inventory/ledger-balance.js';
 import { toGrnEntity } from '../grn.mappers.js';
@@ -17,16 +18,25 @@ export async function updateGrnLoanStatus(
       throw new Error(`GRN '${grnId}' not found in facility '${facilityId}'`);
     }
     const prev = grn.loanStatus;
+    const rawEventDate = input.actionDate ?? (input.loanStatus === 'CLEARED' ? input.settlement?.paymentDate : undefined);
+    const eventDate = rawEventDate !== undefined ? validateOperationalDate(rawEventDate, { label: 'Loan action' }) : new Date();
+    if (rawEventDate !== undefined) {
+      const eventYmd = toKolkataDateParts(eventDate)?.ymd ?? '';
+      const inwardYmd = toKolkataDateParts(grn.date)?.ymd ?? '';
+      if (eventYmd && inwardYmd && eventYmd < inwardYmd) {
+        throw new Error(`Loan action date cannot predate GRN '${grn.grnNumber}' receipt date`);
+      }
+    }
     grn.isBondForLoan = true;
     grn.loanStatus = input.loanStatus;
       if (input.bondNumber !== undefined && input.bondNumber !== null) {
         grn.bondNumber = input.bondNumber.trim() || null;
       }
       if (input.loanStatus === 'TAKEN') {
-        grn.loanTakenAt = new Date();
+        grn.loanTakenAt = eventDate;
         grn.loanClearedAt = null;
       } else if (input.loanStatus === 'CLEARED') {
-        grn.loanClearedAt = new Date();
+        grn.loanClearedAt = eventDate;
         if (input.settlement) {
           grn.loanSettlementAmount = input.settlement.amountPaid;
           grn.loanSettlementMode = input.settlement.paymentMode;
