@@ -148,22 +148,8 @@ function isPinnedTransition(file, revisions, expiry, prMap, localMap) {
 const EX15_EXPIRY = Date.parse('2027-01-31T00:00:00Z');
 const ex15PrTransitions = new Map([["packages/backend/src/__tests__/delivery-sb-composition.test.ts", ["22f79eb37ae747926ab0148b3cbc0ff012c78681", "22dbc11d0c9268e9fab37c435115ed7949842cd8"]]]);
 
-// EX-18 — 4-bucket Outward UI alignment & Pay Rent Now banner cleanup (expires 2027-02-28T00:00:00Z).
-const EX18_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
-const ex18PrTransitions = new Map([
-  ["packages/frontend/src/app/deliveries/components/IssueDeliveryChallanModal.tsx", ["59d32bdfded672afb1226163aa1c7354dcadc7b8", "afcbd9fda420edd6b77bf95fd2f744a352c296b4"]],
-  ["packages/frontend/src/app/deliveries/components/IssueDeliveryChallanPanel.tsx", ["8f5d3e5be9a231e9b73e55a68f89b044cc87421f", "22f1cd02d778605529d6e8a915c776d052c4b5ec"]],
-  ["packages/frontend/src/app/deliveries/components/__tests__/DeliveryStandardSbFields.unclassified.test.ts", ["7ec73994c67c2838e968192d2595d5705a4933a9", "72b49cb5451406bc4eb189fbc40fddc67294e4e2"]],
-  ["packages/frontend/src/app/deliveries/components/deliveryBagComposition.helper.ts", ["c2264ff9849ace7ab15ddd9e0f6033f5fdfbf0d2", "1795af065ed2cd9d713166659462761b8d65d3be"]],
-  ["packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts", ["38248f76eed4963db85c4cbc50adb5ba5ea0358a", "74e5bf6824a9358f9e4bd19a75325e632c734282"]],
-  ["packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts", ["fd72721546d890bbc94593dcf718fe72af7b9506", "36ae65ea907eb36ffbb48f15b0bf076d843f23da"]],
-  ["packages/frontend/src/app/deliveries/hooks/eligibleGrn.helper.ts", ["0cdb273cc2754e90cf1487606b2a1a1eda227f81", "852bf1a2f392fda0861b84225409cb6378e4c943"]],
-  ["packages/frontend/src/app/deliveries/hooks/useDeliveriesPageController.ts", ["c3d4d12c0a7450b6550541ea63c316e987d023eb", "90cd91c1b9c7ba8562685b61045f103c62a78860"]],
-  ["packages/frontend/src/app/deliveries/page.tsx", ["f697eb385062902c6503a50df38eaace1ef24335", "ee3359ffce5d439ec851d047abf3d0e87dbf636c"]],
-]);
-
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX18_EXPIRY, ex18PrTransitions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions));
 }
 
 module.exports = { lockedOutwardFiles };

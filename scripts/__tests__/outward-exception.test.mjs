@@ -188,7 +188,7 @@ test('EX-17 is retired and restores lock protection on Hybrid Outward files', ()
   ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true);
 });
 
-test('EX-18 permits only the 9 reviewed Four-Bucket Outward UI transitions before expiry', () => {
+test('EX-18 is retired and restores lock protection on Four-Bucket Outward UI files', () => {
   checkPinnedPairs([
     ['packages/frontend/src/app/deliveries/components/IssueDeliveryChallanModal.tsx', '59d32bdfded672afb1226163aa1c7354dcadc7b8', 'afcbd9fda420edd6b77bf95fd2f744a352c296b4'],
     ['packages/frontend/src/app/deliveries/components/IssueDeliveryChallanPanel.tsx', '8f5d3e5be9a231e9b73e55a68f89b044cc87421f', '22f1cd02d778605529d6e8a915c776d052c4b5ec'],
@@ -199,5 +199,5 @@ test('EX-18 permits only the 9 reviewed Four-Bucket Outward UI transitions befor
     ['packages/frontend/src/app/deliveries/hooks/eligibleGrn.helper.ts', '0cdb273cc2754e90cf1487606b2a1a1eda227f81', '852bf1a2f392fda0861b84225409cb6378e4c943'],
     ['packages/frontend/src/app/deliveries/hooks/useDeliveriesPageController.ts', 'c3d4d12c0a7450b6550541ea63c316e987d023eb', '90cd91c1b9c7ba8562685b61045f103c62a78860'],
     ['packages/frontend/src/app/deliveries/page.tsx', 'f697eb385062902c6503a50df38eaace1ef24335', 'ee3359ffce5d439ec851d047abf3d0e87dbf636c'],
-  ], '2026-12-28T16:30:00Z', '2027-02-28T00:00:00Z');
+  ], '2026-12-28T16:30:00Z', '2026-12-28T16:30:00Z', true);
 });
