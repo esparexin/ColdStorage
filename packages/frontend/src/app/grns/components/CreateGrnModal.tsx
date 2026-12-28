@@ -87,7 +87,7 @@ export function CreateGrnModal({
 
         <CreateGrnBasicSection
           isEdit={isEdit} isClosed={isClosed} structuralLocked={structuralLocked}
-          createDate={form.createDate} onDateChange={form.setCreateDate}
+          createDate={form.createDate} onDateChange={form.setCreateDate} dateError={form.fieldErrors.date}
           customerBox={customerBox} customerId={form.createCustomerId} customers={customers}
           customerError={form.fieldErrors.customer} onAddCustomer={() => setIsAddingCustomer(true)}
           commodityId={form.createCommodityId} commodities={commodities}
@@ -102,6 +102,7 @@ export function CreateGrnModal({
 
         <CreateGrnQuantitySection
           structuralLocked={structuralLocked}
+          createDate={form.createDate}
           bags={form.createBags} onBagsChange={form.handleBagsChange} bagsError={form.fieldErrors.bags}
           rentType={form.createRentType} onRentTypeChange={form.handleRentTypeChange}
           selectedCommodity={selectedCommodity}

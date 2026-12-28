@@ -1,4 +1,11 @@
-import { validateSubscriptionRateAboveHamali, type Commodity, type CommodityRate, type CommodityRentType } from '@cold-storage/contracts';
+import {
+  MIN_HISTORICAL_DATE_YMD,
+  toKolkataDateParts,
+  validateSubscriptionRateAboveHamali,
+  type Commodity,
+  type CommodityRate,
+  type CommodityRentType,
+} from '@cold-storage/contracts';
 
 export interface CommodityRatesFormState {
   seasonalSmall: number | '';
@@ -80,9 +87,10 @@ export interface RateUpsertPayload {
   rentType: CommodityRentType;
   smallRate: number;
   bigRate: number;
+  effectiveFrom?: Date;
 }
 
-export type StoredCommodityRate = Pick<CommodityRate, 'rentType' | 'smallRate' | 'bigRate'>;
+export type StoredCommodityRate = Pick<CommodityRate, 'rentType' | 'smallRate' | 'bigRate' | 'effectiveFrom'>;
 
 /** Maps fetched controller rows onto the form; null when nothing is configured yet. */
 export function hydrateRatesForm(rates: StoredCommodityRate[]): CommodityRatesFormState | null {
@@ -97,10 +105,11 @@ export function hydrateRatesForm(rates: StoredCommodityRate[]): CommodityRatesFo
 }
 
 /** Both payloads are always sent together so seasonal/monthly stay in sync. */
-export function buildRatePayloads(state: CommodityRatesFormState): RateUpsertPayload[] {
+export function buildRatePayloads(state: CommodityRatesFormState, effectiveFromYmd?: string): RateUpsertPayload[] {
+  const effectiveFrom = effectiveFromYmd ? new Date(`${effectiveFromYmd}T00:00:00+05:30`) : undefined;
   return [
-    { rentType: 'Seasonal', smallRate: Number(state.seasonalSmall), bigRate: Number(state.seasonalBig) },
-    { rentType: 'Monthly', smallRate: Number(state.monthlySmall), bigRate: Number(state.monthlyBig) },
+    { rentType: 'Seasonal', smallRate: Number(state.seasonalSmall), bigRate: Number(state.seasonalBig), ...(effectiveFrom ? { effectiveFrom } : {}) },
+    { rentType: 'Monthly', smallRate: Number(state.monthlySmall), bigRate: Number(state.monthlyBig), ...(effectiveFrom ? { effectiveFrom } : {}) },
   ];
 }
 
@@ -158,13 +167,45 @@ export function formatCommodityRateValue(val: number): string {
   return `₹${val % 1 === 0 ? val : val.toFixed(2)}`;
 }
 
-/** True only when at least one active Seasonal or Monthly rate differs from loaded rows. */
-export function hasRatesChanged(rates: StoredCommodityRate[], form: CommodityRatesFormState): boolean {
+/** Returns today's Asia/Kolkata calendar date (YYYY-MM-DD). */
+export function getTodayKolkataYmd(now: Date = new Date()): string {
+  return toKolkataDateParts(now)?.ymd ?? now.toISOString().slice(0, 10);
+}
+
+/** Returns the active controller effective date (YYYY-MM-DD) across loaded rows. */
+export function getActiveEffectiveYmd(rates: Array<Pick<CommodityRate, 'effectiveFrom'>>): string | undefined {
+  let maxYmd = '';
+  for (const r of rates) {
+    const ymd = toKolkataDateParts(r.effectiveFrom)?.ymd;
+    if (ymd && ymd > maxYmd) maxYmd = ymd;
+  }
+  return maxYmd || undefined;
+}
+
+/** Validates an operator-entered Effective From date against `2022-01-01` .. today (Asia/Kolkata). */
+export function validateEffectiveFromYmd(effectiveFromYmd: string, now: Date = new Date()): string | null {
+  const trimmed = effectiveFromYmd.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return 'Effective date is required';
+  if (trimmed < MIN_HISTORICAL_DATE_YMD) return `Effective date cannot be earlier than ${MIN_HISTORICAL_DATE_YMD}`;
+  if (trimmed > getTodayKolkataYmd(now)) return 'Effective date cannot be in the future';
+  return null;
+}
+
+/** True when rates differ from active rows OR operator explicitly targeted a distinct effective date. */
+export function hasRatesChanged(
+  rates: StoredCommodityRate[],
+  form: CommodityRatesFormState,
+  effectiveFromYmd?: string,
+  effectiveFromDirty = false,
+): boolean {
   const initial = hydrateRatesForm(rates);
   if (!initial) {
     return form.seasonalSmall !== '' || form.seasonalBig !== '' || form.monthlySmall !== '' || form.monthlyBig !== '';
   }
+  const activeYmd = getActiveEffectiveYmd(rates);
+  const dateChanged = Boolean(effectiveFromDirty && effectiveFromYmd && effectiveFromYmd !== activeYmd);
   return (
+    dateChanged ||
     initial.seasonalSmall !== form.seasonalSmall ||
     initial.seasonalBig !== form.seasonalBig ||
     initial.monthlySmall !== form.monthlySmall ||
@@ -184,14 +225,23 @@ export function getLatestRateUpdatedAt(rates: Array<Pick<CommodityRate, 'updated
 }
 
 /** Human-readable rate delta summary lines for the confirmation modal. */
-export function formatRateChangeSummary(rates: StoredCommodityRate[], form: CommodityRatesFormState): string[] {
+export function formatRateChangeSummary(
+  rates: StoredCommodityRate[],
+  form: CommodityRatesFormState,
+  effectiveFromYmd?: string,
+): string[] {
   const initial = hydrateRatesForm(rates) ?? EMPTY_RATES_FORM;
-  const entries: Array<[string, number | '', number | '']> = [
-    ['Seasonal Small', initial.seasonalSmall, form.seasonalSmall],
-    ['Seasonal Big', initial.seasonalBig, form.seasonalBig],
-    ['Monthly Small', initial.monthlySmall, form.monthlySmall],
-    ['Monthly Big', initial.monthlyBig, form.monthlyBig],
-  ];
+  const activeYmd = getActiveEffectiveYmd(rates);
   const fmt = (v: number | '') => (typeof v === 'number' ? formatCommodityRateValue(v) : 'Unset');
-  return entries.filter(([, prev, next]) => prev !== next).map(([label, prev, next]) => `${label}: ${fmt(prev)} → ${fmt(next)}`);
+  const lines = [
+    ['Seasonal Small', initial.seasonalSmall, form.seasonalSmall] as const,
+    ['Seasonal Big', initial.seasonalBig, form.seasonalBig] as const,
+    ['Monthly Small', initial.monthlySmall, form.monthlySmall] as const,
+    ['Monthly Big', initial.monthlyBig, form.monthlyBig] as const,
+  ].filter(([, prev, next]) => prev !== next).map(([label, prev, next]) => `${label}: ${fmt(prev)} → ${fmt(next)}`);
+  if (effectiveFromYmd) {
+    const modeNote = activeYmd && effectiveFromYmd < activeYmd ? ' (historical version; current rates preserved)' : '';
+    lines.unshift(`Effective From: ${effectiveFromYmd}${modeNote}`);
+  }
+  return lines;
 }

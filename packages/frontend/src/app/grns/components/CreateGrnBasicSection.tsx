@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { Commodity, Customer } from '@cold-storage/contracts';
+import { MIN_HISTORICAL_DATE_YMD, toKolkataDateParts } from '@cold-storage/contracts';
 import { Button, Input, Select } from '@/components/ui';
 import type { useCustomerCombobox } from '../hooks/useCustomerCombobox';
 import { CustomerCombobox } from './CustomerCombobox';
@@ -13,6 +14,7 @@ interface CreateGrnBasicSectionProps {
   structuralLocked: boolean;
   createDate: string;
   onDateChange: (v: string) => void;
+  dateError?: string;
   customerBox: ReturnType<typeof useCustomerCombobox>;
   customerId: string;
   customers: Customer[];
@@ -35,7 +37,7 @@ interface CreateGrnBasicSectionProps {
 }
 
 export function CreateGrnBasicSection({
-  isEdit, isClosed, structuralLocked, createDate, onDateChange,
+  isEdit, isClosed, structuralLocked, createDate, onDateChange, dateError,
   customerBox, customerId, customers, customerError, onAddCustomer,
   commodityId, commodities, onCommodityChange, commodityError, onAddCommodity,
   grnNumber, onGrnNumberChange, onGrnBlur, grnNumberError, lastCreatedGrn, suggestedGrnNumber,
@@ -56,9 +58,13 @@ export function CreateGrnBasicSection({
           <label htmlFor="create-date" className={styles.fieldLabel}>Inward Date *</label>
           <input
             id="create-date" type="date" required disabled={isEdit || structuralLocked}
+            min={MIN_HISTORICAL_DATE_YMD} max={toKolkataDateParts(new Date())?.ymd}
             value={createDate} onChange={(e) => onDateChange(e.target.value)}
-            className={`${styles.fieldInput} ${isEdit || structuralLocked ? styles.calculatedField : ''}`}
+            className={`${styles.fieldInput} ${dateError ? styles.inputError : ''} ${isEdit || structuralLocked ? styles.calculatedField : ''}`}
+            aria-invalid={Boolean(dateError)}
+            aria-describedby={dateError ? 'create-date-error' : undefined}
           />
+          {dateError && <span id="create-date-error" className={styles.fieldErrorText} role="alert">{dateError}</span>}
         </div>
         <CustomerCombobox
           customerBox={customerBox} customerId={customerId} customers={customers}

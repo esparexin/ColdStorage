@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
-import type { Commodity, RentType } from '@cold-storage/contracts';
+import { resolveActiveGrnRateType, type Commodity, type RentType } from '@cold-storage/contracts';
 import { Select } from '@/components/ui';
 import { parseNumericInput } from '../hooks/useCreateGrnForm';
 import styles from '../page.module.css';
 
 interface CreateGrnQuantitySectionProps {
   structuralLocked: boolean;
+  createDate?: string;
   bags: number | '';
   onBagsChange: (v: number | '') => void;
   bagsError?: string;
@@ -18,6 +19,7 @@ interface CreateGrnQuantitySectionProps {
 
 export function CreateGrnQuantitySection({
   structuralLocked,
+  createDate,
   bags,
   onBagsChange,
   bagsError,
@@ -26,6 +28,9 @@ export function CreateGrnQuantitySection({
   selectedCommodity,
 }: CreateGrnQuantitySectionProps) {
   const isThreeMonth = selectedCommodity?.seasonDuration === 'Seasonal_3M';
+  const activePeriod = createDate
+    ? resolveActiveGrnRateType({ rentType: isThreeMonth ? rentType : 'Seasonal', inwardDate: createDate, asOfDate: createDate })
+    : null;
   return (
     <section className={styles.formSection}>
       <p className={styles.sectionHeading}>{isThreeMonth ? 'Quantity & Rent Terms' : 'Quantity'}</p>
@@ -51,6 +56,14 @@ export function CreateGrnQuantitySection({
               <option value="Seasonal_3M">Seasonal (3 Months)</option>
               <option value="Monthly">Monthly</option>
             </Select>
+          </div>
+        )}
+        {!isThreeMonth && activePeriod && (
+          <div className={styles.fieldGroup}>
+            <span className={styles.fieldLabel}>Billing Period (Auto)</span>
+            <span className={styles.grnGuidance}>
+              {activePeriod === 'Monthly' ? 'Monthly (Jan–Feb; transitions to Seasonal on Mar 1)' : 'Seasonal (Mar–Dec)'}
+            </span>
           </div>
         )}
       </div>

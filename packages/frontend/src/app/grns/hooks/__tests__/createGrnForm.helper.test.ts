@@ -240,4 +240,10 @@ describe('createGrnForm Total Bags and Logistics validation', () => {
     expect(totalOnlyPayload.bagType).toBeUndefined();
     expect(totalOnlyPayload.bagPrice).toBeUndefined();
   });
+
+  it('validates historical date floor (2022-01-01) and rejects future dates', () => {
+    expect(validateCreateGrnForm(makeState({ createDate: '2022-01-01' })).errors.date).toBeUndefined();
+    expect(validateCreateGrnForm(makeState({ createDate: '2021-12-31' })).errors.date).toContain('2022-01-01');
+    expect(validateCreateGrnForm(makeState({ createDate: '2099-01-01' })).errors.date).toContain('future');
+  });
 });

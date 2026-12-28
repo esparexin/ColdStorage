@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Layers } from 'lucide-react';
-import { MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE, type OperationalBagType, type RentType } from '@cold-storage/contracts';
+import { MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE, MIN_HISTORICAL_DATE_YMD, toKolkataDateParts, type OperationalBagType, type RentType } from '@cold-storage/contracts';
 import { Input } from '@/components/ui';
 import { RepackingHamaliSection } from './RepackingHamaliSection';
 import styles from './InternalMovementModal.module.css';
@@ -97,7 +97,7 @@ export function MergeStep4RepackSection(props: MergeStep4RepackSectionProps) {
           <Input id="merge-ref-weight" label="Reference Weight (kg) — Optional" type="number" min={0} placeholder="e.g. 2500" value={referenceWeight} onChange={(e) => onReferenceWeightChange(e.target.value !== '' ? parseFloat(e.target.value) : '')} disabled={submitting} />
         </div>
         <div className={lotStyles.flex1}>
-          <Input id="merge-date" label="Merge Date *" type="date" value={movementDate} onChange={(e) => onMovementDateChange?.(e.target.value)} disabled={submitting} title="Authoritative operational date" required />
+          <Input id="merge-date" label="Merge Date *" type="date" min={MIN_HISTORICAL_DATE_YMD} max={toKolkataDateParts(new Date())?.ymd} value={movementDate} onChange={(e) => onMovementDateChange?.(e.target.value)} disabled={submitting} title="Authoritative operational date" required />
         </div>
       </div>
     </div>
