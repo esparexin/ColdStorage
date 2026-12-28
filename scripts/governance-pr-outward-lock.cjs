@@ -223,11 +223,9 @@ function isPinnedTransition(file, revisions, expiry, prMap, localMap) {
 // EX-15 — Test-only assertion alignment for EX-14 4-bucket ledger in delivery-sb-composition.test.ts (expires 2027-01-31T00:00:00Z).
 const EX15_EXPIRY = Date.parse('2027-01-31T00:00:00Z');
 const ex15PrTransitions = new Map([["packages/backend/src/__tests__/delivery-sb-composition.test.ts", ["22f79eb37ae747926ab0148b3cbc0ff012c78681", "22dbc11d0c9268e9fab37c435115ed7949842cd8"]]]);
-// EX-16 — Scope 1 Commodity Rate Integrity, genuine no-op versioning & atomic Hamali sync (expires 2027-02-28T00:00:00Z).
-const EX16_EXPIRY = Date.parse('2027-02-28T00:00:00Z'), ex16PrTransitions = new Map([["packages/contracts/src/commodity-rate.ts", ["19624024d659fef91383715e091d339d69b9c043", "c235eadda72872c14e22a40b2556ec8a2f48a9f6"]], ["packages/backend/src/modules/commodities/commodity-rate.service.ts", ["4e16ff7344c0ff62d6879c5bb8b97986f94ed15e", "4a41f9ac21e8113e6a8a2c5eaa61968c8456a978"]], ["packages/backend/src/modules/commodities/commodity-rate-version.helper.ts", ["d214b5b3ba8763b5f36f1f5eefd1e20e20511ac0", "7422b40ed3ef7b9e9eff0690ca408fc9ba2838a9"]]]);
 
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX13_EXPIRY, ex13PrTransitions, ex13LocalTransitions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX16_EXPIRY, ex16PrTransitions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX13_EXPIRY, ex13PrTransitions, ex13LocalTransitions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions));
 }
 
 module.exports = { lockedOutwardFiles };
