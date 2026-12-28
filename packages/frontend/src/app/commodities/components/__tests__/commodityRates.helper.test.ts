@@ -4,8 +4,11 @@ import {
   buildRatePayloads,
   EMPTY_RATES_FORM,
   formatCommodityRateValue,
+  formatRateChangeSummary,
   getCommodityRateValue,
+  getLatestRateUpdatedAt,
   getRateMatrixRows,
+  hasRatesChanged,
   hydrateRatesDraft,
   hydrateRatesForm,
   parseRateInput,
@@ -133,5 +136,20 @@ describe('commodityRates.helper', () => {
     expect(getCommodityRateValue(ratesMap, 'missing', 'seasonalSmall')).toBe('');
     expect(formatCommodityRateValue(120)).toBe('₹120');
     expect(formatCommodityRateValue(150.5)).toBe('₹150.50');
+  });
+
+  it('detects unchanged rates (no-op), formats change deltas, and finds latest updatedAt', () => {
+    const stored = [
+      { rentType: 'Seasonal' as const, smallRate: 135, bigRate: 225, updatedAt: new Date('2026-06-01T10:00:00Z') },
+      { rentType: 'Monthly' as const, smallRate: 40, bigRate: 60, updatedAt: new Date('2026-06-02T12:00:00Z') },
+    ];
+    expect(hasRatesChanged(stored, { seasonalSmall: 135, seasonalBig: 225, monthlySmall: 40, monthlyBig: 60 })).toBe(false);
+    expect(hasRatesChanged(stored, { seasonalSmall: 140, seasonalBig: 225, monthlySmall: 40, monthlyBig: 60 })).toBe(true);
+    expect(formatRateChangeSummary(stored, { seasonalSmall: 140, seasonalBig: 225, monthlySmall: 45, monthlyBig: 60 })).toEqual([
+      'Seasonal Small: ₹135 → ₹140',
+      'Monthly Small: ₹40 → ₹45',
+    ]);
+    expect(getLatestRateUpdatedAt(stored)).toBe('2026-06-02T12:00:00.000Z');
+    expect(getLatestRateUpdatedAt([])).toBeUndefined();
   });
 });

@@ -283,6 +283,7 @@ test.describe('Phase 2 — Master Data Management (Customers, Commodities, Rates
     await monthlyBig.fill('25');
 
     await saveBtn.click();
+    await page.locator('#confirm-rate-change-btn').click();
 
     // Verify saved notification banner
     await expect(page.locator('#rates-saved-confirmation')).toBeVisible();

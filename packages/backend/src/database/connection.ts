@@ -170,6 +170,7 @@ export async function connectToDatabase(uri?: string): Promise<boolean> {
     waitQueueTimeoutMS: MONGO_WAIT_QUEUE_TIMEOUT_MS,
     maxConnecting: MONGO_MAX_CONNECTING,
     bufferCommands: false,
+    ignoreUndefined: true,
     monitorCommands: true,
     ...resolveAutoIndexOptions(),
   };
@@ -239,11 +240,7 @@ export function getDatabaseState(): DatabaseState {
   }
 }
 
-/**
- * Active database name without secrets (e.g. `cold_storage`). Null when no
- * connection has been established yet. Exposed via /api/health so operators
- * can verify the backend talks to the intended database.
- */
+/** Active database name without secrets (e.g. `cold_storage`), or null when disconnected. */
 export function getDatabaseName(): string | null {
   return mongoose.connection.name || null;
 }

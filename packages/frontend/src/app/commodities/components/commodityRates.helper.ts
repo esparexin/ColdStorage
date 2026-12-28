@@ -157,3 +157,41 @@ export function getCommodityRateValue(
 export function formatCommodityRateValue(val: number): string {
   return `₹${val % 1 === 0 ? val : val.toFixed(2)}`;
 }
+
+/** True only when at least one active Seasonal or Monthly rate differs from loaded rows. */
+export function hasRatesChanged(rates: StoredCommodityRate[], form: CommodityRatesFormState): boolean {
+  const initial = hydrateRatesForm(rates);
+  if (!initial) {
+    return form.seasonalSmall !== '' || form.seasonalBig !== '' || form.monthlySmall !== '' || form.monthlyBig !== '';
+  }
+  return (
+    initial.seasonalSmall !== form.seasonalSmall ||
+    initial.seasonalBig !== form.seasonalBig ||
+    initial.monthlySmall !== form.monthlySmall ||
+    initial.monthlyBig !== form.monthlyBig
+  );
+}
+
+/** Latest persisted updatedAt ISO timestamp for optimistic concurrency detection. */
+export function getLatestRateUpdatedAt(rates: Array<Pick<CommodityRate, 'updatedAt'>>): string | undefined {
+  let maxMs = 0;
+  for (const r of rates) {
+    if (!r.updatedAt) continue;
+    const ms = new Date(r.updatedAt).getTime();
+    if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+  }
+  return maxMs > 0 ? new Date(maxMs).toISOString() : undefined;
+}
+
+/** Human-readable rate delta summary lines for the confirmation modal. */
+export function formatRateChangeSummary(rates: StoredCommodityRate[], form: CommodityRatesFormState): string[] {
+  const initial = hydrateRatesForm(rates) ?? EMPTY_RATES_FORM;
+  const entries: Array<[string, number | '', number | '']> = [
+    ['Seasonal Small', initial.seasonalSmall, form.seasonalSmall],
+    ['Seasonal Big', initial.seasonalBig, form.seasonalBig],
+    ['Monthly Small', initial.monthlySmall, form.monthlySmall],
+    ['Monthly Big', initial.monthlyBig, form.monthlyBig],
+  ];
+  const fmt = (v: number | '') => (typeof v === 'number' ? formatCommodityRateValue(v) : 'Unset');
+  return entries.filter(([, prev, next]) => prev !== next).map(([label, prev, next]) => `${label}: ${fmt(prev)} → ${fmt(next)}`);
+}
