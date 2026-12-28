@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { bagTypeSchema, perBagWeightSchema } from './bags.js';
-import { chamberTextSchema, indianVehicleSchema, rentalAmountSchema } from './common.js';
+import { chamberTextSchema, indianVehicleSchema, isOnOrAfterHistoricalFloor, MIN_HISTORICAL_DATE_YMD, rentalAmountSchema } from './common.js';
 import { gpNumberSchema } from './identifiers.js';
 import { bagPriceSchema } from './pricing.js';
 import { rentMonthsInputSchema, rentTypeSchema } from './grn-rent.js';
@@ -102,6 +102,10 @@ export const correctGrnSchema = z
       message: 'Inward date cannot be in the future',
       path: ['date'],
     },
-  );
+  )
+  .refine((data) => data.date === undefined || isOnOrAfterHistoricalFloor(data.date), {
+    message: `Inward date cannot be earlier than ${MIN_HISTORICAL_DATE_YMD}`,
+    path: ['date'],
+  });
 
 export type CorrectGrnInput = z.infer<typeof correctGrnSchema>;

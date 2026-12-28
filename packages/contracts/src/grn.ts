@@ -7,7 +7,7 @@ import {
   bagTypeSchema,
   perBagWeightSchema,
 } from './bags.js';
-import { chamberTextSchema, indianVehicleSchema, rentalAmountSchema } from './common.js';
+import { chamberTextSchema, indianVehicleSchema, isOnOrAfterHistoricalFloor, MIN_HISTORICAL_DATE_YMD, rentalAmountSchema } from './common.js';
 import {
   bondNumberSchema,
   gpNumberSchema,
@@ -140,7 +140,11 @@ export const createGrnSchema = z
       message: 'Inward date cannot be in the future',
       path: ['date'],
     },
-  );
+  )
+  .refine((data) => isOnOrAfterHistoricalFloor(data.date), {
+    message: `Inward date cannot be earlier than ${MIN_HISTORICAL_DATE_YMD}`,
+    path: ['date'],
+  });
 
 export type CreateGrnInput = z.infer<typeof createGrnSchema>;
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { operationalBagTypeSchema } from './bags.js';
 import { grnSchema } from './grn.js';
 import { internalMovementRecordSchema } from './internal-movement.js';
-import { chamberTextSchema } from './common.js';
+import { chamberTextSchema, historicalOperationalDateSchema } from './common.js';
 import { bagPriceSchema } from './pricing.js';
 
 /** Bag details submitted with the final Sorting & Repacking request. */
@@ -46,6 +46,7 @@ export const repackGrnInputSchema = z.object({
   // Only previously sorted GRNs can finish without a new confirmation.
   confirmation: repackConfirmationSchema.optional(),
   grnId: z.string().trim().min(1, 'GRN ID is required'),
+  movementDate: historicalOperationalDateSchema('Repack').optional(),
   isCustomerAgreed: z.boolean().default(true),
   resultingBagType: operationalBagTypeSchema,
   destinationChamber: chamberTextSchema.nullish(),

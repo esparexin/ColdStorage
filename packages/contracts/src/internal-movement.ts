@@ -3,7 +3,7 @@ import { bagTypeSchema } from './bags.js';
 import { paymentModeSchema } from './rent.js';
 import { outwardBagCategorySchema } from './delivery.js';
 import { bagPriceSchema } from './pricing.js';
-import { chamberTextSchema } from './common.js';
+import { chamberTextSchema, historicalOperationalDateSchema } from './common.js';
 
 export const internalMovementTypeSchema = z.enum(['MERGE', 'TRANSFER_OWNERSHIP', 'REPACK']);
 export type InternalMovementType = z.infer<typeof internalMovementTypeSchema>;
@@ -23,7 +23,7 @@ export type SourceBagConfirmation = z.infer<typeof sourceBagConfirmationSchema>;
 export const mergeGrnInputSchema = z.object({
   targetGrnId: z.string().trim().min(1, 'Target GRN ID is required'),
   sourceGrnIds: z.array(z.string().trim().min(1)).min(1, 'At least one source GRN is required'),
-  movementDate: z.coerce.date().default(() => new Date()),
+  movementDate: historicalOperationalDateSchema('Merge').default(() => new Date()),
   /**
    * Optional manual override for carried rent obligation. When omitted or 0,
    * the cumulative source pending rent is automatically calculated and carried forward.
@@ -81,7 +81,7 @@ export type TransferSettlementDetails = z.infer<typeof transferSettlementDetails
 export const transferOwnershipInputSchema = z.object({
   grnId: z.string().trim().min(1, 'GRN ID is required'),
   newCustomerId: z.string().trim().min(1, 'New Customer ID is required'),
-  movementDate: z.coerce.date().default(() => new Date()),
+  movementDate: historicalOperationalDateSchema('Ownership transfer').default(() => new Date()),
   remarks: z.string().trim().min(3, 'Remarks must be at least 3 characters').max(500),
   paymentDecision: transferPaymentDecisionSchema.optional(),
   settlementDetails: transferSettlementDetailsSchema.optional(),
