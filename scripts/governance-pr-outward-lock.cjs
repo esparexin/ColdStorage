@@ -119,22 +119,6 @@ function isApprovedTransition(file, revisions) {
   }
 }
 
-// EX-17 — Narrowly scoped Hybrid Outward lifecycle alignment (retires merged/obsolete EX-13; expires 2027-02-28T00:00:00Z).
-const EX17_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
-const ex17PrTransitions = new Map([
-    ['packages/backend/src/__tests__/centralized-hamali-hybrid-billing-regression.test.ts', ['6eecd5146263a53697faaa18b5bc5705c0885f41', '13ba9dcf18794f6ed7d8264c58b3185afe1665e9']],
-    ['packages/backend/src/__tests__/delivery-hybrid-rent-cycles.test.ts', ['612071ab80f615988ca8fd365ea582818269753c', '656b49aca0a2f47847239e2093bf0f404e3819a8']],
-    ['packages/backend/src/__tests__/delivery-modern-size.test.ts', ['8d9306925b04b56393a00d92c4da3686b709480c', '4ac1db9ecfa8160d6eebe22580774cf111b5ec32']],
-    ['packages/backend/src/__tests__/delivery-pre-season-transition.test.ts', ['8d7053c95b7b339681c53d25cfd3997eed869432', '37189303664b833564b7b9f8fdc482ac1e9a845b']],
-    ['packages/backend/src/__tests__/monthly-repack-outward-cycles.unit.test.ts', ['b06f121af36d94e7eeca7368478f3fe11956c993', 'a8611bc45dd5bde996a202fdef0a36a9aa6b08e1']],
-    ['packages/backend/src/modules/delivery/handlers/__tests__/delivery-handlers-extraction.parity.test.ts', ['5fbb8ec3cf0b12ab4d071ba5375653449b5e12e5', 'a80e5584126c9729dcb0776bb30325fcca3cf72a']],
-    ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', ['0a99e9f495fa3f1c0ed21d9bb4980e4919f34805', '14d493a2066ca2ff14622c0b22448700b1639bb0']],
-    ['packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts', ['187aba205bbfdf8385f59e699025437d04226403', 'c5f8e63dabb8101e447de73757503b2d82425aec']],
-    ['packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx', ['1797971f8d9057eedba5e3d31644e347ec28bcbc', '64e32f322566243e649ec73ea949aae0d50a453d']],
-    ['packages/frontend/src/app/deliveries/hooks/__tests__/subscription-pricing.test.ts', ['43cacff4986c7039820402c740ac5037a73d2699', '85671c5570fe7d76c65e42f7caee7a8426926ce0']],
-    ['packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts', ['bc2e5f6b4577f35c465b5d267c5544495ee78529', '38248f76eed4963db85c4cbc50adb5ba5ea0358a']],
-]);
-
 // EX-14 — 4-Bucket Inventory Ledger, Rent Extension Guard & Active Net Rent Consolidation (expires 2027-01-31T00:00:00Z).
 const EX14_EXPIRY = Date.parse('2027-01-31T00:00:00Z');
 const ex14PrTransitions = new Map([
@@ -165,7 +149,7 @@ const EX15_EXPIRY = Date.parse('2027-01-31T00:00:00Z');
 const ex15PrTransitions = new Map([["packages/backend/src/__tests__/delivery-sb-composition.test.ts", ["22f79eb37ae747926ab0148b3cbc0ff012c78681", "22dbc11d0c9268e9fab37c435115ed7949842cd8"]]]);
 
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX17_EXPIRY, ex17PrTransitions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions));
 }
 
 module.exports = { lockedOutwardFiles };
