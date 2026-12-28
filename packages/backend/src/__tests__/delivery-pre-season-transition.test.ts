@@ -114,15 +114,13 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
     }
   });
 
-  it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb (2mo) + Mar-Dec Seasonal (₹950)', async () => {
+  it('GRN 0005 Hybrid: delivers using single agreed Seasonal Hybrid price (₹500) without Jan-Feb multiplication', async () => {
     const session = await mongoose.startSession();
     try {
       const res = await computeExpectedDeliveryRent({
         grn: {
           id: 'grn-0005-hybrid',
           grnNumber: '0005-H',
-          hybridRenewals: ['2026-02-01', '2026-03-01'].map(start => ({ start, rate: start === '2026-02-01' ? 45 : 100,
-            hamaliRate: 0, confirmedBy: 'admin', confirmedAt: new Date(start) })),
           date: new Date('2026-01-01T00:00:00Z'),
           rentType: 'Monthly',
           commodityId,
@@ -137,10 +135,8 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
         session,
       });
 
-      // Jan-Feb = 5 bags * 45 * 2 = 450
-      // Mar-Dec = 5 bags * 100 = 500
-      // Total = 950 (NOT 5 * 45 * 11 = 2,475; requires explicit Hybrid rates with zero S/B fallback)
-      expect(res.expectedRentCharge).toBe(950);
+      // Single agreed inclusive price (§1.4): 5 bags × ₹100 = ₹500
+      expect(res.expectedRentCharge).toBe(500);
       expect(res.effectiveRates).toEqual({ small: 100, big: 100 });
     } finally {
       await session.endSession();

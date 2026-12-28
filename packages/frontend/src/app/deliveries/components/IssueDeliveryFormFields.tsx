@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { Grn, OutwardBagCategory } from '@cold-storage/contracts';
-import { resolveHybridAgreement, activeStorageStart, isHybridBagCategory, toOperationalBagType } from '@cold-storage/contracts';
+import { activeStorageStart, isHybridBagCategory, toOperationalBagType } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { LOADING_LABELS } from '@/components/ui/stateCopy';
@@ -25,8 +25,6 @@ export function IssueDeliveryFormFields({
   onClearLoan,
   canClearLoan = false,
 }: IssueDeliveryFormFieldsProps) {
-  const confirmed = Boolean(form.selectedGrn?.hybridRenewals?.length);
-  const agreement = form.selectedGrn ? resolveHybridAgreement(form.selectedGrn) : null;
   return (
     <>
       {form.selectedGrn && (
@@ -87,8 +85,8 @@ export function IssueDeliveryFormFields({
               onManualBagPriceChange={form.setManualBagPrice}
               seasonalBagPrice={form.seasonalBagPrice}
               monthlyBagPrice={form.monthlyBagPrice}
-              onSeasonalBagPriceChange={confirmed || agreement?.seasonalRate != null ? undefined : form.setSeasonalBagPrice}
-              onMonthlyBagPriceChange={confirmed || agreement?.monthlyRate != null ? undefined : form.setMonthlyBagPrice}
+              onSeasonalBagPriceChange={form.setSeasonalBagPrice}
+              onMonthlyBagPriceChange={form.setMonthlyBagPrice}
               showSeasonalRate={form.rateVisibility.showSeasonalRate}
               showMonthlyRate={form.rateVisibility.showMonthlyRate}
               outwardRent={form.outwardRent} periodRatesByKey={form.periodRatesByKey} monthlyPricing={form.monthlyPricing}

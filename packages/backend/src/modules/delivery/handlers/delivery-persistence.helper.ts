@@ -63,8 +63,13 @@ export async function persistOutwardChallanAndLedger(
 
   const marks = input.marks?.trim() || grn.marks || null;
   const { outwardSnapshot } = params;
-  const prices = isHybrid && isHybridBagCategory(grn.bagType)
+  const basePrices = isHybrid && isHybridBagCategory(grn.bagType)
     ? hybridSubscriptions({ ...grn, rentType: grn.rentType as RentType }, deliveryDate).prices : input;
+  const prices = {
+    bagPrice: input.bagPrice ?? basePrices.bagPrice,
+    seasonalBagPrice: input.seasonalBagPrice ?? basePrices.seasonalBagPrice,
+    monthlyBagPrice: input.monthlyBagPrice ?? basePrices.monthlyBagPrice,
+  };
   const challanDocs = await DeliveryChallanModel.create(
     [
       {

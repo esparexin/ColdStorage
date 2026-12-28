@@ -33,11 +33,17 @@ export async function computeHybridDeliveryRent(
   const { grn, withdrawnTotal, deliveryDate, outwardState } = params;
   const settled = outwardState?.billedHamaliAlreadySettled;
   const embedded = params.effectiveHamaliRate ?? 0;
+  const stored = resolveHybridAgreement({ ...grn, date: params.originalDate ?? grn.date }, params);
+  const manual = {
+    seasonalRate: params.seasonalBagPrice ?? params.bagPrice ?? stored.seasonalRate,
+    monthlyRate: params.monthlyBagPrice ?? params.bagPrice ?? stored.monthlyRate,
+    flatRate: params.bagPrice ?? params.seasonalBagPrice ?? params.monthlyBagPrice ?? stored.flatRate,
+  };
   const plan = hybridSubscriptions({
     ...grn, date: params.originalDate ?? grn.date,
     hamaliRate: params.isRatesInclusiveOfHamali === false ? 0 : grn.hamaliRate ?? embedded,
     completedRentThrough: grn.completedRentThrough ?? outwardState?.repackMovementDate,
-  }, deliveryDate, resolveHybridAgreement({ ...grn, date: params.originalDate ?? grn.date }, params), params.excludePeriodKeys ?? []);
+  }, deliveryDate, manual, params.excludePeriodKeys ?? []);
   if (plan.error) throw new Error(plan.error);
   const rate = (grn.rentType === 'Seasonal_3M' ? plan.rows[0] : plan.active)?.rate ?? 0;
   const included = !settled && params.isRatesInclusiveOfHamali !== false;

@@ -92,8 +92,7 @@ describe('delivery extracted helpers characterization parity', () => {
       ).rejects.toThrow('Hybrid rate is required');
 
       const res = await computeHybridDeliveryRent({
-        grn: { id: 'grn-1', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Seasonal_3M', commodityId: 'com-1',
-          hybridRenewals: ['2026-09-01', '2026-10-01'].map(start => ({ start, rate: 25, hamaliRate: 20, confirmedBy: 'admin', confirmedAt: new Date(start) })) } as never,
+        grn: { id: 'grn-1', date: new Date('2026-06-01T00:00:00Z'), rentType: 'Seasonal_3M', commodityId: 'com-1' } as never,
         withdrawnTotal: 10, deliveryDate: new Date('2026-10-15T00:00:00Z'),
         isSeasonalEval: false,
         effectiveHamaliRate: 20,
@@ -103,7 +102,7 @@ describe('delivery extracted helpers characterization parity', () => {
 
       expect(mocks.rateFindOne).not.toHaveBeenCalled();
       expect(res.effectiveRates).toEqual({ small: 120, big: 120 });
-      expect(res.expectedRentCharge).toBe(1300);
+      expect(res.expectedRentCharge).toBe(1200);
     });
 
     it('uses a single Hybrid price without querying S/B rates', async () => {

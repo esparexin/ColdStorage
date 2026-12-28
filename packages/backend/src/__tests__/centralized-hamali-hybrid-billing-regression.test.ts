@@ -6,7 +6,6 @@ import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
 import { DeliveryChallanModel } from '../database/models/delivery-challan.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
-import { confirmHybridRate } from '../modules/grn/handlers/confirm-hybrid-rate.handler.js';
 import { createGrn } from '../modules/grn/handlers/create-grn.handler.js';
 import { createDeliveryWithRetry } from '../modules/delivery/handlers/create-delivery.handler.js';
 import { internalMovementService } from '../modules/internal-movement/internal-movement.service.js';
@@ -104,7 +103,7 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     expect(summary.totalDue).toBe(350);
   });
 
-  it('prices Multiple renewals Hybrid (₹225/₹100, Hamali ₹25) at ₹1,075, rejects <= Hamali, and avoids S/B fallback', async () => {
+  it('prices multi-year Hybrid Outward using single agreed rate (₹225, Hamali ₹25) without GRN-details renewals and avoids S/B fallback', async () => {
     seq += 1;
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2024-01-02T08:00:00Z') });
     let grn: Awaited<ReturnType<typeof createGrn>>['grn'];
@@ -122,31 +121,22 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
       vi.useRealTimers();
     }
 
-    await expect(
-      createDeliveryWithRetry(facilityId, { grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1 }, userId),
-    ).rejects.toThrow(/Confirm Hybrid renewal rate/);
-    await CommodityRateModel.updateMany({ commodityId }, { $set: { hamaliSnapshot: 25 } });
-    await expect(confirmHybridRate(facilityId, grn.id, { start: '2024-02-01', rate: 25 }, userId)).rejects.toThrow(/must exceed/);
-    for (const start of ['2024-02-01', '2024-03-01', '2025-01-01', '2025-02-01', '2025-03-01', '2026-01-01', '2026-02-01', '2026-03-01']) {
-      await confirmHybridRate(facilityId, grn.id, { start, rate: start.endsWith('03-01') ? 225 : 100 }, userId);
-    }
-
     const out = await createDeliveryWithRetry(facilityId, {
-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 225, monthlyBagPrice: 100,
+      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 225,
     }, userId);
-    expect(out.delivery.rentCharge).toBe(1075);
+    expect(out.delivery.rentCharge).toBe(225);
 
     const paid = await rentService.recordPayment(facilityId, {
-      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 1075, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
+      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 225, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
     }, userId);
     const hybridReceipt = await rentService.renderReceipt(facilityId, paid.payment.receiptNumber, userId);
-    expect(hybridReceipt).toContain('₹1075.00');
+    expect(hybridReceipt).toContain('₹225.00');
 
-    // A subsequent withdrawal cannot rewrite any confirmed period.
+    // Without repacking, a second partial Outward preserves the agreed Hybrid rate on remaining stock unless explicitly agreed for that challan.
     const outUpdated = await createDeliveryWithRetry(facilityId, {
-      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, seasonalBagPrice: 250, monthlyBagPrice: 110,
+      grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1,
     }, userId);
-    expect(outUpdated.delivery.rentCharge).toBe(1075);
+    expect(outUpdated.delivery.rentCharge).toBe(100);
   });
   it('defers Hamali across a combined repack and a transfer with a legacy GENERATE flag', async () => {
     const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });

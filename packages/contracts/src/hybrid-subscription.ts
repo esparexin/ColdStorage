@@ -34,7 +34,7 @@ export function hybridNetRate(rate: number, hamali: number) {
   return deriveNetStorageRate(rate, hamali);
 }
 
-// The date belongs to the original GRN calendar, independent of stock movements.
+// Single agreed inclusive Hybrid price (§1.4): carries forward without renewal prompts or multi-period multiplication.
 export function hybridSubscriptions(grn: Terms, asOf: Date | string,
   manual = resolveHybridAgreement(grn), excluded: string[] = []) {
   const start = day(grn.date), end = day(asOf);
@@ -48,37 +48,31 @@ export function hybridSubscriptions(grn: Terms, asOf: Date | string,
         .filter((_, i) => type === 'Monthly' || !i || i >= 3)
         .map((date, i) => ({ key: day(date), start: day(date), monthly: type === 'Monthly' || i > 0 }));
   const through = grn.completedRentThrough && day(grn.completedRentThrough);
-  const confirmations = new Map(grn.hybridRenewals?.map(r => [r.start, r]));
+  const legacyRate = grn.hybridRenewals?.at(-1)?.rate;
+  const legacyHamali = grn.hybridRenewals?.at(-1)?.hamaliRate;
+  const agreed = (active: { monthly: boolean }) =>
+    (active.monthly ? manual.monthlyRate : manual.seasonalRate) ?? manual.flatRate ?? legacyRate;
+  const hamali = grn.hamaliRate ?? legacyHamali ?? 0;
   const rows = periods.map((p, i) => {
-    const renewal = confirmations.get(p.start);
-    const rate = i ? renewal?.rate : (p.monthly ? manual.monthlyRate : manual.seasonalRate) || manual.flatRate;
-    const hamali = i ? renewal?.hamaliRate : grn.hamaliRate ?? 0;
+    const rate = agreed(p);
     const settled = excluded.includes(p.key) || Boolean(through && periods[i + 1] && periods[i + 1].start <= through);
     const net = rate && hamali != null && rate > hamali ? hybridNetRate(rate, hamali) : null;
-    return { ...p, rate, hamali, settled, net, renewal: i > 0 };
+    return { ...p, rate, hamali, settled, net, renewal: false };
   });
-  const pending = rows.find(p => !p.settled && p.net == null);
-  const error = pending && (pending.renewal ? 'Confirm Hybrid renewal rate in GRN details for ' + pending.start
-    : 'Hybrid rate is required and must exceed Hamali for ' + pending.start);
-  const payable = rows.filter(p => !p.settled);
   const active = rows.at(-1);
-  const sum = (completed: boolean) => Number(payable.reduce((n, p) =>
-    n + (completed && p === active ? 0 : p.net ?? 0), 0).toFixed(2));
-  const gross = (bags: number, embedded: number) => error ? 0 : Number(((sum(false) + embedded) * bags).toFixed(2));
+  const activeSettled = Boolean(active && excluded.includes(active.key));
+  const pending = active && !activeSettled && active.net == null ? active : undefined;
+  const error = pending ? 'Hybrid rate is required and must exceed Hamali for ' + pending.start : undefined;
+  const activeNet = active && !activeSettled ? (active.net ?? 0) : 0;
+  const gross = (bags: number, embedded: number) => error ? 0 : Number(((activeNet + embedded) * bags).toFixed(2));
   const prices = {
-    bagPrice: active?.rate, seasonalBagPrice: rows.filter(p => !p.monthly).at(-1)?.rate,
-    monthlyBagPrice: rows.filter(p => p.monthly).at(-1)?.rate,
+    bagPrice: active?.rate ?? manual.flatRate ?? undefined,
+    seasonalBagPrice: manual.seasonalRate ?? active?.rate ?? undefined,
+    monthlyBagPrice: manual.monthlyRate ?? active?.rate ?? undefined,
   };
-  return { prices, rows, active, pending, error, gross, net: error ? null : sum(false), completed: pending && pending !== active ? null : sum(true) };
-}
-
-// First explicit Hybrid agreement when a non-Hybrid lot changes category mid-calendar.
-export function initialHybridConfirmation(grn: Terms, date: Date, manual: ReturnType<typeof resolveHybridAgreement>,
-  hamaliRate: number, confirmedBy: string): HybridRenewal | undefined {
-  const active = hybridSubscriptions(grn, date).active;
-  if (!active?.renewal || active.rate != null) return;
-  const rate = active.monthly ? manual.monthlyRate : manual.seasonalRate;
-  if (!rate) throw new Error('Enter the agreed Hybrid rate per bag');
-  hybridNetRate(rate, hamaliRate);
-  return { start: active.start, rate, hamaliRate, confirmedBy, confirmedAt: new Date() };
+  return {
+    prices, rows, active, pending, error, gross,
+    net: error ? null : activeNet,
+    completed: error ? null : activeNet,
+  };
 }
