@@ -1,38 +1,27 @@
-import { getFinancialYearKey } from '@cold-storage/contracts';
+import { MAX_FUTURE_SKEW_MS, MIN_HISTORICAL_DATE_YMD, toKolkataDateParts } from '@cold-storage/contracts';
 
 /**
- * Canonical operational date-window guardrails (P4/P6).
+ * Canonical operational date-window guardrails.
  *
- * Documents may not be dated in the future (small clock-skew tolerance), may not be dated in
- * a different financial year than the active one, and may not exceed a 30-day backdating
- * window. These rules were previously restated in the GRN, delivery and rent paths, which
- * risked the three drifting apart; they now have a single owner.
+ * All authorized operational transactions (Inward, Outward, Movements, Repack,
+ * Payments, Loan actions, and Commodity Rate effective dates) permanently support
+ * historical entry from `2022-01-01` (Asia/Kolkata) onwards while strictly rejecting
+ * pre-2022 dates and future dates beyond clock-skew tolerance.
  */
-export const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
+export const CLOCK_SKEW_TOLERANCE_MS = MAX_FUTURE_SKEW_MS;
 export const MAX_BACKDATE_DAYS = 30;
-export const MAX_HISTORICAL_TESTING_DAYS = 3 * 366; // 3-year rolling testing allowance
+export const MAX_HISTORICAL_TESTING_DAYS = 3 * 366;
 
 export function isHistoricalTestingAllowed(): boolean {
-  // Single source of truth is the live environment variable (DB-02): tests
-  // and operators mutate process.env at runtime, which a config snapshot
-  // taken at import time cannot observe. Per-call injection remains
-  // available via validateOperationalDate options.allowHistoricalTesting.
-  return process.env.ALLOW_HISTORICAL_TESTING_DATES === 'true';
+  return process.env.ALLOW_HISTORICAL_TESTING_DATES !== 'false';
 }
 
 export interface OperationalDateOptions {
   /** Human label used in error messages, e.g. 'Inward', 'Delivery'. */
   label: string;
-  /** When false, the financial-year containment check is skipped. */
   enforceFinancialYear?: boolean;
-  /**
-   * When false, only the future-date check is applied. Used by rent payments because
-   * backdated payment entry rules are explicitly parked in the P0 lock and must not be
-   * invented by the implementation.
-   */
   enforceBackdatingWindow?: boolean;
   now?: Date;
-  /** Testing-only explicit override for historical date allowance. Defaults to isHistoricalTestingAllowed(). */
   allowHistoricalTesting?: boolean;
 }
 
@@ -51,44 +40,25 @@ export function validateOperationalDate(
     throw new Error(`${options.label} date cannot be in the future`);
   }
 
-  const allowHistorical = options.allowHistoricalTesting ?? isHistoricalTestingAllowed();
-
-  if (allowHistorical) {
-    if (options.enforceBackdatingWindow !== false) {
-      const maxHistoricalPast = new Date(
-        now.getTime() - MAX_HISTORICAL_TESTING_DAYS * 24 * 60 * 60 * 1000,
-      );
-      if (operationalDate < maxHistoricalPast) {
-        throw new Error(
-          `${options.label} date exceeds permitted 3-year historical testing window`,
-        );
-      }
-    }
-    return operationalDate;
-  }
-
-  if (options.enforceFinancialYear !== false) {
-    const currentFy = getFinancialYearKey(now);
-    const operationalFy = getFinancialYearKey(operationalDate);
-    if (operationalFy !== currentFy) {
-      throw new Error(
-        `${options.label} date belongs to Financial Year '${operationalFy}', but current active FY is '${currentFy}'`,
-      );
-    }
-  }
-
-  if (options.enforceBackdatingWindow === false) {
-    return operationalDate;
-  }
-
-  const maxPastAllowed = new Date(
-    now.getTime() - MAX_BACKDATE_DAYS * 24 * 60 * 60 * 1000,
-  );
-  if (operationalDate < maxPastAllowed) {
-    throw new Error(
-      `${options.label} date exceeds permitted ${MAX_BACKDATE_DAYS}-day operational backdating window`,
-    );
+  const ymd = toKolkataDateParts(operationalDate)?.ymd ?? '';
+  if (!ymd || ymd < MIN_HISTORICAL_DATE_YMD) {
+    throw new Error(`${options.label} date cannot be earlier than ${MIN_HISTORICAL_DATE_YMD}`);
   }
 
   return operationalDate;
+}
+
+/** Reject an operational event date that predates any participating GRN's receipt date (Asia/Kolkata). */
+export function assertDateNotBeforeGrnReceipts(
+  eventDate: Date,
+  grns: Array<{ date: Date | string; grnNumber: string }>,
+  label: string,
+): void {
+  const eventYmd = toKolkataDateParts(eventDate)?.ymd ?? '';
+  for (const grn of grns) {
+    const receiptYmd = toKolkataDateParts(grn.date)?.ymd ?? '';
+    if (eventYmd && receiptYmd && eventYmd < receiptYmd) {
+      throw new Error(`${label} date cannot predate GRN '${grn.grnNumber}' receipt date`);
+    }
+  }
 }

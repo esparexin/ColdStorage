@@ -1,4 +1,30 @@
 import { z } from 'zod';
+import { toKolkataDateParts } from './date-kolkata.js';
+
+export const MIN_HISTORICAL_DATE_YMD = '2022-01-01';
+export const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+/** True when `dateVal` resolves to an Asia/Kolkata calendar date on or after `2022-01-01`. */
+export function isOnOrAfterHistoricalFloor(dateVal?: Date | string | null): boolean {
+  if (!dateVal) return false;
+  const parts = toKolkataDateParts(dateVal);
+  return Boolean(parts && parts.ymd >= MIN_HISTORICAL_DATE_YMD);
+}
+
+/** True when `dateVal` is on/after `2022-01-01` and not beyond future clock-skew tolerance. */
+export function isWithinHistoricalDateWindow(dateVal?: Date | string | null, now: Date = new Date()): boolean {
+  if (!dateVal) return false;
+  const d = dateVal instanceof Date ? dateVal : new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return false;
+  return isOnOrAfterHistoricalFloor(d) && d.getTime() <= now.getTime() + MAX_FUTURE_SKEW_MS;
+}
+
+/** Shared schema enforcing `2022-01-01` floor and non-future tolerance for operational dates. */
+export function historicalOperationalDateSchema(label: string) {
+  return z.coerce.date()
+    .refine((d) => isOnOrAfterHistoricalFloor(d), { message: `${label} date cannot be earlier than ${MIN_HISTORICAL_DATE_YMD}` })
+    .refine((d) => d.getTime() <= Date.now() + MAX_FUTURE_SKEW_MS, { message: `${label} date cannot be in the future` });
+}
 
 /**
  * Common locale and infrastructure validation schemas (P0-Decision 10: India defaults).

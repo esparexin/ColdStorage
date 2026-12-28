@@ -80,18 +80,24 @@ describe('Temporary 3-Year Historical Date Testing Allowance', () => {
     expect(new Date(result.grn.date).toISOString()).toBe(inwardDate.toISOString());
   });
 
-  it('2. rejects historical inward when testing flag is disabled', async () => {
-    process.env.ALLOW_HISTORICAL_TESTING_DATES = 'false';
-    const inwardDate = new Date('2024-08-15T00:00:00.000Z');
+  it('2. allows historical 2022 inward permanently without env flags and rejects pre-2022 dates', async () => {
+    delete process.env.ALLOW_HISTORICAL_TESTING_DATES;
+    const validHistorical = await grnService.createGrn(
+      facilityId,
+      makeGrn('1002', new Date('2022-01-15T00:00:00.000Z')),
+      USER_ID,
+      { requireRates: false },
+    );
+    expect(validHistorical.grn.inwardReceiptNumber).toMatch(/^RCPT-21-22-\d{4}$/);
 
     await expect(
       grnService.createGrn(
         facilityId,
-        makeGrn('1002', inwardDate),
+        makeGrn('1099', new Date('2021-12-31T00:00:00.000Z')),
         USER_ID,
         { requireRates: false },
       ),
-    ).rejects.toThrow(/belongs to Financial Year '24-25', but current active FY is/);
+    ).rejects.toThrow('Inward date cannot be earlier than 2022-01-01');
   });
 
   it('3. calculates monthly rent dynamically for same-month historical delivery', async () => {

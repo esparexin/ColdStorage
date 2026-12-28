@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   appendGrnRemarks,
   calculateRepackHamaliSummary,
+  toKolkataDateParts,
   toOperationalBagType,
   type InternalMovementRecord,
   type RepackGrnInput,
@@ -14,6 +15,7 @@ import { counterService } from '../../common/counter.service.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
+import { assertDateNotBeforeGrnReceipts, validateOperationalDate } from '../../common/operational-date.helper.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
 import { applyRepackConfirmation } from './repack-confirmation.helper.js';
@@ -60,6 +62,8 @@ export async function executeRepackGrn(
       if (bal.total <= 0) throw new Error(`Cannot repack GRN '${grn.grnNumber}': No stock remaining`);
       const prevStock = { total: bal.total, smallBags: bal.smallBags, bigBags: bal.bigBags };
 
+      const movementDate = validateOperationalDate(input.movementDate, { label: 'Repack' });
+      assertDateNotBeforeGrnReceipts(movementDate, [grn], 'Repack');
       const confirmation = input.confirmation;
       if (!confirmation && !grn.isSorted) throw new Error('Sorting confirmation required');
       if (confirmation) {
@@ -67,7 +71,7 @@ export async function executeRepackGrn(
           throw new Error('CONFIRMATION_MISMATCH: Stock changed. Refresh the GRN.');
         }
         await applyRepackConfirmation(grn, bal.total, confirmation);
-        grn.sortedAt = new Date();
+        grn.sortedAt = movementDate;
         prevStock.smallBags = grn.smallBags;
         prevStock.bigBags = grn.bigBags;
       }
@@ -77,7 +81,6 @@ export async function executeRepackGrn(
       const destinationChamber = input.destinationChamber?.trim() || grn.chamber;
       if (!destinationChamber) throw new Error('Destination chamber is required for repacking putaway');
 
-      const movementDate = new Date();
       const {
         isHybrid, inSmall, inBig, actualRepackedBags, resolvedHybridRates,
       } = await resolveAndValidateRepackComposition({ grn, bal, resultingBagType, input, destinationChamber, asOfDate: movementDate });
@@ -118,7 +121,7 @@ export async function executeRepackGrn(
       grn.isCompositionVerified = true; grn.isSorted = false; grn.updatedAt = movementDate;
       const repackChallanNumber = old.oldBagsChallanNumber;
       const rentBal = await snapshotRepackRentObligation(facilityId, grn, commodity, session);
-      const dateStr = movementDate.toISOString().slice(0, 10);
+      const dateStr = toKolkataDateParts(movementDate)?.ymd ?? movementDate.toISOString().slice(0, 10);
       const authRemarks = formatRepackAuditRemarks({
         dateStr, previousBags: bal.total, previousSmall: bal.smallBags, previousBig: bal.bigBags, previousBagType: originalBagType,
         actualRepackedBags, repackedSmall: inSmall, repackedBig: inBig, resultingBagType, repackVariance,

@@ -1,6 +1,6 @@
 import {
   toKolkataDateParts, chamberTextSchema, grnNumberInputSchema, indianVehicleSchema,
-  INDIAN_VEHICLE_ERROR_MESSAGE, normalizeIndianVehicleNumber,
+  INDIAN_VEHICLE_ERROR_MESSAGE, isOnOrAfterHistoricalFloor, MIN_HISTORICAL_DATE_YMD, normalizeIndianVehicleNumber,
   type BagType, type Grn, type LoanStatus, type RentType,
 } from '@cold-storage/contracts';
 
@@ -12,6 +12,7 @@ export function parseNumericInput(raw: string): number | '' {
 }
 
 export interface CreateGrnState {
+  createDate?: string;
   createGrnNumber: string;
   createCustomerId: string;
   createCommodityId: string;
@@ -31,6 +32,14 @@ export function validateCreateGrnForm(state: CreateGrnState): {
   normalizedVehicle?: string;
 } {
   const errors: Record<string, string> = {};
+
+  if (state.createDate !== undefined) {
+    const trimmed = state.createDate.trim();
+    const todayYmd = toKolkataDateParts(new Date())?.ymd ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) errors.date = 'Inward date is required';
+    else if (!isOnOrAfterHistoricalFloor(trimmed)) errors.date = `Inward date cannot be earlier than ${MIN_HISTORICAL_DATE_YMD}`;
+    else if (todayYmd && trimmed > todayYmd) errors.date = 'Inward date cannot be in the future';
+  }
 
   // Same rule the server enforces, so the form cannot submit a GR Number the contract rejects.
   const parsedGrnNumber = grnNumberInputSchema.safeParse(state.createGrnNumber.trim());

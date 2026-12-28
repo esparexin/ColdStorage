@@ -14,6 +14,19 @@ import { commodityService } from '../modules/commodities/commodity.service.js';
 import { commodityRateService } from '../modules/commodities/commodity-rate.service.js';
 import { sendServiceError } from '../utils/http-error.js';
 import { getParamId } from '../utils/params.js';
+import { validateOperationalDate } from '../modules/common/operational-date.helper.js';
+
+function assertEffectiveDatesValid(dates: Array<Date | undefined>, res: Response): boolean {
+  try {
+    for (const d of dates) {
+      if (d !== undefined) validateOperationalDate(d, { label: 'Effective' });
+    }
+    return true;
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid effectiveFrom date' });
+    return false;
+  }
+}
 
 export const commodityRouter = asyncRouter();
 
@@ -52,10 +65,7 @@ commodityRouter.get('/', requirePermission('commodity:view'), async (_req: Reque
   }
 });
 
-commodityRouter.get(
-  '/:commodityId',
-  requirePermission('commodity:view'),
-  async (req: Request, res: Response): Promise<void> => {
+commodityRouter.get('/:commodityId', requirePermission('commodity:view'), async (req: Request, res: Response): Promise<void> => {
     try {
       const commodityId = getParamId(req.params.commodityId);
       const commodity = await commodityService.getCommodityById(commodityId);
@@ -75,10 +85,7 @@ commodityRouter.get(
  * (commodity, rent type) pair, or all pairs when `rentType` is omitted.
  * Read-only; historical GRN obligations are never derived here.
  */
-commodityRouter.get(
-  '/:commodityId/rates',
-  requirePermission('commodity:view'),
-  async (req: Request, res: Response): Promise<void> => {
+commodityRouter.get('/:commodityId/rates', requirePermission('commodity:view'), async (req: Request, res: Response): Promise<void> => {
     try {
       const commodityId = getParamId(req.params.commodityId);
       const { rentType } = req.query;
@@ -116,10 +123,7 @@ commodityRouter.get(
  * row for one (commodity, rent type) pair. Restricted to commodity managers.
  * Never reprices existing GRNs or payments.
  */
-commodityRouter.put(
-  '/:commodityId/rates/batch',
-  requirePermission('commodity:manage'),
-  async (req: Request, res: Response): Promise<void> => {
+commodityRouter.put('/:commodityId/rates/batch', requirePermission('commodity:manage'), async (req: Request, res: Response): Promise<void> => {
     const commodityId = getParamId(req.params.commodityId);
     const parseResult = upsertCommodityRateBatchSchema.safeParse({
       commodityId,
@@ -130,6 +134,7 @@ commodityRouter.put(
       res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
       return;
     }
+    if (!assertEffectiveDatesValid(parseResult.data.rates.map((r) => r.effectiveFrom), res)) return;
     try {
       const rates = await commodityRateService.upsertRateBatch(
         commodityId,
@@ -145,16 +150,14 @@ commodityRouter.put(
   },
 );
 
-commodityRouter.put(
-  '/:commodityId/rates',
-  requirePermission('commodity:manage'),
-  async (req: Request, res: Response): Promise<void> => {
+commodityRouter.put('/:commodityId/rates', requirePermission('commodity:manage'), async (req: Request, res: Response): Promise<void> => {
     const commodityId = getParamId(req.params.commodityId);
     const parseResult = upsertCommodityRateSchema.safeParse({ ...req.body, commodityId });
     if (!parseResult.success) {
       res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
       return;
     }
+    if (!assertEffectiveDatesValid([parseResult.data.effectiveFrom], res)) return;
 
     try {
       const rate = await commodityRateService.upsertRate(parseResult.data, actorFromReq(req), { requireExpectedUpdatedAt: true });
@@ -165,15 +168,13 @@ commodityRouter.put(
   },
 );
 
-commodityRouter.patch(
-  '/:commodityId',
-  requirePermission('commodity:manage'),
-  async (req: Request, res: Response): Promise<void> => {
+commodityRouter.patch('/:commodityId', requirePermission('commodity:manage'), async (req: Request, res: Response): Promise<void> => {
     const parseResult = updateCommoditySchema.safeParse(req.body);
     if (!parseResult.success) {
       res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
       return;
     }
+    if (!assertEffectiveDatesValid([parseResult.data.effectiveFrom], res)) return;
 
     try {
       const commodityId = getParamId(req.params.commodityId);

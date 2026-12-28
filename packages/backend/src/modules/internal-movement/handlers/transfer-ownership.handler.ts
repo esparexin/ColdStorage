@@ -9,7 +9,7 @@ import { InternalMovementModel } from '../../../database/models/internal-movemen
 import { readLedgerBalance } from '../../inventory/ledger-balance.js';
 import { toGrnEntity } from '../../grn/grn.mappers.js';
 import { runInTransaction } from '../../common/mongo-retry.helper.js';
-import { validateOperationalDate } from '../../common/operational-date.helper.js';
+import { assertDateNotBeforeGrnReceipts, validateOperationalDate } from '../../common/operational-date.helper.js';
 import { counterService } from '../../common/counter.service.js';
 import { resolveMergeRepackHamali } from './merge-repack-hamali.helper.js';
 import {
@@ -46,9 +46,7 @@ export async function transferOwnership(
 
       const { grn, newCustomer } = await loadTransferGrnAndCustomer(facilityId, input, session);
       const movementDate = validateOperationalDate(input.movementDate, { label: 'Ownership transfer' });
-      if (movementDate.toISOString().slice(0, 10) < new Date(grn.date).toISOString().slice(0, 10)) {
-        throw new Error(`Ownership transfer date cannot predate GRN '${grn.grnNumber}' receipt date`);
-      }
+      assertDateNotBeforeGrnReceipts(movementDate, [grn], 'Ownership transfer');
 
       const bal = await readLedgerBalance(facilityId, grn.id, session);
       if (bal.total <= 0) throw new Error(`Cannot transfer ownership: No stock remaining in GRN '${grn.grnNumber}'`);

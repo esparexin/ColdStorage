@@ -150,6 +150,7 @@ export async function handleCreateGrnSubmit(params: {
   }
 
   const { errors, parsedChamber, normalizedVehicle } = validateCreateGrnForm({
+    createDate: params.createDate,
     createCustomerId: params.createCustomerId, createCommodityId: params.createCommodityId,
     createChamber: params.createChamber, createBags: params.createBags,
     createBagType: params.createBagType, createSmallBags: params.createSmallBags,

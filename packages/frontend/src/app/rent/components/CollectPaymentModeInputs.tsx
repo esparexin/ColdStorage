@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { CreditCard, Wallet } from 'lucide-react';
-import type { PaymentMode } from '@cold-storage/contracts';
+import { MIN_HISTORICAL_DATE_YMD, toKolkataDateParts, type PaymentMode } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
 import styles from '../page.module.css';
 
@@ -71,6 +71,8 @@ export function CollectPaymentModeInputs({
           id="collect-date"
           type="date"
           required
+          min={MIN_HISTORICAL_DATE_YMD}
+          max={toKolkataDateParts(new Date())?.ymd}
           className={styles.fieldInput}
           value={collectDate}
           onChange={(e) => setCollectDate(e.target.value)}

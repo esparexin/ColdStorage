@@ -123,7 +123,9 @@ export function buildCollectPaymentPayload(params: {
     ...(params.isConsolidated ? { isConsolidated: true } : {}),
     amountPaid: params.amountPaid,
     paymentMode: params.paymentMode,
-    paymentDate: new Date(params.paymentDate),
+    paymentDate: /^\d{4}-\d{2}-\d{2}$/.test(params.paymentDate.trim())
+      ? new Date(`${params.paymentDate.trim()}T00:00:00+05:30`)
+      : new Date(params.paymentDate),
     notes: effectiveNotes,
   };
 }

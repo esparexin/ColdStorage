@@ -126,7 +126,7 @@ export function subscriptionRateGap(
     for (const p of periods.slice(settled ? Math.max(0, periods.findIndex(x => x.key === settled.key)) : 0)) {
       if (excluded.includes(p.key)) continue;
       const { initial, boundary } = calendarPriceDate(grn.date, p);
-      const gap = check(p.period !== 'SEASON', boundary, initial && (p.period === 'SEASON' || grn.rentType === 'Monthly'));
+      const gap = check(p.period !== 'SEASON', boundary, initial);
       if (gap) return gap;
     }
     return;

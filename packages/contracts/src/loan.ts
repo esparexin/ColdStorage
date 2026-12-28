@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { historicalOperationalDateSchema } from './common.js';
 import { bondNumberSchema } from './identifiers.js';
 
 export const loanPaymentModeSchema = z.enum(['Cash', 'UPI', 'Bank Transfer']);
@@ -20,7 +21,7 @@ export const loanSettlementInputSchema = z
       .number({ invalid_type_error: 'Amount paid must be a number' })
       .positive('Amount paid must be greater than zero'),
     paymentMode: loanPaymentModeSchema,
-    paymentDate: z.coerce.date().default(() => new Date()),
+    paymentDate: historicalOperationalDateSchema('Payment').default(() => new Date()),
     utrNumber: z.string().trim().min(4).max(50).nullish(),
     upiId: z.string().trim().max(100).nullish(),
     bankName: z.string().trim().max(100).nullish(),
@@ -77,6 +78,7 @@ export type LoanSettlementInput = z.infer<typeof loanSettlementInputSchema>;
  */
 export const updateGrnLoanStatusSchema = z.object({
   loanStatus: z.enum(['NOT_TAKEN', 'TAKEN', 'CLEARED']),
+  actionDate: historicalOperationalDateSchema('Loan action').optional(),
   bondNumber: bondNumberSchema.nullish(),
   settlement: loanSettlementInputSchema.optional(),
 });

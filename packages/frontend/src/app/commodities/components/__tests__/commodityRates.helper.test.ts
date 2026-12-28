@@ -5,6 +5,7 @@ import {
   EMPTY_RATES_FORM,
   formatCommodityRateValue,
   formatRateChangeSummary,
+  getActiveEffectiveYmd,
   getCommodityRateValue,
   getLatestRateUpdatedAt,
   getRateMatrixRows,
@@ -14,6 +15,7 @@ import {
   parseRateInput,
   sanitizeRateDraftInput,
   toRatesFormState,
+  validateEffectiveFromYmd,
   validateRatesForm,
 } from '../commodityRates.helper';
 
@@ -76,12 +78,18 @@ describe('commodityRates.helper', () => {
     expect(errors.monthlyBig).toContain('must exceed the Hamali rate');
   });
 
-  it('builds synchronized seasonal and monthly upsert payloads', () => {
+  it('builds synchronized seasonal and monthly upsert payloads with optional effectiveFrom', () => {
     expect(
       buildRatePayloads({ seasonalSmall: 12, seasonalBig: 18, monthlySmall: 10, monthlyBig: 15 }),
     ).toEqual([
       { rentType: 'Seasonal', smallRate: 12, bigRate: 18 },
       { rentType: 'Monthly', smallRate: 10, bigRate: 15 },
+    ]);
+    expect(
+      buildRatePayloads({ seasonalSmall: 12, seasonalBig: 18, monthlySmall: 10, monthlyBig: 15 }, '2022-01-01'),
+    ).toEqual([
+      { rentType: 'Seasonal', smallRate: 12, bigRate: 18, effectiveFrom: new Date('2022-01-01T00:00:00+05:30') },
+      { rentType: 'Monthly', smallRate: 10, bigRate: 15, effectiveFrom: new Date('2022-01-01T00:00:00+05:30') },
     ]);
   });
 
@@ -138,18 +146,25 @@ describe('commodityRates.helper', () => {
     expect(formatCommodityRateValue(150.5)).toBe('₹150.50');
   });
 
-  it('detects unchanged rates (no-op), formats change deltas, and finds latest updatedAt', () => {
+  it('detects unchanged rates (no-op), historical effectiveFrom changes, and validates date bounds', () => {
     const stored = [
-      { rentType: 'Seasonal' as const, smallRate: 135, bigRate: 225, updatedAt: new Date('2026-06-01T10:00:00Z') },
-      { rentType: 'Monthly' as const, smallRate: 40, bigRate: 60, updatedAt: new Date('2026-06-02T12:00:00Z') },
+      { rentType: 'Seasonal' as const, smallRate: 135, bigRate: 225, effectiveFrom: new Date('2025-03-01T00:00:00+05:30'), updatedAt: new Date('2026-06-01T10:00:00Z') },
+      { rentType: 'Monthly' as const, smallRate: 40, bigRate: 60, effectiveFrom: new Date('2025-03-01T00:00:00+05:30'), updatedAt: new Date('2026-06-02T12:00:00Z') },
     ];
+    expect(getActiveEffectiveYmd(stored)).toBe('2025-03-01');
     expect(hasRatesChanged(stored, { seasonalSmall: 135, seasonalBig: 225, monthlySmall: 40, monthlyBig: 60 })).toBe(false);
+    expect(hasRatesChanged(stored, { seasonalSmall: 135, seasonalBig: 225, monthlySmall: 40, monthlyBig: 60 }, '2022-01-01', true)).toBe(true);
     expect(hasRatesChanged(stored, { seasonalSmall: 140, seasonalBig: 225, monthlySmall: 40, monthlyBig: 60 })).toBe(true);
-    expect(formatRateChangeSummary(stored, { seasonalSmall: 140, seasonalBig: 225, monthlySmall: 45, monthlyBig: 60 })).toEqual([
+    expect(formatRateChangeSummary(stored, { seasonalSmall: 140, seasonalBig: 225, monthlySmall: 45, monthlyBig: 60 }, '2022-01-01')).toEqual([
+      'Effective From: 2022-01-01 (historical version; current rates preserved)',
       'Seasonal Small: ₹135 → ₹140',
       'Monthly Small: ₹40 → ₹45',
     ]);
     expect(getLatestRateUpdatedAt(stored)).toBe('2026-06-02T12:00:00.000Z');
     expect(getLatestRateUpdatedAt([])).toBeUndefined();
+    const now = new Date('2026-12-28T10:00:00Z');
+    expect(validateEffectiveFromYmd('2021-12-31', now)).toContain('2022-01-01');
+    expect(validateEffectiveFromYmd('2026-12-29', now)).toContain('future');
+    expect(validateEffectiveFromYmd('2022-01-01', now)).toBeNull();
   });
 });
