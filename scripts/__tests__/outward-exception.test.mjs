@@ -104,23 +104,10 @@ test('EX-11 permits only the proposed Hybrid transitions and rejects consumed EX
   }
 });
 
-test('EX-14 permits only the 11 exact reviewed 4-bucket ledger transitions before expiry', () => {
+function checkPinnedPairs(pairs, activeIso, expiryIso, retiredOnly = false) {
   const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
-  const pairs = [
-    ['packages/contracts/src/inventory.ts', '38f48e1310f4c0a53e6c3332fbe8ee1086167584', 'd3ba701e690ba34151085d42ad1ee0c84b10d0e4'],
-    ['packages/contracts/src/bags.ts', 'a9dfefe3774bc3badf725c720998a23786b0dbaf', '96151c5b38769c1cb839718aa3cedbf1b53405d8'],
-    ['packages/contracts/src/commodity-rate.ts', 'd5fa292a23cee3a3793adfa9fd3e2c96df2a6cb8', '19624024d659fef91383715e091d339d69b9c043'],
-    ['packages/backend/src/database/models/inventory-transaction.model.ts', 'be3e283875c1d032f37978c54129adad71378a91', '74c580b7ea9d96a882cc3e670f84bcc0ecfc147f'],
-    ['packages/backend/src/modules/inventory/ledger-polarity.ts', '3faf1e451b76d049d9461b53546b6e1ea4674c6e', '254d439713de69973d645ca0296fc714c7727c1c'],
-    ['packages/backend/src/modules/inventory/ledger-balance.ts', '89b34186da297920adbdb0ccd8d901405be2865b', 'b4fd424a45c4750c831a989b74631004e99fe5d1'],
-    ['packages/backend/src/modules/inventory/ledger-balance-asof.ts', 'cfcc8749991d471969f28ed1c8389e3da3513cd5', 'dbc506c21f1f80a753566d0e9ebb6c921ab04d5d'],
-    ['packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts', '0ac1e3ec472c93955d64b0817a8473101f4ee677', '1ec2a2bcf3938673ac9caddbb7e5b1d6ee1a9139'],
-    ['packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts', '87075e4b42e2697b06dcd32fc24d1a2bb89a1625', '187aba205bbfdf8385f59e699025437d04226403'],
-    ['packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts', '37ff359e755182de0004afb4b8511ab053331e42', 'b3738faa33371a664548473f13e835d949ccff13'],
-    ['packages/backend/src/modules/rent/rent-extension.service.ts', '0d4176d9ddb73ace7f133d70c6b0299d3fad98d9', 'dc0a21935892347306b1edb3d71c965497c20a7d'],
-  ];
   for (const [file, base, expected] of pairs) {
-    let now = Date.parse('2026-12-26T12:00:00Z');
+    let now = Date.parse(activeIso);
     let after = expected;
     const mod = { exports: {} };
     vm.runInNewContext(source, {
@@ -134,65 +121,69 @@ test('EX-14 permits only the 11 exact reviewed 4-bucket ledger transitions befor
         },
       }),
     });
+    if (retiredOnly) {
+      assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+      assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), [file]);
+      continue;
+    }
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), []);
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), []);
     after = 'b'.repeat(40);
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
     after = expected;
-    now = Date.parse('2027-01-31T00:00:00Z');
+    now = Date.parse(expiryIso);
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
   }
+}
+
+test('EX-14 permits only the 11 exact reviewed 4-bucket ledger transitions before expiry', () => {
+  checkPinnedPairs([
+    ['packages/contracts/src/inventory.ts', '38f48e1310f4c0a53e6c3332fbe8ee1086167584', 'd3ba701e690ba34151085d42ad1ee0c84b10d0e4'],
+    ['packages/contracts/src/bags.ts', 'a9dfefe3774bc3badf725c720998a23786b0dbaf', '96151c5b38769c1cb839718aa3cedbf1b53405d8'],
+    ['packages/contracts/src/commodity-rate.ts', 'd5fa292a23cee3a3793adfa9fd3e2c96df2a6cb8', '19624024d659fef91383715e091d339d69b9c043'],
+    ['packages/backend/src/database/models/inventory-transaction.model.ts', 'be3e283875c1d032f37978c54129adad71378a91', '74c580b7ea9d96a882cc3e670f84bcc0ecfc147f'],
+    ['packages/backend/src/modules/inventory/ledger-polarity.ts', '3faf1e451b76d049d9461b53546b6e1ea4674c6e', '254d439713de69973d645ca0296fc714c7727c1c'],
+    ['packages/backend/src/modules/inventory/ledger-balance.ts', '89b34186da297920adbdb0ccd8d901405be2865b', 'b4fd424a45c4750c831a989b74631004e99fe5d1'],
+    ['packages/backend/src/modules/inventory/ledger-balance-asof.ts', 'cfcc8749991d471969f28ed1c8389e3da3513cd5', 'dbc506c21f1f80a753566d0e9ebb6c921ab04d5d'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-validation.helper.ts', '0ac1e3ec472c93955d64b0817a8473101f4ee677', '1ec2a2bcf3938673ac9caddbb7e5b1d6ee1a9139'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts', '87075e4b42e2697b06dcd32fc24d1a2bb89a1625', '187aba205bbfdf8385f59e699025437d04226403'],
+    ['packages/backend/src/modules/delivery/handlers/__tests__/delivery-validation.helper.test.ts', '37ff359e755182de0004afb4b8511ab053331e42', 'b3738faa33371a664548473f13e835d949ccff13'],
+    ['packages/backend/src/modules/rent/rent-extension.service.ts', '0d4176d9ddb73ace7f133d70c6b0299d3fad98d9', 'dc0a21935892347306b1edb3d71c965497c20a7d'],
+  ], '2026-12-26T12:00:00Z', '2027-01-31T00:00:00Z');
 });
 
 test('EX-15 permits only delivery-sb-composition.test.ts exact transition before expiry', () => {
-  const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
-  const file = 'packages/backend/src/__tests__/delivery-sb-composition.test.ts';
-  const base = '22f79eb37ae747926ab0148b3cbc0ff012c78681';
-  const expected = '22dbc11d0c9268e9fab37c435115ed7949842cd8';
-  let now = Date.parse('2026-12-26T12:00:00Z');
-  let after = expected;
-  const mod = { exports: {} };
-  vm.runInNewContext(source, {
-    module: mod,
-    Date: class extends Date { static now() { return now; } },
-    require: () => ({
-      execFileSync: (_git, args) => {
-        if (args[0] === 'diff') return '';
-        if (args[0] === 'ls-files') return `100644 ${after} 0\t${file}\n`;
-        return `100644 blob ${args[2] === 'head' ? after : base}\t${file}\n`;
-      },
-    }),
-  });
-  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), []);
-  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), []);
-  after = 'c'.repeat(40);
-  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
-  after = expected;
-  now = Date.parse('2027-01-31T00:00:00Z');
-  assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+  checkPinnedPairs([
+    ['packages/backend/src/__tests__/delivery-sb-composition.test.ts', '22f79eb37ae747926ab0148b3cbc0ff012c78681', '22dbc11d0c9268e9fab37c435115ed7949842cd8'],
+  ], '2026-12-26T12:00:00Z', '2027-01-31T00:00:00Z');
 });
 
 test('EX-16 is retired and restores lock protection on Scope 1 commodity-rate files', () => {
-  const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
-  const pairs = [
+  checkPinnedPairs([
     ['packages/contracts/src/commodity-rate.ts', '19624024d659fef91383715e091d339d69b9c043', 'c235eadda72872c14e22a40b2556ec8a2f48a9f6'],
     ['packages/backend/src/modules/commodities/commodity-rate.service.ts', '4e16ff7344c0ff62d6879c5bb8b97986f94ed15e', '4a41f9ac21e8113e6a8a2c5eaa61968c8456a978'],
     ['packages/backend/src/modules/commodities/commodity-rate-version.helper.ts', 'd214b5b3ba8763b5f36f1f5eefd1e20e20511ac0', '7422b40ed3ef7b9e9eff0690ca408fc9ba2838a9'],
-  ];
-  for (const [file, base, merged] of pairs) {
-    const mod = { exports: {} };
-    vm.runInNewContext(source, {
-      module: mod,
-      Date: class extends Date { static now() { return Date.parse('2026-12-28T00:00:00Z'); } },
-      require: () => ({
-        execFileSync: (_git, args) => {
-          if (args[0] === 'diff') return '';
-          if (args[0] === 'ls-files') return `100644 ${merged} 0\t${file}\n`;
-          return `100644 blob ${args[2] === 'head' ? merged : base}\t${file}\n`;
-        },
-      }),
-    });
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), [file]);
-  }
+  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true);
+});
+
+test('EX-13 is retired and restores lock protection on retired EX-13 transitions', () => {
+  checkPinnedPairs([
+    ['packages/contracts/src/pricing.ts', 'cb4fceeefcbc0458835158342d8ab85a824e8a34', '90ac11901912fc5ba45e992c0e3e5578fd0d9d7b'],
+  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true);
+});
+
+test('EX-17 permits only the 11 exact reviewed Hybrid Outward transitions before expiry', () => {
+  checkPinnedPairs([
+    ['packages/backend/src/__tests__/centralized-hamali-hybrid-billing-regression.test.ts', '6eecd5146263a53697faaa18b5bc5705c0885f41', '13ba9dcf18794f6ed7d8264c58b3185afe1665e9'],
+    ['packages/backend/src/__tests__/delivery-hybrid-rent-cycles.test.ts', '612071ab80f615988ca8fd365ea582818269753c', '656b49aca0a2f47847239e2093bf0f404e3819a8'],
+    ['packages/backend/src/__tests__/delivery-modern-size.test.ts', '8d9306925b04b56393a00d92c4da3686b709480c', '4ac1db9ecfa8160d6eebe22580774cf111b5ec32'],
+    ['packages/backend/src/__tests__/delivery-pre-season-transition.test.ts', '8d7053c95b7b339681c53d25cfd3997eed869432', '37189303664b833564b7b9f8fdc482ac1e9a845b'],
+    ['packages/backend/src/__tests__/monthly-repack-outward-cycles.unit.test.ts', 'b06f121af36d94e7eeca7368478f3fe11956c993', 'a8611bc45dd5bde996a202fdef0a36a9aa6b08e1'],
+    ['packages/backend/src/modules/delivery/handlers/__tests__/delivery-handlers-extraction.parity.test.ts', '5fbb8ec3cf0b12ab4d071ba5375653449b5e12e5', 'a80e5584126c9729dcb0776bb30325fcca3cf72a'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', '0a99e9f495fa3f1c0ed21d9bb4980e4919f34805', '14d493a2066ca2ff14622c0b22448700b1639bb0'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts', '187aba205bbfdf8385f59e699025437d04226403', 'c5f8e63dabb8101e447de73757503b2d82425aec'],
+    ['packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx', '1797971f8d9057eedba5e3d31644e347ec28bcbc', '64e32f322566243e649ec73ea949aae0d50a453d'],
+    ['packages/frontend/src/app/deliveries/hooks/__tests__/subscription-pricing.test.ts', '43cacff4986c7039820402c740ac5037a73d2699', '85671c5570fe7d76c65e42f7caee7a8426926ce0'],
+    ['packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts', 'bc2e5f6b4577f35c465b5d267c5544495ee78529', '38248f76eed4963db85c4cbc50adb5ba5ea0358a'],
+  ], '2026-12-28T00:00:00Z', '2027-02-28T00:00:00Z');
 });
