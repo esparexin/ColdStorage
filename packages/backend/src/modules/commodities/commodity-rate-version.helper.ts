@@ -1,9 +1,12 @@
+import type { ClientSession } from 'mongoose';
 import {
   deriveNetStorageRate,
   resolveCommodityRateAtDate,
   resolveControllerRentType,
+  toKolkataDateParts,
   type ExtensionPeriod,
   type RentType,
+  type Role,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import {
@@ -11,89 +14,175 @@ import {
   type CommodityRateDoc,
   type CommodityRateVersionEntry,
 } from '../../database/models/commodity-rate.model.js';
+import { auditService } from '../audit/audit.service.js';
 import { toEqId } from '../../utils/query-sanitizer.js';
+
+export interface CommodityAuditActor {
+  userId?: string;
+  username?: string;
+  userRole?: Role | 'SYSTEM';
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export async function logCommodityAudit(params: {
+  actor?: CommodityAuditActor;
+  resource: 'commodity' | 'commodity-rate';
+  resourceId: string;
+  details: Record<string, unknown>;
+}): Promise<void> {
+  await auditService.log({
+    eventType: 'SETTINGS_UPDATED',
+    severity: 'INFO',
+    userId: params.actor?.userId ?? 'system',
+    username: params.actor?.username,
+    userRole: params.actor?.userRole ?? 'SYSTEM',
+    ipAddress: params.actor?.ipAddress,
+    userAgent: params.actor?.userAgent,
+    resource: params.resource,
+    resourceId: params.resourceId,
+    details: params.details,
+  });
+}
 
 export interface HistoryTransitionInput {
   existing: CommodityRateDoc | null | undefined;
   nextSmallRate: number;
   nextBigRate: number;
   nextHamaliSnapshot: number;
-  nextEffectiveFrom: Date;
+  nextEffectiveFrom?: Date;
+  nextIsActive?: boolean;
+  forceHamaliRevision?: boolean;
+}
+
+export interface HistoryTransitionResult {
+  unchanged: boolean; smallRate: number; bigRate: number; hamaliSnapshot: number | null;
+  effectiveFrom?: Date; rateHistory: CommodityRateVersionEntry[];
+}
+
+export function isRateUpdateUnchanged(input: HistoryTransitionInput): boolean {
+  const { existing, nextSmallRate, nextBigRate, nextHamaliSnapshot, nextEffectiveFrom, nextIsActive, forceHamaliRevision } = input;
+  if (!existing) return false;
+  const activeMatch = (nextIsActive ?? true) === existing.isActive;
+  const hamaliMatch = forceHamaliRevision
+    ? existing.hamaliSnapshot === nextHamaliSnapshot
+    : (existing.hamaliSnapshot == null || existing.hamaliSnapshot === nextHamaliSnapshot);
+  const ratesMatch = existing.smallRate === nextSmallRate && existing.bigRate === nextBigRate;
+  if (!ratesMatch || !activeMatch || !hamaliMatch) return false;
+  if (!nextEffectiveFrom) return true;
+  if (!existing.effectiveFrom) return false;
+  return new Date(existing.effectiveFrom).getTime() === nextEffectiveFrom.getTime();
 }
 
 /**
- * Appends the superseded active rate snapshot into `rateHistory` whenever rent
- * or hamali rates change, keeping historical renewal boundary lookups intact.
+ * Resolves a rate mutation with genuine no-op preservation, immutable `version` IDs,
+ * and chronological interval ordering without inventing `createdAt` or `Date.now()` fallbacks.
  */
-export function buildRateHistoryTransition(input: HistoryTransitionInput): {
-  effectiveFrom: Date;
-  rateHistory: CommodityRateVersionEntry[];
-} {
+export function buildRateHistoryTransition(input: HistoryTransitionInput): HistoryTransitionResult {
   const { existing, nextSmallRate, nextBigRate, nextHamaliSnapshot, nextEffectiveFrom } = input;
   if (!existing) {
-    return { effectiveFrom: nextEffectiveFrom, rateHistory: [] };
-  }
-  const prevHistory = existing.rateHistory ? [...existing.rateHistory] : [];
-  const prevHamali = existing.hamaliSnapshot ?? null;
-  const changed =
-    existing.smallRate !== nextSmallRate ||
-    existing.bigRate !== nextBigRate ||
-    (prevHamali !== null && prevHamali !== nextHamaliSnapshot);
-
-  if (!changed) {
     return {
-      effectiveFrom: existing.effectiveFrom ?? nextEffectiveFrom,
-      rateHistory: prevHistory,
+      unchanged: false, smallRate: nextSmallRate, bigRate: nextBigRate,
+      hamaliSnapshot: nextHamaliSnapshot, effectiveFrom: nextEffectiveFrom ?? new Date(), rateHistory: [],
     };
   }
-
-  const prevEffective = existing.effectiveFrom ?? existing.createdAt ?? nextEffectiveFrom;
-  prevHistory.push({
-    version: prevHistory.length + 1,
-    smallRate: existing.smallRate,
-    bigRate: existing.bigRate,
-    hamaliRate: prevHamali ?? nextHamaliSnapshot,
-    effectiveFrom: prevEffective,
-    effectiveTo: nextEffectiveFrom,
+  const prevHistory = (existing.rateHistory ?? []).map((h) => ({
+    version: h.version, smallRate: h.smallRate, bigRate: h.bigRate,
+    hamaliRate: h.hamaliRate ?? null, effectiveFrom: new Date(h.effectiveFrom),
+    effectiveTo: h.effectiveTo ? new Date(h.effectiveTo) : null,
+  }));
+  if (isRateUpdateUnchanged(input)) {
+    return {
+      unchanged: true, smallRate: existing.smallRate, bigRate: existing.bigRate,
+      hamaliSnapshot: existing.hamaliSnapshot ?? null,
+      effectiveFrom: existing.effectiveFrom ? new Date(existing.effectiveFrom) : undefined, rateHistory: prevHistory,
+    };
+  }
+  const targetFrom = nextEffectiveFrom ?? new Date();
+  if (Number.isNaN(targetFrom.getTime())) throw new Error('Invalid rate effectiveFrom date');
+  for (const h of prevHistory) {
+    if (h.effectiveFrom.getTime() === targetFrom.getTime()) {
+      throw new Error(`Duplicate commodity rate version for effective date '${toKolkataDateParts(targetFrom)?.ymd}'`);
+    }
+    if (h.effectiveTo && h.effectiveFrom.getTime() >= h.effectiveTo.getTime()) {
+      throw new Error('Inverted rate interval detected in rateHistory');
+    }
+  }
+  // Amending the currently active boundary keeps its interval clean without creating a 0-length duplicate.
+  if (existing.effectiveFrom && new Date(existing.effectiveFrom).getTime() === targetFrom.getTime()) {
+    return {
+      unchanged: false, smallRate: nextSmallRate, bigRate: nextBigRate,
+      hamaliSnapshot: nextHamaliSnapshot, effectiveFrom: targetFrom, rateHistory: prevHistory,
+    };
+  }
+  const nextVer = prevHistory.reduce((m, e) => Math.max(m, e.version ?? 0), 0) + 1;
+  const slots = prevHistory.map((h) => ({
+    version: h.version, smallRate: h.smallRate, bigRate: h.bigRate, hamaliRate: h.hamaliRate, effectiveFrom: h.effectiveFrom,
+  }));
+  if (existing.effectiveFrom) {
+    slots.push({
+      version: nextVer, smallRate: existing.smallRate, bigRate: existing.bigRate,
+      hamaliRate: existing.hamaliSnapshot ?? null, effectiveFrom: new Date(existing.effectiveFrom),
+    });
+  }
+  slots.push({
+    version: existing.effectiveFrom ? nextVer + 1 : nextVer,
+    smallRate: nextSmallRate, bigRate: nextBigRate, hamaliRate: nextHamaliSnapshot, effectiveFrom: targetFrom,
   });
-
-  return { effectiveFrom: nextEffectiveFrom, rateHistory: prevHistory };
+  slots.sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime());
+  const head = slots[slots.length - 1];
+  const historyOut: CommodityRateVersionEntry[] = slots.slice(0, -1).map((s, idx) => ({
+    version: s.version, smallRate: s.smallRate, bigRate: s.bigRate,
+    hamaliRate: s.hamaliRate, effectiveFrom: s.effectiveFrom, effectiveTo: slots[idx + 1].effectiveFrom,
+  }));
+  return {
+    unchanged: false, smallRate: head.smallRate, bigRate: head.bigRate,
+    hamaliSnapshot: head.hamaliRate, effectiveFrom: head.effectiveFrom, rateHistory: historyOut,
+  };
 }
 
 /**
- * Synchronizes active CommodityRate documents when the commodity master's
- * applicable Hamali rate changes, archiving the prior Hamali rate into history.
+ * Synchronizes active CommodityRate snapshots atomically inside the caller session
+ * when commodity master Hamali changes, without fabricating missing effectiveFrom dates.
  */
 export async function recordCommodityHamaliRevision(
   commodityId: string,
   prevHamali: number,
   nextHamali: number,
   effectiveFrom: Date,
+  session?: ClientSession,
 ): Promise<void> {
-  const docs = await CommodityRateModel.find({ commodityId: toEqId(commodityId), isActive: true }).exec();
+  if (prevHamali === nextHamali) return;
+  const docs = await CommodityRateModel.find({ commodityId: toEqId(commodityId), isActive: true }, null, { session }).lean<CommodityRateDoc[]>().exec();
   for (const doc of docs) {
-    const prevHistory = doc.rateHistory ? [...doc.rateHistory] : [];
-    const prevEffective = doc.effectiveFrom ?? doc.createdAt ?? effectiveFrom;
-    const recordedPrevHamali = doc.hamaliSnapshot ?? prevHamali;
-    prevHistory.push({
-      version: prevHistory.length + 1,
-      smallRate: doc.smallRate,
-      bigRate: doc.bigRate,
-      hamaliRate: recordedPrevHamali,
-      effectiveFrom: prevEffective,
-      effectiveTo: effectiveFrom,
+    if (doc.hamaliSnapshot === nextHamali) continue;
+    const res = buildRateHistoryTransition({
+      existing: doc,
+      nextSmallRate: doc.smallRate,
+      nextBigRate: doc.bigRate,
+      nextHamaliSnapshot: nextHamali,
+      nextEffectiveFrom: effectiveFrom,
+      forceHamaliRevision: true,
     });
-    doc.hamaliSnapshot = nextHamali;
-    doc.effectiveFrom = effectiveFrom;
-    doc.rateHistory = prevHistory;
-    await doc.save();
+    if (!res.unchanged) {
+      await CommodityRateModel.updateOne(
+        { id: doc.id },
+        {
+          $set: {
+            smallRate: res.smallRate,
+            bigRate: res.bigRate,
+            hamaliSnapshot: res.hamaliSnapshot,
+            effectiveFrom: res.effectiveFrom,
+            rateHistory: res.rateHistory,
+          },
+        },
+        { session },
+      ).exec();
+    }
   }
 }
 
-/**
- * Resolves the effective CommodityRate version (and boundary hamaliSnapshot) on
- * `asOfDate` for one `(commodityId, rentType)` pair.
- */
+/** Resolves the effective CommodityRate version (and boundary hamaliSnapshot) on `asOfDate`. */
 export async function resolveRateSnapshotAtDate(
   commodityId: string,
   rentType: RentType,
@@ -108,35 +197,6 @@ export async function resolveRateSnapshotAtDate(
     .lean<CommodityRateDoc>()
     .exec();
   return resolveCommodityRateAtDate(doc, asOfDate);
-}
-
-/** Restores CommodityRate snapshots when a batch upsert fails mid-way. */
-export async function rollbackRateBatchSnapshots(
-  commodityId: string,
-  snapshots: Array<Pick<CommodityRateDoc, 'rentType' | 'smallRate' | 'bigRate' | 'hamaliRate' | 'hamaliSnapshot' | 'effectiveFrom' | 'rateHistory' | 'isActive'>>,
-  submittedRentTypes: string[],
-): Promise<void> {
-  for (const snap of snapshots) {
-    await CommodityRateModel.findOneAndUpdate(
-      { commodityId, rentType: snap.rentType },
-      {
-        $set: {
-          smallRate: snap.smallRate,
-          bigRate: snap.bigRate,
-          hamaliRate: snap.hamaliRate ?? 0,
-          hamaliSnapshot: snap.hamaliSnapshot ?? null,
-          effectiveFrom: snap.effectiveFrom,
-          rateHistory: snap.rateHistory ?? [],
-          isActive: snap.isActive,
-        },
-      },
-    ).exec();
-  }
-  for (const rentType of submittedRentTypes) {
-    if (!snapshots.some((s) => (s.rentType as string) === rentType)) {
-      await CommodityRateModel.deleteOne({ commodityId, rentType }).exec();
-    }
-  }
 }
 
 /**

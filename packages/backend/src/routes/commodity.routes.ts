@@ -17,6 +17,14 @@ import { getParamId } from '../utils/params.js';
 
 export const commodityRouter = asyncRouter();
 
+const actorFromReq = (req: Request) => ({
+  userId: req.user?.userId,
+  username: req.user?.username,
+  userRole: req.user?.role,
+  ipAddress: req.ip,
+  userAgent: req.get('user-agent'),
+});
+
 commodityRouter.use(authenticate);
 commodityRouter.use(requirePasswordChanged);
 
@@ -28,7 +36,7 @@ commodityRouter.post('/', requirePermission('commodity:manage'), async (req: Req
   }
 
   try {
-    const commodity = await commodityService.createCommodity(parseResult.data);
+    const commodity = await commodityService.createCommodity(parseResult.data, actorFromReq(req));
     res.status(201).json({ commodity });
   } catch (err: unknown) {
       sendServiceError(res, err, 'Commodity creation failed');
@@ -113,7 +121,11 @@ commodityRouter.put(
   requirePermission('commodity:manage'),
   async (req: Request, res: Response): Promise<void> => {
     const commodityId = getParamId(req.params.commodityId);
-    const parseResult = upsertCommodityRateBatchSchema.safeParse({ commodityId, rates: req.body.rates ?? req.body });
+    const parseResult = upsertCommodityRateBatchSchema.safeParse({
+      commodityId,
+      rates: req.body.rates ?? req.body,
+      expectedUpdatedAt: req.body?.expectedUpdatedAt,
+    });
     if (!parseResult.success) {
       res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten() });
       return;
@@ -122,6 +134,9 @@ commodityRouter.put(
       const rates = await commodityRateService.upsertRateBatch(
         commodityId,
         parseResult.data.rates.map((r) => ({ ...r, commodityId })),
+        actorFromReq(req),
+        parseResult.data.expectedUpdatedAt,
+        { requireExpectedUpdatedAt: true },
       );
       res.status(200).json({ rates });
     } catch (err: unknown) {
@@ -142,7 +157,7 @@ commodityRouter.put(
     }
 
     try {
-      const rate = await commodityRateService.upsertRate(parseResult.data);
+      const rate = await commodityRateService.upsertRate(parseResult.data, actorFromReq(req), { requireExpectedUpdatedAt: true });
       res.status(200).json({ rate });
     } catch (err: unknown) {
       sendServiceError(res, err, 'Commodity rate update failed');
@@ -162,7 +177,7 @@ commodityRouter.patch(
 
     try {
       const commodityId = getParamId(req.params.commodityId);
-      const updated = await commodityService.updateCommodity(commodityId, parseResult.data);
+      const updated = await commodityService.updateCommodity(commodityId, parseResult.data, actorFromReq(req));
       if (!updated) {
         res.status(404).json({ error: 'Commodity not found' });
         return;

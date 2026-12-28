@@ -62,7 +62,7 @@ export function useCommodityRates(commodityId: string | null) {
   }, [fetchRates, attempt]);
 
   const saveRates = useCallback(
-    async (payloads: RateUpsertPayload[]): Promise<void> => {
+    async (payloads: RateUpsertPayload[], expectedUpdatedAt?: string): Promise<void> => {
       if (!commodityId) throw new Error('No commodity selected');
       setSaving(true);
       try {
@@ -71,7 +71,7 @@ export function useCommodityRates(commodityId: string | null) {
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ rates: payloads }),
+            body: JSON.stringify({ rates: payloads, ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }),
           },
         );
         const batchParsed = await parseApiResponse(batchRes);
@@ -84,9 +84,11 @@ export function useCommodityRates(commodityId: string | null) {
           throw new Error(formatApiErrorMessage(batchParsed));
         }
         for (const payload of payloads) {
+          const rowUpdated = rates.find((r) => r.rentType === payload.rentType)?.updatedAt;
+          const rowExp = rowUpdated ? new Date(rowUpdated).toISOString() : expectedUpdatedAt;
           await requestApiJson(`/api/commodities/${encodeURIComponent(commodityId)}/rates`, {
             method: 'PUT',
-            jsonBody: payload,
+            jsonBody: rowExp ? { ...payload, expectedUpdatedAt: rowExp } : payload,
           });
         }
         invalidateCache('/api/commodities');
@@ -95,7 +97,7 @@ export function useCommodityRates(commodityId: string | null) {
         setSaving(false);
       }
     },
-    [commodityId, fetchRates],
+    [commodityId, fetchRates, rates],
   );
 
   return { rates, loadedCommodityId, hamaliRate, loading, error, retry, saving, saveRates };

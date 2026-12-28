@@ -6,16 +6,8 @@ import { bagPriceSchema, calculateRentAmount } from './pricing.js';
 import { extensionSnapshotDate, type ExtensionPeriod } from './rent-extension.js';
 
 /**
- * Price Controller rate SSOT (same-GRN lifecycle).
- *
- * One authoritative rate row per (commodity, rent type). Seasonal and monthly
- * rates are stored separately and stay distinct even when numerically equal:
- * - Seasonal small/big rate = total per-bag price for the whole season.
- * - Monthly small/big rate = per-bag price for one month.
- *
- * Historical GRN obligations are never rewritten from these rows; the backend
- * validates newly submitted rates against the active row and records the
- * agreed rate immutably on the GRN / period row at finalization time.
+ * Controller rates are Hamali-inclusive per-bag storage rates (`Seasonal` total
+ * vs `Monthly` per month). Historical GRN agreements remain immutable.
  */
 export const commodityRentTypeSchema = z.enum(['Monthly', 'Seasonal']);
 export type CommodityRentType = z.infer<typeof commodityRentTypeSchema>;
@@ -28,6 +20,8 @@ export type CommodityRentType = z.infer<typeof commodityRentTypeSchema>;
 export function resolveControllerRentType(rentType: string): CommodityRentType {
   return rentType === 'Seasonal_3M' ? 'Seasonal' : (rentType as CommodityRentType);
 }
+
+const optionalDateSchema = z.preprocess((v) => (v === null ? undefined : v), z.coerce.date().optional());
 
 export const commodityRateVersionSchema = z.object({
   version: z.number().int().min(1),
@@ -50,10 +44,10 @@ export const commodityRateSchema = z.object({
   hamaliRate: z.number().min(0).nullish(),
   isActive: z.boolean().default(true),
   hamaliSnapshot: z.number().min(0).nullish(),
-  effectiveFrom: z.coerce.date().optional(),
+  effectiveFrom: optionalDateSchema,
   rateHistory: z.array(commodityRateVersionSchema).optional(),
-  createdAt: z.date().optional(),
-  updatedAt: z.date().optional(),
+  createdAt: optionalDateSchema,
+  updatedAt: optionalDateSchema,
 });
 
 export type CommodityRate = z.infer<typeof commodityRateSchema>;
@@ -67,6 +61,7 @@ export const upsertCommodityRateSchema = z.object({
   hamaliRate: z.number().min(0).nullish(),
   isActive: z.boolean().optional(),
   effectiveFrom: z.coerce.date().optional(),
+  expectedUpdatedAt: z.coerce.date().optional(),
 });
 
 export type UpsertCommodityRateInput = z.infer<typeof upsertCommodityRateSchema>;
@@ -77,6 +72,7 @@ export type UpsertCommodityRateInput = z.infer<typeof upsertCommodityRateSchema>
  */
 export const upsertCommodityRateBatchSchema = z.object({
   commodityId: z.string().trim().min(1, 'Commodity ID is required'),
+  expectedUpdatedAt: z.coerce.date().optional(),
   rates: z.array(z.object({
     rentType: commodityRentTypeSchema,
     smallRate: bagPriceSchema,
@@ -185,9 +181,15 @@ export function resolveCommodityRateAtDate(
   if (!rate) return null;
   const targetYmd = toKolkataDateParts(asOfDate)?.ymd;
   if (!targetYmd) return null;
-  const history = [...(rate.rateHistory ?? [])].sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
-  const entries = [{ smallRate: rate.smallRate, bigRate: rate.bigRate, hamaliRate: rate.hamaliSnapshot,
-    effectiveFrom: rate.effectiveFrom, effectiveTo: null }, ...history];
+  const entries = [
+    { version: Number.MAX_SAFE_INTEGER, smallRate: rate.smallRate, bigRate: rate.bigRate,
+      hamaliRate: rate.hamaliSnapshot, effectiveFrom: rate.effectiveFrom, effectiveTo: null },
+    ...(rate.rateHistory ?? []),
+  ].sort((a, b) => {
+    const aYmd = toKolkataDateParts(a.effectiveFrom)?.ymd ?? '';
+    const bYmd = toKolkataDateParts(b.effectiveFrom)?.ymd ?? '';
+    return aYmd !== bYmd ? bYmd.localeCompare(aYmd) : (b.version ?? 0) - (a.version ?? 0);
+  });
   for (const entry of entries) {
     const start = toKolkataDateParts(entry.effectiveFrom)?.ymd;
     const end = toKolkataDateParts(entry.effectiveTo)?.ymd;

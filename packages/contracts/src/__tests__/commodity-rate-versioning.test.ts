@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateMultiRateMonthlyRent,
   calculateOutwardSeasonalBreakdown,
+  commodityRateSchema,
   resolveCalendarPeriodRates, resolveCommodityRateAtDate, subscriptionRateGap, resolvePhysicalOutward, physicalHamaliRate, resolveRunningStorageRates, hybridSubscriptions,
   resolveMonthlyCycleBoundaryDates,
   resolveSeasonalRenewalPeriodRates,
@@ -190,5 +191,52 @@ describe('commodity rate versioning and renewal boundary resolution', () => {
     });
     // Cycle 0: 300+225=525; Cycle 1: 400+275=675; Cycle 2: 350+250=600 -> 1800
     expect(total).toBe(1800);
+  });
+
+  it('normalizes legacy null optional dates to undefined instead of 1970-01-01 and sorts history by effectiveFrom', () => {
+    const parsed = commodityRateSchema.parse({
+      id: 'crt-1',
+      commodityId: 'cmd-1',
+      rentType: 'Seasonal',
+      smallRate: 135,
+      bigRate: 225,
+      isActive: true,
+      hamaliSnapshot: null,
+      effectiveFrom: null,
+      createdAt: null,
+      updatedAt: null,
+    });
+    expect(parsed.effectiveFrom).toBeUndefined();
+    expect(parsed.createdAt).toBeUndefined();
+    expect(parsed.updatedAt).toBeUndefined();
+
+    // Even when a higher version number carries an earlier chronological interval, lookup picks chronologically
+    const outOfOrderHistory = {
+      smallRate: 135,
+      bigRate: 225,
+      hamaliSnapshot: 25,
+      effectiveFrom: new Date('2026-03-01T00:00:00Z'),
+      rateHistory: [
+        {
+          version: 1,
+          smallRate: 120,
+          bigRate: 200,
+          hamaliRate: 20,
+          effectiveFrom: new Date('2025-03-01T00:00:00Z'),
+          effectiveTo: new Date('2026-03-01T00:00:00Z'),
+        },
+        {
+          version: 2,
+          smallRate: 110,
+          bigRate: 180,
+          hamaliRate: 15,
+          effectiveFrom: new Date('2024-03-01T00:00:00Z'),
+          effectiveTo: new Date('2025-03-01T00:00:00Z'),
+        },
+      ],
+    };
+    expect(resolveCommodityRateAtDate(outOfOrderHistory, '2024-06-01')?.smallRate).toBe(110);
+    expect(resolveCommodityRateAtDate(outOfOrderHistory, '2025-06-01')?.smallRate).toBe(120);
+    expect(resolveCommodityRateAtDate(outOfOrderHistory, '2026-06-01')?.smallRate).toBe(135);
   });
 });

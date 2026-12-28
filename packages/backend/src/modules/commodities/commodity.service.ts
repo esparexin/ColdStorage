@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  commoditySchema,
   validateSubscriptionRateAboveHamali,
   type Commodity,
   type CommodityRate,
@@ -7,8 +8,9 @@ import {
   type UpdateCommodityInput,
 } from '@cold-storage/contracts';
 import { CommodityRateModel, type CommodityRateDoc } from '../../database/models/commodity-rate.model.js';
+import { runInTransaction } from '../common/mongo-retry.helper.js';
 import { commodityRateService } from './commodity-rate.service.js';
-import { recordCommodityHamaliRevision } from './commodity-rate-version.helper.js';
+import { logCommodityAudit, recordCommodityHamaliRevision, type CommodityAuditActor } from './commodity-rate-version.helper.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 
 /**
@@ -33,7 +35,7 @@ export function assertHamaliBelowSeasonal(
 }
 
 export class CommodityService {
-  public async createCommodity(input: CreateCommodityInput): Promise<Commodity> {
+  public async createCommodity(input: CreateCommodityInput, actor?: CommodityAuditActor): Promise<Commodity> {
     const name = input.name.trim();
     const normalizedName = name.toLowerCase();
 
@@ -56,7 +58,9 @@ export class CommodityService {
       isActive: input.isActive ?? true,
     });
 
-    return this.toEntity(doc);
+    const entity = this.toEntity(doc);
+    await logCommodityAudit({ actor, resource: 'commodity', resourceId: entity.id, details: { action: 'COMMODITY_CREATED', after: entity } });
+    return entity;
   }
 
   public async getCommodityById(id: string): Promise<Commodity | null> {
@@ -85,62 +89,53 @@ export class CommodityService {
       if (existing) existing.push(entity);
       else ratesByCommodity.set(entity.commodityId, [entity]);
     }
-    return docs.map((d) => ({ ...this.toEntity(d), rates: ratesByCommodity.get(d.id) ?? [] }));
+    return docs.map((d) => commoditySchema.parse({ ...this.toEntity(d), rates: ratesByCommodity.get(d.id) ?? [] }));
   }
 
-  public async updateCommodity(id: string, input: UpdateCommodityInput): Promise<Commodity | null> {
-    const existing = await CommodityModel.findOne({ id }).exec();
-    if (!existing) return null;
-
-    if (input.name && input.name.trim().toLowerCase() !== existing.normalizedName) {
-      const name = input.name.trim();
-      const normalizedName = name.toLowerCase();
-
-      const duplicate = await CommodityModel.findOne({ normalizedName, id: { $ne: id } }).lean().exec();
-      if (duplicate) {
-        throw new Error(`Commodity with name '${name}' already exists`);
+  public async updateCommodity(id: string, input: UpdateCommodityInput, actor?: CommodityAuditActor): Promise<Commodity | null> {
+    const out = await runInTransaction(async (session) => {
+      const existing = await CommodityModel.findOne({ id }, null, { session }).exec();
+      if (!existing) return null;
+      const before = this.toEntity(existing);
+      const nextName = input.name ? input.name.trim() : existing.name;
+      const nextNorm = nextName.toLowerCase();
+      if (input.name && nextNorm !== existing.normalizedName) {
+        const duplicate = await CommodityModel.findOne({ normalizedName: nextNorm, id: { $ne: id } }, null, { session }).lean().exec();
+        if (duplicate) throw new Error(`Commodity with name '${nextName}' already exists`);
+        existing.name = nextName;
+        existing.normalizedName = nextNorm;
       }
-
-      existing.name = name;
-      existing.normalizedName = normalizedName;
-    }
-
-    if (input.seasonDuration !== undefined) {
-      existing.seasonDuration = input.seasonDuration;
-    }
-
-    const prevEffectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
-
-    if (input.isHamaliApplicable !== undefined) {
-      existing.isHamaliApplicable = input.isHamaliApplicable;
-      if (!input.isHamaliApplicable) {
-        existing.hamaliRate = 0;
+      if (input.seasonDuration !== undefined) existing.seasonDuration = input.seasonDuration;
+      const prevHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
+      if (input.isHamaliApplicable !== undefined) {
+        existing.isHamaliApplicable = input.isHamaliApplicable;
+        if (!input.isHamaliApplicable) existing.hamaliRate = 0;
       }
-    }
-
-    if (input.hamaliRate !== undefined && existing.isHamaliApplicable !== false) {
-      existing.hamaliRate = input.hamaliRate;
-    }
-
-    const nextEffectiveHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
-    if (input.isHamaliApplicable !== undefined || input.hamaliRate !== undefined) {
-      if (nextEffectiveHamali > 0) {
-        const activeRates = await CommodityRateModel.find({ commodityId: id, isActive: true }).lean().exec();
-        for (const r of activeRates) {
-          assertHamaliBelowSeasonal(existing.name, nextEffectiveHamali, r, r.rentType);
-        }
+      if (input.hamaliRate !== undefined && existing.isHamaliApplicable !== false) existing.hamaliRate = input.hamaliRate;
+      const nextHamali = existing.isHamaliApplicable === false ? 0 : (existing.hamaliRate ?? 0);
+      if ((input.isHamaliApplicable !== undefined || input.hamaliRate !== undefined) && nextHamali > 0) {
+        const activeRates = await CommodityRateModel.find({ commodityId: id, isActive: true }, null, { session }).lean().exec();
+        for (const r of activeRates) assertHamaliBelowSeasonal(existing.name, nextHamali, r, r.rentType);
       }
-    }
+      if (input.isActive !== undefined) existing.isActive = input.isActive;
 
-    if (input.isActive !== undefined) {
-      existing.isActive = input.isActive;
-    }
+      const changed = before.name !== existing.name || before.seasonDuration !== (existing.seasonDuration ?? 'Seasonal') ||
+        before.isHamaliApplicable !== (existing.isHamaliApplicable ?? false) || prevHamali !== nextHamali ||
+        before.isActive !== existing.isActive;
+      if (!changed) return { entity: before, changed: false, before };
 
-    await existing.save();
-    if (nextEffectiveHamali !== prevEffectiveHamali) {
-      await recordCommodityHamaliRevision(id, prevEffectiveHamali, nextEffectiveHamali, input.effectiveFrom ?? new Date());
+      await existing.save({ session });
+      if (nextHamali !== prevHamali) {
+        await recordCommodityHamaliRevision(id, prevHamali, nextHamali, input.effectiveFrom ?? new Date(), session);
+      }
+      return { entity: this.toEntity(existing), changed: true, before };
+    });
+
+    if (!out) return null;
+    if (out.changed) {
+      await logCommodityAudit({ actor, resource: 'commodity', resourceId: id, details: { action: 'COMMODITY_UPDATED', before: out.before, after: out.entity } });
     }
-    return this.toEntity(existing);
+    return out.entity;
   }
 
   private toEntity(doc: {
@@ -150,16 +145,20 @@ export class CommodityService {
     isHamaliApplicable?: boolean;
     hamaliRate?: number;
     isActive: boolean;
+    createdAt?: Date | null;
+    updatedAt?: Date | null;
   }): Commodity {
     const isHamaliApplicable = doc.isHamaliApplicable ?? ((doc.hamaliRate ?? 0) > 0);
-    return {
+    return commoditySchema.parse({
       id: doc.id,
       name: doc.name,
       seasonDuration: doc.seasonDuration ?? 'Seasonal',
       isHamaliApplicable,
       hamaliRate: isHamaliApplicable ? (doc.hamaliRate ?? 0) : 0,
       isActive: doc.isActive,
-    };
+      createdAt: doc.createdAt ? new Date(doc.createdAt) : undefined,
+      updatedAt: doc.updatedAt ? new Date(doc.updatedAt) : undefined,
+    });
   }
 }
 
