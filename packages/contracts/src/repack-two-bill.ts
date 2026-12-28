@@ -69,6 +69,7 @@ export function computeRepackPriorStockBill(params: ComputeRepackPriorStockBillI
       inwardDate, movementDate, billedExtensionKeys: [...excludePeriodKeys, ...settledStoragePeriods(inwardDate, params.completedRentThrough)],
     }).completedPeriods.length === 0) return null;
     const rate = (effectiveRentType === 'Monthly' ? monthlyRates.small : seasonalRates.small) || seasonalRates.small || monthlyRates.small || bagPrice || 0;
+    if (rate <= 0 && params.hybridMovement) throw new Error('Hybrid rate is required and must exceed Hamali');
     if (rate > 0) completedNetRent = deriveNetStorageRate(rate, params.intakeHamaliRate ?? hamaliForOld) * oldTotalBags;
   } else if (effectiveRentType === 'Seasonal_3M' && params.storageOnly) {
     completedNetRent = completedThreeMonthStorage({
