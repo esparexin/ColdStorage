@@ -171,3 +171,35 @@ test('EX-15 permits only delivery-sb-composition.test.ts exact transition before
   now = Date.parse('2027-01-31T00:00:00Z');
   assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
 });
+
+test('EX-16 permits only the 3 exact reviewed Scope 1 transitions before expiry', () => {
+  const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
+  const pairs = [
+    ['packages/contracts/src/commodity-rate.ts', '19624024d659fef91383715e091d339d69b9c043', 'c235eadda72872c14e22a40b2556ec8a2f48a9f6'],
+    ['packages/backend/src/modules/commodities/commodity-rate.service.ts', '4e16ff7344c0ff62d6879c5bb8b97986f94ed15e', '4a41f9ac21e8113e6a8a2c5eaa61968c8456a978'],
+    ['packages/backend/src/modules/commodities/commodity-rate-version.helper.ts', 'd214b5b3ba8763b5f36f1f5eefd1e20e20511ac0', '7422b40ed3ef7b9e9eff0690ca408fc9ba2838a9'],
+  ];
+  for (const [file, base, expected] of pairs) {
+    let now = Date.parse('2026-12-28T00:00:00Z');
+    let after = expected;
+    const mod = { exports: {} };
+    vm.runInNewContext(source, {
+      module: mod,
+      Date: class extends Date { static now() { return now; } },
+      require: () => ({
+        execFileSync: (_git, args) => {
+          if (args[0] === 'diff') return '';
+          if (args[0] === 'ls-files') return `100644 ${after} 0\t${file}\n`;
+          return `100644 blob ${args[2] === 'head' ? after : base}\t${file}\n`;
+        },
+      }),
+    });
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), []);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), []);
+    after = 'd'.repeat(40);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+    after = expected;
+    now = Date.parse('2027-02-28T00:00:00Z');
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+  }
+});
