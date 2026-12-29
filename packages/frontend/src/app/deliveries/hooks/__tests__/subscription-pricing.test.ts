@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deriveBagCompositionState } from '../../components/deliveryBagComposition.helper';
 import type { CommodityRate, Grn, GrnInventorySummary } from '@cold-storage/contracts';
 import { buildOutwardBreakdownState } from '../../components/outwardRentBreakdownRows.helper';
-import { deriveCreateDeliveryFormState } from '../deliveryFormDerived.helper';
+import { buildDeliverySubmitInputs, deriveCreateDeliveryFormState } from '../deliveryFormDerived.helper';
 
 function rate(rentType: CommodityRate['rentType'], before: number, after: number): CommodityRate {
   return {
@@ -98,5 +98,47 @@ describe('Subscription breakdown and outward preview', () => {
     });
     expect(state.rows.map(row => row.amount)).toEqual([525, 375, 375, 150]);
     expect(state.totalAmount).toBe(1425);
+  });
+
+  it('keeps Hybrid rate inputs unblocked when rates are missing, prevents S/M cross-fill, and respects explicit clear', () => {
+    const grn = { rentType: 'Seasonal', date: new Date('2024-01-01'), bagType: 'S/B', hamaliRate: 25, closingBags: 10 } as Grn;
+    const common = {
+      selectedGrn: grn, grnSummary: null, createDate: '2026-12-29', bagCategory: 'Hybrid' as const,
+      withdrawal: { availableSmall: 10, availableBig: 0, smallBags: '' as const, bigBags: '' as const, quantity: 4 },
+      createVehicleNumber: 'UP32AA1111', createGpNumber: 'GP-0008', createDriverName: 'Ramesh',
+      submitting: false, hamaliRate: 25, seasonalCommodityRates: null, monthlyCommodityRates: null, excludePeriodKeys: [],
+    };
+    const empty = deriveCreateDeliveryFormState({ ...common, manualBagPrice: '', seasonalBagPrice: '', monthlyBagPrice: '' });
+    expect(empty.rateGap).toBeUndefined();
+    expect(empty.hybridRateError).toContain('Hybrid rate is required');
+    expect(empty.isFormValid).toBe(false);
+    expect(empty.outwardRent).toBe(0);
+
+    const seasonalOnly = deriveCreateDeliveryFormState({ ...common, manualBagPrice: '', seasonalBagPrice: 100, monthlyBagPrice: '' });
+    expect(seasonalOnly.isFormValid).toBe(false);
+    expect(buildDeliverySubmitInputs({
+      createGrnId: 'g1', createDate: '2026-12-29', bagCategory: 'Hybrid', derived: seasonalOnly,
+      manualBagPrice: '', seasonalBagPrice: 100, monthlyBagPrice: '', createVehicleNumber: 'UP32AA1111',
+      createDriverName: 'Ramesh', createWeight: '', createGpNumber: 'GP-0008', createRemarks: '', idempotencyKey: 'k1',
+    }).monthlyBagPrice).toBeUndefined();
+
+    const monthlyOnly = deriveCreateDeliveryFormState({ ...common, createDate: '2026-01-15', manualBagPrice: '', seasonalBagPrice: '', monthlyBagPrice: 30 });
+    expect(monthlyOnly.isFormValid).toBe(false);
+    expect(buildDeliverySubmitInputs({
+      createGrnId: 'g1', createDate: '2026-01-15', bagCategory: 'Hybrid', derived: monthlyOnly,
+      manualBagPrice: '', seasonalBagPrice: '', monthlyBagPrice: 30, createVehicleNumber: 'UP32AA1111',
+      createDriverName: 'Ramesh', createWeight: '', createGpNumber: 'GP-0008', createRemarks: '', idempotencyKey: 'k2',
+    }).seasonalBagPrice).toBeUndefined();
+
+    const validDual = deriveCreateDeliveryFormState({ ...common, manualBagPrice: '', seasonalBagPrice: 100, monthlyBagPrice: 30 });
+    expect(validDual.isFormValid).toBe(true);
+    expect(validDual.outwardRent).toBe(400);
+
+    const cleared = deriveCreateDeliveryFormState({
+      ...common, selectedGrn: { ...grn, bagType: 'Hybrid', bagPrice: 100, smallBagPrice: 100, bigBagPrice: 30 },
+      manualBagPrice: null, seasonalBagPrice: null, monthlyBagPrice: 30,
+    });
+    expect(cleared.isFormValid).toBe(false);
+    expect(cleared.outwardRent).toBe(0);
   });
 });
