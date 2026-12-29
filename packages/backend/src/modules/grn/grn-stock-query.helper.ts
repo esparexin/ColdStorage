@@ -1,21 +1,19 @@
 import {
   buildGrnStockMetaMap,
   type GrnMergeInInfo,
+  type GrnSortDirection,
+  type GrnSortField,
   type GrnStatusCounts,
 } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
 import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
-import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
-import { RentExtensionModel } from '../../database/models/rent-extension.model.js';
-import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { type LedgerBalance } from '../inventory/ledger-balance.js';
-import { ledgerSignedComposition } from '../inventory/ledger-polarity.js';
-import { releasedHamaliSum, settlementHamaliSum } from '../rent/rent.repository.js';
 import {
-  CHALLAN_KIND_REGEX_EXPRS,
   computeGrnClosingBags,
   NON_DELIVERY_CHALLAN_ID_EXPR,
+  resolveMongoGrnSort,
+  sortComputedPageIds,
 } from './grn-list-query.helper.js';
 
 export async function readDeliveredBagsByGrnIds(
@@ -106,79 +104,43 @@ export async function readMergeInMapForDocs(
   return buildGrnStockMetaMap({ pageIds, sources, outwardRows, movRows });
 }
 
-export interface GrnDeliveryAggRow {
-  _id: string;
-  totalDelivered: number;
-  outwardHamali: number;
-  settlementHamali: number;
-  totalRentCharge: number;
-  totalTransferCharge: number;
-  totalSortCharge: number;
-  totalMergeCharge: number;
-  totalRepackCharge: number;
-}
-
-export async function fetchGrnTabAggregations(params: {
+export async function fetchPagedGrnDocs(params: {
   facilityId: string;
-  needDeliveryAgg: boolean;
-  needFinanceAggs: boolean;
-  scopedIds: string[] | null;
+  filter: Record<string, unknown>;
+  skip: number;
+  limit: number;
+  sortBy?: GrnSortField;
+  sortDir?: GrnSortDirection;
+  deliveredMap?: Map<string, number>;
+  closingMap?: Map<string, number>;
+  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, { total: number }>>;
 }) {
-  const { facilityId, needDeliveryAgg, needFinanceAggs, scopedIds } = params;
-  const { isRepackId, isTransferId, isSortId, isMergeId } = CHALLAN_KIND_REGEX_EXPRS;
-  const isNonDeliveryId = NON_DELIVERY_CHALLAN_ID_EXPR;
-  const hasScopedRows = !scopedIds || scopedIds.length > 0;
-  const ledgerMatch = scopedIds ? { facilityId, grnId: { $in: scopedIds } } : { facilityId };
-  const challanMatch = scopedIds
-    ? { facilityId, status: 'ISSUED', grnId: { $in: scopedIds } }
-    : { facilityId, status: 'ISSUED' };
+  const { facilityId, filter, skip, limit, sortBy, sortDir, loadBalancesMany } = params;
+  const mongoSort = resolveMongoGrnSort(sortBy, sortDir);
+  if (mongoSort) {
+    const [docs, total] = await Promise.all([
+      GrnModel.find(filter).sort(mongoSort).skip(skip).limit(limit).lean().exec(),
+      GrnModel.countDocuments(filter).exec(),
+    ]);
+    return { docs, total };
+  }
 
-  return Promise.all([
-    needDeliveryAgg && hasScopedRows
-      ? DeliveryChallanModel.aggregate<GrnDeliveryAggRow>([
-          { $match: challanMatch },
-          {
-            $group: {
-              _id: '$grnId',
-              totalDelivered: { $sum: { $cond: [isNonDeliveryId, 0, { $add: ['$smallBags', '$bigBags'] }] } },
-              outwardHamali: releasedHamaliSum,
-              settlementHamali: settlementHamaliSum,
-              totalRentCharge: { $sum: { $cond: [isNonDeliveryId, 0, '$rentCharge'] } },
-              totalTransferCharge: { $sum: { $cond: [isTransferId, '$rentCharge', 0] } },
-              totalSortCharge: { $sum: { $cond: [isSortId, '$rentCharge', 0] } },
-              totalMergeCharge: { $sum: { $cond: [isMergeId, '$rentCharge', 0] } },
-              totalRepackCharge: { $sum: { $cond: [isRepackId, '$rentCharge', 0] } },
-            },
-          },
-        ])
-      : Promise.resolve([] as GrnDeliveryAggRow[]),
-    needFinanceAggs
-      ? RentPaymentModel.aggregate<{ _id: string; totalPaid: number }>([
-          { $match: { facilityId } },
-          { $group: { _id: '$grnId', totalPaid: { $sum: '$amountPaid' } } },
-        ])
-      : Promise.resolve([] as Array<{ _id: string; totalPaid: number }>),
-    needFinanceAggs
-      ? RentExtensionModel.aggregate<{ _id: string; amounts: number[] }>([
-          { $match: { facilityId } },
-          { $group: { _id: '$grnId', amounts: { $push: '$finalAmount' } } },
-        ])
-      : Promise.resolve([] as Array<{ _id: string; amounts: number[] }>),
-    hasScopedRows
-      ? InventoryTransactionModel.aggregate<{
-          _id: string; small: number; big: number; hybrid: number; unclassified: number;
-        }>([
-          { $match: ledgerMatch },
-          {
-            $group: {
-              _id: '$grnId',
-              small: { $sum: ledgerSignedComposition.small },
-              big: { $sum: ledgerSignedComposition.big },
-              hybrid: { $sum: ledgerSignedComposition.hybrid },
-              unclassified: { $sum: ledgerSignedComposition.unclassified },
-            },
-          },
-        ])
-      : Promise.resolve([] as Array<{ _id: string; small: number; big: number; hybrid: number; unclassified: number }>),
+  const lightRows = await GrnModel.find(filter)
+    .select('id grnNumber bags status date createdAt updatedAt remarks mergedIntoGrnId mergedIntoGrnNumber')
+    .lean()
+    .exec();
+  const total = lightRows.length;
+  const allIds = lightRows.map((r) => r.id);
+  const [deliveredAll, closingAll, mergeInAll] = await Promise.all([
+    params.deliveredMap ? Promise.resolve(params.deliveredMap) : readDeliveredBagsByGrnIds(facilityId, allIds),
+    params.closingMap
+      ? Promise.resolve(params.closingMap)
+      : loadBalancesMany(facilityId, allIds).then((bal) => new Map(Array.from(bal.entries()).map(([k, v]) => [k, v.total]))),
+    sortBy === 'type' || sortBy === 'closureDate' ? readMergeInMapForDocs(facilityId, lightRows) : Promise.resolve(undefined),
   ]);
+
+  const pageIds = sortComputedPageIds(lightRows, sortBy!, sortDir, deliveredAll, closingAll, mergeInAll).slice(skip, skip + limit);
+  const rawDocs = pageIds.length > 0 ? await GrnModel.find({ facilityId, id: { $in: pageIds } }).lean().exec() : [];
+  const docById = new Map(rawDocs.map((d) => [d.id, d]));
+  return { docs: pageIds.map((id) => docById.get(id)!).filter(Boolean), total };
 }

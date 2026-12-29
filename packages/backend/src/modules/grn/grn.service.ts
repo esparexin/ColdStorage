@@ -23,10 +23,10 @@ import {
   buildGrnListFilter,
   computeGrnClosingBags,
   fetchGrnDocsByOrderedIds,
-  fetchPagedGrnDocs,
   hasExtraGrnListFilter,
 } from './grn-list-query.helper.js';
 import {
+  fetchPagedGrnDocs,
   readDeliveredBagsByGrnIds,
   readFacilityStockStatusSummary,
   readMergeInMapForDocs,

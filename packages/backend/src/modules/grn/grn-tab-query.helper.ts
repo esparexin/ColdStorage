@@ -8,7 +8,7 @@ import { GrnModel } from '../../database/models/grn.model.js';
 import { logger } from '../../utils/logger.js';
 import { type HamaliCommodityConfig } from '../common/hamali-resolution.js';
 import { toBalance, type LedgerBalance } from '../inventory/ledger-balance.js';
-import { fetchGrnTabAggregations } from './grn-stock-query.helper.js';
+import { fetchGrnTabAggregations } from './grn-tab-agg.helper.js';
 
 /** Computes total GRN rent liability for tab classification using extensions and Hamali share. */
 export function computeGrnTabLiability(params: {

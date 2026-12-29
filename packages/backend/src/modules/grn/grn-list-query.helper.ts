@@ -3,7 +3,6 @@ import {
   type GrnMergeInInfo, type GrnQuery, type GrnSortDirection, type GrnSortField,
 } from '@cold-storage/contracts';
 import { GrnModel } from '../../database/models/grn.model.js';
-import { readDeliveredBagsByGrnIds, readMergeInMapForDocs } from './grn-stock-query.helper.js';
 
 // Completed stock bills are additive to outward rent. Legacy settlement totals remain floors.
 const priorStock = { $eq: ['$billScope', 'PRIOR_STOCK'] };
@@ -155,41 +154,6 @@ export function computeGrnClosingBags(
 ): number {
   if (isMergedSource) return 0;
   return ledgerTotal !== undefined && ledgerTotal >= 0 ? ledgerTotal : Math.max(0, bags - netDelivered);
-}
-
-export async function fetchPagedGrnDocs(params: {
-  facilityId: string; filter: Record<string, unknown>; skip: number; limit: number;
-  sortBy?: GrnSortField; sortDir?: GrnSortDirection;
-  deliveredMap?: Map<string, number>; closingMap?: Map<string, number>;
-  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, { total: number }>>;
-}) {
-  const { facilityId, filter, skip, limit, sortBy, sortDir, loadBalancesMany } = params;
-  const mongoSort = resolveMongoGrnSort(sortBy, sortDir);
-  if (mongoSort) {
-    const [docs, total] = await Promise.all([
-      GrnModel.find(filter).sort(mongoSort).skip(skip).limit(limit).lean().exec(),
-      GrnModel.countDocuments(filter).exec(),
-    ]);
-    return { docs, total };
-  }
-
-  const lightRows = await GrnModel.find(filter)
-    .select('id grnNumber bags status date createdAt updatedAt remarks mergedIntoGrnId mergedIntoGrnNumber')
-    .lean().exec();
-  const total = lightRows.length;
-  const allIds = lightRows.map((r) => r.id);
-  const [deliveredAll, closingAll, mergeInAll] = await Promise.all([
-    params.deliveredMap ? Promise.resolve(params.deliveredMap) : readDeliveredBagsByGrnIds(facilityId, allIds),
-    params.closingMap
-      ? Promise.resolve(params.closingMap)
-      : loadBalancesMany(facilityId, allIds).then((bal) => new Map(Array.from(bal.entries()).map(([k, v]) => [k, v.total]))),
-    sortBy === 'type' || sortBy === 'closureDate' ? readMergeInMapForDocs(facilityId, lightRows) : Promise.resolve(undefined),
-  ]);
-
-  const pageIds = sortComputedPageIds(lightRows, sortBy!, sortDir, deliveredAll, closingAll, mergeInAll).slice(skip, skip + limit);
-  const rawDocs = pageIds.length > 0 ? await GrnModel.find({ facilityId, id: { $in: pageIds } }).lean().exec() : [];
-  const docById = new Map(rawDocs.map((d) => [d.id, d]));
-  return { docs: pageIds.map((id) => docById.get(id)!).filter(Boolean), total };
 }
 
 export function sortComputedPageIds(
