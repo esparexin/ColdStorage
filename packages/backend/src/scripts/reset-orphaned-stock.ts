@@ -32,6 +32,7 @@
 import mongoose from 'mongoose';
 import { assertSafeDatabaseTarget, connectToDatabase } from '../database/connection.js';
 import { logger } from '../utils/logger.js';
+import { runCascadeCleanupCli } from './reset-grn-cascade-exec.helper.js';
 
 interface OrphanGrn {
   id: string;
@@ -55,9 +56,17 @@ function argValues(flag: string): string[] {
   return [...new Set(values)];
 }
 
+function argSingle(flag: string): string | undefined {
+  for (const arg of process.argv) {
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1).trim() || undefined;
+  }
+  return undefined;
+}
+
 async function main(): Promise<void> {
   const apply = process.argv.includes('--apply');
   const allowLive = process.argv.includes('--allow-live');
+  const cascadeMode = process.argv.includes('--cascade-grns');
   const confirmedIds = argValues('--confirm-grn-id');
   const uri = process.env.MONGODB_URI;
   if (!uri) {
@@ -67,7 +76,8 @@ async function main(): Promise<void> {
   assertSafeDatabaseTarget(uri);
   const withoutQuery = uri.split('?')[0];
   const targetDbName = withoutQuery.slice(withoutQuery.lastIndexOf('/') + 1);
-  if (apply && targetDbName === 'cold_storage' && !allowLive) {
+  const isLiveDb = targetDbName === 'cold_storage';
+  if (apply && isLiveDb && !allowLive) {
     throw new Error(
       'Refusing to apply the orphan reset to live database "cold_storage" without --allow-live. ' +
         'Verify the target, take a backup, then re-run with --apply --allow-live.',
@@ -78,6 +88,16 @@ async function main(): Promise<void> {
   const db = mongoose.connection.db!;
   logger.info(`Connected to ${mongoose.connection.name}`);
   logger.info(apply ? 'MODE: APPLY (writes enabled)' : 'MODE: DRY RUN (pass --apply to write)');
+
+  if (cascadeMode) {
+    const asOfRaw = argSingle('--as-of');
+    const asOfDate = asOfRaw ? new Date(asOfRaw) : new Date();
+    if (Number.isNaN(asOfDate.getTime())) throw new Error(`Invalid --as-of date: ${asOfRaw}`);
+    await runCascadeCleanupCli(db, {
+      apply, isLiveDb, confirmedIds, backupId: argSingle('--backup-id'), asOfDate,
+    });
+    return;
+  }
 
   // ------------------------------------------------------------------ pre-flight
   const grns = await db.collection('grns').find({}).toArray();
