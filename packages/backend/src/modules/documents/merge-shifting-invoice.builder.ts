@@ -1,5 +1,6 @@
 import {
   CHALLAN_ID_REGEX_PATTERNS,
+  sumLedgerBuckets,
   type MergeShiftingInvoiceDocumentDto,
   type MergeSourceLotSummary,
 } from '@cold-storage/contracts';
@@ -46,7 +47,14 @@ export async function buildMergeShiftingInvoiceDto(
     const tx = sourceTxs.find((t) => t.grnId === s.id);
     const movedSmall = tx?.smallQuantity ?? (s.smallBags || 0);
     const movedBig = tx?.bigQuantity ?? (s.bigBags || 0);
-    const movedTotal = tx ? movedSmall + movedBig : (s.bags > 0 ? s.bags : 1);
+    const movedTotal = tx
+      ? sumLedgerBuckets({
+          smallQuantity: tx.smallQuantity,
+          bigQuantity: tx.bigQuantity,
+          hybridQuantity: tx.hybridQuantity ?? 0,
+          unclassifiedQuantity: tx.unclassifiedQuantity ?? 0,
+        })
+      : (s.bags > 0 ? s.bags : 1);
     return {
       grnId: s.id,
       grnNumber: s.grnNumber,

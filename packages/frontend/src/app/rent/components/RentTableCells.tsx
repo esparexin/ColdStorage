@@ -11,7 +11,7 @@ import {
   parseOwnershipTransferDisplayInfo,
 } from '../hooks/rentDisplay.helper';
 import { formatRentRowChallanLabel } from '../hooks/rentDeliveries.helper';
-import type { RentBillTableRow } from '../hooks/rentTableRows.helper';
+import { formatRentRowBagSummary, type RentBillTableRow } from '../hooks/rentTableRows.helper';
 import styles from '../page.module.css';
 
 export function RentCustomerCell({ row }: { row: RentBillTableRow }) {
@@ -76,7 +76,7 @@ export function RentStructureCell({ row }: { row: RentBillTableRow }) {
       </span>
       {row.challanNumber ? (
         <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-          {`${row.totalBags} bags (${row.smallBags ?? 0} Small / ${row.bigBags ?? 0} Big)`}
+          {formatRentRowBagSummary(row)}
         </span>
       ) : agreedRates ? (
         <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>

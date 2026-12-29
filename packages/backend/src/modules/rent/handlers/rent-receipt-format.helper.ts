@@ -60,28 +60,26 @@ export function resolveReceiptBillingCycle(
   paymentDate: Date,
   deliveryDate?: Date,
 ): string {
-  if (deliveryDate) {
-    const effectiveType = resolveEffectiveGrnRentType({
-      rentType,
-      inwardDate: grnDate,
-      asOfDate: deliveryDate,
-    });
-    if (effectiveType === 'Seasonal') {
-      const periods = resolveSeasonalElapsedPeriods(grnDate, deliveryDate);
-      if (periods.length > 0) {
-        if (periods.length === 1 && periods[0].period === 'SEASON') {
-          return 'Season total (Mar–Dec)';
-        }
-        if (periods.length === 2 && periods[0].period === 'JANUARY' && periods[1].period === 'FEBRUARY') {
-          return `(${periods[0].calendarYear}) Jan - Feb`;
-        }
-        return periods.length === 1
-          ? periods[0].label
-          : `${periods[0].label} – ${periods[periods.length - 1].label}`;
+  const effectiveType = resolveEffectiveGrnRentType({
+    rentType,
+    inwardDate: grnDate,
+    asOfDate: deliveryDate ?? paymentDate,
+  });
+  if (deliveryDate && effectiveType === 'Seasonal') {
+    const periods = resolveSeasonalElapsedPeriods(grnDate, deliveryDate);
+    if (periods.length > 0) {
+      if (periods.length === 1 && periods[0].period === 'SEASON') {
+        return 'Season total (Mar–Dec)';
       }
+      if (periods.length === 2 && periods[0].period === 'JANUARY' && periods[1].period === 'FEBRUARY') {
+        return `(${periods[0].calendarYear}) Jan - Feb`;
+      }
+      return periods.length === 1
+        ? periods[0].label
+        : `${periods[0].label} – ${periods[periods.length - 1].label}`;
     }
   }
-  return deriveBillingCycle(grnDate, rentType, paymentDate);
+  return deriveBillingCycle(grnDate, effectiveType, paymentDate);
 }
 
 export function formatReceiptComposition(

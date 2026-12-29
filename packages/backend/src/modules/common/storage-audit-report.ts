@@ -1,7 +1,8 @@
 import type { FilterQuery } from 'mongoose';
 import {
+  resolveEffectiveGrnRentType,
   resolveTotalRentObligation,
-  type RentObligationInput,
+  type RentType,
   type StorageOccupancyFilter,
   type StorageOccupancyReport,
   type StorageOccupancyReportItem,
@@ -68,8 +69,12 @@ export async function generateStorageOccupancyReport(
     const history = historyMap.get(grn.id);
     if (!history) continue;
 
+    const effectiveRentType = resolveEffectiveGrnRentType({
+      rentType: grn.rentType as RentType,
+      inwardDate: grn.date,
+    });
     const monthlySummary =
-      view === 'monthly' || (view === 'movement' && grn.rentType !== 'Seasonal')
+      view === 'monthly' || (view === 'movement' && effectiveRentType !== 'Seasonal')
         ? computeMonthlyOccupancyFromHistory(grn, history)
         : null;
     const seasonalSummary =
@@ -80,7 +85,7 @@ export async function generateStorageOccupancyReport(
     const totalPaid = totalPaidByGrn.get(grn.id) ?? 0;
     const outwardInfo = outwardInfoMap.get(grn.id);
     const totalDue = resolveTotalRentObligation({
-      rentType: grn.rentType as RentObligationInput['rentType'],
+      rentType: effectiveRentType,
       rentAmount: grn.rentAmount,
       settlementHamali: outwardInfo?.settlementHamali,
       outwardHamali: outwardInfo?.outwardHamali,
@@ -168,7 +173,7 @@ export async function generateStorageOccupancyReport(
           season: seasonalSummary?.seasonName ?? null,
           applicableOccupancy: entry.closingBags,
           calculatedRent:
-            grn.rentType === 'Seasonal'
+            effectiveRentType === 'Seasonal'
               ? (seasonalSummary?.calculatedCharge ?? 0)
               : (monthlySummary?.totalOccupancyCharge ?? 0),
           paymentStatus: rentBalance.paymentStatus,

@@ -99,7 +99,7 @@ export function ExportPanel({
             <div className={styles.exportInfo}>
               <span className={styles.exportTitle}>Live Stock Summary</span>
               <span className={styles.exportSub}>
-                Aggregated stock bag quantities categorized by commodity and chamber.
+                Aggregated stock bag quantities categorized by chamber.
               </span>
             </div>
             <Button

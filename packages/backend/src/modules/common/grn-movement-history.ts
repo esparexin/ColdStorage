@@ -7,6 +7,11 @@ import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
 import { InternalMovementModel, type InternalMovementDoc } from '../../database/models/internal-movement.model.js';
 import { InventoryTransactionModel, type InventoryTransactionDoc } from '../../database/models/inventory-transaction.model.js';
 
+const isUnclassifiedTx = (t?: InventoryTransactionDoc | null): boolean =>
+  Boolean(t && (t.unclassifiedQuantity ?? 0) > 0 && t.smallQuantity === 0 && t.bigQuantity === 0);
+const transferNotes = (isTransfer: boolean, mov: InternalMovementDoc | undefined, notes?: string | null) =>
+  isTransfer && mov?.movementType === 'TRANSFER_OWNERSHIP' ? `Ownership transferred: ${mov.fromCustomerName} → ${mov.toCustomerName}: ${notes || ''}` : notes;
+
 function stripGrnSuffix(refId: string, grnId: string): string {
   const suffix = `-${grnId}`;
   return refId.endsWith(suffix) ? refId.slice(0, -suffix.length) : refId;
@@ -23,17 +28,17 @@ export function buildGrnMovementHistory(
 
   const genesisTx = txs.find((t) => t.referenceType === 'PUT_AWAY' && t.referenceId === grn.id);
   const subsequentTxs = txs.filter((t) => t !== genesisTx);
-  const isGenesisVerified = resolveStoredCompositionVerified({
-    isCompositionVerified: grn.isCompositionVerified, bagType: grn.bagType,
-    bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
+  const genesisBagType = genesisTx?.bagType ?? grn.bagType;
+  const isGenesisVerified = !isUnclassifiedTx(genesisTx) && resolveStoredCompositionVerified({
+    isCompositionVerified: grn.isCompositionVerified, bagType: genesisBagType, bags: grn.bags, smallBags: grn.smallBags, bigBags: grn.bigBags,
   });
 
   const initialTotal = genesisTx ? sumLedgerBuckets(genesisTx) : grn.bags;
   const initialSmall = isGenesisVerified
-    ? (grn.bagType === 'S' ? initialTotal : grn.bagType === 'B' ? 0 : (genesisTx ? genesisTx.smallQuantity : grn.smallBags))
+    ? (genesisBagType === 'S' ? initialTotal : genesisBagType === 'B' ? 0 : (genesisTx ? genesisTx.smallQuantity : grn.smallBags))
     : null;
   const initialBig = isGenesisVerified
-    ? (grn.bagType === 'B' ? initialTotal : grn.bagType === 'S' ? 0 : (genesisTx ? genesisTx.bigQuantity : grn.bigBags))
+    ? (genesisBagType === 'B' ? initialTotal : genesisBagType === 'S' ? 0 : (genesisTx ? genesisTx.bigQuantity : grn.bigBags))
     : null;
 
   let runningBalance = initialTotal;
@@ -45,7 +50,7 @@ export function buildGrnMovementHistory(
     {
       date: grn.date, grnId: grn.id, grnNumber: grn.grnNumber, type: 'INWARD',
       openingBags: 0, receivedBags: initialTotal, deliveredBags: 0, closingBags: initialTotal,
-      smallBags: initialSmall, bigBags: initialBig, remainingSmallBags: initialSmall, remainingBigBags: initialBig, bagType: grn.bagType ?? null,
+      smallBags: initialSmall, bigBags: initialBig, remainingSmallBags: initialSmall, remainingBigBags: initialBig, bagType: genesisBagType ?? null,
       marks: grn.partyMark || grn.storageMark || grn.marks || null, gpNumber: grn.gpNumber ?? null, vehicleNumber: grn.vehicleNumber ?? null, remarks: grn.remarks ?? null, performedBy: grn.createdBy,
     },
   ];
@@ -116,32 +121,25 @@ export function buildGrnMovementHistory(
     const deltaTotal = sumLedgerBuckets(t);
     const opening = runningBalance;
 
+    const unclassTx = isUnclassifiedTx(t);
     if (t.transactionType === 'INWARD_PUTAWAY') {
       runningBalance += deltaTotal;
-      if (runningSmall != null && runningBig != null) {
-        runningSmall += t.smallQuantity;
-        runningBig += t.bigQuantity;
-      }
-
       const mov = movRefMap.get(t.referenceId) ?? movRefMap.get(getMovId(t.referenceId));
       const isMergeIn = mov?.movementType === 'MERGE' || Boolean(t.notes?.startsWith('Merged'));
       const isTransferIn = mov?.movementType === 'TRANSFER_OWNERSHIP' ||
         (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().includes('ownership transfer')));
       const isRepack = !isMergeIn && !isTransferIn &&
         (mov?.movementType === 'REPACK' || (!challanMap.has(t.referenceId) && Boolean(t.notes?.toLowerCase().match(/repack|sorting verification/))));
-      if (isRepack || isTransferIn) {
-        runningSmall = t.smallQuantity;
-        runningBig = t.bigQuantity;
-      }
-      const trfInNotes = isTransferIn && mov?.movementType === 'TRANSFER_OWNERSHIP'
-        ? `Ownership transferred: ${mov.fromCustomerName} → ${mov.toCustomerName}: ${t.notes || ''}`
-        : t.notes;
+      if (unclassTx) { runningSmall = null; runningBig = null; }
+      else if (isRepack || isTransferIn) { runningSmall = t.smallQuantity; runningBig = t.bigQuantity; }
+      else if (runningSmall != null && runningBig != null) { runningSmall += t.smallQuantity; runningBig += t.bigQuantity; }
       entries.push({
         date: mov?.movementDate ?? t.createdAt, grnId: grn.id, grnNumber: grn.grnNumber,
         type: isRepack ? 'INTERNAL_REPACK' : isTransferIn ? 'OWNERSHIP_TRANSFER' : 'INTERNAL_MERGE_IN',
         openingBags: opening, receivedBags: deltaTotal, deliveredBags: 0, closingBags: runningBalance,
-        smallBags: t.smallQuantity, bigBags: t.bigQuantity, remainingSmallBags: runningSmall, remainingBigBags: runningBig,
-        remarks: trfInNotes, performedBy: mov?.performedBy ?? t.createdBy,
+        smallBags: unclassTx ? null : t.smallQuantity, bigBags: unclassTx ? null : t.bigQuantity,
+        remainingSmallBags: runningSmall, remainingBigBags: runningBig, bagType: t.bagType ?? null,
+        remarks: transferNotes(isTransferIn, mov, t.notes), performedBy: mov?.performedBy ?? t.createdBy,
       });
     } else if (t.transactionType === 'OUTWARD_DELIVERY') {
       const mov = movRefMap.get(getMovId(t.referenceId));
@@ -164,16 +162,13 @@ export function buildGrnMovementHistory(
       if (!isRepack && !isMergeOut && !isTransferOut) netDelivered += deltaTotal;
 
       if (isMergeOut || isRepack || isTransferOut) {
-        const trfOutNotes = isTransferOut && mov?.movementType === 'TRANSFER_OWNERSHIP'
-          ? `Ownership transferred: ${mov.fromCustomerName} → ${mov.toCustomerName}: ${t.notes || ''}`
-          : t.notes;
         entries.push({
           date: mov?.movementDate ?? t.createdAt, grnId: grn.id, grnNumber: grn.grnNumber,
           type: isMergeOut ? 'INTERNAL_MERGE_OUT' : isRepack ? 'INTERNAL_REPACK' : 'OWNERSHIP_TRANSFER',
           openingBags: opening, receivedBags: 0, deliveredBags: deltaTotal, closingBags: closing,
-          smallBags: t.smallQuantity, bigBags: t.bigQuantity,
-          remainingSmallBags: closingSmall, remainingBigBags: closingBig,
-          remarks: trfOutNotes, performedBy: mov?.performedBy ?? t.createdBy,
+          smallBags: unclassTx ? null : t.smallQuantity, bigBags: unclassTx ? null : t.bigQuantity,
+          remainingSmallBags: closingSmall, remainingBigBags: closingBig, bagType: t.bagType ?? null,
+          remarks: transferNotes(isTransferOut, mov, t.notes), performedBy: mov?.performedBy ?? t.createdBy,
         });
       } else {
         const challan = challanMap.get(t.referenceId);
