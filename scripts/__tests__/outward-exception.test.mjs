@@ -201,3 +201,13 @@ test('EX-18 is retired and restores lock protection on Four-Bucket Outward UI fi
     ['packages/frontend/src/app/deliveries/page.tsx', 'f697eb385062902c6503a50df38eaace1ef24335', 'ee3359ffce5d439ec851d047abf3d0e87dbf636c'],
   ], '2026-12-28T16:30:00Z', '2026-12-28T16:30:00Z', true);
 });
+
+test('EX-19 permits only the 5 reviewed Scope 4 Phase B transitions before expiry', () => {
+  checkPinnedPairs([
+    ['packages/backend/src/modules/common/occupancy-rent.ts', '064d851eee5ec7c0bf00eb982341a094f2ba25cf', 'ff2fc0f263a09ea9c7b3d4a52953fab89619110c'],
+    ['packages/backend/src/modules/rent/rent.service.ts', 'd377f193b8d80fedbb35be807071c4ae54043720', '150314bf45f987bbb9298b184fab0a0a3281f49a'],
+    ['packages/frontend/src/app/rent/components/GatePassRentBillCard.tsx', 'c21393a96894f2692e842086f6cbe409b5413e1f', '45d4e0b6edcb9f1a975775bfb433c74bdeb62102'],
+    ['packages/frontend/src/app/rent/components/OutwardTransactionCard.tsx', 'd022154b34affda3e9f94d58dafd00831b95a525', '85605875f2e02ae514889de0bdd52a99205d3093'],
+    ['packages/frontend/src/app/rent/hooks/rentDeliveries.helper.ts', '7a3405003696348e0070a14bc5fd3f58d8d40a53', '6dd86b95741e27af9552ab272c524a6ec8890a9f'],
+  ], '2026-12-29T02:45:00Z', '2027-02-28T00:00:00Z');
+});
