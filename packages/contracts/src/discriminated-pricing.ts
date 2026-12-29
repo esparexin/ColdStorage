@@ -1,5 +1,6 @@
 import { toKolkataDateParts } from './date-kolkata.js';
 import { isHybridBagCategory } from './bags.js';
+import { validateSubscriptionRateAboveHamali } from './hamali.js';
 import type { CanonicalBagRate } from './pricing.js';
 
 /**
@@ -85,4 +86,73 @@ export function resolveHybridAgreement(
     monthlyRate: monthly ?? input.monthlyBagPrice ?? input.bagPrice ?? null,
     flatRate: flat ?? input.bagPrice ?? null,
   };
+}
+
+export interface OutwardHybridRateInput {
+  bagPrice?: number | null;
+  seasonalBagPrice?: number | null;
+  monthlyBagPrice?: number | null;
+}
+
+/**
+ * Resolves outward Hybrid manual rates without cross-filling Seasonal and Monthly rates.
+ * When `respectExplicitClear` is true, `null` marks an explicitly cleared field so stored GRN rates
+ * are not silently revived, while `undefined` preserves untouched stored terms.
+ */
+export function resolveOutwardHybridAgreement(
+  grn: Parameters<typeof resolveHybridAgreement>[0],
+  input: OutwardHybridRateInput = {},
+  options: { respectExplicitClear?: boolean } = {},
+) {
+  const stored = resolveHybridAgreement(grn);
+  const clear = options.respectExplicitClear === true;
+  const pick = (val: number | null | undefined, fallback: number | null) =>
+    clear && val === null ? null : (val ?? fallback);
+  const flatInput = input.bagPrice ?? null;
+  const anyCleared =
+    clear && (input.bagPrice === null || input.seasonalBagPrice === null || input.monthlyBagPrice === null);
+  return {
+    seasonalRate: pick(input.seasonalBagPrice, flatInput ?? stored.seasonalRate),
+    monthlyRate: pick(input.monthlyBagPrice, flatInput ?? stored.monthlyRate),
+    flatRate: clear && input.bagPrice === null ? null : (flatInput ?? (anyCleared ? null : stored.flatRate)),
+  };
+}
+
+/** Centralized visibility-aware Hybrid manual rate validation shared across frontend and backend. */
+export function validateOutwardHybridRates(params: {
+  showSeasonalRate: boolean;
+  showMonthlyRate: boolean;
+  seasonalBagPrice?: number | null;
+  monthlyBagPrice?: number | null;
+  bagPrice?: number | null;
+  hamaliRate?: number | null;
+  backendLabels?: boolean;
+}): { seasonalBagPrice?: string; monthlyBagPrice?: string; bagPrice?: string } {
+  const errors: { seasonalBagPrice?: string; monthlyBagPrice?: string; bagPrice?: string } = {};
+  const check = (val: number | null | undefined, missingMsg: string, hamaliLabel: string): string | undefined => {
+    if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return missingMsg;
+    return validateSubscriptionRateAboveHamali(val, params.hamaliRate, hamaliLabel) ?? undefined;
+  };
+  if (params.showSeasonalRate || params.showMonthlyRate) {
+    if (params.showSeasonalRate) {
+      const err = check(
+        params.seasonalBagPrice,
+        params.backendLabels ? 'Hybrid rate is required for Seasonal storage' : 'Please enter a valid seasonal rate per bag',
+        params.backendLabels ? 'Hybrid seasonal rate' : 'Seasonal rate',
+      );
+      if (err) errors.seasonalBagPrice = err;
+    }
+    if (params.showMonthlyRate) {
+      const err = check(
+        params.monthlyBagPrice,
+        params.backendLabels ? 'Hybrid rate is required for Monthly storage' : 'Please enter a valid monthly rate per bag',
+        params.backendLabels ? 'Hybrid monthly rate' : 'Monthly rate',
+      );
+      if (err) errors.monthlyBagPrice = err;
+    }
+  } else {
+    const err = check(params.bagPrice, 'Please enter a valid price per bag', 'Hybrid rate');
+    if (err) errors.bagPrice = err;
+  }
+  return errors;
 }

@@ -67,8 +67,8 @@ export function hybridSubscriptions(grn: Terms, asOf: Date | string,
   const gross = (bags: number, embedded: number) => error ? 0 : Number(((activeNet + embedded) * bags).toFixed(2));
   const prices = {
     bagPrice: active?.rate ?? manual.flatRate ?? undefined,
-    seasonalBagPrice: manual.seasonalRate ?? active?.rate ?? undefined,
-    monthlyBagPrice: manual.monthlyRate ?? active?.rate ?? undefined,
+    seasonalBagPrice: manual.seasonalRate ?? undefined,
+    monthlyBagPrice: manual.monthlyRate ?? undefined,
   };
   return {
     prices, rows, active, pending, error, gross,

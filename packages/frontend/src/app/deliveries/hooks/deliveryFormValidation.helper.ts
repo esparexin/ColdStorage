@@ -1,5 +1,5 @@
 import { resolveOperationDate } from '../../../lib/date-format';
-import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, validateSubscriptionRateAboveHamali } from '@cold-storage/contracts';
+import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, validateOutwardHybridRates } from '@cold-storage/contracts';
 
 export interface ValidateDeliveryFormInput {
   createGrnId: string;
@@ -72,30 +72,14 @@ export function validateDeliveryForm(input: ValidateDeliveryFormInput): Delivery
 
   const isHybrid = Boolean(input.isHybrid);
   if (isHybrid) {
-    const requiresDualRates = Boolean(input.showSeasonalRate || input.showMonthlyRate);
-    if (requiresDualRates) {
-      if (input.showSeasonalRate) {
-        if (typeof input.seasonalBagPrice !== 'number' || input.seasonalBagPrice <= 0) {
-          errors.seasonalBagPrice = 'Please enter a valid seasonal rate per bag';
-        } else {
-          const err = validateSubscriptionRateAboveHamali(input.seasonalBagPrice, input.hamaliRate, 'Seasonal rate');
-          if (err) errors.seasonalBagPrice = err;
-        }
-      }
-      if (input.showMonthlyRate) {
-        if (typeof input.monthlyBagPrice !== 'number' || input.monthlyBagPrice <= 0) {
-          errors.monthlyBagPrice = 'Please enter a valid monthly rate per bag';
-        } else {
-          const err = validateSubscriptionRateAboveHamali(input.monthlyBagPrice, input.hamaliRate, 'Monthly rate');
-          if (err) errors.monthlyBagPrice = err;
-        }
-      }
-    } else if (typeof input.bagPrice !== 'number' || input.bagPrice <= 0) {
-      errors.bagPrice = 'Please enter a valid price per bag';
-    } else {
-      const err = validateSubscriptionRateAboveHamali(input.bagPrice, input.hamaliRate, 'Hybrid rate');
-      if (err) errors.bagPrice = err;
-    }
+    Object.assign(errors, validateOutwardHybridRates({
+      showSeasonalRate: Boolean(input.showSeasonalRate),
+      showMonthlyRate: Boolean(input.showMonthlyRate),
+      seasonalBagPrice: typeof input.seasonalBagPrice === 'number' ? input.seasonalBagPrice : null,
+      monthlyBagPrice: typeof input.monthlyBagPrice === 'number' ? input.monthlyBagPrice : null,
+      bagPrice: typeof input.bagPrice === 'number' ? input.bagPrice : null,
+      hamaliRate: input.hamaliRate,
+    }));
   } else {
     if (input.smallBags < 0 || !Number.isInteger(input.smallBags)) {
       errors.smallBags = 'Small bags must be a non-negative whole number';
