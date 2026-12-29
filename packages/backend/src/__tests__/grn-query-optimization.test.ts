@@ -113,4 +113,25 @@ describe('GRN & Group Query Optimization', () => {
     const match = /desc="(\d+)q"/.exec(res.headers['server-timing'] || '');
     expect(Number(match?.[1] ?? 99)).toBeLessThanOrEqual(5);
   });
+
+  it('serves tab=ALL and tab=ACTIVE with includeCounts=false in parity with default query while skipping count aggs', async () => {
+    const [fullAll, fastAll, fullActive, fastActive] = await Promise.all([
+      request(app).get(`/api/facilities/${facilityId}/grns?tab=ALL`).set('Authorization', `Bearer ${token}`),
+      request(app).get(`/api/facilities/${facilityId}/grns?tab=ALL&includeCounts=false`).set('Authorization', `Bearer ${token}`),
+      request(app).get(`/api/facilities/${facilityId}/grns?tab=ACTIVE`).set('Authorization', `Bearer ${token}`),
+      request(app).get(`/api/facilities/${facilityId}/grns?tab=ACTIVE&includeCounts=false`).set('Authorization', `Bearer ${token}`),
+    ]);
+    expect(fullAll.status).toBe(200);
+    expect(fastAll.status).toBe(200);
+    expect(fastAll.body.total).toBe(fullAll.body.total);
+    expect(fastAll.body.items.map((g: { id: string }) => g.id)).toEqual(fullAll.body.items.map((g: { id: string }) => g.id));
+    expect(fastAll.body.counts).toEqual({ all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 });
+    expect(Number((/desc="(\d+)q"/.exec(fastAll.headers['server-timing'] || ''))?.[1] ?? 99)).toBeLessThanOrEqual(4);
+
+    expect(fullActive.status).toBe(200);
+    expect(fastActive.status).toBe(200);
+    expect(fastActive.body.total).toBe(fullActive.body.total);
+    expect(fastActive.body.items.map((g: { id: string }) => g.id)).toEqual(fullActive.body.items.map((g: { id: string }) => g.id));
+    expect(Number((/desc="(\d+)q"/.exec(fastActive.headers['server-timing'] || ''))?.[1] ?? 99)).toBeLessThanOrEqual(5);
+  });
 });

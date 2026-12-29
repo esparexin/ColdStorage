@@ -22,11 +22,15 @@ import { resolveGrnFacilityTabSummaries } from './grn-tab-query.helper.js';
 import {
   buildGrnListFilter,
   computeGrnClosingBags,
+  fetchGrnDocsByOrderedIds,
   fetchPagedGrnDocs,
+  hasExtraGrnListFilter,
+} from './grn-list-query.helper.js';
+import {
   readDeliveredBagsByGrnIds,
   readFacilityStockStatusSummary,
   readMergeInMapForDocs,
-} from './grn-list-query.helper.js';
+} from './grn-stock-query.helper.js';
 
 const EMPTY_TAB_COUNTS = { all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 };
 
@@ -128,21 +132,24 @@ export class GrnService {
     const page = Math.max(1, query.page || 1);
     const limit = Math.min(500, Math.max(1, query.limit || 20));
     const skip = (page - 1) * limit;
+    const noExtraFilter = !hasExtraGrnListFilter(query);
+    const isDateSort = !query.sortBy || query.sortBy === 'date';
 
-    // Direct DB-level path for Stock, Bonds, or lightweight includeCounts=false queries.
-    if (!query.tab && (query.isBondForLoan !== undefined || query.includeStockMeta || query.includeCounts === false)) {
+    // Direct DB-level path for Stock, Bonds, or lightweight ALL/unset includeCounts=false queries.
+    if ((!query.tab || query.tab === 'ALL') && (query.isBondForLoan !== undefined || query.includeStockMeta || query.includeCounts === false)) {
       const stockSummary = query.includeStockMeta
         ? await readFacilityStockStatusSummary(facilityId, readLedgerBalanceMany)
         : undefined;
       const stockTargetIds = stockSummary && query.status
         ? (query.status === 'OPEN' ? stockSummary.openIds : stockSummary.closedIds)
         : undefined;
-      const filter = buildGrnListFilter(facilityId, query, stockTargetIds);
-      const { docs, total } = await fetchPagedGrnDocs({
-        facilityId, filter, skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
-        closingMap: stockSummary ? new Map(Array.from(stockSummary.balances.entries(), ([k, v]) => [k, v.total])) : undefined,
-        loadBalancesMany: readLedgerBalanceMany,
-      });
+      const { docs, total } = stockSummary && noExtraFilter && isDateSort
+        ? await fetchGrnDocsByOrderedIds(facilityId, stockTargetIds ?? stockSummary.orderedAllIds, skip, limit, query.sortDir)
+        : await fetchPagedGrnDocs({
+            facilityId, filter: buildGrnListFilter(facilityId, query, stockTargetIds), skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
+            closingMap: stockSummary ? new Map(Array.from(stockSummary.balances.entries(), ([k, v]) => [k, v.total])) : undefined,
+            loadBalancesMany: readLedgerBalanceMany,
+          });
 
       const grnIds = docs.map((d) => d.id);
       const [snapshots, deliveredMap, mergeInMap] = stockSummary
@@ -166,13 +173,18 @@ export class GrnService {
       };
     }
 
-    const tabResolution = await resolveGrnFacilityTabSummaries(facilityId, query.tab);
-    const filter = buildGrnListFilter(facilityId, query, tabResolution.targetIds);
-    const { docs, total } = await fetchPagedGrnDocs({
-      facilityId, filter, skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
-      deliveredMap: tabResolution.deliveredMap, closingMap: tabResolution.ledgerMap,
-      loadBalancesMany: readLedgerBalanceMany,
-    });
+    const tabResolution = await resolveGrnFacilityTabSummaries(facilityId, query.tab, { includeCounts: query.includeCounts });
+    const orderedIds = tabResolution.targetIds ?? tabResolution.orderedAllIds;
+    const { docs, total } = noExtraFilter && isDateSort && !(query.status && tabResolution.targetIds === undefined)
+      ? await fetchGrnDocsByOrderedIds(facilityId, orderedIds, skip, limit, query.sortDir)
+      : tabResolution.targetIds && tabResolution.targetIds.length === 0
+        ? { docs: [], total: 0 }
+        : await fetchPagedGrnDocs({
+            facilityId, filter: buildGrnListFilter(facilityId, query, tabResolution.targetIds),
+            skip, limit, sortBy: query.sortBy, sortDir: query.sortDir,
+            deliveredMap: tabResolution.deliveredMap, closingMap: tabResolution.ledgerMap,
+            loadBalancesMany: readLedgerBalanceMany,
+          });
 
     const mapped = docs.map((d) => {
       const netDelivered = tabResolution.deliveredMap.get(d.id) ?? 0;
@@ -184,12 +196,8 @@ export class GrnService {
         rentPaymentStatus: rentBal?.paymentStatus, rentRemainingBalance: rentBal?.remainingBalance,
       });
     });
-    const activeRentIds = mapped
-      .filter((g) => (isHybridBagCategory(g.bagType) || g.activeNetRent != null || g.completedRentThrough != null) && g.status === 'OPEN' && (g.closingBags ?? 0) > 0)
-      .map((g) => g.id);
-    const balances = activeRentIds.length > 0 ? await readLedgerBalanceMany(facilityId, activeRentIds) : new Map();
 
-    return { items: await projectActiveRent(mapped, balances), total, page, limit, counts: tabResolution.counts };
+    return { items: await projectActiveRent(mapped, tabResolution.balanceMap), total, page, limit, counts: tabResolution.counts };
   }
 
   public async resolveFacilityIdForGrn(grnId: string): Promise<string | null> {

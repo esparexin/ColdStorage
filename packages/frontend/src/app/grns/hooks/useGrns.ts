@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Commodity, Customer, Grn, GrnSortDirection, GrnSortField } from '@cold-storage/contracts';
 import { DEFAULT_SEARCH_DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
@@ -24,6 +24,7 @@ export function useGrns(
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const beginRequest = useRequestGuard();
+  const countsLoadedFacilityRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tabCounts, setTabCounts] = useState<GrnTabCounts>(DEFAULT_GRN_TAB_COUNTS);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -37,18 +38,11 @@ export function useGrns(
   const [sortDir, setSortDirRaw] = useState<GrnSortDirection>('desc');
 
   const resetPageOnSearchCommit = useCallback(() => { setPage(1); }, []);
-  const debouncedSearchTerm = useDebouncedValue(
-    searchTerm.trim(),
-    DEFAULT_SEARCH_DEBOUNCE_MS,
-    resetPageOnSearchCommit,
-  );
-
+  const debouncedSearchTerm = useDebouncedValue(searchTerm.trim(), DEFAULT_SEARCH_DEBOUNCE_MS, resetPageOnSearchCommit);
   // Input updates immediately; page resets atomically when the debounced query commits.
   const setSearchTerm = useCallback((v: string) => { setSearchTermRaw(v); }, []);
   const setStatusFilter = useCallback((v: GrnProfileTab) => {
-    setStatusFilterRaw(v);
-    setPage(1);
-    syncGrnTabToLocation(v);
+    setStatusFilterRaw(v); setPage(1); syncGrnTabToLocation(v);
   }, []);
   const setCustomerFilter = useCallback((v: string) => { setCustomerFilterRaw(v); setPage(1); }, []);
   const setCommodityFilter = useCallback((v: string) => { setCommodityFilterRaw(v); setPage(1); }, []);
@@ -76,7 +70,7 @@ export function useGrns(
     }
   }, [selectedFacilityId]);
 
-  const fetchGrns = useCallback(async () => {
+  const fetchGrns = useCallback(async (forceCounts = false) => {
     if (!selectedFacilityId) {
       setGrns([]);
       setLoading(false);
@@ -86,10 +80,12 @@ export function useGrns(
     setLoading(true);
     setError(null);
     const isCurrent = beginRequest();
+    const shouldFetchCounts = forceCounts || countsLoadedFacilityRef.current !== selectedFacilityId;
     try {
       const params = buildGrnListQueryParams({
         page, limit: GRN_PAGE_SIZE, statusFilter, customerFilter, commodityFilter,
         searchTerm: debouncedSearchTerm, sortBy: sortBy ?? undefined, sortDir: sortBy ? sortDir : undefined,
+        includeCounts: shouldFetchCounts ? undefined : false,
       });
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/grns?${params.toString()}`;
       const data = await requestApiJson<{ items?: Grn[]; total?: number; counts?: GrnTabCounts }>(url);
@@ -97,7 +93,10 @@ export function useGrns(
       setGrns(data.items ?? []);
       setTotalGrns(data.total ?? 0);
       setTotalPages(Math.ceil((data.total ?? 0) / GRN_PAGE_SIZE));
-      if (data.counts) setTabCounts(data.counts);
+      if (data.counts && shouldFetchCounts) {
+        setTabCounts(data.counts);
+        countsLoadedFacilityRef.current = selectedFacilityId;
+      }
     } catch (e) {
       if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : 'Failed to load Inward of Goods');
@@ -105,6 +104,8 @@ export function useGrns(
       if (isCurrent()) setLoading(false);
     }
   }, [selectedFacilityId, page, statusFilter, customerFilter, commodityFilter, debouncedSearchTerm, sortBy, sortDir, beginRequest]);
+
+  const refreshGrns = useCallback(() => fetchGrns(true), [fetchGrns]);
 
   useEffect(() => { void fetchLookups(); }, [fetchLookups]);
   useEffect(() => { void fetchGrns(); }, [fetchGrns]);
@@ -127,10 +128,7 @@ export function useGrns(
   ), [availableFacilities, selectedFacilityId]);
 
   const resetFilters = () => {
-    setStatusFilter('');
-    setCustomerFilter('');
-    setCommodityFilter('');
-    setSearchTerm('');
+    setStatusFilter(''); setCustomerFilter(''); setCommodityFilter(''); setSearchTerm('');
   };
 
   return {
@@ -139,6 +137,6 @@ export function useGrns(
     searchTerm, setSearchTerm, statusFilter, setStatusFilter,
     customerFilter, setCustomerFilter, commodityFilter, setCommodityFilter,
     sortBy: sortBy ?? 'date', sortDir: sortBy ? sortDir : 'desc', onSortChange: handleSortChange,
-    currentFacilityName, fetchGrns, fetchLookups, resetFilters,
+    currentFacilityName, fetchGrns: refreshGrns, fetchLookups, resetFilters,
   };
 }

@@ -4,15 +4,11 @@ import {
   resolveEffectiveGrnRentType,
   resolveTotalRentObligation,
 } from '@cold-storage/contracts';
-import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
-import { RentExtensionModel } from '../../database/models/rent-extension.model.js';
-import { RentPaymentModel } from '../../database/models/rent-payment.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
-import { InventoryTransactionModel } from '../../database/models/inventory-transaction.model.js';
-import { settlementHamaliSum, releasedHamaliSum } from '../rent/rent.repository.js';
+import { logger } from '../../utils/logger.js';
 import { type HamaliCommodityConfig } from '../common/hamali-resolution.js';
-import { ledgerSignedQuantity } from '../inventory/ledger-polarity.js';
-import { CHALLAN_KIND_REGEX_EXPRS, NON_DELIVERY_CHALLAN_ID_EXPR } from './grn-list-query.helper.js';
+import { toBalance, type LedgerBalance } from '../inventory/ledger-balance.js';
+import { fetchGrnTabAggregations } from './grn-stock-query.helper.js';
 
 /** Computes total GRN rent liability for tab classification using extensions and Hamali share. */
 export function computeGrnTabLiability(params: {
@@ -55,6 +51,7 @@ export interface GrnTabRentSummary {
 
 export interface GrnFacilityTabResolution {
   targetIds?: string[];
+  orderedAllIds: string[];
   counts: {
     all: number;
     active: number;
@@ -66,6 +63,7 @@ export interface GrnFacilityTabResolution {
   deliveredMap: Map<string, number>;
   rentBalanceMap: Map<string, GrnTabRentSummary>;
   ledgerMap: Map<string, number>;
+  balanceMap: Map<string, LedgerBalance>;
 }
 
 /**
@@ -75,44 +73,39 @@ export interface GrnFacilityTabResolution {
 export async function resolveGrnFacilityTabSummaries(
   facilityId: string,
   selectedTab?: GrnProfileTab,
+  options?: { includeCounts?: boolean },
 ): Promise<GrnFacilityTabResolution> {
-  const { isRepackId, isTransferId, isSortId, isMergeId } = CHALLAN_KIND_REGEX_EXPRS;
-  const isNonDeliveryId = NON_DELIVERY_CHALLAN_ID_EXPR;
-  const [deliveryAgg, paymentAgg, extensionAgg, facilityGrns, ledgerAgg] = await Promise.all([
-    DeliveryChallanModel.aggregate<{
-      _id: string; totalDelivered: number; outwardHamali: number; settlementHamali: number; totalRentCharge: number; totalTransferCharge: number; totalSortCharge: number; totalMergeCharge: number; totalRepackCharge: number;
-    }>([
-      { $match: { facilityId, status: 'ISSUED' } },
-      {
-        $group: {
-          _id: '$grnId',
-          totalDelivered: { $sum: { $cond: [isNonDeliveryId, 0, { $add: ['$smallBags', '$bigBags'] }] } },
-          outwardHamali: releasedHamaliSum, settlementHamali: settlementHamaliSum,
-          totalRentCharge: { $sum: { $cond: [isNonDeliveryId, 0, '$rentCharge'] } },
-          totalTransferCharge: { $sum: { $cond: [isTransferId, '$rentCharge', 0] } },
-          totalSortCharge: { $sum: { $cond: [isSortId, '$rentCharge', 0] } },
-          totalMergeCharge: { $sum: { $cond: [isMergeId, '$rentCharge', 0] } },
-          totalRepackCharge: { $sum: { $cond: [isRepackId, '$rentCharge', 0] } },
-        },
-      },
-    ]),
-    RentPaymentModel.aggregate<{ _id: string; totalPaid: number }>([
-      { $match: { facilityId } },
-      { $group: { _id: '$grnId', totalPaid: { $sum: '$amountPaid' } } },
-    ]),
-    RentExtensionModel.aggregate<{ _id: string; amounts: number[] }>([
-      { $match: { facilityId } },
-      { $group: { _id: '$grnId', amounts: { $push: '$finalAmount' } } },
-    ]),
-    GrnModel.find({ facilityId })
-      .select('id bags date status mergedIntoGrnId mergedIntoGrnNumber rentAmount rentType commodityId hamaliRate hamaliAmount remarks')
-      .lean()
-      .exec(),
-    InventoryTransactionModel.aggregate<{ _id: string; total: number }>([
-      { $match: { facilityId } },
-      { $group: { _id: '$grnId', total: { $sum: ledgerSignedQuantity } } },
-    ]),
-  ]);
+  const includeCounts = options?.includeCounts !== false;
+  const needFinanceAggs = includeCounts || selectedTab === 'PENDING_PAYMENT';
+  const needDeliveryAgg = includeCounts || selectedTab !== 'CLOSED';
+  const grnFilter: Record<string, unknown> = { facilityId };
+  if (!includeCounts && selectedTab === 'MERGED') {
+    grnFilter.status = { $ne: 'CLOSED' };
+    grnFilter.$or = [
+      { mergedIntoGrnId: { $ne: null } },
+      { mergedIntoGrnNumber: { $ne: null } },
+      { remarks: /\[MERGE RECEIVED/ },
+    ];
+  } else if (!includeCounts && (selectedTab === 'ACTIVE' || selectedTab === 'PARTIAL')) {
+    grnFilter.status = 'OPEN';
+    grnFilter.mergedIntoGrnId = null;
+    grnFilter.mergedIntoGrnNumber = null;
+  }
+
+  const facilityGrns = await GrnModel.find(grnFilter)
+    .sort({ date: -1, createdAt: -1, id: -1 })
+    .select('id bags date status mergedIntoGrnId mergedIntoGrnNumber rentAmount rentType commodityId hamaliRate hamaliAmount remarks')
+    .batchSize(5000)
+    .lean()
+    .exec();
+
+  const scopedIds = !includeCounts && selectedTab === 'MERGED' ? facilityGrns.map((g) => g.id) : null;
+  const [deliveryAgg, paymentAgg, extensionAgg, ledgerAgg] = await fetchGrnTabAggregations({
+    facilityId,
+    needDeliveryAgg,
+    needFinanceAggs,
+    scopedIds,
+  });
 
   const deliveredMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalDelivered]));
   const billed = new Map(deliveryAgg.map((d) => [d._id, d]));
@@ -123,11 +116,19 @@ export async function resolveGrnFacilityTabSummaries(
   const repackChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRepackCharge]));
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
   const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
-  const ledgerMap = new Map<string, number>(
-    ledgerAgg.map((l) => [String(l._id), Number(l.total ?? 0)]),
-  );
+  const ledgerMap = new Map<string, number>();
+  const balanceMap = new Map<string, LedgerBalance>();
+  for (const l of ledgerAgg) {
+    const small = Number(l.small ?? 0);
+    const big = Number(l.big ?? 0);
+    const hybrid = Number(l.hybrid ?? 0);
+    const unclassified = Number(l.unclassified ?? 0);
+    const id = String(l._id);
+    ledgerMap.set(id, small + big + hybrid + unclassified);
+    balanceMap.set(id, toBalance(Math.max(0, small), Math.max(0, big), Math.max(0, hybrid), Math.max(0, unclassified)));
+  }
   const rentBalanceMap = new Map<string, GrnTabRentSummary>();
-
+  const orderedAllIds: string[] = [];
   const activeIds: string[] = [];
   const partialIds: string[] = [];
   const pendingPaymentIds: string[] = [];
@@ -136,94 +137,91 @@ export async function resolveGrnFacilityTabSummaries(
   const zeroBalanceIdsToClose: string[] = [];
 
   for (const grn of facilityGrns) {
+    orderedAllIds.push(grn.id);
     const isMergedSource = Boolean(grn.mergedIntoGrnId || grn.mergedIntoGrnNumber);
     const isMergedTarget = Boolean(grn.remarks && grn.remarks.includes('[MERGE RECEIVED'));
     const isMerged = isMergedSource || isMergedTarget;
-
     const delivered = deliveredMap.get(grn.id) ?? 0;
     const rawLedger = ledgerMap.get(grn.id);
     const closing = isMergedSource
       ? 0
       : (rawLedger !== undefined && rawLedger >= 0 ? rawLedger : Math.max(0, grn.bags - delivered));
 
-    const outwardRent = rentChargeMap.get(grn.id) ?? 0;
-    const transferCharges = transferChargeMap.get(grn.id) ?? 0;
-    const sortCharges = sortChargeMap.get(grn.id) ?? 0;
-    const mergeCharges = mergeChargeMap.get(grn.id) ?? 0;
-    const repackCharges = repackChargeMap.get(grn.id) ?? 0;
-    const totalPaid = paymentMap.get(grn.id) ?? 0;
-
-    const effectiveLiability = computeGrnTabLiability({
-      rentType: grn.rentType,
-      inwardDate: grn.date,
-      bags: grn.bags,
-      rentAmount: grn.rentAmount,
-      outwardRentCharges: outwardRent, outwardHamali: billed.get(grn.id)?.outwardHamali, settlementHamali: billed.get(grn.id)?.settlementHamali,
-      transferCharges,
-      sortCharges,
-      mergeCharges,
-      repackCharges,
-      extensionAmounts: extensionMap.get(grn.id),
-      hamaliRate: grn.hamaliRate,
-      hamaliAmount: grn.hamaliAmount,
-    });
-    const remainingLiability = Math.max(0, Number((effectiveLiability - totalPaid).toFixed(2)));
-    const paymentStatus: 'Settled' | 'Not Settled' = remainingLiability === 0 ? 'Settled' : 'Not Settled';
-    rentBalanceMap.set(grn.id, { remainingBalance: remainingLiability, paymentStatus });
-
-    if (remainingLiability > 0 && (delivered > 0 || repackCharges > 0)) pendingPaymentIds.push(grn.id);
-
-    // Self-healing: merged source lots or settled zero-balance lots should be marked CLOSED in DB
-    if (((isMergedSource && closing === 0) || (closing === 0 && remainingLiability === 0)) && grn.status !== 'CLOSED') {
-      zeroBalanceIdsToClose.push(grn.id);
+    if (needFinanceAggs) {
+      const effectiveLiability = computeGrnTabLiability({
+        rentType: grn.rentType,
+        inwardDate: grn.date,
+        bags: grn.bags,
+        rentAmount: grn.rentAmount,
+        outwardRentCharges: rentChargeMap.get(grn.id) ?? 0,
+        outwardHamali: billed.get(grn.id)?.outwardHamali,
+        settlementHamali: billed.get(grn.id)?.settlementHamali,
+        transferCharges: transferChargeMap.get(grn.id) ?? 0,
+        sortCharges: sortChargeMap.get(grn.id) ?? 0,
+        mergeCharges: mergeChargeMap.get(grn.id) ?? 0,
+        repackCharges: repackChargeMap.get(grn.id) ?? 0,
+        extensionAmounts: extensionMap.get(grn.id),
+        hamaliRate: grn.hamaliRate,
+        hamaliAmount: grn.hamaliAmount,
+      });
+      const remainingLiability = Math.max(0, Number((effectiveLiability - (paymentMap.get(grn.id) ?? 0)).toFixed(2)));
+      rentBalanceMap.set(grn.id, {
+        remainingBalance: remainingLiability,
+        paymentStatus: remainingLiability === 0 ? 'Settled' : 'Not Settled',
+      });
+      if (remainingLiability > 0 && (delivered > 0 || (repackChargeMap.get(grn.id) ?? 0) > 0)) {
+        pendingPaymentIds.push(grn.id);
+      }
+      if (includeCounts && ((isMergedSource && closing === 0) || (closing === 0 && remainingLiability === 0)) && grn.status !== 'CLOSED') {
+        zeroBalanceIdsToClose.push(grn.id);
+      }
     }
 
-    // Merged tab: strictly displays merged consignments with remaining active stock (> 0 bags).
-    // Zero-balance GRNs (whether merged source lots or outwarded lots) must never appear in the Merged tab.
-    if (isMerged && closing > 0 && grn.status !== 'CLOSED') {
-      mergedIds.push(grn.id);
-    }
-
-    // Closed tab: once balance reaches 0 bags, or status is CLOSED, or merged source lot, it belongs in Closed.
+    if (isMerged && closing > 0 && grn.status !== 'CLOSED') mergedIds.push(grn.id);
     if (grn.status === 'CLOSED' || closing === 0 || isMergedSource) {
       closedIds.push(grn.id);
       continue;
     }
-
-    // Status is 'OPEN' and stock is remaining (> 0 bags)
-    if (delivered === 0 && closing > 0) {
-      activeIds.push(grn.id);
-    } else {
-      if (closing > 0) {
-        partialIds.push(grn.id);
-      }
-    }
+    if (delivered === 0 && closing > 0) activeIds.push(grn.id);
+    else if (closing > 0) partialIds.push(grn.id);
   }
 
   if (zeroBalanceIdsToClose.length > 0) {
-    void GrnModel.updateMany(
-      { id: { $in: zeroBalanceIdsToClose }, status: { $ne: 'CLOSED' } },
-      { $set: { status: 'CLOSED', updatedAt: new Date() } },
-    ).catch(() => {});
+    try {
+      await GrnModel.updateMany(
+        { id: { $in: zeroBalanceIdsToClose }, status: { $ne: 'CLOSED' } },
+        { $set: { status: 'CLOSED', updatedAt: new Date() } },
+      );
+    } catch (err: unknown) {
+      logger.warn('GRN zero-balance status sync failed', {
+        facilityId,
+        count: zeroBalanceIdsToClose.length,
+        error: err instanceof Error ? err.message : 'unknown',
+      });
+    }
   }
 
-  const counts = {
-    all: facilityGrns.length,
-    active: activeIds.length,
-    partial: partialIds.length,
-    pendingPayment: pendingPaymentIds.length,
-    closed: closedIds.length,
-    merged: mergedIds.length,
-  };
+  const counts = includeCounts
+    ? {
+        all: facilityGrns.length,
+        active: activeIds.length,
+        partial: partialIds.length,
+        pendingPayment: pendingPaymentIds.length,
+        closed: closedIds.length,
+        merged: mergedIds.length,
+      }
+    : { all: 0, active: 0, partial: 0, pendingPayment: 0, closed: 0, merged: 0 };
 
   const tabMap: Partial<Record<GrnProfileTab, string[]>> = {
     ACTIVE: activeIds, PARTIAL: partialIds, PENDING_PAYMENT: pendingPaymentIds, CLOSED: closedIds, MERGED: mergedIds,
   };
   return {
-    targetIds: selectedTab ? tabMap[selectedTab] : undefined,
+    targetIds: selectedTab && selectedTab !== 'ALL' ? tabMap[selectedTab] : undefined,
+    orderedAllIds,
     counts,
     deliveredMap,
     rentBalanceMap,
     ledgerMap,
+    balanceMap,
   };
 }

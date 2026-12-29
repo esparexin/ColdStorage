@@ -110,6 +110,7 @@ export function buildGrnListQueryParams(filters: {
   sortBy?: GrnSortField;
   sortDir?: GrnSortDirection;
   includeStockMeta?: boolean;
+  includeCounts?: boolean;
 }): URLSearchParams {
   const params = new URLSearchParams();
   params.set('page', String(filters.page));
@@ -124,5 +125,6 @@ export function buildGrnListQueryParams(filters: {
   if (filters.sortBy) params.set('sortBy', filters.sortBy);
   if (filters.sortDir) params.set('sortDir', filters.sortDir);
   if (filters.includeStockMeta) params.set('includeStockMeta', 'true');
+  if (filters.includeCounts === false) params.set('includeCounts', 'false');
   return params;
 }
