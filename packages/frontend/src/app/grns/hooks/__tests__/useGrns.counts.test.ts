@@ -59,6 +59,7 @@ const flush = async () => { await Promise.resolve(); await Promise.resolve(); aw
 describe('useGrns includeCounts optimization', () => {
   beforeEach(() => {
     hookCursor = 0; stateSlots = []; refSlots = []; callbackSlots = []; memoSlots = []; effectSlots = []; pendingEffects = [];
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
     mockRequestApiJson.mockReset();
     mockCachedRequestWithAuth.mockReset().mockResolvedValue(new Response(JSON.stringify({ items: [] }), { status: 200 }));
     vi.stubGlobal('window', {
@@ -95,5 +96,19 @@ describe('useGrns includeCounts optimization', () => {
 
     renderGrns('fac-2'); await flush();
     expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-2/grns?page=1&limit=20&tab=ACTIVE');
+  });
+
+  it('initializes searchTerm synchronously from URL search param in a single request', async () => {
+    vi.stubGlobal('window', {
+      location: { search: '?search=0042', href: 'http://localhost/grns?search=0042' },
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), history: { replaceState: vi.fn() },
+    });
+    mockRequestApiJson.mockResolvedValue({ items: [{ id: 'grn-42', grnNumber: '0042' }], total: 1 });
+
+    const view = renderGrns('fac-1');
+    await flush();
+    expect(view.searchTerm).toBe('0042');
+    expect(mockRequestApiJson).toHaveBeenCalledTimes(1);
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/grns?page=1&limit=20&search=0042');
   });
 });

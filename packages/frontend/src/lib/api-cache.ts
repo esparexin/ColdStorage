@@ -12,6 +12,7 @@
 import { requestWithAuth } from './api-client';
 
 export const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const DETAIL_CACHE_TTL_MS = 30 * 1000; // 30 seconds for modal/dashboard read caches
 
 interface CacheEntry {
   data: unknown;
@@ -169,6 +170,18 @@ export function invalidateCache(pattern?: string | RegExp): void {
       staleFlights.add(flight);
       inFlight.delete(key);
     }
+  }
+}
+
+/**
+ * Invalidates volatile dashboard and GRN detail read caches after facility mutations.
+ */
+export function invalidateFacilityReadCaches(facilityId: string): void {
+  const prefixes = new Set([facilityId, encodeURIComponent(facilityId)]);
+  for (const id of prefixes) {
+    invalidateCache(`/api/facilities/${id}/dashboard/summary`);
+    invalidateCache(`/api/facilities/${id}/internal-movements/grn/`);
+    invalidateCache(`/api/facilities/${id}/grns/`);
   }
 }
 

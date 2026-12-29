@@ -7,7 +7,7 @@ import { requestApiJson } from '@/lib/api-response';
 import {
   type GrnProfileTab, type GrnStatusTab, type GrnTabCounts, DEFAULT_GRN_TAB_COUNTS,
   buildGrnListQueryParams, ensureGrnTabInUrl, parseGrnTabFromSearch,
-  resolveInitialGrnTab, syncGrnTabToLocation,
+  resolveInitialGrnSearch, resolveInitialGrnTab, syncGrnTabToLocation,
 } from './grnTabPersistence.helper';
 
 export type { GrnProfileTab, GrnStatusTab, GrnTabCounts };
@@ -30,7 +30,7 @@ export function useGrns(
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
 
-  const [searchTerm, setSearchTermRaw] = useState('');
+  const [searchTerm, setSearchTermRaw] = useState(() => resolveInitialGrnSearch());
   const [statusFilter, setStatusFilterRaw] = useState<GrnProfileTab>(() => resolveInitialGrnTab());
   const [customerFilter, setCustomerFilterRaw] = useState('');
   const [commodityFilter, setCommodityFilterRaw] = useState('');

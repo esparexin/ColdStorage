@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Grn } from '@cold-storage/contracts';
 import { consumeOpenCreateGrnEvent, OPEN_CREATE_GRN_EVENT } from '@/components/layout/appHeaderQuickActions.helper';
@@ -48,12 +48,14 @@ export function useGrnPageController() {
     };
   }, [canCreate]);
 
+  const initialSearchRef = useRef(grnData.searchTerm);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('action') === 'create' && canCreate) setIsCreateOpen(true);
-    const searchParam = params.get('search');
-    if (searchParam) grnData.setSearchTerm(searchParam);
+    const searchParam = params.get('search')?.trim();
+    if (searchParam && searchParam !== initialSearchRef.current) grnData.setSearchTerm(searchParam);
     const targetGrnId = params.get('selectedGrnId');
     if (targetGrnId) setPendingGrnId(targetGrnId);
   }, [canCreate, grnData.setSearchTerm]);

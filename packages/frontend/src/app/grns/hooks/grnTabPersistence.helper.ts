@@ -97,6 +97,17 @@ export function parseGrnTabFromSearch(search: string): GrnProfileTab | null {
   return null;
 }
 
+export function resolveInitialGrnSearch(search?: string): string {
+  try {
+    const params = new URLSearchParams(
+      search ?? (typeof window !== 'undefined' ? window.location.search : ''),
+    );
+    return params.get('search')?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function buildGrnListQueryParams(filters: {
   page: number;
   limit: number;

@@ -1,16 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { AppHeader } from './AppHeader';
-import { LoginScreen } from './LoginScreen';
 import { SidebarNav } from './SidebarNav';
-import { ChangePasswordModal } from '@/components/auth/ChangePasswordModal';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { LOADING_LABELS } from '@/components/ui/stateCopy';
 import { useAuth } from '@/context/AuthContext';
 import { useNumberInputWheel } from '@/hooks/useNumberInputWheel';
 import styles from './ResponsiveShell.module.css';
+
+const LoginScreen = dynamic(() => import('./LoginScreen').then((m) => m.LoginScreen), { ssr: false });
+const ChangePasswordModal = dynamic(() => import('@/components/auth/ChangePasswordModal').then((m) => m.ChangePasswordModal), { ssr: false });
 
 interface ResponsiveShellProps {
   children: React.ReactNode;

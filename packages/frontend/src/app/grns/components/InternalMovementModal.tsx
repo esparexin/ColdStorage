@@ -12,6 +12,7 @@ import type {
   TransferSettlementDetails,
 } from '@cold-storage/contracts';
 import { Banner, Button, Modal } from '@/components/ui';
+import { invalidateFacilityReadCaches } from '@/lib/api-cache';
 import { requestApiJson } from '@/lib/api-response';
 import { InternalMovementTransferTab } from './InternalMovementTransferTab';
 import { TransferStep4Success } from './TransferStep4Success';
@@ -80,6 +81,7 @@ export function InternalMovementModal({
         },
       );
       if (!data.grn) throw new Error('Ownership transfer failed');
+      invalidateFacilityReadCaches(facilityId);
       if (data.movement) {
         setTransferResult({ grn: data.grn, movement: data.movement, payment: data.payment });
       } else {

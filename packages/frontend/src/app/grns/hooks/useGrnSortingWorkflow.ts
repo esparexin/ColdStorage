@@ -5,6 +5,7 @@ import type {
   RepackGrnResult,
   RepackConfirmation,
 } from '@cold-storage/contracts';
+import { invalidateFacilityReadCaches } from '@/lib/api-cache';
 import { requestApiJson } from '@/lib/api-response';
 
 export function useGrnSortingWorkflow(
@@ -38,6 +39,7 @@ export function useGrnSortingWorkflow(
         `/api/facilities/${encodeURIComponent(facilityId)}/internal-movements/repack`,
         { method: 'POST', jsonBody: { ...input, confirmation } },
       );
+      invalidateFacilityReadCaches(facilityId);
       setRepackResult(data);
       setCurrentGrn(data.grn);
     } catch (err: unknown) {

@@ -6,7 +6,7 @@ import type { Commodity, Grn, InternalMovementRecord, RentPayment, RentSummaryDt
 import { useFacility } from '@/context/FacilityContext';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { cachedRequestWithAuth } from '@/lib/api-cache';
+import { cachedRequestWithAuth, invalidateFacilityReadCaches } from '@/lib/api-cache';
 import { parseApiResponse, requestApiJson } from '@/lib/api-response';
 import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import { buildMergePayload } from '../components/internalMovementPayload.helper';
@@ -98,6 +98,7 @@ export function useGrnMergePage() {
         { method: 'POST', jsonBody: buildMergePayload(...args) },
       );
       if (!data.targetGrn) throw new Error('GRN Merge failed');
+      invalidateFacilityReadCaches(selectedFacilityId);
       const nextPayments = data.payments?.length ? data.payments : data.payment ? [data.payment] : [];
       setMergedTarget(data.targetGrn);
       setMergedMovement(data.movement ?? null);

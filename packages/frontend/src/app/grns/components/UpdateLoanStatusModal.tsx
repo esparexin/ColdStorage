@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import type { Grn, LoanStatus } from '@cold-storage/contracts';
 import { Badge, Button, Modal, Select } from '@/components/ui';
 import { getLoanStatusDisplay } from '@/lib/loanStatusFormat';
+import { invalidateFacilityReadCaches } from '@/lib/api-cache';
 import { requestApiJson } from '@/lib/api-response';
 import styles from '../page.module.css';
 
@@ -38,6 +39,7 @@ export function UpdateLoanStatusModal({
           jsonBody: { loanStatus: targetStatus },
         },
       );
+      invalidateFacilityReadCaches(facilityId);
       onSuccess(data.grn);
       onClose();
     } catch (err: unknown) {
