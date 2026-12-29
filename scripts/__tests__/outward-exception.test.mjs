@@ -212,7 +212,7 @@ test('EX-19 is retired and restores lock protection on Scope 4 Phase B files', (
   ], '2026-12-29T02:45:00Z', '2026-12-29T02:45:00Z', true);
 });
 
-test('EX-20 permits only the 11 reviewed Manual Hybrid Outward Rate transitions before expiry', () => {
+test('EX-20 is retired and restores lock protection on Manual Hybrid Outward files', () => {
   checkPinnedPairs([
     ['packages/contracts/src/discriminated-pricing.ts', '177e8871373d9f0c261600f8e3b3c8d24aa2e0a1', '85c71bda7508927d586063ec1803c270a18231df'],
     ['packages/contracts/src/__tests__/hybrid-outward-rates.contracts.test.ts', null, 'dc6d24f49cc7d7e383631e7f692a19e749ac42d8'],
@@ -225,5 +225,5 @@ test('EX-20 permits only the 11 reviewed Manual Hybrid Outward Rate transitions 
     ['packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx', '64e32f322566243e649ec73ea949aae0d50a453d', '34a7b7445e8ab7bd19a99a03eaaec8ba6cf06ede'],
     ['packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx', 'a307ce3572671f21bc4a2094cd5fe88b7b7a28c4', '79e0c99fc5aad0859ab95c266be33c04be5eb273'],
     ['packages/frontend/src/app/deliveries/hooks/__tests__/subscription-pricing.test.ts', '85671c5570fe7d76c65e42f7caee7a8426926ce0', '32935e3f22b3685cee679f694900796c873dd7bf'],
-  ], '2026-12-29T13:45:00Z', '2027-02-28T00:00:00Z');
+  ], '2026-12-29T16:00:00Z', '2026-12-29T16:00:00Z', true);
 });
