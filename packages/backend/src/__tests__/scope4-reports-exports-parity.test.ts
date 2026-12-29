@@ -166,12 +166,12 @@ describe('Scope 4 Real API: 4-Bucket CSV Exports, Merge Invoice, Movement Histor
     );
     const grnId = await seedGrn({
       facilityId, customerId, commodityId, chamber: 'Ch 1', grnNumber: '4303',
-      date: new Date('2025-01-10T00:00:00+05:30'), bags: 10, smallBags: 10, bigBags: 0, bagType: 'S',
+      date: new Date('2025-01-10T12:00:00+05:30'), bags: 10, smallBags: 10, bigBags: 0, bagType: 'S',
       rentType: 'Monthly', rentMonths: 1, rentAmount: 0, smallBagPrice: null, bigBagPrice: null, bagPrice: null,
     });
     await RentPaymentModel.create([
-      { id: 'pay-s4-jan', facilityId, grnId, grnNumber: '4303', receiptNumber: 'REC-S4-JAN', customerId, customerName: 'Surya Cold Farmers', amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2025-01-20T00:00:00+05:30'), createdBy: 'usr-scope4' },
-      { id: 'pay-s4-apr', facilityId, grnId, grnNumber: '4303', receiptNumber: 'REC-S4-APR', customerId, customerName: 'Surya Cold Farmers', amountPaid: 200, paymentMode: 'Cash', paymentDate: new Date('2025-04-05T00:00:00+05:30'), createdBy: 'usr-scope4' },
+      { id: 'pay-s4-jan', facilityId, grnId, grnNumber: '4303', receiptNumber: 'REC-S4-JAN', customerId, customerName: 'Surya Cold Farmers', amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2025-01-20T12:00:00+05:30'), createdBy: 'usr-scope4' },
+      { id: 'pay-s4-apr', facilityId, grnId, grnNumber: '4303', receiptNumber: 'REC-S4-APR', customerId, customerName: 'Surya Cold Farmers', amountPaid: 200, paymentMode: 'Cash', paymentDate: new Date('2025-04-05T12:00:00+05:30'), createdBy: 'usr-scope4' },
     ]);
 
     const htmlJan = await rentService.renderReceipt(facilityId, 'REC-S4-JAN', 'usr-scope4');
@@ -182,9 +182,9 @@ describe('Scope 4 Real API: 4-Bucket CSV Exports, Merge Invoice, Movement Histor
 
     const grnDoc = await GrnModel.findOne({ id: grnId }).lean().exec();
     const history = await getGrnMovementHistory(facilityId, grnId);
-    const occJan = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-01-25T00:00:00+05:30') });
-    const occFebMerge = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-02-15T00:00:00+05:30') });
-    const occApr = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-04-05T00:00:00+05:30') });
+    const occJan = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-01-25T12:00:00+05:30') });
+    const occFebMerge = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-02-15T12:00:00+05:30') });
+    const occApr = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-04-05T12:00:00+05:30') });
     expect(occJan.rentType).toBe('Monthly');
     expect(occFebMerge.rentType).toBe('Monthly');
     expect(occFebMerge.totalOccupancyCharge).toBe(occJan.totalOccupancyCharge);
