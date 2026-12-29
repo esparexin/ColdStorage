@@ -29,6 +29,6 @@ export default [
     },
   },
   {
-    ignores: ['node_modules/**', 'dist/**', '**/dist/**', '**/.next/**', '.agents/**', '.agent/**', 'scripts/**'],
+    ignores: ['node_modules/**', 'dist/**', '**/dist/**', '**/.next/**', '**/next-env.d.ts', '.agents/**', '.agent/**', 'scripts/**'],
   },
 ];
