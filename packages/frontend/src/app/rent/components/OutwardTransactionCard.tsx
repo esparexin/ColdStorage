@@ -9,6 +9,7 @@ import {
   deriveOutwardPeriodLabel,
   formatOutwardBagBreakdown,
 } from '../hooks/useGrnDeliveries';
+import { resolveOutwardEffectiveBagType } from '../hooks/rentDeliveries.helper';
 import styles from './RentOutwardHistoryTab.module.css';
 
 interface OutwardTransactionCardProps {
@@ -34,7 +35,8 @@ export function OutwardTransactionCard({
   isExpanded,
   onToggleExpand,
 }: OutwardTransactionCardProps) {
-  const category = categorizeOutwardBags(d.smallBags, d.bigBags);
+  const effectiveBagType = resolveOutwardEffectiveBagType(d, account.bagType);
+  const category = categorizeOutwardBags(d.smallBags, d.bigBags, effectiveBagType);
   const periodLabel = deriveOutwardPeriodLabel(account.inwardDate, d.date);
   const isReversed = d.status === 'REVERSED';
 
@@ -57,7 +59,7 @@ export function OutwardTransactionCard({
           </div>
 
           <span className={styles.cardMeta}>
-            <span>{formatOutwardBagBreakdown(d.smallBags, d.bigBags)}</span>
+            <span>{formatOutwardBagBreakdown(d.smallBags, d.bigBags, effectiveBagType)}</span>
             <span>•</span>
             <span>Dispatched on {new Date(d.date).toLocaleDateString('en-IN')}</span>
             {d.issuedBy && <span>• by {d.issuedBy}</span>}

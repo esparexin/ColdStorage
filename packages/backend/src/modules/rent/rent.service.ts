@@ -1,5 +1,6 @@
 import type mongoose from 'mongoose';
 import {
+  resolveCommodityRateAtDate,
   resolveEffectiveGrnRentType,
   type RecordRentPaymentInput, type RecordRentPaymentResult,
   type RentReceiptDocumentDto, type RentSummaryDto, type StorageOccupancyFilter,
@@ -71,11 +72,12 @@ export class RentService {
     const rateDoc = hasNoAgreedRates
       ? await CommodityRateModel.findOne({ commodityId: grn.commodityId, rentType: ctrlType, isActive: true }).lean().exec()
       : null;
+    const fallbackRate = rateDoc ? resolveCommodityRateAtDate(rateDoc, grn.date) : null;
     const effectiveHamali = grn.hamaliRate ?? (commodity?.isHamaliApplicable ? commodity.hamaliRate : null) ?? null;
     const summary = buildRentSummary(
       grn, payments, extensions, delivered, remaining,
       outwardInfo.total, 0, outwardInfo.earliestCreatedAt,
-      { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
+      { smallRate: fallbackRate?.smallRate ?? 0, bigRate: fallbackRate?.bigRate ?? 0, hamaliRate: effectiveHamali },
       delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal, outwardInfo.outwardHamali, outwardInfo.settlementHamali,
     );
     return { summary, payments, challans };
@@ -127,11 +129,12 @@ export class RentService {
       const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
       const hasNoAgreedRates = grn.smallBagPrice == null && grn.bigBagPrice == null && grn.bagPrice == null;
       const rateDoc = hasNoAgreedRates ? rateMap.get(`${grn.commodityId}:${ctrlType}`) ?? null : null;
+      const fallbackRate = rateDoc ? resolveCommodityRateAtDate(rateDoc, grn.date) : null;
       const effectiveHamali = grn.hamaliRate ?? (comm?.isHamaliApplicable ? comm.hamaliRate : null) ?? null;
       return buildRentSummary(
         grn, paymentsByGrn.get(grn.id) ?? [], extensions, delivered, remaining,
         outwardInfo.total, 0, outwardInfo.earliestCreatedAt,
-        { smallRate: rateDoc?.smallRate ?? 0, bigRate: rateDoc?.bigRate ?? 0, hamaliRate: effectiveHamali },
+        { smallRate: fallbackRate?.smallRate ?? 0, bigRate: fallbackRate?.bigRate ?? 0, hamaliRate: effectiveHamali },
         delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal, outwardInfo.outwardHamali, outwardInfo.settlementHamali,
       );
     });
@@ -198,7 +201,13 @@ export class RentService {
       customerName: payment.customerName || grn.customerName, commodityName: grn.commodityName,
       chamber: grn.chamber, bagType: grn.bagType, inwardBags: grn.bags, deliveredBags: netDeliveredBags,
       remainingBags, bagPrice: grn.bagPrice ?? summary.bagPrice ?? null, smallBagPrice: grn.smallBagPrice ?? summary.smallBagPrice ?? null,
-      bigBagPrice: grn.bigBagPrice ?? summary.bigBagPrice ?? null, rentType: grn.rentType, rentMonths: grn.rentMonths ?? null,
+      bigBagPrice: grn.bigBagPrice ?? summary.bigBagPrice ?? null,
+      rentType: resolveEffectiveGrnRentType({
+        rentType: grn.rentType as RentType,
+        inwardDate: grn.date,
+        asOfDate: delInfo.deliveryDate ?? payment.paymentDate,
+      }),
+      rentMonths: grn.rentMonths ?? null,
       billingCyclePeriod: isRepackingReceipt ? 'Repacking' : isHamaliOnly ? 'Active Subscription Preserved (Rent: ₹0.00)' : billingCyclePeriod,
       totalRentObligation: isHamaliOnly ? (delInfo.deliveryObligation ?? payment.amountPaid) : (delInfo.deliveryObligation ?? summary.totalDue),
       previousPaidAmount: isRepackingReceipt ? repackingPreviousPaid : isHamaliOnly ? 0 : previousPaidAmount,

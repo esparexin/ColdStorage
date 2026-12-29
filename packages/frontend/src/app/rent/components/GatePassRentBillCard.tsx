@@ -5,7 +5,7 @@ import { IndianRupee, Printer } from 'lucide-react';
 import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
-import { findLinkedGatePassPayments, resolveGatePassBillState } from '../hooks/rentDeliveries.helper';
+import { findLinkedGatePassPayments, formatGatePassBagSummary, resolveGatePassBillState } from '../hooks/rentDeliveries.helper';
 import { GatePassLinkedPayments } from './GatePassLinkedPayments';
 import styles from '../page.module.css';
 
@@ -68,7 +68,7 @@ export function GatePassRentBillCard({
             </Badge>
           </div>
           <div className={styles.gatePassBillMeta}>
-            {`Customer: ${d.customerName} | Commodity: ${d.commodityName} | Bags: ${d.totalBags} (${d.smallBags} Small / ${d.bigBags} Big)`}
+            {`Customer: ${d.customerName} | Commodity: ${d.commodityName} | Bags: ${formatGatePassBagSummary(d, account.bagType)}`}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>

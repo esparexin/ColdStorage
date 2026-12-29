@@ -2,9 +2,13 @@ import {
   calculateMonthlyOccupancy,
   calculateSeasonalOccupancy,
   deriveBagPrice,
+  resolveEffectiveGrnRentType,
+  shouldEvaluateSeasonalBreakdown,
+  toKolkataDateParts,
   type GrnMovementHistory,
   type GrnOccupancyRentSummary,
   type MovementSnapshot,
+  type RentType,
   type SeasonalOccupancySummary,
 } from '@cold-storage/contracts';
 import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
@@ -41,13 +45,17 @@ export function computeMonthlyOccupancyFromHistory(
   options?: { asOfDate?: Date },
 ): GrnOccupancyRentSummary {
   const { effectiveBagRate, movementSnapshots } = resolveOccupancyInputs(grn, history);
-  const inD = new Date(grn.date);
-  const inMonth = inD.getMonth();
-  const marchFirst = new Date(inD.getFullYear(), 2, 1);
   const targetAsOf = options?.asOfDate ?? new Date();
-  const isTransitioned =
-    grn.rentType === 'Monthly' && (inMonth === 0 || inMonth === 1) && targetAsOf >= marchFirst;
-  const effectiveAsOf = isTransitioned
+  const isTransitioned = shouldEvaluateSeasonalBreakdown({
+    rentType: grn.rentType as RentType,
+    inwardDate: grn.date,
+    asOfDate: targetAsOf,
+  });
+  const inParts = toKolkataDateParts(grn.date);
+  const marchFirst = inParts
+    ? new Date(`${inParts.year}-03-01T00:00:00+05:30`)
+    : new Date(new Date(grn.date).getFullYear(), 2, 1);
+  const effectiveAsOf = isTransitioned && grn.rentType === 'Monthly'
     ? options?.asOfDate && options.asOfDate < marchFirst
       ? options.asOfDate
       : marchFirst
@@ -71,7 +79,11 @@ export function computeMonthlyOccupancyFromHistory(
     grnId: grn.id,
     facilityId: grn.facilityId,
     grnNumber: grn.grnNumber,
-    rentType: isTransitioned ? 'Seasonal' : grn.rentType,
+    rentType: resolveEffectiveGrnRentType({
+      rentType: grn.rentType as RentType,
+      inwardDate: grn.date,
+      asOfDate: targetAsOf,
+    }),
     totalInwardBags: grn.bags,
     currentRemainingBags: history.currentClosingBags,
     bagRate: effectiveBagRate,
