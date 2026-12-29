@@ -211,3 +211,19 @@ test('EX-19 is retired and restores lock protection on Scope 4 Phase B files', (
     ['packages/frontend/src/app/rent/hooks/rentDeliveries.helper.ts', '7a3405003696348e0070a14bc5fd3f58d8d40a53', '6dd86b95741e27af9552ab272c524a6ec8890a9f'],
   ], '2026-12-29T02:45:00Z', '2026-12-29T02:45:00Z', true);
 });
+
+test('EX-20 permits only the 11 reviewed Manual Hybrid Outward Rate transitions before expiry', () => {
+  checkPinnedPairs([
+    ['packages/contracts/src/discriminated-pricing.ts', '177e8871373d9f0c261600f8e3b3c8d24aa2e0a1', '85c71bda7508927d586063ec1803c270a18231df'],
+    ['packages/contracts/src/__tests__/hybrid-outward-rates.contracts.test.ts', null, 'dc6d24f49cc7d7e383631e7f692a19e749ac42d8'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', '14d493a2066ca2ff14622c0b22448700b1639bb0', '50e983d9fe5145bbbf2d7449d9d1527b4f7fe708'],
+    ['packages/backend/src/routes/delivery.routes.ts', 'be02623d5f99183306821e3c51f6d745295a1fec', '93bbdd0d32aeed4d1244f7c22e9922bb654df191'],
+    ['packages/backend/src/__tests__/delivery-hybrid-manual-rate.test.ts', null, '242ed7672883dbba341dc476eb2ac2fc77bb140a'],
+    ['packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts', '74e5bf6824a9358f9e4bd19a75325e632c734282', '3af39de484a2466b4bd3655f7ce1acb966262e91'],
+    ['packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts', '2e00753d7bfacfbdcc2b33a87662de8f0579b95f', 'bf0720d16b6aa9bacdec25a8f476ddbb08ce378d'],
+    ['packages/frontend/src/app/deliveries/hooks/deliveryFormValidation.helper.ts', 'e0b221a3671e242918d7c4d57bfe9b433d44c8f0', '03d4ec91a2245f5b2b9ec0b5558a26653c923523'],
+    ['packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx', '64e32f322566243e649ec73ea949aae0d50a453d', '34a7b7445e8ab7bd19a99a03eaaec8ba6cf06ede'],
+    ['packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx', 'a307ce3572671f21bc4a2094cd5fe88b7b7a28c4', '79e0c99fc5aad0859ab95c266be33c04be5eb273'],
+    ['packages/frontend/src/app/deliveries/hooks/__tests__/subscription-pricing.test.ts', '85671c5570fe7d76c65e42f7caee7a8426926ce0', '32935e3f22b3685cee679f694900796c873dd7bf'],
+  ], '2026-12-29T13:45:00Z', '2027-02-28T00:00:00Z');
+});
