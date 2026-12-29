@@ -1,4 +1,4 @@
-import type { GrnMovementEntry } from '@cold-storage/contracts';
+import { isHybridBagCategory, type GrnMovementEntry } from '@cold-storage/contracts';
 
 export interface ParsedMovementRow {
   typeLabel: string;
@@ -110,22 +110,27 @@ export function parseMovementRow(
     entry.smallBags == null &&
     entry.bigBags == null;
 
+  const hasExplicitNonHybridEntryType =
+    Boolean(entry.bagType) && !isHybridBagCategory(entry.bagType);
+  const hasConfirmedSplitEntry = (entry.smallBags ?? 0) > 0 || (entry.bigBags ?? 0) > 0;
+
   const isHybrid =
-    grnBagType === 'Hybrid' ||
-    entry.remarks?.toLowerCase().includes('hybrid') === true ||
-    entry.bagType === 'Hybrid' ||
-    (!isPureMetadataTransfer &&
-      entry.smallBags == null &&
-      entry.bigBags == null &&
-      (entry.receivedBags ?? entry.deliveredBags ?? entry.closingBags ?? 0) > 0 &&
-      grnBagType !== 'S' &&
-      grnBagType !== 'B' &&
-      grnBagType !== 'S/B' &&
-      grnBagType !== 'S+B' &&
-      grnBagType !== undefined &&
-      grnBagType !== null &&
-      grnBagType !== 'N/A' &&
-      grnBagType !== 'Unconfirmed');
+    isHybridBagCategory(entry.bagType) ||
+    (!hasExplicitNonHybridEntryType &&
+      !hasConfirmedSplitEntry &&
+      (isHybridBagCategory(grnBagType) ||
+        entry.remarks?.toLowerCase().includes('hybrid') === true ||
+        (entry.smallBags == null &&
+          entry.bigBags == null &&
+          (entry.receivedBags ?? entry.deliveredBags ?? entry.closingBags ?? 0) > 0 &&
+          grnBagType !== 'S' &&
+          grnBagType !== 'B' &&
+          grnBagType !== 'S/B' &&
+          grnBagType !== 'S+B' &&
+          grnBagType !== undefined &&
+          grnBagType !== null &&
+          grnBagType !== 'N/A' &&
+          grnBagType !== 'Unconfirmed')));
 
   const isConfirmedSingleSmallInward =
     grnBagType === 'S' || grnBagType === 'Small' || entry.bagType === 'S' || entry.bagType === 'Small';

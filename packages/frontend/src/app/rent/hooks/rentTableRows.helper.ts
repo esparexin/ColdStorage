@@ -1,4 +1,5 @@
 import {
+  isHybridBagCategory,
   resolveSettlementBillingBasis,
   isMovementSettlementBillId,
   type PaymentStatus,
@@ -235,4 +236,11 @@ export function getRentRowStatusBadge(
   const label = isSettled ? 'Settled' : isUnbilled ? 'Unbilled' : isPartial ? 'Partially Paid' : 'Pending';
   const variant = isSettled ? 'success' : isUnbilled ? 'neutral' : isPartial ? 'warning' : 'neutral';
   return { label, variant, isSettled };
+}
+
+export function formatRentRowBagSummary(row: Pick<RentBillTableRow, 'totalBags' | 'smallBags' | 'bigBags' | 'account'>): string {
+  if (isHybridBagCategory(row.account.bagType)) {
+    return `${row.totalBags} bags (Hybrid)`;
+  }
+  return `${row.totalBags} bags (${row.smallBags ?? 0} Small / ${row.bigBags ?? 0} Big)`;
 }

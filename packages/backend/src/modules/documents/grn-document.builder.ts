@@ -1,4 +1,9 @@
-import type { GrnDocumentDto, ReceiptDocumentDto } from '@cold-storage/contracts';
+import {
+  resolveEffectiveGrnRentType,
+  type GrnDocumentDto,
+  type ReceiptDocumentDto,
+  type RentType,
+} from '@cold-storage/contracts';
 import { GrnModel } from '../../database/models/grn.model.js';
 import {
   getFacilitySubHeader,
@@ -34,7 +39,7 @@ export async function buildGrnDocumentDto(
     bagType: grn.bagType,
     smallBags: grn.smallBags,
     bigBags: grn.bigBags,
-    rentType: grn.rentType,
+    rentType: resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }),
     rentAmount: grn.rentAmount,
     rentMonths: grn.rentMonths ?? null,
     smallBagWeight: grn.smallBagWeight ?? null,
@@ -83,7 +88,7 @@ export async function buildReceiptDocumentDto(
     smallBagPrice: grn.smallBagPrice ?? null,
     bigBagPrice: grn.bigBagPrice ?? null,
     storageMark: grn.storageMark || grn.grnNumber,
-    rentType: grn.rentType,
+    rentType: resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }),
     rentAmount: grn.rentAmount,
     rentMonths: grn.rentMonths ?? null,
     partyMark: grn.partyMark ?? null,
