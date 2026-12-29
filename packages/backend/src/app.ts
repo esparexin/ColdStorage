@@ -130,7 +130,16 @@ export function createApp(): Express {
     res.status(healthy ? 200 : 503).json(payload);
   });
 
-  app.use('/api', generalRateLimiter);
+  // /auth/login, /auth/refresh, and /auth/change-password already enforce stricter
+  // fail-closed IP limiters; skipping generalRateLimiter avoids duplicate Redis calls.
+  const dedicatedAuthLimitPaths = new Set(['/auth/login', '/auth/refresh', '/auth/change-password']);
+  app.use('/api', (req: Request, res: Response, next: NextFunction): void => {
+    if (dedicatedAuthLimitPaths.has(req.path)) {
+      next();
+      return;
+    }
+    void generalRateLimiter(req, res, next);
+  });
 
   app.use('/api/auth', authRouter);
   app.use('/api', assetRouter);

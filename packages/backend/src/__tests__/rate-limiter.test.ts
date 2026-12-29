@@ -165,4 +165,21 @@ describe('Phase 11: Multi-Tiered Rate Limiting & Audit Security Controls', () =>
     expect(auditLogs[0].severity).toBe('SECURITY');
     expect(auditLogs[0].details).toHaveProperty('retryAfterSeconds');
   });
+
+  it('7. does not double-charge generalRateLimiter on dedicated auth-limited routes while preserving /api/auth/me limiting', async () => {
+    const store = new MemoryRateLimitStore();
+    setDefaultRateLimitStore(store);
+
+    await request(app).post('/api/auth/login').send({ username: 'test', password: 'pwd' });
+    const generalAfterLogin = await store.increment('ratelimit:general:127.0.0.1', 60_000);
+    expect(generalAfterLogin.count).toBe(1); // Only our test increment, not /login.
+
+    await request(app).post('/api/auth/refresh');
+    const generalAfterRefresh = await store.increment('ratelimit:general:127.0.0.1', 60_000);
+    expect(generalAfterRefresh.count).toBe(2);
+
+    await request(app).get('/api/auth/me');
+    const generalAfterMe = await store.increment('ratelimit:general:127.0.0.1', 60_000);
+    expect(generalAfterMe.count).toBe(4); // /api/auth/me still incremented generalRateLimiter (+1) plus test (+1).
+  });
 });
