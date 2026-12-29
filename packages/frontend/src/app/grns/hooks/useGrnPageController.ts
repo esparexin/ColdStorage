@@ -35,7 +35,8 @@ export function useGrnPageController() {
       const customEvent = e as CustomEvent<Grn>;
       if (customEvent.detail) setSelectedGrn(customEvent.detail);
     };
-    const handleOpenCreateEvent = () => {
+    const handleOpenCreateEvent = (e: Event) => {
+      e.preventDefault();
       if (canCreate) setIsCreateOpen(true);
     };
     window.addEventListener('select-grn', handleSelectEvent);

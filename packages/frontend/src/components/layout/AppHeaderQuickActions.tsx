@@ -17,10 +17,11 @@ export function AppHeaderQuickActions() {
 
   const handleInwardClick = () => {
     if (pathname === '/grns') {
-      window.dispatchEvent(new CustomEvent('open-create-grn'));
-    } else {
-      router.push(canCreateGrn ? '/grns?action=create' : '/grns');
+      const ev = new CustomEvent('open-create-grn', { cancelable: true });
+      const handled = !window.dispatchEvent(ev);
+      if (handled) return;
     }
+    router.push(canCreateGrn ? '/grns?action=create' : '/grns');
   };
 
   const handleOutwardClick = () => {
