@@ -1,4 +1,5 @@
 import React from 'react';
+import { Input } from '@/components/ui';
 import type { GrnWithdrawal } from '../types';
 import pageStyles from '../page.module.css';
 import styles from './DeliveryBagCompositionFields.module.css';
@@ -21,31 +22,6 @@ export interface DeliveryHybridFieldsProps {
   remainingStock: number;
 }
 
-function HybridRateField(props: {
-  id: string;
-  errorId: string;
-  label: string;
-  value?: number | '';
-  error?: string;
-  readOnly?: boolean; onChange: React.ChangeEventHandler<HTMLInputElement>;
-}) {
-  const { id, errorId, label, value, error, onChange } = props;
-  return (
-    <div className={pageStyles.fieldGroup}>
-      <div className={styles.labelRow}>
-        <label htmlFor={id} className={styles.labelTitle}>{label}</label>
-      </div>
-      <input
-        id={id} type="number" inputMode="decimal" min={0} placeholder="0.00"
-        className={`${pageStyles.fieldInput} ${error ? styles.inputError : ''}`}
-        value={value ?? ''} aria-label={label} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
-        readOnly={props.readOnly} onChange={onChange}
-      />
-      {error && <span id={errorId} className={styles.fieldErrorText} role="alert">{error}</span>}
-    </div>
-  );
-}
-
 export function DeliveryHybridFields({
   availableTotal, withdrawal, bagsError, onQuantityChange, showSeasonalRate, showMonthlyRate,
   seasonalBagPrice, monthlyBagPrice, manualBagPrice, onRateInput,
@@ -56,41 +32,68 @@ export function DeliveryHybridFields({
 
   return (
     <div className={gridClass}>
-      <div className={pageStyles.fieldGroup}>
-        <div className={styles.labelRow}>
-          <label htmlFor="delivery-hybrid-quantity-bags" className={styles.labelTitle}>Hybrid Bags</label>
-          <span className={styles.rateText}>Total: {availableTotal}</span>
-        </div>
-        <input
-          id="delivery-hybrid-quantity-bags" type="number" inputMode="numeric" min={1} max={availableTotal}
-          placeholder="0" className={`${pageStyles.fieldInput} ${bagsError ? styles.inputError : ''}`}
-          value={withdrawal.quantity ?? ''} aria-invalid={Boolean(bagsError)}
-          aria-describedby={bagsError ? 'delivery-hybrid-quantity-error' : undefined}
-          onChange={onQuantityChange}
-        />
-        {bagsError && (
-          <span id="delivery-hybrid-quantity-error" className={styles.fieldErrorText} role="alert">{bagsError}</span>
-        )}
-      </div>
+      <Input
+        id="delivery-hybrid-quantity-bags"
+        label="Hybrid Bags"
+        rightAction={<span className={styles.rateText}>Total: {availableTotal}</span>}
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={availableTotal}
+        placeholder="0"
+        value={withdrawal.quantity ?? ''}
+        error={bagsError}
+        onChange={onQuantityChange}
+      />
 
       {showSeasonalRate && (
-        <HybridRateField
-          id="delivery-seasonal-rate" errorId="delivery-seasonal-rate-error" label="Seasonal Rate (₹/bag)"
-          value={seasonalBagPrice} readOnly={!onSeasonalBagPriceChange} error={fieldErrors.seasonalBagPrice} onChange={onRateInput(onSeasonalBagPriceChange)}
+        <Input
+          id="delivery-seasonal-rate"
+          label="Seasonal Rate"
+          rightAction={<span className={styles.rateText}>₹/bag</span>}
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min={0}
+          placeholder="0.00"
+          value={seasonalBagPrice ?? ''}
+          readOnly={!onSeasonalBagPriceChange}
+          error={fieldErrors.seasonalBagPrice}
+          onChange={onRateInput(onSeasonalBagPriceChange)}
         />
       )}
 
       {showMonthlyRate && (
-        <HybridRateField
-          id="delivery-monthly-rate" errorId="delivery-monthly-rate-error" label="Monthly Rate (₹/bag)"
-          value={monthlyBagPrice} readOnly={!onMonthlyBagPriceChange} error={fieldErrors.monthlyBagPrice} onChange={onRateInput(onMonthlyBagPriceChange)}
+        <Input
+          id="delivery-monthly-rate"
+          label="Monthly Rate"
+          rightAction={<span className={styles.rateText}>₹/bag</span>}
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min={0}
+          placeholder="0.00"
+          value={monthlyBagPrice ?? ''}
+          readOnly={!onMonthlyBagPriceChange}
+          error={fieldErrors.monthlyBagPrice}
+          onChange={onRateInput(onMonthlyBagPriceChange)}
         />
       )}
 
       {!showSeasonalRate && !showMonthlyRate && (
-        <HybridRateField
-          id="delivery-bag-price" errorId="delivery-bag-price-error" label="Each Bag Price (₹)"
-          value={manualBagPrice} readOnly={!onManualBagPriceChange} error={fieldErrors.bagPrice} onChange={onRateInput(onManualBagPriceChange)}
+        <Input
+          id="delivery-bag-price"
+          label="Each Bag Price"
+          rightAction={<span className={styles.rateText}>₹/bag</span>}
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min={0}
+          placeholder="0.00"
+          value={manualBagPrice ?? ''}
+          readOnly={!onManualBagPriceChange}
+          error={fieldErrors.bagPrice}
+          onChange={onRateInput(onManualBagPriceChange)}
         />
       )}
 
