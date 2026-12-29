@@ -72,6 +72,7 @@ export function useGrns(
 
   const fetchGrns = useCallback(async (forceCounts = false) => {
     if (!selectedFacilityId) {
+      countsLoadedFacilityRef.current = null;
       setGrns([]);
       setLoading(false);
       return;

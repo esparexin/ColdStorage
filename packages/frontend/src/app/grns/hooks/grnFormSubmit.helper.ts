@@ -1,7 +1,6 @@
 import { resolveOperationDate } from '../../../lib/date-format';
 import type { BagType, Grn, LoanStatus, RentType } from '@cold-storage/contracts';
 import { requestWithAuth } from '../../../lib/api-client';
-import { invalidateFacilityReadCaches } from '../../../lib/api-cache';
 import { parseApiResponse, requestApiJson } from '../../../lib/api-response';
 import {
   buildCreateGrnPayload,
@@ -30,7 +29,6 @@ export async function submitCreateGrn(
     `/api/facilities/${encodeURIComponent(facilityId)}/grns`,
     { method: 'POST', jsonBody: payload },
   );
-  invalidateFacilityReadCaches(facilityId);
   return data.grn;
 }
 
@@ -43,7 +41,6 @@ async function submitEditGrn(
     `/api/facilities/${encodeURIComponent(facilityId)}/grns/${encodeURIComponent(grnId)}`,
     { method: 'PATCH', jsonBody: payload },
   );
-  invalidateFacilityReadCaches(facilityId);
   return data.grn;
 }
 

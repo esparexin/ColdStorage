@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { cachedRequestWithAuth, clearCache, getCachedEntryCount } from '../api-cache';
 import { formatApiErrorMessage, parseApiResponse, requestApiJson } from '../api-response';
 import * as apiClient from '../api-client';
 
@@ -187,6 +188,35 @@ describe('Frontend API Response & Error Parser SSOT', () => {
       await Promise.all([fac2, customHdr, signaled]);
       expect(spy).toHaveBeenCalledTimes(6);
       spy.mockRestore();
+    });
+
+    it('centrally invalidates cached facility and customer reads after mutations succeed', async () => {
+      clearCache();
+      const okJson = (payload: unknown) =>
+        new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+      const spy = vi.spyOn(apiClient, 'requestWithAuth')
+        .mockResolvedValueOnce(okJson({ summary: {} }))
+        .mockResolvedValueOnce(okJson({ movements: [] }))
+        .mockResolvedValueOnce(okJson({ items: [] }))
+        .mockResolvedValueOnce(okJson({ summary: {} }))
+        .mockResolvedValueOnce(okJson({ ok: true }))
+        .mockResolvedValueOnce(okJson({ imported: 1 }));
+
+      await cachedRequestWithAuth('/api/facilities/fac-1/dashboard/summary');
+      await cachedRequestWithAuth('/api/facilities/fac-1/internal-movements/grn/grn-1');
+      await cachedRequestWithAuth('/api/customers?facilityId=fac-1');
+      await cachedRequestWithAuth('/api/facilities/fac-2/dashboard/summary');
+      expect(getCachedEntryCount()).toBe(4);
+
+      await requestApiJson('/api/facilities/fac-1/rent/collect', { method: 'POST', jsonBody: { amount: 100 } });
+      expect(getCachedEntryCount()).toBe(2); // fac-1 dashboard & movements cleared; customers + fac-2 remain
+
+      await requestApiJson('/api/facilities/fac-1/import/customers', { method: 'POST', body: 'csv' });
+      expect(getCachedEntryCount()).toBe(1); // only fac-2 remains
+
+      spy.mockRestore();
+      clearCache();
     });
   });
 });

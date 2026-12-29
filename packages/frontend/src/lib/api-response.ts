@@ -1,4 +1,5 @@
 import type { ErrorCode, ValidationDetails } from '@cold-storage/contracts';
+import { invalidateCache, invalidateFacilityReadCaches } from './api-cache';
 import { requestWithAuth } from './api-client';
 
 export interface ParsedApiSuccess<T> {
@@ -141,6 +142,19 @@ async function executeJsonRequest<T>(url: string, requestInit: RequestInit): Pro
  * Issues an authenticated request via requestWithAuth, parses the JSON response
  * with parseApiResponse, and throws a formatted Error on non-OK responses.
  */
+function invalidateCachesAfterMutation(url: string): void {
+  if (url.startsWith('/api/auth/')) return;
+  const facMatch = /\/api\/facilities\/([^/?]+)/.exec(url);
+  if (facMatch?.[1]) {
+    invalidateFacilityReadCaches(decodeURIComponent(facMatch[1]));
+  }
+  if (url.includes('/import/customers') || url.startsWith('/api/customers')) invalidateCache('/api/customers');
+  if (url.startsWith('/api/commodities')) invalidateCache('/api/commodities');
+  if (/^\/api\/facilities(?:\/[^/?]+)?(?:$|\?)/.test(url)) invalidateCache('/api/facilities');
+  if (url.startsWith('/api/settings')) invalidateCache('/api/settings');
+  if (url.startsWith('/api/roles')) invalidateCache('/api/roles');
+}
+
 export async function requestApiJson<T = unknown>(
   url: string,
   options: ApiJsonRequestOptions = {},
@@ -163,7 +177,9 @@ export async function requestApiJson<T = unknown>(
     // Non-GET mutations or auth calls advance the epoch so subsequent GETs never join older flights.
     jsonRequestEpoch += 1;
     inFlightJsonGets.clear();
-    return executeJsonRequest<T>(url, requestInit);
+    const result = await executeJsonRequest<T>(url, requestInit);
+    invalidateCachesAfterMutation(url);
+    return result;
   }
 
   const existingFlight = inFlightJsonGets.get(coalesceKey);
