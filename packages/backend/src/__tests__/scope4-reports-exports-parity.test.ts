@@ -5,15 +5,18 @@ import { config } from '../config.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
+import { RentPaymentModel } from '../database/models/rent-payment.model.js';
 import { getGrnMovementHistory } from '../modules/common/grn-movement-history.js';
+import { computeMonthlyOccupancyFromHistory } from '../modules/common/occupancy-rent.js';
 import { generateStorageOccupancyReport } from '../modules/common/storage-audit-report.js';
 import { buildGrnDocumentDto, buildReceiptDocumentDto } from '../modules/documents/grn-document.builder.js';
 import { buildMergeShiftingInvoiceDto } from '../modules/documents/merge-shifting-invoice.builder.js';
 import { resolveReceiptBillingCycle } from '../modules/rent/handlers/rent-receipt-format.helper.js';
+import { rentService } from '../modules/rent/rent.service.js';
 import { createAuthSeeder } from './helpers/auth-fixtures.js';
 import { useHistoricalTestingDates } from './helpers/historical-dates-env.js';
 import { resetAllFinancialCollections } from './helpers/lifecycle-testkit.js';
-import { seedCustomer, seedFacility } from './helpers/master-data-fixtures.js';
+import { seedCustomer, seedFacility, seedGrn } from './helpers/master-data-fixtures.js';
 import { connectToTestDatabase, disconnectTestDatabase } from './helpers/stock-reset.js';
 
 const app = createApp();
@@ -124,5 +127,67 @@ describe('Scope 4 Real API: 4-Bucket CSV Exports, Merge Invoice, Movement Histor
     expect(history!.entries[1]).toMatchObject({ type: 'PARTIAL_OUTWARD', smallBags: 3, bigBags: 2, deliveredBags: 5 });
     const repackIn = history!.entries.find((e) => e.receivedBags === 40 && e.type !== 'INWARD');
     expect(repackIn?.bagType).toBe('Hybrid');
+  });
+
+  it('resolves date-effective rateHistory display fallback without fabricating earlier prices or mutating dues', async () => {
+    await CommodityRateModel.updateOne(
+      { id: 'cr-s4-s' },
+      {
+        $set: {
+          effectiveFrom: new Date('2026-01-01'), smallRate: 150, bigRate: 240,
+          rateHistory: [{ version: 1, smallRate: 115, bigRate: 190, hamaliSnapshot: 4, effectiveFrom: new Date('2024-01-01'), effectiveTo: new Date('2026-01-01'), changedAt: new Date('2026-01-01'), changedBy: 'usr-scope4' }],
+        },
+      },
+    );
+    const g2025 = await seedGrn({
+      facilityId, customerId, commodityId, chamber: 'Ch 1', grnNumber: '4301',
+      date: new Date('2025-05-10'), bags: 10, smallBags: 10, bigBags: 0, bagType: 'S', rentType: 'Seasonal',
+      rentAmount: 0, smallBagPrice: null, bigBagPrice: null, bagPrice: null,
+    });
+    const g2023 = await seedGrn({
+      facilityId, customerId, commodityId, chamber: 'Ch 1', grnNumber: '4302',
+      date: new Date('2023-05-10'), bags: 10, smallBags: 10, bigBags: 0, bagType: 'S', rentType: 'Seasonal',
+      rentAmount: 0, smallBagPrice: null, bigBagPrice: null, bagPrice: null,
+    });
+
+    const single2025 = await rentService.getRentSummary(facilityId, g2025);
+    const single2023 = await rentService.getRentSummary(facilityId, g2023);
+    const listed = await rentService.getRentSummariesForFacility(facilityId, [g2025, g2023]);
+    expect(single2025).toMatchObject({ smallBagPrice: 115, bigBagPrice: 190, totalDue: 0 });
+    expect(single2023).toMatchObject({ smallBagPrice: 0, bigBagPrice: 0, totalDue: 0 });
+    expect(listed.find((r) => r.grnId === g2025)?.smallBagPrice).toBe(115);
+    expect(listed.find((r) => r.grnId === g2023)?.smallBagPrice).toBe(0);
+  });
+
+  it('preserves historical Jan Monthly receipts & pre-March merge occupancy while transitioning post-March views', async () => {
+    await CommodityRateModel.updateOne(
+      { id: 'cr-s4-s' },
+      { $set: { effectiveFrom: new Date('2026-01-01'), smallRate: 150, bigRate: 240, rateHistory: [{ version: 1, smallRate: 110, bigRate: 180, hamaliSnapshot: 4, effectiveFrom: new Date('2024-01-01'), effectiveTo: new Date('2026-01-01'), changedAt: new Date('2026-01-01'), changedBy: 'usr-scope4' }] } },
+    );
+    const grnId = await seedGrn({
+      facilityId, customerId, commodityId, chamber: 'Ch 1', grnNumber: '4303',
+      date: new Date('2025-01-10T12:00:00+05:30'), bags: 10, smallBags: 10, bigBags: 0, bagType: 'S',
+      rentType: 'Monthly', rentMonths: 1, rentAmount: 0, smallBagPrice: null, bigBagPrice: null, bagPrice: null,
+    });
+    await RentPaymentModel.create([
+      { id: 'pay-s4-jan', facilityId, grnId, grnNumber: '4303', receiptNumber: 'REC-S4-JAN', customerId, customerName: 'Surya Cold Farmers', amountPaid: 100, paymentMode: 'Cash', paymentDate: new Date('2025-01-20T12:00:00+05:30'), createdBy: 'usr-scope4' },
+      { id: 'pay-s4-apr', facilityId, grnId, grnNumber: '4303', receiptNumber: 'REC-S4-APR', customerId, customerName: 'Surya Cold Farmers', amountPaid: 200, paymentMode: 'Cash', paymentDate: new Date('2025-04-05T12:00:00+05:30'), createdBy: 'usr-scope4' },
+    ]);
+
+    const htmlJan = await rentService.renderReceipt(facilityId, 'REC-S4-JAN', 'usr-scope4');
+    const htmlApr = await rentService.renderReceipt(facilityId, 'REC-S4-APR', 'usr-scope4');
+    expect(htmlJan).toContain('10 Jan 2025');
+    expect(htmlJan).toContain('Small: ₹110.00 | Big: ₹180.00');
+    expect(htmlApr).toContain('Season total (Mar');
+
+    const grnDoc = await GrnModel.findOne({ id: grnId }).lean().exec();
+    const history = await getGrnMovementHistory(facilityId, grnId);
+    const occJan = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-01-25T12:00:00+05:30') });
+    const occFebMerge = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-02-15T12:00:00+05:30') });
+    const occApr = computeMonthlyOccupancyFromHistory(grnDoc as never, history!, { asOfDate: new Date('2025-04-05T12:00:00+05:30') });
+    expect(occJan.rentType).toBe('Monthly');
+    expect(occFebMerge.rentType).toBe('Monthly');
+    expect(occFebMerge.totalOccupancyCharge).toBe(occJan.totalOccupancyCharge);
+    expect(occApr.rentType).toBe('Seasonal');
   });
 });

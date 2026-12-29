@@ -1,5 +1,6 @@
 import {
   classifyChallanBillKind,
+  isHybridBagCategory,
   isMovementSettlementBillId,
   resolveSeasonalElapsedPeriods,
   seasonYearForInwardDate,
@@ -11,29 +12,40 @@ import {
 
 export type RentSummaryPayment = RentSummaryDto['payments'][number];
 
-// OutwardBagCategory is the contracts SSOT and was previously re-declared here
-// with only 3 of its 8 values, so a Hybrid, Modern, Modern Size, Mixed or S/B
-// delivery could not be represented at all. The local
-// `categorizeOutwardBags` still returns the narrow subset it can actually
-// derive from a bag composition; the TYPE is the full contract union.
 export type { OutwardBagCategory };
 
-export function categorizeOutwardBags(smallBags: number, bigBags: number): OutwardBagCategory {
+export function resolveOutwardEffectiveBagType(
+  delivery: Pick<DeliveryChallan, 'bagCategory' | 'bagType' | 'smallBags' | 'bigBags'>,
+  accountBagType?: string | null,
+): string | null {
+  if (delivery.bagCategory || delivery.bagType) return delivery.bagCategory ?? delivery.bagType ?? null;
+  if (delivery.smallBags > 0) return delivery.bigBags > 0 ? 'S/B' : 'S';
+  return accountBagType ?? null;
+}
+
+export function categorizeOutwardBags(smallBags: number, bigBags: number, bagType?: string | null): OutwardBagCategory {
+  if (isHybridBagCategory(bagType)) return 'Hybrid';
   if (smallBags > 0 && bigBags === 0) return 'Small';
   if (bigBags > 0 && smallBags === 0) return 'Big';
   return 'Small & Big';
 }
 
-export function formatOutwardBagBreakdown(smallBags: number, bigBags: number): string {
-  const category = categorizeOutwardBags(smallBags, bigBags);
+export function formatOutwardBagBreakdown(smallBags: number, bigBags: number, bagType?: string | null): string {
+  const category = categorizeOutwardBags(smallBags, bigBags, bagType);
   const total = smallBags + bigBags;
-  if (category === 'Small') {
-    return `${total.toLocaleString('en-IN')} Small bags`;
-  }
-  if (category === 'Big') {
-    return `${total.toLocaleString('en-IN')} Big bags`;
-  }
+  if (category === 'Hybrid') return `${total.toLocaleString('en-IN')} Hybrid bags`;
+  if (category === 'Small') return `${total.toLocaleString('en-IN')} Small bags`;
+  if (category === 'Big') return `${total.toLocaleString('en-IN')} Big bags`;
   return `${total.toLocaleString('en-IN')} bags (${smallBags.toLocaleString('en-IN')} S + ${bigBags.toLocaleString('en-IN')} B)`;
+}
+
+export function formatGatePassBagSummary(
+  delivery: Pick<DeliveryChallan, 'totalBags' | 'smallBags' | 'bigBags' | 'bagCategory' | 'bagType'>,
+  accountBagType?: string | null,
+): string {
+  return isHybridBagCategory(resolveOutwardEffectiveBagType(delivery, accountBagType))
+    ? `${delivery.totalBags} (Hybrid)`
+    : `${delivery.totalBags} (${delivery.smallBags} Small / ${delivery.bigBags} Big)`;
 }
 
 export function deriveOutwardPeriodLabel(
@@ -228,15 +240,9 @@ const CHALLAN_CELL_PREFIX: Record<Exclude<ChallanBillKind, 'OUTWARD'>, string> =
   TRANSFER: 'Transfer Settlement',
 };
 
-export function formatRentRowChallanLabel(row: {
-  deliveryId?: string | null;
-  challanNumber?: string | null;
-  gpNumber?: string | null;
-}): string {
+export function formatRentRowChallanLabel(row: { deliveryId?: string | null; challanNumber?: string | null; gpNumber?: string | null }): string {
   const kind = classifyChallanBillKind(row.deliveryId);
-  if (kind === 'OUTWARD') {
-    return `OutWard - ${row.challanNumber}${row.gpNumber ? ` (${row.gpNumber})` : ''}`;
-  }
+  if (kind === 'OUTWARD') return `OutWard - ${row.challanNumber}${row.gpNumber ? ` (${row.gpNumber})` : ''}`;
   return `${CHALLAN_CELL_PREFIX[kind]} - ${row.challanNumber}`;
 }
 
