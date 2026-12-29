@@ -8,7 +8,7 @@ import { GrnModel } from '../../database/models/grn.model.js';
 import { logger } from '../../utils/logger.js';
 import { type HamaliCommodityConfig } from '../common/hamali-resolution.js';
 import { toBalance, type LedgerBalance } from '../inventory/ledger-balance.js';
-import { fetchGrnTabAggregations } from './grn-tab-agg.helper.js';
+import { fetchGrnTabAggregations, runGrnTabSingleFlight } from './grn-tab-agg.helper.js';
 
 /** Computes total GRN rent liability for tab classification using extensions and Hamali share. */
 export function computeGrnTabLiability(params: {
@@ -44,11 +44,6 @@ export function computeGrnTabLiability(params: {
   });
 }
 
-export interface GrnTabRentSummary {
-  remainingBalance: number;
-  paymentStatus: 'Settled' | 'Not Settled';
-}
-
 export interface GrnFacilityTabResolution {
   targetIds?: string[];
   orderedAllIds: string[];
@@ -61,16 +56,21 @@ export interface GrnFacilityTabResolution {
     merged: number;
   };
   deliveredMap: Map<string, number>;
-  rentBalanceMap: Map<string, GrnTabRentSummary>;
+  remainingBalanceMap: Map<string, number>;
   ledgerMap: Map<string, number>;
-  balanceMap: Map<string, LedgerBalance>;
+  getBalanceForGrn: (id: string) => LedgerBalance | undefined;
 }
 
-/**
- * Resolves authoritative facility-wide GRN profile tab classifications, counts,
- * and matching record IDs before pagination.
- */
 export async function resolveGrnFacilityTabSummaries(
+  facilityId: string,
+  selectedTab?: GrnProfileTab,
+  options?: { includeCounts?: boolean },
+): Promise<GrnFacilityTabResolution> {
+  const key = `${facilityId}:${selectedTab ?? 'ALL'}:${options?.includeCounts !== false ? '1' : '0'}`;
+  return runGrnTabSingleFlight(key, () => computeGrnFacilityTabSummaries(facilityId, selectedTab, options));
+}
+
+async function computeGrnFacilityTabSummaries(
   facilityId: string,
   selectedTab?: GrnProfileTab,
   options?: { includeCounts?: boolean },
@@ -95,7 +95,6 @@ export async function resolveGrnFacilityTabSummaries(
   const facilityGrns = await GrnModel.find(grnFilter)
     .sort({ date: -1, createdAt: -1, id: -1 })
     .select('id bags date status mergedIntoGrnId mergedIntoGrnNumber rentAmount rentType commodityId hamaliRate hamaliAmount remarks')
-    .batchSize(5000)
     .lean()
     .exec();
 
@@ -107,27 +106,23 @@ export async function resolveGrnFacilityTabSummaries(
     scopedIds,
   });
 
-  const deliveredMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalDelivered]));
-  const billed = new Map(deliveryAgg.map((d) => [d._id, d]));
-  const rentChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRentCharge]));
-  const transferChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalTransferCharge]));
-  const sortChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalSortCharge]));
-  const mergeChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalMergeCharge]));
-  const repackChargeMap = new Map<string, number>(deliveryAgg.map((d) => [d._id, d.totalRepackCharge]));
+  const deliveredMap = new Map<string, number>();
+  const billed = new Map<string, (typeof deliveryAgg)[number]>();
+  for (const d of deliveryAgg) {
+    deliveredMap.set(d._id, d.totalDelivered);
+    billed.set(d._id, d);
+  }
   const paymentMap = new Map<string, number>(paymentAgg.map((p) => [p._id, p.totalPaid]));
   const extensionMap = new Map<string, number[]>(extensionAgg.map((e) => [e._id, e.amounts]));
   const ledgerMap = new Map<string, number>();
-  const balanceMap = new Map<string, LedgerBalance>();
+  const rawLedgerMap = new Map<string, (typeof ledgerAgg)[number]>();
   for (const l of ledgerAgg) {
-    const small = Number(l.small ?? 0);
-    const big = Number(l.big ?? 0);
-    const hybrid = Number(l.hybrid ?? 0);
-    const unclassified = Number(l.unclassified ?? 0);
     const id = String(l._id);
-    ledgerMap.set(id, small + big + hybrid + unclassified);
-    balanceMap.set(id, toBalance(Math.max(0, small), Math.max(0, big), Math.max(0, hybrid), Math.max(0, unclassified)));
+    rawLedgerMap.set(id, l);
+    ledgerMap.set(id, Number(l.small ?? 0) + Number(l.big ?? 0) + Number(l.hybrid ?? 0) + Number(l.unclassified ?? 0));
   }
-  const rentBalanceMap = new Map<string, GrnTabRentSummary>();
+  const remainingBalanceMap = new Map<string, number>();
+  const collectAllIds = !selectedTab || selectedTab === 'ALL';
   const orderedAllIds: string[] = [];
   const activeIds: string[] = [];
   const partialIds: string[] = [];
@@ -137,11 +132,12 @@ export async function resolveGrnFacilityTabSummaries(
   const zeroBalanceIdsToClose: string[] = [];
 
   for (const grn of facilityGrns) {
-    orderedAllIds.push(grn.id);
+    if (collectAllIds) orderedAllIds.push(grn.id);
     const isMergedSource = Boolean(grn.mergedIntoGrnId || grn.mergedIntoGrnNumber);
     const isMergedTarget = Boolean(grn.remarks && grn.remarks.includes('[MERGE RECEIVED'));
     const isMerged = isMergedSource || isMergedTarget;
-    const delivered = deliveredMap.get(grn.id) ?? 0;
+    const bill = billed.get(grn.id);
+    const delivered = bill?.totalDelivered ?? 0;
     const rawLedger = ledgerMap.get(grn.id);
     const closing = isMergedSource
       ? 0
@@ -153,23 +149,20 @@ export async function resolveGrnFacilityTabSummaries(
         inwardDate: grn.date,
         bags: grn.bags,
         rentAmount: grn.rentAmount,
-        outwardRentCharges: rentChargeMap.get(grn.id) ?? 0,
-        outwardHamali: billed.get(grn.id)?.outwardHamali,
-        settlementHamali: billed.get(grn.id)?.settlementHamali,
-        transferCharges: transferChargeMap.get(grn.id) ?? 0,
-        sortCharges: sortChargeMap.get(grn.id) ?? 0,
-        mergeCharges: mergeChargeMap.get(grn.id) ?? 0,
-        repackCharges: repackChargeMap.get(grn.id) ?? 0,
+        outwardRentCharges: bill?.totalRentCharge ?? 0,
+        outwardHamali: bill?.outwardHamali,
+        settlementHamali: bill?.settlementHamali,
+        transferCharges: bill?.totalTransferCharge ?? 0,
+        sortCharges: bill?.totalSortCharge ?? 0,
+        mergeCharges: bill?.totalMergeCharge ?? 0,
+        repackCharges: bill?.totalRepackCharge ?? 0,
         extensionAmounts: extensionMap.get(grn.id),
         hamaliRate: grn.hamaliRate,
         hamaliAmount: grn.hamaliAmount,
       });
       const remainingLiability = Math.max(0, Number((effectiveLiability - (paymentMap.get(grn.id) ?? 0)).toFixed(2)));
-      rentBalanceMap.set(grn.id, {
-        remainingBalance: remainingLiability,
-        paymentStatus: remainingLiability === 0 ? 'Settled' : 'Not Settled',
-      });
-      if (remainingLiability > 0 && (delivered > 0 || (repackChargeMap.get(grn.id) ?? 0) > 0)) {
+      remainingBalanceMap.set(grn.id, remainingLiability);
+      if (remainingLiability > 0 && (delivered > 0 || (bill?.totalRepackCharge ?? 0) > 0)) {
         pendingPaymentIds.push(grn.id);
       }
       if (includeCounts && ((isMergedSource && closing === 0) || (closing === 0 && remainingLiability === 0)) && grn.status !== 'CLOSED') {
@@ -220,8 +213,17 @@ export async function resolveGrnFacilityTabSummaries(
     orderedAllIds,
     counts,
     deliveredMap,
-    rentBalanceMap,
+    remainingBalanceMap,
     ledgerMap,
-    balanceMap,
+    getBalanceForGrn: (id: string) => {
+      const l = rawLedgerMap.get(id);
+      if (!l) return undefined;
+      return toBalance(
+        Math.max(0, Number(l.small ?? 0)),
+        Math.max(0, Number(l.big ?? 0)),
+        Math.max(0, Number(l.hybrid ?? 0)),
+        Math.max(0, Number(l.unclassified ?? 0)),
+      );
+    },
   };
 }

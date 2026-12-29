@@ -6,6 +6,33 @@ import { ledgerSignedComposition } from '../inventory/ledger-polarity.js';
 import { releasedHamaliSum, settlementHamaliSum } from '../rent/rent.repository.js';
 import { CHALLAN_KIND_REGEX_EXPRS, NON_DELIVERY_CHALLAN_ID_EXPR } from './grn-list-query.helper.js';
 
+const inFlightTabSummaries = new Map<string, Promise<unknown>>();
+let activeTabMutations = 0;
+
+/** Track active non-auth API mutations so concurrent GRN reads never coalesce across writes. */
+export function enterGrnTabMutationBarrier(): () => void {
+  activeTabMutations += 1;
+  inFlightTabSummaries.clear();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeTabMutations = Math.max(0, activeTabMutations - 1);
+    inFlightTabSummaries.clear();
+  };
+}
+
+export async function runGrnTabSingleFlight<T>(key: string, compute: () => Promise<T>): Promise<T> {
+  if (activeTabMutations > 0) return compute();
+  const existing = inFlightTabSummaries.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const flight = compute().finally(() => {
+    if (inFlightTabSummaries.get(key) === flight) inFlightTabSummaries.delete(key);
+  });
+  inFlightTabSummaries.set(key, flight);
+  return flight;
+}
+
 export interface GrnDeliveryAggRow {
   _id: string;
   totalDelivered: number;

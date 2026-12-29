@@ -18,6 +18,7 @@ import { toGrnAcknowledgement, toGrnEntity } from './grn.mappers.js';
 import { createGrn, type CreateGrnOptions } from './handlers/create-grn.handler.js';
 import { correctGrn } from './handlers/update-grn.handler.js';
 import { updateGrnLoanStatus } from './handlers/update-grn-loan-status.handler.js';
+import { enterGrnTabMutationBarrier } from './grn-tab-agg.helper.js';
 import { resolveGrnFacilityTabSummaries } from './grn-tab-query.helper.js';
 import {
   buildGrnListFilter,
@@ -76,7 +77,8 @@ export class GrnService {
     userId: string,
     opts?: CreateGrnOptions,
   ): Promise<{ grn: Grn; acknowledgement: GrnAcknowledgement }> {
-    return createGrn(facilityId, input, userId, opts);
+    const done = enterGrnTabMutationBarrier();
+    try { return await createGrn(facilityId, input, userId, opts); } finally { done(); }
   }
 
   /** Authorized receipt correction; audits the before/after state. */
@@ -86,7 +88,8 @@ export class GrnService {
     input: CorrectGrnInput,
     userId: string,
   ): Promise<Grn> {
-    return correctGrn(facilityId, grnId, input, userId);
+    const done = enterGrnTabMutationBarrier();
+    try { return await correctGrn(facilityId, grnId, input, userId); } finally { done(); }
   }
 
   /** Update loan/pledge status for inward consignment with audit trail */
@@ -96,7 +99,8 @@ export class GrnService {
     input: UpdateGrnLoanStatusInput,
     userId: string,
   ): Promise<Grn> {
-    return updateGrnLoanStatus(facilityId, grnId, input, userId);
+    const done = enterGrnTabMutationBarrier();
+    try { return await updateGrnLoanStatus(facilityId, grnId, input, userId); } finally { done(); }
   }
 
   public async getGrnById(id: string): Promise<Grn | null> {
@@ -186,18 +190,22 @@ export class GrnService {
             loadBalancesMany: readLedgerBalanceMany,
           });
 
+    const pageBalances = new Map<string, LedgerBalance>();
     const mapped = docs.map((d) => {
       const netDelivered = tabResolution.deliveredMap.get(d.id) ?? 0;
       const isMergedSource = Boolean(d.mergedIntoGrnId || d.mergedIntoGrnNumber);
       const closing = computeGrnClosingBags(isMergedSource, tabResolution.ledgerMap.get(d.id), d.bags, netDelivered);
-      const rentBal = tabResolution.rentBalanceMap.get(d.id);
+      const remaining = tabResolution.remainingBalanceMap.get(d.id);
+      const bal = tabResolution.getBalanceForGrn(d.id);
+      if (bal) pageBalances.set(d.id, bal);
       return toGrnEntity(d, {
         netDeliveredBags: netDelivered, closingBags: closing,
-        rentPaymentStatus: rentBal?.paymentStatus, rentRemainingBalance: rentBal?.remainingBalance,
+        rentPaymentStatus: remaining === undefined ? undefined : remaining === 0 ? 'Settled' : 'Not Settled',
+        rentRemainingBalance: remaining,
       });
     });
 
-    return { items: await projectActiveRent(mapped, tabResolution.balanceMap), total, page, limit, counts: tabResolution.counts };
+    return { items: await projectActiveRent(mapped, pageBalances), total, page, limit, counts: tabResolution.counts };
   }
 
   public async resolveFacilityIdForGrn(grnId: string): Promise<string | null> {
@@ -216,14 +224,8 @@ export class GrnService {
   public async getGrnNumberGuidance(
     facilityId: string,
   ): Promise<{ lastCreatedGrn: string | null; nextGrn: string }> {
-    const doc = await GrnModel.findOne(
-      { facilityId, grnNumber: /^\d{4}$/ },
-      null,
-      { sort: { grnNumber: -1 } },
-    )
-      .select('grnNumber')
-      .lean()
-      .exec();
+    const doc = await GrnModel.findOne({ facilityId, grnNumber: /^\d{4}$/ }, null, { sort: { grnNumber: -1 } })
+      .select('grnNumber').lean().exec();
 
     const lastCreatedGrn = doc?.grnNumber ?? null;
     if (!lastCreatedGrn) {

@@ -48,7 +48,6 @@ export async function readFacilityStockStatusSummary(
   const rows = await GrnModel.find({ facilityId })
     .sort({ date: -1, createdAt: -1, id: -1 })
     .select('id bags status mergedIntoGrnId mergedIntoGrnNumber')
-    .batchSize(5000)
     .lean()
     .exec();
   const balances = await loadBalancesMany(facilityId, rows.map((r) => r.id));

@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { connectToDatabase, disconnectDatabase } from '../database/connection.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CommodityRateModel } from '../database/models/commodity-rate.model.js';
+import { enterGrnTabMutationBarrier, runGrnTabSingleFlight } from '../modules/grn/grn-tab-agg.helper.js';
 import { CustomerModel } from '../database/models/customer.model.js';
 import { FacilityModel } from '../database/models/facility.model.js';
 import { GrnModel } from '../database/models/grn.model.js';
@@ -133,5 +134,37 @@ describe('GRN & Group Query Optimization', () => {
     expect(fastActive.body.total).toBe(fullActive.body.total);
     expect(fastActive.body.items.map((g: { id: string }) => g.id)).toEqual(fullActive.body.items.map((g: { id: string }) => g.id));
     expect(Number((/desc="(\d+)q"/.exec(fastActive.headers['server-timing'] || ''))?.[1] ?? 99)).toBeLessThanOrEqual(5);
+  });
+
+  it('coalesces concurrent identical tab reads and bypasses coalescing while a mutation barrier is active', async () => {
+    let execCount = 0;
+    const compute = async () => {
+      const n = ++execCount;
+      await new Promise((r) => setTimeout(r, 15));
+      return n;
+    };
+
+    const [a, b] = await Promise.all([
+      runGrnTabSingleFlight('fac-barrier:ALL:1', compute),
+      runGrnTabSingleFlight('fac-barrier:ALL:1', compute),
+    ]);
+    expect(a).toBe(b);
+    expect(execCount).toBe(1);
+
+    // Next sequential call runs fresh (0ms TTL)
+    expect(await runGrnTabSingleFlight('fac-barrier:ALL:1', compute)).toBe(2);
+
+    // While a mutation barrier is open, concurrent calls do NOT coalesce
+    const exitBarrier = enterGrnTabMutationBarrier();
+    try {
+      const [m1, m2] = await Promise.all([
+        runGrnTabSingleFlight('fac-barrier:ALL:1', compute),
+        runGrnTabSingleFlight('fac-barrier:ALL:1', compute),
+      ]);
+      expect(m1).not.toBe(m2);
+      expect(execCount).toBe(4);
+    } finally {
+      exitBarrier();
+    }
   });
 });
