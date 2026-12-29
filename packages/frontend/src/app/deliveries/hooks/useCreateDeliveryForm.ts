@@ -18,6 +18,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   const [createGrnId, setCreateGrnId] = useState(''); const [grnSummary, setGrnSummary] = useState<GrnInventorySummary | null>(null); const [loadingGrnSummary, setLoadingGrnSummary] = useState(false);
   const [createDate, setCreateDate] = useState(() => new Date().toISOString().split('T')[0]); const [bagCategory, setBagCategory] = useState<OutwardBagCategory>('S/B');
   const [manualBagPrice, setManualBagPrice] = useState<number | ''>(''); const [seasonalBagPrice, setSeasonalBagPrice] = useState<number | ''>(''); const [monthlyBagPrice, setMonthlyBagPrice] = useState<number | ''>('');
+  const [clearedHybrid, setClearedHybrid] = useState<{ bagPrice?: boolean; seasonalBagPrice?: boolean; monthlyBagPrice?: boolean }>({});
   const [withdrawal, setWithdrawal] = useState<GrnWithdrawal>(EMPTY_WITHDRAWAL);
   const [createVehicleNumber, setCreateVehicleNumber] = useState(''); const [createDriverName, setCreateDriverName] = useState('');
   const [createWeight, setCreateWeight] = useState<number | ''>(''); const [createGpNumber, setCreateGpNumber] = useState('');
@@ -50,10 +51,10 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   }, [facilityId]);
   useEffect(() => { void fetchNextGpNumber(); }, [fetchNextGpNumber]);
   const handleSelectGrn = useCallback(async (grnId: string) => {
-    setCreateGrnId(grnId); setGrnSummary(null); setWithdrawal(EMPTY_WITHDRAWAL);
-    setFieldErrors({}); setSeasonalCommodityRates(null); setMonthlyCommodityRates(null); setCommodityRateDocs({ seasonal: null, monthly: null }); setHamaliRate(0); setCurrentCommodityHamaliRate(undefined); rentGate.resetRentGate();
+    setCreateGrnId(grnId); setGrnSummary(null); setWithdrawal(EMPTY_WITHDRAWAL); setBagCategory('S/B');
+    setManualBagPrice(''); setSeasonalBagPrice(''); setMonthlyBagPrice(''); setClearedHybrid({}); setModalError(null); setFieldErrors({});
+    setSeasonalCommodityRates(null); setMonthlyCommodityRates(null); setCommodityRateDocs({ seasonal: null, monthly: null }); setHamaliRate(0); setCurrentCommodityHamaliRate(undefined); rentGate.resetRentGate();
     if (!facilityId || !grnId) return;
-    setModalError(null);
     const matched = availableGrns.find((g) => g.id === grnId || g.grnNumber === grnId);
     const targetId = matched ? matched.id : grnId;
     if (matched && (matched.closingBags ?? matched.bags) <= 0) { setModalError('Consignment has no available stock remaining for outward delivery'); return; }
@@ -85,21 +86,21 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   const selectedGrn = availableGrns.find((g) => g.id === createGrnId) || null;
   const excludePeriodKeys = useMemo(() => toExcludedPeriodKeys(rentGate.rentSummary?.extensions ?? []), [rentGate.rentSummary?.extensions]);
   const derived = deriveCreateDeliveryFormState({
-    selectedGrn, grnSummary, createDate, bagCategory, manualBagPrice, seasonalBagPrice, monthlyBagPrice,
-    withdrawal, createVehicleNumber, createGpNumber, createDriverName, submitting, hamaliRate,
-    seasonalCommodityRates, monthlyCommodityRates, commodityRateDocs, currentCommodityHamaliRate, excludePeriodKeys, deliveryBills: rentGate.rentSummary?.deliveryBills,
+    selectedGrn, grnSummary, createDate, bagCategory,
+    manualBagPrice: clearedHybrid.bagPrice ? null : manualBagPrice, seasonalBagPrice: clearedHybrid.seasonalBagPrice ? null : seasonalBagPrice,
+    monthlyBagPrice: clearedHybrid.monthlyBagPrice ? null : monthlyBagPrice, withdrawal, createVehicleNumber, createGpNumber, createDriverName,
+    submitting, hamaliRate, seasonalCommodityRates, monthlyCommodityRates, commodityRateDocs, currentCommodityHamaliRate, excludePeriodKeys, deliveryBills: rentGate.rentSummary?.deliveryBills,
   });
-
-  const prices = {
-    manualBagPrice: derived.hybridPrices?.bagPrice ?? manualBagPrice,
-    monthlyBagPrice: derived.hybridPrices?.monthlyBagPrice ?? monthlyBagPrice,
-    seasonalBagPrice: derived.hybridPrices?.seasonalBagPrice ?? seasonalBagPrice,
-  };
+  const prices = { manualBagPrice, monthlyBagPrice, seasonalBagPrice };
   const handleBagCategoryChange = (cat: OutwardBagCategory) => {
-    setBagCategory(cat); setWithdrawal((prev) => clearWithdrawalCounts(prev));
+    setBagCategory(cat); setWithdrawal((prev) => clearWithdrawalCounts(prev)); setClearedHybrid({});
     clearFieldError('bags'); clearFieldError('smallBags'); clearFieldError('bigBags'); clearFieldError('bagPrice'); clearFieldError('seasonalBagPrice'); clearFieldError('monthlyBagPrice');
     if (!isHybridBagCategory(cat)) { setManualBagPrice(''); setSeasonalBagPrice(''); setMonthlyBagPrice(''); }
+    else if (selectedGrn && (selectedGrn.bagType === 'Hybrid' || isHybridBagCategory(selectedGrn.bagType))) {
+      const a = resolveHybridAgreement(selectedGrn); setManualBagPrice(selectedGrn.bagPrice ?? ''); setSeasonalBagPrice(a.seasonalRate ?? ''); setMonthlyBagPrice(a.monthlyRate ?? '');
+    }
   };
+  const setHybridRate = (field: 'bagPrice' | 'seasonalBagPrice' | 'monthlyBagPrice', setter: (v: number | '') => void) => (v: number | '') => { setter(v); setClearedHybrid((p) => ({ ...p, [field]: v === '' })); clearFieldError(field); };
 
   const validateForm = (): boolean => {
     if (derived.rateGap) return false;
@@ -130,9 +131,9 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
     availableGrns, loadingGrns, grnsError, createGrnId, grnSummary, loadingGrnSummary, createDate, bagCategory, outwardRent: derived.outwardRent, periodRatesByKey: derived.periodRatesByKey, isRatesInclusiveOfHamali: derived.isRatesInclusiveOfHamali, inwardHamaliAlreadySettled: derived.inwardHamaliAlreadySettled, withdrawal,
     setCreateDate: (v: string) => { setCreateDate(v); clearFieldError('date'); }, setBagCategory: handleBagCategoryChange,
     ...prices, rateVisibility: derived.rateVisibility,
-    setManualBagPrice: (v: number | '') => { setManualBagPrice(v); clearFieldError('bagPrice'); },
-    setSeasonalBagPrice: (v: number | '') => { setSeasonalBagPrice(v); clearFieldError('seasonalBagPrice'); },
-    setMonthlyBagPrice: (v: number | '') => { setMonthlyBagPrice(v); clearFieldError('monthlyBagPrice'); },
+    setManualBagPrice: setHybridRate('bagPrice', setManualBagPrice),
+    setSeasonalBagPrice: setHybridRate('seasonalBagPrice', setSeasonalBagPrice),
+    setMonthlyBagPrice: setHybridRate('monthlyBagPrice', setMonthlyBagPrice),
     setWithdrawalSmallBags: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, smallBags: val })); clearFieldError('bags'); clearFieldError('smallBags'); },
     setWithdrawalBigBags: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, bigBags: val })); clearFieldError('bags'); clearFieldError('bigBags'); },
     setWithdrawalQuantity: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, quantity: val })); clearFieldError('bags'); },

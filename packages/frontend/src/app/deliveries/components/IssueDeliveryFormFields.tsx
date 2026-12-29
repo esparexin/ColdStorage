@@ -67,7 +67,7 @@ export function IssueDeliveryFormFields({
         form.selectedGrn &&
         !form.isLoanHoldActive && (
           <>
-            {!form.rateGap && <DeliveryBagCompositionFields
+            {(!form.rateGap || isHybridBagCategory(form.bagCategory)) && <DeliveryBagCompositionFields
               summary={form.grnSummary}
               bagType={isHybridBagCategory(form.bagCategory) ? 'Hybrid' : (isHybridBagCategory(form.selectedGrn.bagType) ? 'S/B' : form.selectedGrn.bagType)}
               isCompositionVerified={form.selectedGrn.isCompositionVerified}
