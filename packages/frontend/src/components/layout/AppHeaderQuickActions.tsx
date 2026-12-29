@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { usePermissions } from '@/hooks/usePermissions';
+import { triggerInwardQuickAction } from './appHeaderQuickActions.helper';
 import styles from './AppHeader.module.css';
 
 export function AppHeaderQuickActions() {
@@ -16,12 +17,12 @@ export function AppHeaderQuickActions() {
   const canCreateDelivery = hasPermission('delivery:create');
 
   const handleInwardClick = () => {
-    if (pathname === '/grns') {
-      const ev = new CustomEvent('open-create-grn', { cancelable: true });
-      const handled = !window.dispatchEvent(ev);
-      if (handled) return;
-    }
-    router.push(canCreateGrn ? '/grns?action=create' : '/grns');
+    triggerInwardQuickAction({
+      pathname,
+      canCreateGrn,
+      target: window,
+      push: (href) => router.push(href),
+    });
   };
 
   const handleOutwardClick = () => {

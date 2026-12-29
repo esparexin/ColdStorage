@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Grn } from '@cold-storage/contracts';
+import { consumeOpenCreateGrnEvent, OPEN_CREATE_GRN_EVENT } from '@/components/layout/appHeaderQuickActions.helper';
 import { PRINT_MESSAGES } from '@/components/ui/stateCopy';
 import { useFacility } from '@/context/FacilityContext';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -36,14 +37,14 @@ export function useGrnPageController() {
       if (customEvent.detail) setSelectedGrn(customEvent.detail);
     };
     const handleOpenCreateEvent = (e: Event) => {
-      e.preventDefault();
+      consumeOpenCreateGrnEvent(e);
       if (canCreate) setIsCreateOpen(true);
     };
     window.addEventListener('select-grn', handleSelectEvent);
-    window.addEventListener('open-create-grn', handleOpenCreateEvent);
+    window.addEventListener(OPEN_CREATE_GRN_EVENT, handleOpenCreateEvent);
     return () => {
       window.removeEventListener('select-grn', handleSelectEvent);
-      window.removeEventListener('open-create-grn', handleOpenCreateEvent);
+      window.removeEventListener(OPEN_CREATE_GRN_EVENT, handleOpenCreateEvent);
     };
   }, [canCreate]);
 
