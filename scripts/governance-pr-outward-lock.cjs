@@ -148,8 +148,30 @@ function isPinnedTransition(file, revisions, expiry, prMap, localMap) {
 const EX15_EXPIRY = Date.parse('2027-01-31T00:00:00Z');
 const ex15PrTransitions = new Map([["packages/backend/src/__tests__/delivery-sb-composition.test.ts", ["22f79eb37ae747926ab0148b3cbc0ff012c78681", "22dbc11d0c9268e9fab37c435115ed7949842cd8"]]]);
 
+// EX-21 — Application-Wide Perf Stabilization Phases 3-5 (expires 2027-02-28T00:00:00Z).
+const EX21_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
+const ex21PrTransitions = new Map([
+  ["packages/backend/src/modules/delivery/queries/delivery.queries.ts", ["0691bd6f8b6aeaacb41e91ac52a3c15eb2d2af99", "0b27e4b8f55a80ec229230ad5cc5047864b994dc"]],
+  ["packages/backend/src/modules/delivery/queries/delivery-filter.helper.ts", ["5ba728abfc2856147661c38d697f884267699c35", "9cb225b28144fcc3ab8665e567996e7f72dc553f"]],
+  ["packages/backend/src/modules/delivery/queries/delivery-summary.helper.ts", ["2f617f02ce384de1e4a3763f54edbe1dd7d6d4c3", "af63a22039da22ab8ce2fe8d94b117904f63294a"]],
+  ["packages/backend/src/routes/delivery.routes.ts", ["93bbdd0d32aeed4d1244f7c22e9922bb654df191", "b592055d0daa2c25a197c5fca90627c6e6ef527e"]],
+  ["packages/frontend/src/app/deliveries/hooks/useDeliveries.ts", ["fd35d3a7bdc8bffd8cd6ece1fa1947ccd215bfc2", "45ea067c114991b6b437cd69fd157518095f598a"]],
+  ["packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts", ["36ae65ea907eb36ffbb48f15b0bf076d843f23da", "97d43ef8931ee6fb70675397d9225391a128d203"]],
+  ["packages/frontend/src/app/deliveries/components/DeliveryPageModals.tsx", ["e5ad4dfc43c7e8ea2193468e73726f17e9a56ded", "40cbb8b7133a6b620cfb18f8d85a72a58a950c6d"]],
+  ["packages/frontend/src/app/grns/components/GrnOutwardDetailsTable.tsx", ["382db7d2219345779514db43e4de8a38b5cc3274", "cfad1adc9179ab40b8a4f6d18e27aa5759b3fb59"]],
+  ["packages/contracts/src/rent.ts", ["9e050a301c4bbf88c1f3a3fa1fcca520479300a2", "3431bebe124f4e3b554061a2117240b2e8789a43"]],
+  ["packages/backend/src/modules/rent/rent.service.ts", ["150314bf45f987bbb9298b184fab0a0a3281f49a", "1cf79fd4efd21405b47d0571512d0efb928d1434"]],
+  ["packages/backend/src/modules/rent/rent.repository.ts", ["fa9ebadc6b28cae61f90ee594dbe99b120682876", "faa1e9eeea37e7613b07ed2643382d9a7c824ecb"]],
+  ["packages/backend/src/modules/rent/rent-summary.helper.ts", ["52df93745af6b31d2b7321de1d5126bbe24c348e", "338c4de91a552f73147d48b3f4425ec509d313b0"]],
+  ["packages/backend/src/modules/common/occupancy-rent.ts", ["ff2fc0f263a09ea9c7b3d4a52953fab89619110c", "e8e385865f5fe7de1c7fe484c32f16030a5eca32"]],
+  ["packages/frontend/src/app/rent/hooks/useGrnDeliveries.ts", ["cc3b6f7ab1c5a4b8e60f3fad1d81fbe801bb4362", "50ceef770477e64007836dad3f38883b9c14cc13"]],
+  ["packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx", ["b31be1f6aacce7d846f3a1b9ca41b51480eef325", "fc55872b559c32788c6560ba9e84bd7171e52f3b"]],
+  ["packages/backend/src/database/models/delivery-challan.model.ts", ["37b9203443af38c88d5f348ecadf4973af04878c", "17be0e1f29094ae6aea3e143509ed6235f7d606e"]],
+  ["packages/backend/src/database/indexes.ts", ["ea6b8b21c2ff46a0b060c9f438e08d7fe633eda8", "263b25e8da6cccb5b132af85cb5fe91dba00cc8f"]],
+]);
+
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX21_EXPIRY, ex21PrTransitions));
 }
 
 module.exports = { lockedOutwardFiles };

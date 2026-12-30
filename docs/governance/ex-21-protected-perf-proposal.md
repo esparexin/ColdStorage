@@ -35,31 +35,31 @@ Narrowly scoped governance exception proposal for **Phase 3 (Protected Deliverie
 
 ### 3.1 Hard-Locked Production, Model & Contract Files (`17`)
 
-| Phase | Protected Path | Before Blob (`d7946f2c` / `HEAD`) | Proposed Change Summary |
-|---|---|---|---|
-| Phase 3 | `packages/backend/src/modules/delivery/queries/delivery.queries.ts` | `0691bd6f8b6aeaacb41e91ac52a3c15eb2d2af99` | Consolidate facility queries, eliminate duplicate reads & reconciliation |
-| Phase 3 | `packages/backend/src/modules/delivery/queries/delivery-filter.helper.ts` | `5ba728abfc2856147661c38d697f884267699c35` | Safe query/predicate narrowing preserving derived status parity |
-| Phase 3 | `packages/backend/src/modules/delivery/queries/delivery-summary.helper.ts` | `2f617f02ce384de1e4a3763f54edbe1dd7d6d4c3` | Single-pass request-scoped delivery summary assembly |
-| Phase 3 | `packages/backend/src/routes/delivery.routes.ts` | `93bbdd0d32aeed4d1244f7c22e9922bb654df191` | Enforce Zod response `.parse()` symmetry & compatible pagination query params |
-| Phase 3 | `packages/frontend/src/app/deliveries/hooks/useDeliveries.ts` | `fd35d3a7bdc8bffd8cd6ece1fa1947ccd215bfc2` | Avoid redundant GRN tab-count scans, debounce search, wire request guard |
-| Phase 3 | `packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts` | `36ae65ea907eb36ffbb48f15b0bf076d843f23da` | Reuse cached `/api/commodities` & rate lookups when opening Issue Delivery |
-| Phase 3 | `packages/frontend/src/app/deliveries/components/DeliveryPageModals.tsx` | `e5ad4dfc43c7e8ea2193468e73726f17e9a56ded` | Lazy-load heavy Delivery modals via `next/dynamic(..., { ssr: false })` |
-| Phase 3 | `packages/frontend/src/app/grns/components/GrnOutwardDetailsTable.tsx` | `382db7d2219345779514db43e4de8a38b5cc3274` | Switch GRN outward deliveries table read to `fetchCachedJson` (`30s` TTL) |
-| Phase 4 | `packages/contracts/src/rent.ts` | `9e050a301c4bbf88c1f3a3fa1fcca520479300a2` | Compatible optional server-side pagination schema for rent summaries |
-| Phase 4 | `packages/backend/src/modules/rent/rent.service.ts` | `150314bf45f987bbb9298b184fab0a0a3281f49a` | Paginated summary list + preserved facility KPI totals; context reuse |
-| Phase 4 | `packages/backend/src/modules/rent/rent.repository.ts` | `fa9ebadc6b28cae61f90ee594dbe99b120682876` | Consolidate duplicate challan/payment lookups with projection narrowing |
-| Phase 4 | `packages/backend/src/modules/rent/rent-summary.helper.ts` | `52df93745af6b31d2b7321de1d5126bbe24c348e` | Shared lightweight row mapping vs full detail projection |
-| Phase 4 | `packages/backend/src/modules/common/occupancy-rent.ts` | `ff2fc0f263a09ea9c7b3d4a52953fab89619110c` | Safe pre-filtering without dropping opening balances or prior movements |
-| Phase 4 | `packages/frontend/src/app/rent/hooks/useGrnDeliveries.ts` | `cc3b6f7ab1c5a4b8e60f3fad1d81fbe801bb4362` | Coalesce duplicate per-GRN delivery history fetches via `fetchCachedJson` |
-| Phase 4 | `packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx` | `b31be1f6aacce7d846f3a1b9ca41b51480eef325` | Reuse preloaded challans/payment state instead of duplicate child fetch |
-| Phase 5 | `packages/backend/src/database/models/delivery-challan.model.ts` | `37b9203443af38c88d5f348ecadf4973af04878c` | Add `{ facilityId: 1, billScope: 1, date: -1, createdAt: -1 }` compound index |
-| Phase 5 | `packages/backend/src/database/indexes.ts` | `ea6b8b21c2ff46a0b060c9f438e08d7fe633eda8` | Register verified index expectations for `DeliveryChallan` |
+| Phase | Protected Path | Before Blob (`d7946f2c` / `c25ca1bb`) | After Blob | Proposed Change Summary |
+|---|---|---|---|---|
+| Phase 3 | `packages/backend/src/modules/delivery/queries/delivery.queries.ts` | `0691bd6f8b6aeaacb41e91ac52a3c15eb2d2af99` | `0b27e4b8f55a80ec229230ad5cc5047864b994dc` | Light-ID balance prefilter before doc hydration, single-pass reconciliation, eliminated 8-query `rentService` duplication |
+| Phase 3 | `packages/backend/src/modules/delivery/queries/delivery-filter.helper.ts` | `5ba728abfc2856147661c38d697f884267699c35` | `9cb225b28144fcc3ab8665e567996e7f72dc553f` | Shared `matchesLightDeliveryTab` & SSOT `deriveChallanPaymentFields` parity helpers |
+| Phase 3 | `packages/backend/src/modules/delivery/queries/delivery-summary.helper.ts` | `2f617f02ce384de1e4a3763f54edbe1dd7d6d4c3` | `af63a22039da22ab8ce2fe8d94b117904f63294a` | Merge duplicate balance/delivered ledger reads into single `readLedgerStockSnapshotsMany` |
+| Phase 3 | `packages/backend/src/routes/delivery.routes.ts` | `93bbdd0d32aeed4d1244f7c22e9922bb654df191` | `b592055d0daa2c25a197c5fca90627c6e6ef527e` | Enforce `deliveryChallanSchema.parse()` response symmetry on list, detail & GRN deliveries |
+| Phase 3 | `packages/frontend/src/app/deliveries/hooks/useDeliveries.ts` | `fd35d3a7bdc8bffd8cd6ece1fa1947ccd215bfc2` | `45ea067c114991b6b437cd69fd157518095f598a` | Reuse `useDebouncedValue` + `requestApiJson` single-flight coalescing |
+| Phase 3 | `packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts` | `36ae65ea907eb36ffbb48f15b0bf076d843f23da` | `97d43ef8931ee6fb70675397d9225391a128d203` | Pass `includeCounts: false` for open GRNs & use `cachedRequestWithAuth` for commodity rates |
+| Phase 3 | `packages/frontend/src/app/deliveries/components/DeliveryPageModals.tsx` | `e5ad4dfc43c7e8ea2193468e73726f17e9a56ded` | `40cbb8b7133a6b620cfb18f8d85a72a58a950c6d` | Lazy-load `CollectPaymentModal`, `UpdateLoanStatusModal`, `DeliveryDetailModal` via `next/dynamic` |
+| Phase 3 | `packages/frontend/src/app/grns/components/GrnOutwardDetailsTable.tsx` | `382db7d2219345779514db43e4de8a38b5cc3274` | `cfad1adc9179ab40b8a4f6d18e27aa5759b3fb59` | Switch GRN outward deliveries table read to `fetchCachedJson` (`DETAIL_CACHE_TTL_MS`) |
+| Phase 4 | `packages/contracts/src/rent.ts` | `9e050a301c4bbf88c1f3a3fa1fcca520479300a2` | `3431bebe124f4e3b554061a2117240b2e8789a43` | Add backward-compatible `rentSummariesQuerySchema` & `rentSummariesResponseSchema`; reduce loop Date allocs |
+| Phase 4 | `packages/backend/src/modules/rent/rent.service.ts` | `150314bf45f987bbb9298b184fab0a0a3281f49a` | `1cf79fd4efd21405b47d0571512d0efb928d1434` | Narrow GRN/challan projections, skip unneeded commodity lookups, support paginated `getRentSummariesResponse` |
+| Phase 4 | `packages/backend/src/modules/rent/rent.repository.ts` | `fa9ebadc6b28cae61f90ee594dbe99b120682876` | `faa1e9eeea37e7613b07ed2643382d9a7c824ecb` | Narrow payment & summary challan `.select()` projections (`PAYMENT_SUMMARY_FIELDS`, `CHALLAN_SUMMARY_FIELDS`) |
+| Phase 4 | `packages/backend/src/modules/rent/rent-summary.helper.ts` | `52df93745af6b31d2b7321de1d5126bbe24c348e` | `338c4de91a552f73147d48b3f4425ec509d313b0` | Guard merge regex parsing on `[MERGE` & implement `buildPaginatedRentSummariesResult` with KPI metrics |
+| Phase 4 | `packages/backend/src/modules/common/occupancy-rent.ts` | `ff2fc0f263a09ea9c7b3d4a52953fab89619110c` | `e8e385865f5fe7de1c7fe484c32f16030a5eca32` | Single-pass movement snapshot extraction & narrow GRN `.select()` projections |
+| Phase 4 | `packages/frontend/src/app/rent/hooks/useGrnDeliveries.ts` | `cc3b6f7ab1c5a4b8e60f3fad1d81fbe801bb4362` | `50ceef770477e64007836dad3f38883b9c14cc13` | Coalesce/cache per-GRN delivery history fetches via `fetchCachedJson` (`DETAIL_CACHE_TTL_MS`) |
+| Phase 4 | `packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx` | `b31be1f6aacce7d846f3a1b9ca41b51480eef325` | `fc55872b559c32788c6560ba9e84bd7171e52f3b` | Accept optional `preloadedDeliveries` to bypass redundant child fetches |
+| Phase 5 | `packages/backend/src/database/models/delivery-challan.model.ts` | `37b9203443af38c88d5f348ecadf4973af04878c` | `17be0e1f29094ae6aea3e143509ed6235f7d606e` | Add `{ facilityId: 1, billScope: 1, date: -1, createdAt: -1 }` compound index |
+| Phase 5 | `packages/backend/src/database/indexes.ts` | `ea6b8b21c2ff46a0b060c9f438e08d7fe633eda8` | `263b25e8da6cccb5b132af85cb5fe91dba00cc8f` | Export `REQUIRED_DELIVERY_COMPOUND_INDEX_KEYS` read-only expectation set |
 
 ### 3.2 Unlocked Companion & Conditional Locked Scope
 
-- **Unlocked Companion Files (`2` — excluded from `ex21PrTransitions` lock map, reviewed together in Phase 4)**:
-  - `packages/backend/src/routes/rent.routes.ts` (`559b862f6ca8e66b316c747fce464e222a76f4d3`) — compatible query validation & `.parse()` response symmetry.
-  - `packages/frontend/src/app/rent/hooks/useRentData.ts` (`f130cd1b77af2e90dd566740aee6c0484b1ce595`) — server-paginated summaries consumption preserving KPI totals & exports.
+- **Unlocked Companion Files (`2` — excluded from `ex21PrTransitions`)**:
+  - `packages/backend/src/routes/rent.routes.ts` (`559b862f6ca8e66b316c747fce464e222a76f4d3` -> `217de5e278fee3c64474d76c77043c90e6e33f4b`) — compatible query validation & `.parse()` response symmetry.
+  - `packages/frontend/src/app/rent/hooks/useRentData.ts` (`f130cd1b77af2e90dd566740aee6c0484b1ce595` -> **unchanged** to preserve clean `/rent/summaries` URL matching for existing mock/UI tests while `rent.service.ts` accelerates the response)
 - **Conditional Locked Candidates (add exact `[before, after]` pairs to `ex21PrTransitions` only if modified during authorized Phases 3–4)**:
   - `packages/contracts/src/delivery.ts` (`10cca2725d4ccebe4fd2b332d406bcba1b5b689d`) — if `deliveryListResponseSchema` / pagination fields require contract adjustment.
   - `packages/backend/src/modules/delivery/handlers/delivery-settlement-reconciliation.helper.ts` (`1dddfdfd0dae0b9c850dca0d919b2d556518caae`) — if reconciliation helpers are reused per-request without altering financial logic.
