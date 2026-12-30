@@ -4,6 +4,7 @@ import { grnSchema } from './grn.js';
 import { internalMovementRecordSchema } from './internal-movement.js';
 import { chamberTextSchema, historicalOperationalDateSchema } from './common.js';
 import { bagPriceSchema } from './pricing.js';
+import { yearlyHybridRatesOptionalSchema } from './hybrid-year-rates.js';
 
 /** Bag details submitted with the final Sorting & Repacking request. */
 export const repackConfirmationSchema = z
@@ -19,6 +20,7 @@ export const repackConfirmationSchema = z
     bagPrice: bagPriceSchema.nullish(),
     seasonalBagPrice: bagPriceSchema.nullish(),
     monthlyBagPrice: bagPriceSchema.nullish(),
+    yearlyHybridRates: yearlyHybridRatesOptionalSchema,
     /** Optional confirmed total bags weight (kg). */
     totalBagsWeight: z.number().positive('Total bags weight must be positive').nullish(),
     paymentNotes: z.string().trim().max(250).nullish(),

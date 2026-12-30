@@ -174,8 +174,16 @@ const ex22PrTransitions = new Map([
   ["packages/frontend/src/app/deliveries/hooks/deliveryRent.helper.ts", ["ac96ab78f5923a05d88cf88ce7323dc96308c1eb", "a33f8241b7e17c35bb9e48277f4211860f7f02e5"]],
 ]);
 
+// EX-23 — Centralized Rental Breakup & Year-Wise Hybrid Rate Adjustment (local phase commits; expires 2027-02-28T00:00:00Z).
+const EX23_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
+const ex23PrTransitions = new Map([]);
+const ex23LocalTransitions = new Map([
+  ["packages/contracts/src/delivery.ts", ["10cca2725d4ccebe4fd2b332d406bcba1b5b689d", "9cca811df8693b5c3a40b757920b5ab26dc32e86"]],
+  ["packages/contracts/src/monthly-boundary-pricing.ts", ["3fa93f234b7f598faab5cc13b2cac773b52893da", "e668828a53800963e946a361c4217993b029c85b"]],
+]);
+
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX22_EXPIRY, ex22PrTransitions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX22_EXPIRY, ex22PrTransitions) && !isPinnedTransition(file, revisions, EX23_EXPIRY, ex23PrTransitions, ex23LocalTransitions));
 }
 
 module.exports = { lockedOutwardFiles };

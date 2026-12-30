@@ -4,6 +4,11 @@ import type { RateVersionSnapshot } from './commodity-rate.js';
 import type { RentType } from './grn-rent.js';
 import { calculateHamaliAmount, deriveNetStorageRate } from './hamali.js';
 import type { HybridRenewal } from './hybrid-subscription.js';
+import {
+  resolveHybridPriorStockPricing,
+  type PeriodRatesByKey,
+  type YearlyHybridRates,
+} from './hybrid-year-rates.js';
 import { resolveCompletedMergePeriods, resolveUncompletedPeriodKeys } from './merge-periods.js';
 import { resolveInitialSubscriptionRates, completedThreeMonthStorage, calculateBoundaryMonthlySubscription, resolveCompletedMonthlyPreRepackCycles } from './monthly-boundary-pricing.js';
 import { calculateMonthlyElapsedCycles, calculateRentAmount, deriveBagPrice } from './pricing.js';
@@ -43,6 +48,8 @@ export interface ComputeRepackPriorStockBillInput {
   monthlyRateDoc?: RateVersionSnapshot | null;
   storageOnly?: boolean; hybridRenewals?: HybridRenewal[];
   hybridMovement?: 'continuing' | 'mergeSource';
+  yearlyHybridRates?: YearlyHybridRates;
+  periodRatesByKey?: PeriodRatesByKey;
   storedRentAmount?: number | null;
   alreadyBilledAmount?: number | null; alreadyBilledHamali?: number | null;
 }
@@ -55,81 +62,71 @@ export function computeRepackPriorStockBill(params: ComputeRepackPriorStockBillI
   } = params;
   if (oldTotalBags <= 0 || (params.storageOnly && !hasCompletedStorage(params))) return null;
   const hamaliForOld = hamaliAlreadyZero && !params.storageOnly ? 0 : Math.max(0, Number(hamaliRate ?? 0));
+  const hybridHamali = params.intakeHamaliRate ?? hamaliForOld;
   const effSmall = isHybrid && oldSmallBags === 0 && oldBigBags === 0 ? oldTotalBags : oldSmallBags;
   const effBig = isHybrid && oldSmallBags === 0 && oldBigBags === 0 ? 0 : oldBigBags;
+  const effBagType: BagType = isHybrid ? 'Hybrid' : bagType;
+  const hyb = isHybrid && params.storageOnly ? resolveHybridPriorStockPricing({
+    effectiveRentType, inwardDate, movementDate, completedRentThrough: params.completedRentThrough, excludePeriodKeys,
+    seasonalSmall: seasonalRates.small, monthlySmall: monthlyRates.small, bagPrice, hamaliRate: hybridHamali,
+    yearlyHybridRates: params.yearlyHybridRates, periodRatesByKey: params.periodRatesByKey, hybridMovement: params.hybridMovement,
+  }) : null;
+  if (hyb?.skip) return null;
+  const effSeasonalRates = hyb ? { small: hyb.s, big: hyb.s } : seasonalRates;
+  const effMonthlyRates = hyb ? { small: hyb.m, big: hyb.m } : monthlyRates;
+  const effHamali = hyb ? hybridHamali : hamaliForOld;
   const unbilledCap = !params.storageOnly && hamaliForOld > 0 ? Math.max(0, calculateHamaliAmount(oldTotalBags, hamaliForOld) - Math.max(0, Number(alreadyBilledHamali ?? 0))) : 0;
   const initial = params.storageOnly && !isHybrid && effectiveRentType !== 'Seasonal' ? resolveInitialSubscriptionRates(
     { date: inwardDate, smallBagPrice, bigBagPrice, bagPrice, hamaliRate: params.intakeHamaliRate },
     effectiveRentType === 'Monthly' ? params.monthlyRateDoc : params.seasonalRateDoc, hamaliForOld,
   ) : undefined;
-  let completedNetRent = 0;
-  let hamaliAmt = 0;
-  if (isHybrid && params.storageOnly) {
-    if (excludePeriodKeys.length > 0 && resolveCompletedMergePeriods({
-      inwardDate, movementDate, billedExtensionKeys: [...excludePeriodKeys, ...settledStoragePeriods(inwardDate, params.completedRentThrough)],
-    }).completedPeriods.length === 0) return null;
-    const rate = (effectiveRentType === 'Monthly' ? monthlyRates.small : seasonalRates.small) || seasonalRates.small || monthlyRates.small || bagPrice || 0;
-    if (rate <= 0 && params.hybridMovement) throw new Error('Hybrid rate is required and must exceed Hamali');
-    if (rate > 0) completedNetRent = deriveNetStorageRate(rate, params.intakeHamaliRate ?? hamaliForOld) * oldTotalBags;
-  } else if (effectiveRentType === 'Seasonal_3M' && params.storageOnly) {
+  let completedNetRent = 0, hamaliAmt = 0;
+  if (effectiveRentType === 'Seasonal_3M' && params.storageOnly) {
     completedNetRent = completedThreeMonthStorage({
-      inwardDate, deliveryDate: movementDate, completedRentThrough: params.completedRentThrough, seasonalRates: initial ?? seasonalRates,
-      smallBags: effSmall, bigBags: effBig, totalBags: oldTotalBags, bagType,
-      cycle0Rates: monthlyRates, monthlyRateDoc: params.monthlyRateDoc, hamaliRate: hamaliForOld,
+      inwardDate, deliveryDate: movementDate, completedRentThrough: params.completedRentThrough, seasonalRates: initial ?? effSeasonalRates,
+      smallBags: effSmall, bigBags: effBig, totalBags: oldTotalBags, bagType: effBagType, bagCategory: isHybrid ? 'Hybrid' : undefined,
+      cycle0Rates: { ...effMonthlyRates, single: effMonthlyRates.small }, monthlyRateDoc: params.monthlyRateDoc,
+      hamaliRate: effHamali, yearlyMonthlyRatesByYear: hyb?.yearlyMonthlyMap,
     });
   } else if (effectiveRentType === 'Monthly') {
     const startCycleIndex = resolveCompletedMonthlyPreRepackCycles(inwardDate, params.completedRentThrough, movementDate);
     const completedMonths = Math.max(0, calculateMonthlyElapsedCycles(inwardDate, movementDate) - 1 - startCycleIndex);
-    if (completedMonths === 0) {
-      hamaliAmt = unbilledCap;
-    } else {
+    if (completedMonths === 0) hamaliAmt = unbilledCap;
+    else {
       const fullHamali = !params.storageOnly && hamaliForOld > 0 ? calculateHamaliAmount(oldTotalBags, hamaliForOld) : 0;
       const hamaliDone = params.storageOnly || hamaliAlreadyZero || (fullHamali > 0 && Math.max(0, Number(alreadyBilledHamali ?? 0)) >= fullHamali);
       const { totalRent: completedInclusive } = calculateBoundaryMonthlySubscription({
         inwardDate, deliveryDate: movementDate, cycleCountOverride: completedMonths, startCycleIndex,
-        bagType, bagCategory: isHybrid ? 'Hybrid' : undefined,
-        smallBags: effSmall, bigBags: effBig, totalBags: oldTotalBags,
-        monthlyRateDoc: params.monthlyRateDoc,
-        cycle0Rates: initial ?? {
-          small: isHybrid ? monthlyRates.small : smallBagPrice ?? monthlyRates.small,
-          big: isHybrid ? monthlyRates.big : bigBagPrice ?? monthlyRates.big,
-          single: isHybrid ? monthlyRates.small : (bagPrice ?? undefined),
-        },
-        hamaliRate: hamaliForOld,
-        hamaliAlreadySettled: hamaliDone,
+        bagType: effBagType, bagCategory: isHybrid ? 'Hybrid' : undefined, smallBags: effSmall, bigBags: effBig, totalBags: oldTotalBags,
+        monthlyRateDoc: params.monthlyRateDoc, yearlyMonthlyRatesByYear: hyb?.yearlyMonthlyMap, hamaliRate: effHamali, hamaliAlreadySettled: hamaliDone,
+        cycle0Rates: initial ?? { small: isHybrid ? effMonthlyRates.small : smallBagPrice ?? effMonthlyRates.small,
+          big: isHybrid ? effMonthlyRates.big : bigBagPrice ?? effMonthlyRates.big, single: isHybrid ? effMonthlyRates.small : (bagPrice ?? undefined) },
       });
-      if (hamaliDone) {
-        hamaliAmt = 0;
-        completedNetRent = completedInclusive;
-      } else {
-        const fullIncludedHamali = hamaliForOld > 0 ? Math.min(completedInclusive, fullHamali) : 0;
-        hamaliAmt = Math.min(fullIncludedHamali, unbilledCap);
-        completedNetRent = Number(Math.max(0, completedInclusive - fullIncludedHamali).toFixed(2));
+      if (hamaliDone) { hamaliAmt = 0; completedNetRent = completedInclusive; }
+      else {
+        const incH = effHamali > 0 ? Math.min(completedInclusive, fullHamali) : 0;
+        hamaliAmt = Math.min(incH, unbilledCap);
+        completedNetRent = Number(Math.max(0, completedInclusive - incH).toFixed(2));
       }
     }
   } else {
     const uncompletedKeys = resolveUncompletedPeriodKeys(inwardDate, movementDate);
     const originPeriodKey = resolveSeasonalElapsedPeriods(inwardDate, movementDate)[0]?.key ?? `SEASON_${seasonYearForInwardDate(inwardDate)}`;
-    const periodRatesByKey = params.storageOnly ? resolveCalendarPeriodRates({
+    const excl = Array.from(new Set([...excludePeriodKeys, ...uncompletedKeys, ...settledStoragePeriods(inwardDate, params.completedRentThrough)]));
+    const periodRatesByKey = params.periodRatesByKey ?? (hyb ? hyb.periodRatesByKey : params.storageOnly ? resolveCalendarPeriodRates({
       grn: { date: inwardDate, smallBagPrice, bigBagPrice, bagPrice: params.seasonalRateDoc ? null : bagPrice, hamaliRate: params.intakeHamaliRate ?? hamaliForOld },
-      inwardDate, deliveryDate: movementDate, hamaliAlreadySettled: hamaliAlreadyZero,
-      seasonalRateDoc: params.seasonalRateDoc, monthlyRateDoc: params.monthlyRateDoc,
-      dispatchHamali: hamaliForOld, isHamaliApplicable: hamaliForOld > 0, fallbackMonthlyRates: monthlyRates,
-    }) : undefined;
+      inwardDate, deliveryDate: movementDate, hamaliAlreadySettled: hamaliAlreadyZero, seasonalRateDoc: params.seasonalRateDoc,
+      monthlyRateDoc: params.monthlyRateDoc, dispatchHamali: hamaliForOld, isHamaliApplicable: hamaliForOld > 0, fallbackMonthlyRates: effMonthlyRates,
+    }) : undefined);
     const breakdown = calculateOutwardSeasonalBreakdown({
-      periodRatesByKey,
-      inwardDate, deliveryDate: movementDate, smallBags: effSmall, bigBags: effBig,
-      seasonalRates, monthlyRates, excludePeriodKeys: Array.from(new Set([...excludePeriodKeys, ...uncompletedKeys, ...settledStoragePeriods(inwardDate, params.completedRentThrough)])),
-      hamaliRate: hamaliForOld, hamaliAlreadySettled: hamaliAlreadyZero,
+      periodRatesByKey, inwardDate, deliveryDate: movementDate, smallBags: effSmall, bigBags: effBig,
+      seasonalRates: effSeasonalRates, monthlyRates: effMonthlyRates, excludePeriodKeys: excl,
+      hamaliRate: effHamali, hamaliAlreadySettled: hyb ? true : hamaliAlreadyZero,
     });
     completedNetRent = breakdown.netStorageRent ?? 0;
-    if (breakdown.periods.some((p) => p.periodKey === originPeriodKey)) {
-      hamaliAmt = Math.min(unbilledCap, Math.max(0, (breakdown.includedHamaliAmount ?? 0) + breakdown.hamaliAmount));
-    } else if (!excludePeriodKeys.includes(originPeriodKey) && uncompletedKeys.includes(originPeriodKey)) {
-      hamaliAmt = unbilledCap;
-    } else {
-      hamaliAmt = breakdown.periods.length > 0 ? Math.min(unbilledCap, breakdown.hamaliAmount) : 0;
-    }
+    if (breakdown.periods.some((p) => p.periodKey === originPeriodKey)) hamaliAmt = Math.min(unbilledCap, Math.max(0, (breakdown.includedHamaliAmount ?? 0) + breakdown.hamaliAmount));
+    else if (!excludePeriodKeys.includes(originPeriodKey) && uncompletedKeys.includes(originPeriodKey)) hamaliAmt = unbilledCap;
+    else hamaliAmt = breakdown.periods.length > 0 ? Math.min(unbilledCap, breakdown.hamaliAmount) : 0;
   }
   if (params.storageOnly) hamaliAmt = 0;
   const priorBilled = Math.max(0, Number(alreadyBilledAmount ||

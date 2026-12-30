@@ -5,6 +5,10 @@ import { challanNumberSchema } from './identifiers.js';
 import { grnStatusSchema } from './grn.js';
 import { paymentModeSchema } from './rent.js';
 import { bagPriceSchema } from './pricing.js';
+import {
+  periodRatesByKeyOptionalSchema,
+  yearlyHybridRatesOptionalSchema,
+} from './hybrid-year-rates.js';
 
 export { isHybridBagCategory };
 
@@ -37,7 +41,7 @@ export const outwardBagCategorySchema = z.enum([
 ]);
 export type OutwardBagCategory = z.infer<typeof outwardBagCategorySchema>;
 
-export const unclassifiedDispatchAllocationSchema = z.object({
+const dispatchAllocationFields = {
   bagType: operationalBagTypeSchema,
   quantity: z.number().int().min(0).nullish(),
   smallBags: z.number().int().min(0).nullish(),
@@ -45,20 +49,14 @@ export const unclassifiedDispatchAllocationSchema = z.object({
   bagPrice: bagPriceSchema.nullish(),
   seasonalBagPrice: bagPriceSchema.nullish(),
   monthlyBagPrice: bagPriceSchema.nullish(),
+  yearlyHybridRates: yearlyHybridRatesOptionalSchema,
   rentCharge: z.number().min(0).nullish(),
-});
+};
+
+export const unclassifiedDispatchAllocationSchema = z.object(dispatchAllocationFields);
 export type UnclassifiedDispatchAllocation = z.infer<typeof unclassifiedDispatchAllocationSchema>;
 
-export const confirmedDispatchAllocationSchema = z.object({
-  bagType: operationalBagTypeSchema,
-  quantity: z.number().int().min(0).nullish(),
-  smallBags: z.number().int().min(0).nullish(),
-  bigBags: z.number().int().min(0).nullish(),
-  bagPrice: bagPriceSchema.nullish(),
-  seasonalBagPrice: bagPriceSchema.nullish(),
-  monthlyBagPrice: bagPriceSchema.nullish(),
-  rentCharge: z.number().min(0).nullish(),
-});
+export const confirmedDispatchAllocationSchema = z.object(dispatchAllocationFields);
 export type ConfirmedDispatchAllocation = z.infer<typeof confirmedDispatchAllocationSchema>;
 
 /**
@@ -97,6 +95,7 @@ export const createDeliverySchema = z
     bagPrice: bagPriceSchema.nullish(),
     seasonalBagPrice: bagPriceSchema.nullish(),
     monthlyBagPrice: bagPriceSchema.nullish(),
+    yearlyHybridRates: yearlyHybridRatesOptionalSchema,
     rentCharge: z.number().min(0).nullish(),
     paymentAmount: z.number().min(0, 'Payment amount cannot be negative').nullish(),
     paymentMode: paymentModeSchema.nullish(),
@@ -162,6 +161,8 @@ export const deliveryChallanSchema = z.object({
   bagPrice: z.number().positive().nullable().optional(),
   seasonalBagPrice: z.number().positive().nullable().optional(),
   monthlyBagPrice: z.number().positive().nullable().optional(),
+  yearlyHybridRates: yearlyHybridRatesOptionalSchema,
+  periodRatesByKey: periodRatesByKeyOptionalSchema,
   smallBags: z.number().int().min(0),
   bigBags: z.number().int().min(0),
   /** Derived as smallBags + bigBags. Never stored, so the two parts cannot disagree. */

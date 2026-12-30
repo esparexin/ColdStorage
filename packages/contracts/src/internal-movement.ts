@@ -4,6 +4,7 @@ import { paymentModeSchema } from './rent.js';
 import { outwardBagCategorySchema } from './delivery.js';
 import { bagPriceSchema } from './pricing.js';
 import { chamberTextSchema, historicalOperationalDateSchema } from './common.js';
+import { yearlyHybridRatesOptionalSchema } from './hybrid-year-rates.js';
 
 export const internalMovementTypeSchema = z.enum(['MERGE', 'TRANSFER_OWNERSHIP', 'REPACK']);
 export type InternalMovementType = z.infer<typeof internalMovementTypeSchema>;
@@ -17,6 +18,7 @@ export const sourceBagConfirmationSchema = z.object({
   bagPrice: bagPriceSchema.nullish(),
   seasonalBagPrice: bagPriceSchema.nullish(),
   monthlyBagPrice: bagPriceSchema.nullish(),
+  yearlyHybridRates: yearlyHybridRatesOptionalSchema,
 });
 export type SourceBagConfirmation = z.infer<typeof sourceBagConfirmationSchema>;
 
@@ -50,6 +52,7 @@ export const mergeGrnInputSchema = z.object({
   targetBagPrice: bagPriceSchema.nullish(),
   targetSeasonalBagPrice: bagPriceSchema.nullish(),
   targetMonthlyBagPrice: bagPriceSchema.nullish(),
+  targetYearlyHybridRates: yearlyHybridRatesOptionalSchema,
   // Per-source bag type / category confirmations for multi-source merges:
   sourceConfirmations: z.record(z.string(), sourceBagConfirmationSchema).nullish(),
   // Source bag type / category confirmation: canonical bagType ('S', 'B', 'S+B', 'S/B', 'Hybrid')
@@ -60,6 +63,7 @@ export const mergeGrnInputSchema = z.object({
   sourceBagPrice: bagPriceSchema.nullish(),
   sourceSeasonalBagPrice: bagPriceSchema.nullish(),
   sourceMonthlyBagPrice: bagPriceSchema.nullish(),
+  yearlyHybridRates: yearlyHybridRatesOptionalSchema,
   referenceWeight: z.number().positive('Reference weight must be greater than zero').max(1000000).nullish(),
   sourcePaymentAmount: z.number().min(0, 'Payment amount cannot be negative').nullish(),
   sourcePaymentMode: paymentModeSchema.nullish(),
@@ -94,6 +98,7 @@ export const transferOwnershipInputSchema = z.object({
   sourceBagPrice: bagPriceSchema.nullish(),
   sourceSeasonalBagPrice: bagPriceSchema.nullish(),
   sourceMonthlyBagPrice: bagPriceSchema.nullish(),
+  yearlyHybridRates: yearlyHybridRatesOptionalSchema,
   destinationChamber: chamberTextSchema.nullish(),
   partyMark: z.string().trim().max(20, 'Party mark cannot exceed 20 characters').nullish(),
   storageMark: z.string().trim().max(20, 'Storage mark cannot exceed 20 characters').nullish(),
@@ -140,6 +145,7 @@ export const internalMovementRecordSchema = z.object({
   sourceBagPrice: bagPriceSchema.nullish(),
   sourceSeasonalBagPrice: bagPriceSchema.nullish(),
   sourceMonthlyBagPrice: bagPriceSchema.nullish(),
+  yearlyHybridRates: yearlyHybridRatesOptionalSchema,
   // Internal-movement hamali: repacking labor (repackHamaliBags/Rate/Charge on movement
   // record, mirrored into financialSnapshot.hamaliAmount) is written when repacking
   // hamali applies (hamaliCharge > 0); legacy hamaliCarried is unwritten.
