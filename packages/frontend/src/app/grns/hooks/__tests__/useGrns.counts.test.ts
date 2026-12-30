@@ -96,6 +96,10 @@ describe('useGrns includeCounts optimization', () => {
 
     renderGrns('fac-2'); await flush();
     expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-2/grns?page=1&limit=20&tab=ACTIVE');
+
+    renderGrns(null as unknown as string); await flush();
+    renderGrns('fac-2'); await flush();
+    expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-2/grns?page=1&limit=20&tab=ACTIVE');
   });
 
   it('initializes searchTerm synchronously from URL search param in a single request', async () => {
