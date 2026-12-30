@@ -228,7 +228,7 @@ test('EX-20 is retired and restores lock protection on Manual Hybrid Outward fil
   ], '2026-12-29T16:00:00Z', '2026-12-29T16:00:00Z', true);
 });
 
-test('EX-21 permits only the 17 exact Phases 3-5 perf transitions before expiry', () => {
+test('EX-21 is retired and restores lock protection on Phases 3-5 perf files', () => {
   checkPinnedPairs([
     ['packages/backend/src/modules/delivery/queries/delivery.queries.ts', '0691bd6f8b6aeaacb41e91ac52a3c15eb2d2af99', '0b27e4b8f55a80ec229230ad5cc5047864b994dc'], ['packages/backend/src/modules/delivery/queries/delivery-filter.helper.ts', '5ba728abfc2856147661c38d697f884267699c35', '9cb225b28144fcc3ab8665e567996e7f72dc553f'],
     ['packages/backend/src/modules/delivery/queries/delivery-summary.helper.ts', '2f617f02ce384de1e4a3763f54edbe1dd7d6d4c3', 'af63a22039da22ab8ce2fe8d94b117904f63294a'], ['packages/backend/src/routes/delivery.routes.ts', '93bbdd0d32aeed4d1244f7c22e9922bb654df191', 'b592055d0daa2c25a197c5fca90627c6e6ef527e'],
@@ -239,5 +239,5 @@ test('EX-21 permits only the 17 exact Phases 3-5 perf transitions before expiry'
     ['packages/backend/src/modules/common/occupancy-rent.ts', 'ff2fc0f263a09ea9c7b3d4a52953fab89619110c', 'e8e385865f5fe7de1c7fe484c32f16030a5eca32'], ['packages/frontend/src/app/rent/hooks/useGrnDeliveries.ts', 'cc3b6f7ab1c5a4b8e60f3fad1d81fbe801bb4362', '50ceef770477e64007836dad3f38883b9c14cc13'],
     ['packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx', 'b31be1f6aacce7d846f3a1b9ca41b51480eef325', 'fc55872b559c32788c6560ba9e84bd7171e52f3b'], ['packages/backend/src/database/models/delivery-challan.model.ts', '37b9203443af38c88d5f348ecadf4973af04878c', '17be0e1f29094ae6aea3e143509ed6235f7d606e'],
     ['packages/backend/src/database/indexes.ts', 'ea6b8b21c2ff46a0b060c9f438e08d7fe633eda8', '263b25e8da6cccb5b132af85cb5fe91dba00cc8f'],
-  ], '2026-12-30T09:00:00Z', '2027-02-28T00:00:00Z');
+  ], '2026-12-30T16:15:00Z', '2026-12-30T16:15:00Z', true);
 });
