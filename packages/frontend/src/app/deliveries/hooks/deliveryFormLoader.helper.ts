@@ -1,4 +1,5 @@
 import type { CommodityRate, Grn, GrnInventorySummary } from '@cold-storage/contracts';
+import { cachedRequestWithAuth } from '../../../lib/api-cache';
 import { requestWithAuth } from '@/lib/api-client';
 import { fetchAllFacilityGrns } from '@/lib/fetch-facility-grns';
 import type { GrnWithdrawal } from '../types';
@@ -9,7 +10,7 @@ export type AvailableOpenGrnsResult =
 
 export async function fetchAvailableOpenGrns(facilityId: string): Promise<AvailableOpenGrnsResult> {
   try {
-    const result = await fetchAllFacilityGrns(facilityId, { status: 'OPEN' });
+    const result = await fetchAllFacilityGrns(facilityId, { status: 'OPEN', includeCounts: false });
     if (!result.ok) {
       return result;
     }
@@ -68,7 +69,7 @@ export async function loadGrnDeliveryContext(params: {
     ),
     refreshRentGate(facilityId, targetId),
     commodityId
-      ? requestWithAuth(`/api/commodities/${encodeURIComponent(commodityId)}/rates`)
+      ? cachedRequestWithAuth(`/api/commodities/${encodeURIComponent(commodityId)}/rates`)
       : Promise.resolve(null),
   ]);
 

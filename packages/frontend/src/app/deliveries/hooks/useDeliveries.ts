@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DeliveryChallan } from '@cold-storage/contracts';
+import { DEFAULT_SEARCH_DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestGuard } from '@/hooks/useRequestGuard';
-import { requestWithAuth } from '@/lib/api-client';
+import { requestApiJson } from '@/lib/api-response';
 import {
   type DeliveryRentStatusFilter,
   type DeliveryStatusTab,
@@ -33,18 +34,15 @@ export function useDeliveries(
   );
   const [rentStatusFilter, setRentStatusFilterRaw] = useState<DeliveryRentStatusFilter>('');
 
-  // Narrowing a filter resets pagination to page 1.
-  const setSearchTerm = useCallback((v: string) => {
-    setSearchTermRaw(v);
-    setPage(1);
-  }, []);
-
+  const resetPageOnSearchCommit = useCallback(() => { setPage(1); }, []);
+  const debouncedSearchTerm = useDebouncedValue(searchTerm.trim(), DEFAULT_SEARCH_DEBOUNCE_MS, resetPageOnSearchCommit);
+  // Input updates immediately; page resets atomically when the debounced query commits.
+  const setSearchTerm = useCallback((v: string) => { setSearchTermRaw(v); }, []);
   const setStatusTab = useCallback((v: DeliveryStatusTab) => {
     setStatusTabRaw(v);
     setPage(1);
     syncDeliveryStatusTabToLocation(v);
   }, []);
-
   const setRentStatusFilter = useCallback((v: DeliveryRentStatusFilter) => {
     setRentStatusFilterRaw(v);
     setPage(1);
@@ -69,17 +67,12 @@ export function useDeliveries(
       if (rentStatusFilter === 'DUE' || rentStatusFilter === 'SETTLED') {
         params.set('rentStatus', rentStatusFilter);
       }
-      if (searchTerm.trim()) {
-        params.set('search', searchTerm.trim());
+      if (debouncedSearchTerm) {
+        params.set('search', debouncedSearchTerm);
       }
 
       const url = `/api/facilities/${encodeURIComponent(selectedFacilityId)}/deliveries?${params.toString()}`;
-      const res = await requestWithAuth(url);
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? `HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as { items?: DeliveryChallan[]; total?: number };
+      const data = await requestApiJson<{ items?: DeliveryChallan[]; total?: number }>(url);
       if (!isCurrent()) return;
       setDeliveries(data.items ?? []);
       setTotalDeliveries(data.total ?? 0);
@@ -90,7 +83,7 @@ export function useDeliveries(
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [selectedFacilityId, page, statusTab, rentStatusFilter, searchTerm, beginRequest]);
+  }, [selectedFacilityId, page, statusTab, rentStatusFilter, debouncedSearchTerm, beginRequest]);
 
   useEffect(() => {
     void fetchDeliveries();
@@ -113,13 +106,10 @@ export function useDeliveries(
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const currentFacilityName = useMemo(() => {
-    return (
-      availableFacilities.find((f) => f.id === selectedFacilityId)?.name ??
-      selectedFacilityId ??
-      ''
-    );
-  }, [availableFacilities, selectedFacilityId]);
+  const currentFacilityName = useMemo(
+    () => availableFacilities.find((f) => f.id === selectedFacilityId)?.name ?? selectedFacilityId ?? '',
+    [availableFacilities, selectedFacilityId],
+  );
 
   const resetFilters = useCallback(() => {
     setStatusTab('ACTIVE');
@@ -128,23 +118,9 @@ export function useDeliveries(
   }, [setStatusTab, setRentStatusFilter, setSearchTerm]);
 
   return {
-    deliveries,
-    filteredDeliveries: deliveries,
-    totalDeliveries,
-    totalPages,
-    page,
-    setPage,
-    pageSize: DELIVERY_PAGE_SIZE,
-    loading,
-    error,
-    searchTerm,
-    setSearchTerm,
-    statusTab,
-    setStatusTab,
-    rentStatusFilter,
-    setRentStatusFilter,
-    currentFacilityName,
-    fetchDeliveries,
-    resetFilters,
+    deliveries, filteredDeliveries: deliveries, totalDeliveries, totalPages,
+    page, setPage, pageSize: DELIVERY_PAGE_SIZE, loading, error,
+    searchTerm, setSearchTerm, statusTab, setStatusTab,
+    rentStatusFilter, setRentStatusFilter, currentFacilityName, fetchDeliveries, resetFilters,
   };
 }

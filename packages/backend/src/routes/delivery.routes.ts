@@ -108,7 +108,12 @@ deliveryRouter.get(
 
     try {
       const result = await deliveryService.listDeliveries(facilityId, parseResult.data);
-      res.status(200).json(result);
+      res.status(200).json({
+        items: result.items.map((item) => deliveryChallanSchema.parse(item)),
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+      });
     } catch (err: unknown) {
       sendServiceError(res, err, 'Failed to list deliveries');
     }
@@ -152,7 +157,7 @@ deliveryRouter.get(
         res.status(404).json({ error: `Delivery '${deliveryId}' not found` });
         return;
       }
-      res.status(200).json({ delivery });
+      res.status(200).json({ delivery: deliveryChallanSchema.parse(delivery) });
     } catch (err: unknown) {
       sendServiceError(res, err, 'Failed to get delivery');
     }
@@ -177,7 +182,7 @@ deliveryRouter.get(
 
     try {
       const deliveries = await deliveryService.listDeliveriesForGrn(facilityId, grnId);
-      res.status(200).json({ deliveries });
+      res.status(200).json({ deliveries: deliveries.map((d) => deliveryChallanSchema.parse(d)) });
     } catch (err: unknown) {
       sendServiceError(res, err, 'Failed to list deliveries for GRN');
     }

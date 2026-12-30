@@ -62,25 +62,62 @@ function isDueChallan(d: DeliveryChallan): boolean {
   return remaining > 0;
 }
 
+/** Lightweight status/bag check for ACTIVE/CLOSED tabs matching matchesDeliveryDerivedFilters parity. */
+export function matchesLightDeliveryTab(
+  status: string,
+  remainingTotalBags: number | undefined,
+  tab?: DeliveryTabQuery,
+): boolean {
+  if (tab === 'ACTIVE') {
+    return status === 'ISSUED' && (remainingTotalBags === undefined || remainingTotalBags > 0);
+  }
+  if (tab === 'CLOSED') {
+    return status === 'ISSUED' && remainingTotalBags === 0;
+  }
+  return true;
+}
+
+export interface ChallanRentPaymentFields {
+  rentPaymentStatus: 'Settled' | 'Not Settled';
+  rentRemainingBalance: number;
+  rentTotalAmount: number;
+  rentTotalPaid: number;
+}
+
+/** Single SSOT derivation for challan payment totals & settled status across delivery queries. */
+export function deriveChallanPaymentFields(
+  rentCharge: number | null | undefined,
+  recon?: { rentTotalPaid: number; rentRemainingBalance: number; rentPaymentStatus: 'Settled' | 'Not Settled' },
+  isGrnSettled = false,
+): ChallanRentPaymentFields {
+  const deliveryCharge = rentCharge ?? 0;
+  const rentTotalPaid = recon?.rentTotalPaid ?? 0;
+  const rentRemainingBalance =
+    recon?.rentRemainingBalance ?? Math.max(0, Number((deliveryCharge - rentTotalPaid).toFixed(2)));
+  const rentPaymentStatus: 'Settled' | 'Not Settled' =
+    recon?.rentPaymentStatus ??
+    (deliveryCharge > 0 && rentRemainingBalance === 0
+      ? 'Settled'
+      : deliveryCharge === 0 && isGrnSettled
+        ? 'Settled'
+        : 'Not Settled');
+  return { rentPaymentStatus, rentRemainingBalance, rentTotalAmount: deliveryCharge, rentTotalPaid };
+}
+
 /** Evaluates derived tab and rent-status filters after ledger/payment reconciliation. */
 export function matchesDeliveryDerivedFilters(
-  item: DeliveryChallan,
+  item: Pick<DeliveryChallan, 'status' | 'remainingTotalBags' | 'rentPaymentStatus' | 'rentRemainingBalance' | 'rentTotalAmount' | 'rentCharge'>,
   tab?: DeliveryTabQuery,
   rentStatus?: DeliveryRentStatusQuery,
 ): boolean {
-  if (tab === 'ACTIVE') {
-    if (item.status !== 'ISSUED' || (item.remainingTotalBags !== undefined && item.remainingTotalBags <= 0)) {
-      return false;
-    }
-  } else if (tab === 'CLOSED') {
-    if (item.status !== 'ISSUED' || item.remainingTotalBags !== 0) {
-      return false;
-    }
-  } else if (tab === 'DUE') {
-    if (!isDueChallan(item)) return false;
+  if ((tab === 'ACTIVE' || tab === 'CLOSED') && !matchesLightDeliveryTab(item.status, item.remainingTotalBags, tab)) {
+    return false;
+  }
+  if (tab === 'DUE' && !isDueChallan(item as DeliveryChallan)) {
+    return false;
   }
 
-  if (rentStatus === 'SETTLED') return isSettledChallan(item);
-  if (rentStatus === 'DUE') return isDueChallan(item);
+  if (rentStatus === 'SETTLED') return isSettledChallan(item as DeliveryChallan);
+  if (rentStatus === 'DUE') return isDueChallan(item as DeliveryChallan);
   return true;
 }

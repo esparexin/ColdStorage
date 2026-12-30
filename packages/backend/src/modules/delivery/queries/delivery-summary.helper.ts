@@ -2,7 +2,7 @@ import type { DeliverySummary } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { toEqId } from '../../../utils/query-sanitizer.js';
-import { readLedgerBalance, readLedgerNetDelivered } from '../../inventory/ledger-balance.js';
+import { EMPTY, readLedgerStockSnapshotsMany } from '../../inventory/ledger-balance.js';
 import { toChallanEntity } from '../delivery.mappers.js';
 
 /** Reads the per-GRN outward bag position and challan list for summary views. */
@@ -10,17 +10,16 @@ export async function getDeliverySummary(
   facilityId: string,
   grnId: string,
 ): Promise<DeliverySummary> {
-  // Every read below keys only on (facilityId, grnId), both of which the caller
-  // already supplied, so they run concurrently rather than in sequence.
-  const [grn, netDelivered, available, challanDocs] = await Promise.all([
+  // Single ledger aggregation retrieves both balance and netDelivered together with GRN and challans.
+  const [grn, snapshotMap, challanDocs] = await Promise.all([
     GrnModel.findOne({ id: toEqId(grnId), facilityId: toEqId(facilityId) }).lean().exec(),
-    readLedgerNetDelivered(facilityId, grnId),
-    readLedgerBalance(facilityId, grnId),
+    readLedgerStockSnapshotsMany(facilityId, [grnId]),
     DeliveryChallanModel.find({ facilityId: toEqId(facilityId), grnId: toEqId(grnId) })
       .sort({ date: -1, createdAt: -1 })
       .lean()
       .exec(),
   ]);
+  const { balance: available, netDelivered } = snapshotMap.get(grnId) ?? { balance: EMPTY, netDelivered: EMPTY };
 
   if (!grn) {
     throw new Error(`GRN '${grnId}' not found in facility '${facilityId}'`);

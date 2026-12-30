@@ -1,11 +1,22 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import type { DeliveryChallan, Grn, RentSummaryDto } from '@cold-storage/contracts';
 import { Button, Modal } from '@/components/ui';
-import { CollectPaymentModal } from '../../rent/components/CollectPaymentModal';
-import { UpdateLoanStatusModal } from '../../grns/components/UpdateLoanStatusModal';
-import { DeliveryDetailModal } from './DeliveryDetailModal';
+
+const CollectPaymentModal = dynamic(
+  () => import('../../rent/components/CollectPaymentModal').then((m) => m.CollectPaymentModal),
+  { ssr: false },
+);
+const UpdateLoanStatusModal = dynamic(
+  () => import('../../grns/components/UpdateLoanStatusModal').then((m) => m.UpdateLoanStatusModal),
+  { ssr: false },
+);
+const DeliveryDetailModal = dynamic(
+  () => import('./DeliveryDetailModal').then((m) => m.DeliveryDetailModal),
+  { ssr: false },
+);
 
 interface DeliveryPageModalsProps {
   selectedFacilityId: string | null;
