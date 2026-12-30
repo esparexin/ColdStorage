@@ -86,30 +86,44 @@ export function setAccessToken(token: string | null): void {
   }
 }
 
+type MutationSuccessHook = (url: string) => void;
+const mutationHooks = new Set<MutationSuccessHook>();
+
+export function registerMutationHook(hook: MutationSuccessHook): () => void {
+  mutationHooks.add(hook);
+  return () => {
+    mutationHooks.delete(hook);
+  };
+}
+
 /**
  * Performs an authenticated fetch, automatically refreshing the access token
  * once on a 401 response. Never retries the refresh endpoint itself.
  */
 export async function requestWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
+  const method = (options.method ?? 'GET').toUpperCase();
   const headers = new Headers(options.headers ?? {});
   if (activeAccessToken) {
     headers.set('Authorization', `Bearer ${activeAccessToken}`);
   }
 
-  const response = await fetchWithTimeout(url, { ...options, headers, credentials: 'include' });
+  let finalResponse = await fetchWithTimeout(url, { ...options, headers, credentials: 'include' });
 
   // Guard: do not refresh if the request itself was to the refresh endpoint
   // (prevents infinite recursion on a failing refresh endpoint).
-  if (response.status === 401 && !url.includes('/api/auth/refresh')) {
+  if (finalResponse.status === 401 && !url.includes('/api/auth/refresh')) {
     const refreshResult = await executeSingleFlightRefresh();
     if (refreshResult?.token) {
       headers.set('Authorization', `Bearer ${refreshResult.token}`);
       // Retry exactly once with the new token
-      return fetchWithTimeout(url, { ...options, headers, credentials: 'include' });
+      finalResponse = await fetchWithTimeout(url, { ...options, headers, credentials: 'include' });
     }
   }
 
-  return response;
+  if (finalResponse.ok && method !== 'GET' && method !== 'HEAD') {
+    for (const hook of mutationHooks) hook(url);
+  }
+  return finalResponse;
 }
 
 /**

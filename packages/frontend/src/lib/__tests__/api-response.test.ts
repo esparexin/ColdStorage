@@ -218,5 +218,33 @@ describe('Frontend API Response & Error Parser SSOT', () => {
       spy.mockRestore();
       clearCache();
     });
+
+    it('invalidates cached facility/commodity reads and clears cache on logout even via direct requestWithAuth mutations', async () => {
+      clearCache();
+      const okJson = (payload: unknown) =>
+        new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => okJson({ deliveries: [], rates: [] }));
+
+      await cachedRequestWithAuth('/api/facilities/fac-1/grns/grn-1/deliveries');
+      await cachedRequestWithAuth('/api/commodities/cmd-1/rates');
+      expect(getCachedEntryCount()).toBe(2);
+
+      // Direct requestWithAuth POST (as in deliverySubmit.helper.ts) clears facility GRN/delivery caches
+      await apiClient.requestWithAuth('/api/facilities/fac-1/deliveries', { method: 'POST', body: '{}' });
+      expect(getCachedEntryCount()).toBe(1); // /grns/grn-1/deliveries cleared; commodity rate still cached
+
+      // Direct PUT /commodities/:id/rates/batch (as in useCommodityRates.ts) clears commodity rate caches
+      await apiClient.requestWithAuth('/api/commodities/cmd-1/rates/batch', { method: 'PUT', body: '{}' });
+      expect(getCachedEntryCount()).toBe(0);
+
+      // Auth logout clears all cached entries across all facilities
+      await cachedRequestWithAuth('/api/facilities/fac-2/grns/grn-2/deliveries');
+      expect(getCachedEntryCount()).toBe(1);
+      await apiClient.requestWithAuth('/api/auth/logout', { method: 'POST' });
+      expect(getCachedEntryCount()).toBe(0);
+
+      fetchSpy.mockRestore();
+      clearCache();
+    });
   });
 });

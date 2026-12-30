@@ -1,6 +1,6 @@
 import type { ErrorCode, ValidationDetails } from '@cold-storage/contracts';
-import { invalidateCache, invalidateFacilityReadCaches } from './api-cache';
-import { requestWithAuth } from './api-client';
+import { invalidateCachesAfterMutation, registerClientMutationHook } from './api-cache';
+import * as apiClient from './api-client';
 
 export interface ParsedApiSuccess<T> {
   ok: true;
@@ -66,7 +66,8 @@ export async function parseApiResponse<T = unknown>(res: Response): Promise<Pars
   else if (status === 403) fallbackMessage = 'You do not have permission to perform this action.';
   else if (status === 404) fallbackMessage = 'The requested resource was not found.';
   else if (status === 409) fallbackMessage = 'A conflicting record already exists.';
-  else if (status >= 500) fallbackMessage = 'Server is temporarily unavailable. Please try again later.';
+  else if (status >= 500)
+    fallbackMessage = 'Server is temporarily unavailable. Please try again later.';
 
   const error =
     typeof errObj.error === 'string' && errObj.error.trim().length > 0
@@ -113,6 +114,11 @@ export interface ApiJsonRequestOptions extends RequestInit {
 const inFlightJsonGets = new Map<string, Promise<unknown>>();
 let jsonRequestEpoch = 0;
 
+registerClientMutationHook(() => {
+  jsonRequestEpoch += 1;
+  inFlightJsonGets.clear();
+});
+
 function buildGetCoalesceKey(url: string, headers: Headers, init: RequestInit): string | null {
   const method = (init.method ?? 'GET').toUpperCase();
   if (method !== 'GET') return null;
@@ -126,11 +132,17 @@ function buildGetCoalesceKey(url: string, headers: Headers, init: RequestInit): 
   });
   headerPairs.sort();
 
-  return [url, headerPairs.join('&'), init.credentials ?? '', init.mode ?? '', String(jsonRequestEpoch)].join('|');
+  return [
+    url,
+    headerPairs.join('&'),
+    init.credentials ?? '',
+    init.mode ?? '',
+    String(jsonRequestEpoch),
+  ].join('|');
 }
 
 async function executeJsonRequest<T>(url: string, requestInit: RequestInit): Promise<T> {
-  const res = await requestWithAuth(url, requestInit);
+  const res = await apiClient.requestWithAuth(url, requestInit);
   const parsed = await parseApiResponse<T>(res);
   if (!parsed.ok) {
     throw new Error(formatApiErrorMessage(parsed));
@@ -142,19 +154,6 @@ async function executeJsonRequest<T>(url: string, requestInit: RequestInit): Pro
  * Issues an authenticated request via requestWithAuth, parses the JSON response
  * with parseApiResponse, and throws a formatted Error on non-OK responses.
  */
-function invalidateCachesAfterMutation(url: string): void {
-  if (url.startsWith('/api/auth/')) return;
-  const facMatch = /\/api\/facilities\/([^/?]+)/.exec(url);
-  if (facMatch?.[1]) {
-    invalidateFacilityReadCaches(decodeURIComponent(facMatch[1]));
-  }
-  if (url.includes('/import/customers') || url.startsWith('/api/customers')) invalidateCache('/api/customers');
-  if (url.startsWith('/api/commodities')) invalidateCache('/api/commodities');
-  if (/^\/api\/facilities(?:\/[^/?]+)?(?:$|\?)/.test(url)) invalidateCache('/api/facilities');
-  if (url.startsWith('/api/settings')) invalidateCache('/api/settings');
-  if (url.startsWith('/api/roles')) invalidateCache('/api/roles');
-}
-
 export async function requestApiJson<T = unknown>(
   url: string,
   options: ApiJsonRequestOptions = {},

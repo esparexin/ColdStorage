@@ -9,7 +9,7 @@
  * - Targeted invalidation: enables clearing by URL prefix when mutations occur.
  */
 
-import { requestWithAuth } from './api-client';
+import * as apiClient from './api-client';
 
 export const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const DETAIL_CACHE_TTL_MS = 30 * 1000; // 30 seconds for modal/dashboard read caches
@@ -60,7 +60,7 @@ export async function cachedRequestWithAuth(
 ): Promise<Response> {
   const method = (options.method ?? 'GET').toUpperCase();
   if (method !== 'GET') {
-    return requestWithAuth(url, options);
+    return apiClient.requestWithAuth(url, options);
   }
 
   const { ttlMs = DEFAULT_CACHE_TTL_MS, force = false, ...fetchOptions } = options;
@@ -78,7 +78,7 @@ export async function cachedRequestWithAuth(
   if (!flightPromise) {
     flightPromise = (async (): Promise<InFlightResult> => {
       try {
-        const res = await requestWithAuth(url, fetchOptions);
+        const res = await apiClient.requestWithAuth(url, fetchOptions);
         if (!res.ok) {
           return { errorResponse: res };
         }
@@ -130,18 +130,14 @@ export async function cachedRequestWithAuth(
   }
 
   return (
-    result.errorResponse?.clone() ??
-    new Response(null, { status: 500, statusText: 'Fetch failed' })
+    result.errorResponse?.clone() ?? new Response(null, { status: 500, statusText: 'Fetch failed' })
   );
 }
 
 /**
  * Direct typed JSON fetcher from cache.
  */
-export async function fetchCachedJson<T>(
-  url: string,
-  options?: CachedRequestOptions,
-): Promise<T> {
+export async function fetchCachedJson<T>(url: string, options?: CachedRequestOptions): Promise<T> {
   const res = await cachedRequestWithAuth(url, options);
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
@@ -184,6 +180,34 @@ export function invalidateFacilityReadCaches(facilityId: string): void {
     invalidateCache(`/api/facilities/${id}/grns/`);
   }
 }
+
+/** Centralized post-mutation cache invalidation covering all non-auth writes & auth session boundaries. */
+export function invalidateCachesAfterMutation(url: string): void {
+  if (url.startsWith('/api/auth/')) {
+    if (url.includes('/logout') || url.includes('/login')) clearCache();
+    return;
+  }
+  const facMatch = /\/api\/facilities\/([^/?]+)/.exec(url);
+  if (facMatch?.[1]) invalidateFacilityReadCaches(decodeURIComponent(facMatch[1]));
+  if (url.includes('/import/customers') || url.startsWith('/api/customers'))
+    invalidateCache('/api/customers');
+  if (url.startsWith('/api/commodities')) invalidateCache('/api/commodities');
+  if (/^\/api\/facilities(?:\/[^/?]+)?(?:$|\?)/.test(url)) invalidateCache('/api/facilities');
+  if (url.startsWith('/api/settings')) invalidateCache('/api/settings');
+  if (url.startsWith('/api/roles')) invalidateCache('/api/roles');
+}
+
+/** Registers a post-mutation callback on apiClient when exported (skipped safely under partial test mocks). */
+export function registerClientMutationHook(hook: (url: string) => void): void {
+  if (
+    Object.keys(apiClient).includes('registerMutationHook') &&
+    typeof apiClient.registerMutationHook === 'function'
+  ) {
+    apiClient.registerMutationHook(hook);
+  }
+}
+
+registerClientMutationHook(invalidateCachesAfterMutation);
 
 /**
  * Clears all cached entries and aborts in-flight references.
