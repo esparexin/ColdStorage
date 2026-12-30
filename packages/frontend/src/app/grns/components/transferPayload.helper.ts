@@ -4,6 +4,7 @@ import type {
   TransferOwnershipInput,
   TransferPaymentDecision,
   TransferSettlementDetails,
+  YearlyHybridRates,
 } from '@cold-storage/contracts';
 
 export type TransferPayload = Omit<TransferOwnershipInput, 'movementDate' | 'sourceBagCategory'> & {
@@ -19,6 +20,7 @@ export interface TransferConfirmationArg {
   sourceBagPrice?: number;
   sourceSeasonalBagPrice?: number;
   sourceMonthlyBagPrice?: number;
+  yearlyHybridRates?: YearlyHybridRates;
 }
 
 export interface TransferRepackArg {
@@ -81,6 +83,7 @@ export function buildTransferPayload(
     sourceBagPrice: confirmation?.sourceBagPrice,
     sourceSeasonalBagPrice: confirmation?.sourceSeasonalBagPrice,
     sourceMonthlyBagPrice: confirmation?.sourceMonthlyBagPrice,
+    ...(confirmation?.yearlyHybridRates ? { yearlyHybridRates: confirmation.yearlyHybridRates } : {}),
     destinationChamber: repack?.destinationChamber,
     partyMark: repack?.partyMark?.trim() || undefined,
     isRepackSelected: repack?.isRepackSelected,
@@ -103,6 +106,7 @@ export function buildTransferExecutionArgs(params: {
   sourceBagPrice?: number | '';
   sourceSeasonalBagPrice?: number | '';
   sourceMonthlyBagPrice?: number | '';
+  yearlyHybridRates?: YearlyHybridRates;
   confirmedSmallBags?: number | '';
   confirmedBigBags?: number | '';
   destinationChamber: string;
@@ -118,12 +122,13 @@ export function buildTransferExecutionArgs(params: {
   partyMark: string;
   idempotencyKey?: string;
 }) {
-  const conf = params.isHybrid ? {
+  const conf: TransferConfirmationArg | undefined = params.isHybrid ? {
     sourceBagCategory: params.sourceBagCategory || undefined,
     sourceQuantity: params.remainingBags,
     sourceBagPrice: typeof params.sourceBagPrice === 'number' ? params.sourceBagPrice : undefined,
     sourceSeasonalBagPrice: typeof params.sourceSeasonalBagPrice === 'number' ? params.sourceSeasonalBagPrice : undefined,
     sourceMonthlyBagPrice: typeof params.sourceMonthlyBagPrice === 'number' ? params.sourceMonthlyBagPrice : undefined,
+    ...(params.yearlyHybridRates && Object.keys(params.yearlyHybridRates).length > 0 ? { yearlyHybridRates: params.yearlyHybridRates } : {}),
   } : typeof params.confirmedSmallBags === 'number' && typeof params.confirmedBigBags === 'number'
     ? { confirmedSmallBags: params.confirmedSmallBags, confirmedBigBags: params.confirmedBigBags } : undefined;
 

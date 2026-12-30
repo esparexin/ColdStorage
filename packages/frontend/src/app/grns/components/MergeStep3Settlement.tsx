@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { resolveMovementBillingClassification, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
+import { resolveEffectiveGrnRentType, resolveMovementBillingClassification, resolveRepackedLockedPeriodKeys, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
+import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import { deriveStep3SourceContext, deriveStep3TargetContext } from './mergeStep3.helper';
@@ -75,7 +76,23 @@ export function MergeStep3Settlement({
                 }
               />
 
-              <strong>Completed Rent ₹{rentCalc.totalRent.toLocaleString('en-IN')}</strong>
+              {rentCalc.totalAmountToPay > 0 ? (
+                <OutwardRentBreakdown
+                  storageOnly hideHeader rentType={resolveEffectiveGrnRentType({ rentType: source.rentType, inwardDate: source.date, asOfDate: movementDate })}
+                  inwardDate={source.date} deliveryDate={movementDate}
+                  smallBags={rentCalc.isHybrid ? rentCalc.totalBags : rentCalc.smallBags} bigBags={rentCalc.isHybrid ? 0 : rentCalc.bigBags}
+                  bagType={rentCalc.isHybrid ? 'Hybrid' : 'S/B'} bagCategory={rentCalc.isHybrid ? 'Hybrid' : 'S/B'}
+                  seasonalBagPrice={rentCalc.hybridSeasonalPrice}
+                  monthlyBagPrice={rentCalc.hybridMonthlyPrice}
+                  yearlyHybridRates={rentCalc.yearlyHybridRates} completedRentThrough={source.completedRentThrough}
+                  lockedPeriodKeys={rentCalc.isHybrid ? resolveRepackedLockedPeriodKeys(source) : undefined}
+                  seasonalRates={rentCalc.seasonalRates} monthlyRates={rentCalc.monthlyRates}
+                  totalRent={rentCalc.totalAmountToPay} hamaliRate={rentCalc.hamaliRate}
+                  excludePeriodKeys={rentCalc.excludePeriodKeys} grnNumber={source.grnNumber} totalLabel="Completed Storage Rent"
+                />
+              ) : (
+                <strong>Completed Rent ₹{rentCalc.totalRent.toLocaleString('en-IN')}</strong>
+              )}
             </div>
           );
         })}

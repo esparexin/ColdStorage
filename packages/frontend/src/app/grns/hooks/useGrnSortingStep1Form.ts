@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
   deriveHybridRateVisibility,
+  resolveEffectiveGrnRentType,
+  resolveRepackedLockedPeriodKeys,
+  toExcludedPeriodKeys,
   toOperationalBagType,
+  validateYearlyHybridRates,
   type Commodity,
   type Grn,
   type OperationalBagType,
   type RepackConfirmation,
+  type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { deriveAutoInheritedBagComposition } from '../components/bagConfirmation.helper';
@@ -50,6 +55,7 @@ export function useGrnSortingStep1Form(
   const [monthlyBagPrice, setMonthlyBagPrice] = useState<string>(
     initialHybridRates.monthlyBagPrice !== '' ? String(initialHybridRates.monthlyBagPrice) : '',
   );
+  const [yearlyHybridRates, setYearlyHybridRates] = useState<YearlyHybridRates | undefined>(undefined);
   const rateVisibility = deriveHybridRateVisibility({ rentType: grn.rentType, inwardDate: grn.date, deliveryDate: new Date() });
   const [totalWeight, setTotalWeight] = useState<string>(
     grn.totalBagsWeight != null ? String(grn.totalBagsWeight) : '',
@@ -95,6 +101,16 @@ export function useGrnSortingStep1Form(
       { rentType: grn.rentType, inwardDate: grn.date, requireHybridRates: true },
     );
     if (error) return setValidationError(error);
+    if (isHybrid && yearlyHybridRates) {
+      const yrErr = validateYearlyHybridRates({
+        rentType: resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date }),
+        inwardDate: grn.date, operationalDate: new Date(), completedRentThrough: grn.completedRentThrough,
+        excludePeriodKeys: toExcludedPeriodKeys(rentSummary?.extensions ?? []), completedOnly: true,
+        lockedPeriodKeys: resolveRepackedLockedPeriodKeys(grn), hamaliRate: grn.activeHamaliRate ?? grn.hamaliRate ?? 0,
+        yearlyHybridRates,
+      });
+      if (yrErr) return setValidationError(yrErr);
+    }
 
     await onContinue({
       grnId: grn.id,
@@ -105,6 +121,7 @@ export function useGrnSortingStep1Form(
       seasonalBagPrice: isHybrid && parsedSeasonalPrice != null && parsedSeasonalPrice > 0 ? parsedSeasonalPrice : undefined,
       monthlyBagPrice: isHybrid && parsedMonthlyPrice != null && parsedMonthlyPrice > 0 ? parsedMonthlyPrice : undefined,
       bagPrice: isHybrid ? (parsedSeasonalPrice ?? parsedMonthlyPrice) : undefined,
+      ...(isHybrid && yearlyHybridRates ? { yearlyHybridRates } : {}),
       totalBagsWeight: parsedWeight,
       paymentNotes: paymentNotes.trim() || undefined,
     });
@@ -115,6 +132,7 @@ export function useGrnSortingStep1Form(
     confirmedSmallBags, confirmedBigBags, seasonalBagPrice, setSeasonalBagPrice,
     monthlyBagPrice, setMonthlyBagPrice, parsedSeasonalPrice, parsedMonthlyPrice,
     showSeasonalRate: rateVisibility.showSeasonalRate, showMonthlyRate: rateVisibility.showMonthlyRate,
+    yearlyHybridRates, setYearlyHybridRates,
     rentSummary, totalWeight, setTotalWeight,
     paymentNotes, setPaymentNotes, physicalActivityConfirmed, setPhysicalActivityConfirmed,
     validationError, handleBagChange,

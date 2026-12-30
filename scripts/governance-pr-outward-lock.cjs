@@ -178,10 +178,14 @@ const ex22PrTransitions = new Map([
 const EX23_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
 const ex23PrTransitions = new Map([]);
 const ex23LocalTransitions = new Map([
-  ["packages/frontend/src/app/deliveries/components/OutwardRentBreakdown.tsx", ["935309fa7aa16b5fa0d24a09363ea364fc62f69f", "21a9eda551d4419b2af278c1d87ba6a3b1948061"]],
-  ["packages/frontend/src/app/deliveries/components/__tests__/outwardRentBreakdown.optionA.test.ts", ["1b0ec07e5af7302f4719f4404dc2f54a48a7da5d", "01eb6587730c10a28a9e3210a496e2053ab0fc7a"]],
-  ["packages/frontend/src/app/deliveries/components/outwardRentBreakdown.helper.ts", ["2e392776afabdc7acebf6a33fdb6c16de7e52637", "fc2405f39769b092c1f4262d5039d73c2edd0bc5"]],
-  ["packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts", ["45cf51761367d77868a4afde072f0b5ae30f26bb", "bec531169f50332145f653d13215f0ac48601b7b"]],
+  ["packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx", ["2d70fb4cfb6414c696b1c51ae5ee14a47e412f04", "4b41c2556f27fd57a6d7b2d905fc1a0558d75dfe"]],
+  ["packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx", ["34a7b7445e8ab7bd19a99a03eaaec8ba6cf06ede", "fc30272d0ae27f137c686e2825526dcfe6c2f3e7"]],
+  ["packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts", ["b1ad02e5e971bc0882d9fa8a7e7907ec69933824", "06b804bd7479ccd3a1d0be5fe0dcc0b7a8a006cf"]],
+  ["packages/frontend/src/app/deliveries/hooks/deliveryFormValidation.helper.ts", ["03d4ec91a2245f5b2b9ec0b5558a26653c923523", "32580b0f755fd6f54fdc3b76399cba33285b843b"]],
+  ["packages/frontend/src/app/deliveries/hooks/deliveryPayload.helper.ts", ["a4055dcfdb34410b924229253789f517af5ad63f", "4314c4178752586a68560d5853800ab0eca16423"]],
+  ["packages/frontend/src/app/deliveries/hooks/deliveryRenewalRates.helper.ts", ["4227b370fe0ca53be2e032d138f8f3378f35049c", "2eb2ef6d1d9eab60a68cd211e6fe122a5a40be40"]],
+  ["packages/frontend/src/app/deliveries/hooks/deliveryRent.helper.ts", ["a33f8241b7e17c35bb9e48277f4211860f7f02e5", "552efb1aa76d90a09ae62973b54f8b88fcec6403"]],
+  ["packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts", ["bf0720d16b6aa9bacdec25a8f476ddbb08ce378d", "d3371ced2b900f3e9a837908d3d87be04f7cf8c2"]],
 ]);
 
 function lockedOutwardFiles(files, revisions) {

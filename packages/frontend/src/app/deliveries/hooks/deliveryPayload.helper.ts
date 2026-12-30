@@ -6,6 +6,7 @@ import {
   type ConfirmedDispatchAllocation,
   type OutwardBagCategory,
   type UnclassifiedDispatchAllocation,
+  type YearlyHybridRates,
 } from '@cold-storage/contracts';
 
 export interface DeliveryPayloadInput {
@@ -19,6 +20,7 @@ export interface DeliveryPayloadInput {
   seasonalBagPrice?: number;
   monthlyBagPrice?: number;
   bagPrice?: number;
+  yearlyHybridRates?: YearlyHybridRates;
   rentCharge?: number;
   paymentAmount?: number;
   paymentMode?: 'Cash' | 'UPI';
@@ -66,6 +68,9 @@ export function buildDeliveryPayload(input: DeliveryPayloadInput): Record<string
     }
     if (typeof input.bagPrice === 'number' && input.bagPrice > 0) {
       payload.bagPrice = input.bagPrice;
+    }
+    if (input.yearlyHybridRates && Object.keys(input.yearlyHybridRates).length > 0) {
+      payload.yearlyHybridRates = input.yearlyHybridRates;
     }
   }
   if (typeof input.rentCharge === 'number' && input.rentCharge >= 0) {

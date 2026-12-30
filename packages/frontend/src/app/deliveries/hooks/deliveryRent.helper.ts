@@ -5,12 +5,15 @@ import {
   calculateRentAmount,
   deriveNetStorageRate,
   isHybridBagCategory,
+  resolveHybridPeriodRatesByKey,
+  resolveHybridYearlyMonthlyRatesMap,
   resolveOutwardRates,
   shouldEvaluateSeasonalBreakdown,
   type BagType,
   type OutwardBagCategory,
   type RateVersionSnapshot,
   type RentType,
+  type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { computeFrontendBoundaryMonthlyRent, resolveFrontendSeasonalPeriodRates } from './deliveryRenewalRates.helper';
 
@@ -24,6 +27,9 @@ export interface ComputeOutwardRentParams {
   manualBagPrice?: number | null;
   seasonalBagPrice?: number | null;
   monthlyBagPrice?: number | null;
+  yearlyHybridRates?: YearlyHybridRates;
+  completedRentThrough?: Date | string | null;
+  lockedPeriodKeys?: string[];
   rentMonths?: number | null;
   inwardDate?: Date | string | null;
   deliveryDate?: Date | string | null;
@@ -84,6 +90,13 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
     const sRate = params.seasonalBagPrice ?? params.manualBagPrice ?? params.bagPrice ?? 0;
     const mRate = params.monthlyBagPrice ?? params.manualBagPrice ?? params.bagPrice ?? 0;
     if (qty <= 0) return 0;
+    const yrInput = params.yearlyHybridRates && params.inwardDate && params.deliveryDate ? {
+      rentType, inwardDate: params.inwardDate, operationalDate: params.deliveryDate,
+      completedRentThrough: params.completedRentThrough, excludePeriodKeys: params.excludePeriodKeys,
+      baseSeasonalRate: sRate, baseMonthlyRate: mRate, yearlyHybridRates: params.yearlyHybridRates,
+      lockedPeriodKeys: params.lockedPeriodKeys,
+    } : null;
+    const yearlyMonthlyRatesByYear = yrInput ? resolveHybridYearlyMonthlyRatesMap(yrInput) : undefined;
 
     if (rentType === 'Seasonal_3M' && params.inwardDate && params.deliveryDate) {
       const extraMonths = calculate3MAdditionalMonths(params.inwardDate, params.deliveryDate);
@@ -93,7 +106,7 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
         ? computeFrontendBoundaryMonthlyRent({
             inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: extraMonths,
             bagType: 'Hybrid', bagCategory: bagCategory ?? 'Hybrid', smallBags: 0, bigBags: 0, totalBags: qty,
-            cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate,
+            cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate, yearlyMonthlyRatesByYear,
             monthlyRateDoc: undefined, startCycleIndex: Math.max(3, params.monthlyStartCycleIndex ?? 0), firstEligibleCycleIndex: hamaliSettled ? 0 : params.monthlyStartCycleIndex, hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive, hamaliAlreadySettled: hamaliSettled,
           })
         : 0;
@@ -101,10 +114,13 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
     }
 
     if (isSeasonalEval && params.inwardDate && params.deliveryDate) {
+      const periodRatesByKey = params.periodRatesByKey ?? (yrInput ? resolveHybridPeriodRatesByKey({
+        ...yrInput, hamaliRate: hRate, isRatesInclusiveOfHamali: isInclusive, hamaliAlreadySettled: hamaliSettled,
+      }) : undefined);
       const breakdown = calculateOutwardSeasonalBreakdown({
         inwardDate: params.inwardDate, deliveryDate: params.deliveryDate,
         smallBags: qty, bigBags: 0, seasonalRates: { small: sRate, big: sRate }, monthlyRates: { small: mRate, big: mRate },
-        periodRatesByKey: params.periodRatesByKey, excludePeriodKeys: params.excludePeriodKeys, hamaliRate: hRate,
+        periodRatesByKey, excludePeriodKeys: params.excludePeriodKeys, hamaliRate: hRate,
         isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, hamaliAlreadySettled: hamaliSettled,
       });
       return breakdown.totalRent;
@@ -117,7 +133,7 @@ export function computeOutwardRentCharge(params: ComputeOutwardRentParams): numb
         inwardDate: params.inwardDate, deliveryDate: params.deliveryDate, rentMonths: months,
         bagType: 'Hybrid', bagCategory: bagCategory ?? 'Hybrid', smallBags: 0, bigBags: 0, totalBags: qty,
         cycle0Small: mRate, cycle0Big: mRate, cycle0Single: mRate, monthlyRateDoc: undefined,
-        startCycleIndex: mStart, firstEligibleCycleIndex: mStart,
+        startCycleIndex: mStart, firstEligibleCycleIndex: mStart, yearlyMonthlyRatesByYear,
         hamaliRate: hRate, isHamaliApplicable: hRate > 0, isRatesInclusiveOfHamali: isInclusive, hamaliAlreadySettled: hamaliSettled,
       });
     }

@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { resolveActiveGrnRateType, resolveMovementBillingClassification, type Grn } from '@cold-storage/contracts';
+import { resolveActiveGrnRateType, resolveEffectiveGrnRentType, resolveMovementBillingClassification, resolveRepackedLockedPeriodKeys, type Grn } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
+import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import type { calculateMergeSourceRentSummary } from './mergeRentAssessment.helper';
 import lotStyles from './MergeLotCard.module.css';
@@ -50,7 +51,19 @@ export function MergeTargetSettlementCard({
       />
 
       {hasTargetDues ? (
-        <strong>Completed Rent ₹{targetCalc.totalRent.toLocaleString('en-IN')}</strong>
+        <OutwardRentBreakdown
+          storageOnly hideHeader rentType={resolveEffectiveGrnRentType({ rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate })}
+          inwardDate={targetGrn.date} deliveryDate={movementDate}
+          smallBags={targetCalc.isHybrid ? targetCalc.totalBags : targetCalc.smallBags} bigBags={targetCalc.isHybrid ? 0 : targetCalc.bigBags}
+          bagType={targetCalc.isHybrid ? 'Hybrid' : 'S/B'} bagCategory={targetCalc.isHybrid ? 'Hybrid' : 'S/B'}
+          seasonalBagPrice={targetCalc.hybridSeasonalPrice}
+          monthlyBagPrice={targetCalc.hybridMonthlyPrice}
+          yearlyHybridRates={targetCalc.yearlyHybridRates} completedRentThrough={targetGrn.completedRentThrough}
+          lockedPeriodKeys={targetCalc.isHybrid ? resolveRepackedLockedPeriodKeys(targetGrn) : undefined}
+          seasonalRates={targetCalc.seasonalRates} monthlyRates={targetCalc.monthlyRates}
+          totalRent={targetCalc.totalAmountToPay} hamaliRate={targetCalc.hamaliRate}
+          excludePeriodKeys={targetCalc.excludePeriodKeys} grnNumber={targetGrn.grnNumber} totalLabel="Completed Storage Rent"
+        />
       ) : (
         <div className={lotStyles.footerNoteBox}>
           <div className={lotStyles.footerNoteRow}>

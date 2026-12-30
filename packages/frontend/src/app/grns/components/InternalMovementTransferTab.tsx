@@ -58,7 +58,8 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
             onSmallChange={tab.setConfirmedSmallBags} confirmedBigBags={tab.confirmedBigBags} onBigChange={tab.setConfirmedBigBags}
             sourceBagCategory={tab.sourceBagCategory} onCategoryChange={tab.setSourceBagCategory} sourceBagPrice={tab.sourceBagPrice}
             onPriceChange={tab.setSourceBagPrice} sourceSeasonalBagPrice={tab.sourceSeasonalBagPrice} onSeasonalPriceChange={tab.setSourceSeasonalBagPrice}
-            sourceMonthlyBagPrice={tab.sourceMonthlyBagPrice} onMonthlyPriceChange={tab.setSourceMonthlyBagPrice} movementDate={tab.movementDate}
+            sourceMonthlyBagPrice={tab.sourceMonthlyBagPrice} onMonthlyPriceChange={tab.setSourceMonthlyBagPrice}
+            yearlyHybridRates={tab.yearlyHybridRates} onYearlyHybridRatesChange={tab.setYearlyHybridRates} movementDate={tab.movementDate}
             submitting={submitting} onBack={() => tab.setStep(1)} onNext={tab.handleProceedToStep3}
           />
         )}
@@ -66,7 +67,7 @@ export function InternalMovementTransferTab(props: InternalMovementTransferTabPr
           <TransferStep3Dues
             currentGrn={currentGrn} remainingBags={tab.remainingBags} movementDate={tab.movementDate}
             sourceBagCategory={tab.sourceBagCategory} sourceBagPrice={tab.sourceBagPrice}
-            sourceSeasonalBagPrice={tab.sourceSeasonalBagPrice} sourceMonthlyBagPrice={tab.sourceMonthlyBagPrice}
+            sourceSeasonalBagPrice={tab.sourceSeasonalBagPrice} sourceMonthlyBagPrice={tab.sourceMonthlyBagPrice} yearlyHybridRates={tab.yearlyHybridRates}
             confirmedSmallBags={tab.confirmedSmallBags} confirmedBigBags={tab.confirmedBigBags}
             selectedNewCustomer={tab.selectedNewCustomer} totalPaid={tab.totalPaid} outstandingBalance={tab.effectiveDue}
             assessedRent={tab.assessedRent} effectiveDue={tab.effectiveDue} hamaliRate={tab.effectiveHamaliRate} currentCommodityHamaliRate={tab.currentCommodityHamaliRate}

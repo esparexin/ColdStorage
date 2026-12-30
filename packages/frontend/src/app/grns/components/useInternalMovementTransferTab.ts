@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  clampBagAllocation, isHybridBagCategory, resolveStoredCompositionVerified, toOperationalBagType,
-  type Commodity, type Customer, type Grn, type OutwardBagCategory, type TransferPaymentDecision,
+  clampBagAllocation, isHybridBagCategory, resolveEffectiveGrnRentType, resolveRepackedLockedPeriodKeys,
+  resolveStoredCompositionVerified, toOperationalBagType, validateYearlyHybridRates,
+  type Commodity, type Customer, type Grn, type OutwardBagCategory, type TransferPaymentDecision, type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { useRentGate } from '@/hooks/useRentGate';
 import { deriveAutoInheritedBagComposition } from './bagConfirmation.helper';
@@ -51,12 +52,13 @@ export function useInternalMovementTransferTab({
   const [sourceBagPrice, setSourceBagPrice] = useState<number | ''>(initialHybridRates.bagPrice);
   const [sourceSeasonalBagPrice, setSourceSeasonalBagPrice] = useState<number | ''>(initialHybridRates.seasonalBagPrice);
   const [sourceMonthlyBagPrice, setSourceMonthlyBagPrice] = useState<number | ''>(initialHybridRates.monthlyBagPrice);
+  const [yearlyHybridRates, setYearlyHybridRates] = useState<YearlyHybridRates | undefined>(undefined);
   const repack = useMergeRepackForm(false, currentGrn.chamber || '', currentGrn.partyMark || '');
 
   const handleSourceBagCategoryChange = (nextCategory: OutwardBagCategory) => {
     setSourceBagCategory(nextCategory);
     if (!isHybridBagCategory(nextCategory)) {
-      setSourceBagPrice(''); setSourceSeasonalBagPrice(''); setSourceMonthlyBagPrice('');
+      setSourceBagPrice(''); setSourceSeasonalBagPrice(''); setSourceMonthlyBagPrice(''); setYearlyHybridRates(undefined);
     } else if (!sourceSeasonalBagPrice && !sourceMonthlyBagPrice && !sourceBagPrice) {
       const defaults = resolveInitialHybridTransferRates(currentGrn, commodity);
       setSourceBagPrice(defaults.bagPrice); setSourceSeasonalBagPrice(defaults.seasonalBagPrice); setSourceMonthlyBagPrice(defaults.monthlyBagPrice);
@@ -72,13 +74,19 @@ export function useInternalMovementTransferTab({
   const { seasonalRates, monthlyRates } = useMemo(() => resolveTransferRates(currentGrn, commodity), [currentGrn, commodity]);
   const rentState = useMemo(() => computeTransferTabRentState({
     currentGrn, commodity, sourceBagCategory, remainingBags, sourceBagPrice,
-    sourceSeasonalBagPrice, sourceMonthlyBagPrice, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary,
-  }), [currentGrn, commodity, sourceBagCategory, remainingBags, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary]);
+    sourceSeasonalBagPrice, sourceMonthlyBagPrice, yearlyHybridRates, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary,
+  }), [currentGrn, commodity, sourceBagCategory, remainingBags, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, yearlyHybridRates, confirmedSmallBags, confirmedBigBags, movementDate, rentSummary]);
 
+  const yrErr = isHybrid && yearlyHybridRates ? validateYearlyHybridRates({
+    rentType: resolveEffectiveGrnRentType({ rentType: currentGrn.rentType, inwardDate: currentGrn.date, asOfDate: movementDate }),
+    inwardDate: currentGrn.date, operationalDate: movementDate, completedRentThrough: currentGrn.completedRentThrough,
+    completedOnly: true, lockedPeriodKeys: resolveRepackedLockedPeriodKeys(currentGrn),
+    hamaliRate: currentGrn.activeHamaliRate ?? currentGrn.hamaliRate ?? 0, yearlyHybridRates,
+  }) : null;
   const step2ValidationError = useMemo(() => validateTransferConfirmation({
     remainingBags, confirmedSmallBags, confirmedBigBags, sourceBagCategory,
     sourceQuantity: isHybrid ? remainingBags : undefined, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
-  }), [remainingBags, confirmedSmallBags, confirmedBigBags, sourceBagCategory, isHybrid, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice]);
+  }) ?? yrErr, [remainingBags, confirmedSmallBags, confirmedBigBags, sourceBagCategory, isHybrid, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, yrErr]);
 
   const runWithValidation = (err: string | null, onValid: () => void) => { setValidationError(err); if (!err) onValid(); };
   const handleProceedToStep2 = () => runWithValidation(validateTransferStep1(newCustomerId, remainingBags), () => setStep(2));
@@ -101,7 +109,7 @@ export function useInternalMovementTransferTab({
   };
   const doExecuteTransfer = async () => {
     const { conf, repack: repackArgs } = buildTransferExecutionArgs({
-      isHybrid, sourceBagCategory, remainingBags, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
+      isHybrid, sourceBagCategory, remainingBags, sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, yearlyHybridRates,
       confirmedSmallBags, confirmedBigBags, destinationChamber: repack.destinationChamber || currentGrn.chamber || '',
       resultingBagType: repack.repackMode ? repack.repackBagType : (isHybrid ? 'Hybrid' : 'S/B'),
       isRepackSelected: repack.repackMode, repackedSmallBags: repack.repackSmall, repackedBigBags: repack.repackBig,
@@ -122,7 +130,7 @@ export function useInternalMovementTransferTab({
     confirmedBigBags, setConfirmedBigBags: (v: number | '') => clampConfirmedBag(v, confirmedSmallBags, setConfirmedBigBags, setConfirmedSmallBags),
     sourceBagCategory, setSourceBagCategory: handleSourceBagCategoryChange, sourceBagPrice, setSourceBagPrice,
     sourceSeasonalBagPrice, setSourceSeasonalBagPrice: (v: number | '') => { setSourceSeasonalBagPrice(v); setSourceBagPrice(v); },
-    sourceMonthlyBagPrice, setSourceMonthlyBagPrice, rentLoading, candidateCustomers, selectedNewCustomer,
+    sourceMonthlyBagPrice, setSourceMonthlyBagPrice, yearlyHybridRates, setYearlyHybridRates, rentLoading, candidateCustomers, selectedNewCustomer,
     isUnverified, seasonalRates, monthlyRates, repack, ...rentState,
     handleProceedToStep2, handleProceedToStep3, handleProceedToStep4, handleTransferSubmit, doExecuteTransfer,
   };

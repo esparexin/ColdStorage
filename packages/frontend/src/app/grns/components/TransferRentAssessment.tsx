@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import type { Commodity, Grn, OutwardBagCategory } from '@cold-storage/contracts';
+import { resolveRepackedLockedPeriodKeys, type Commodity, type Grn, type OutwardBagCategory, type YearlyHybridRates } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
+import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { computeTransferRentAssessment } from './transferRentAssessment.helper';
 import styles from './InternalMovementModal.module.css';
 
@@ -15,6 +16,7 @@ export interface TransferRentAssessmentProps {
   sourceBagPrice: number | '';
   sourceSeasonalBagPrice?: number | '';
   sourceMonthlyBagPrice?: number | '';
+  yearlyHybridRates?: YearlyHybridRates;
   confirmedSmallBags: number | '';
   confirmedBigBags: number | '';
   newCustomerName?: string;
@@ -36,6 +38,7 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
     sourceBagPrice,
     sourceSeasonalBagPrice,
     sourceMonthlyBagPrice,
+    yearlyHybridRates,
     confirmedSmallBags,
     confirmedBigBags,
     newCustomerName,
@@ -54,6 +57,7 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
         sourceBagPrice,
         sourceSeasonalBagPrice,
         sourceMonthlyBagPrice,
+        yearlyHybridRates,
         confirmedSmallBags,
         confirmedBigBags,
         totalPaid,
@@ -68,7 +72,7 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
       currentGrn, remainingBags, movementDate, sourceBagCategory, sourceQuantity,
       sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, confirmedSmallBags,
       confirmedBigBags, totalPaid, outstandingBalance, assessedRent, hamaliRate,
-      seasonalRates, monthlyRates, commodity,
+      seasonalRates, monthlyRates, commodity, yearlyHybridRates,
     ],
   );
 
@@ -107,6 +111,23 @@ export function TransferRentAssessment(props: TransferRentAssessmentProps) {
           ))}
         </div>
       </div>
+      {assessment.totalObligation > 0 && (
+        <OutwardRentBreakdown
+          storageOnly hideHeader rentType={assessment.effectiveRentType}
+          inwardDate={currentGrn.date} deliveryDate={movementDate}
+          smallBags={assessment.isHybrid ? remainingBags : assessment.smallBags}
+          bigBags={assessment.isHybrid ? 0 : assessment.bigBags}
+          bagType={assessment.isHybrid ? 'Hybrid' : 'S/B'} bagCategory={assessment.isHybrid ? 'Hybrid' : 'S/B'}
+          bagPrice={assessment.bagPrice} seasonalBagPrice={assessment.seasonalBagPrice} monthlyBagPrice={assessment.monthlyBagPrice}
+          yearlyHybridRates={assessment.isHybrid ? yearlyHybridRates : undefined}
+          completedRentThrough={currentGrn.completedRentThrough}
+          lockedPeriodKeys={assessment.isHybrid ? resolveRepackedLockedPeriodKeys(currentGrn) : undefined}
+          seasonalRates={assessment.resolvedRates.seasonalRates} monthlyRates={assessment.resolvedRates.monthlyRates}
+          totalRent={assessment.totalObligation} hamaliRate={hamaliRate ?? currentGrn.activeHamaliRate ?? currentGrn.hamaliRate}
+          excludePeriodKeys={assessment.excludePeriodKeys} grnNumber={currentGrn.grnNumber}
+          totalLabel="Prior Completed Storage Rent"
+        />
+      )}
     </div>
   );
 }

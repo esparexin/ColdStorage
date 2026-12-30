@@ -87,6 +87,10 @@ export function IssueDeliveryFormFields({
               monthlyBagPrice={form.monthlyBagPrice}
               onSeasonalBagPriceChange={form.setSeasonalBagPrice}
               onMonthlyBagPriceChange={form.setMonthlyBagPrice}
+              yearlyHybridRates={form.yearlyHybridRates}
+              onYearlyHybridRatesChange={form.setYearlyHybridRates}
+              completedRentThrough={form.completedRentThrough}
+              lockedPeriodKeys={form.lockedPeriodKeys}
               showSeasonalRate={form.rateVisibility.showSeasonalRate}
               showMonthlyRate={form.rateVisibility.showMonthlyRate}
               outwardRent={form.outwardRent} periodRatesByKey={form.periodRatesByKey} monthlyPricing={form.monthlyPricing}

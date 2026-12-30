@@ -17,6 +17,7 @@ import type {
   OutwardBagCategory,
   PaymentMode,
   SourceBagConfirmation,
+  YearlyHybridRates,
 } from '@cold-storage/contracts';
 
 export type MergePayload = Omit<MergeGrnInput, 'movementDate' | 'targetBagCategory' | 'sourceBagCategory'> & {
@@ -70,6 +71,8 @@ export function buildMergePayload(
   repackSeasonalBagPrice?: number,
   repackMonthlyBagPrice?: number,
   idempotencyKey?: string,
+  yearlyHybridRates?: YearlyHybridRates,
+  targetYearlyHybridRates?: YearlyHybridRates,
 ): MergePayload {
   return {
     targetGrnId,
@@ -103,6 +106,8 @@ export function buildMergePayload(
     referenceWeight,
     sourcePaymentAmount,
     sourcePaymentMode,
+    ...(yearlyHybridRates ? { yearlyHybridRates } : {}),
+    ...(targetYearlyHybridRates ? { targetYearlyHybridRates } : {}),
     ...(idempotencyKey ? { idempotencyKey } : {}),
   };
 }

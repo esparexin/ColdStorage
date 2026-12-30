@@ -7,11 +7,12 @@ import { MergeSourceGrnCard } from '../MergeSourceGrnCard';
 import { MergeStep3Settlement } from '../MergeStep3Settlement';
 
 vi.mock('@/components/ui', () => ({ Badge: 'span', Button: 'button' }));
+vi.mock('@/components/rent/HybridYearlyRateAdjustments', () => ({ HybridYearlyRateAdjustments: () => null }));
 vi.mock('@/lib/date-format', () => ({ formatDisplayDate: String }));
 vi.mock('../MergeBagTypeFields', () => ({ MergeBagTypeFields: () => null }));
 vi.mock('../WizardStepActions', () => ({ WizardStepActions: () => null }));
 vi.mock('@/app/deliveries/components/OutwardRentBreakdown', () => ({
-  OutwardRentBreakdown: ({ total }: { total: number }) => 'Amount ' + total,
+  OutwardRentBreakdown: ({ totalRent, total }: { totalRent?: number; total?: number }) => 'Amount ' + (totalRent ?? total),
 }));
 vi.mock('../transferRentRates.helper', () => ({ resolveTransferRates: () => ({}) }));
 vi.mock('../mergeRentAssessment.helper', () => ({

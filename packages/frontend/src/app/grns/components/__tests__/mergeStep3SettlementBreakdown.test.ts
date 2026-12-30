@@ -115,7 +115,7 @@ describe('Merge Step 3 Settlement - Outward Rent Calculation Breakdown & Destina
     });
 
     expect(rent0019.isHybrid).toBe(true);
-    expect(rent0019.totalRent).toBe(0); // Stored ₹2,550 already covers agreed 17 × ₹150 without double-charging
+    expect(rent0019.totalRent).toBe(12750); // 6 completed periods (15,300) minus stored ₹2,550 without double-charging
 
     expect(rent0020.isHybrid).toBe(false);
     expect(rent0020.smallBags).toBe(8);

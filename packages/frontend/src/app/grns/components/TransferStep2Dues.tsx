@@ -3,12 +3,14 @@
 import React, { useMemo } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import {
-  resolveActiveGrnRateType, resolveEffectiveGrnRentType,
+  isHybridBagCategory, resolveActiveGrnRateType, resolveEffectiveGrnRentType, resolveHybridAgreement, resolveRepackedLockedPeriodKeys,
   type Commodity,
   type Grn,
   type OutwardBagCategory,
+  type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { Input } from '@/components/ui';
+import { HybridYearlyRateAdjustments } from '@/components/rent/HybridYearlyRateAdjustments';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeBagTypeFields } from './MergeBagTypeFields';
 import { resolveInitialHybridTransferRates, resolveTransferRates } from './transferRentRates.helper';
@@ -28,14 +30,10 @@ interface TransferStep2DuesProps {
   onCategoryChange: (cat: OutwardBagCategory) => void;
   sourceBagPrice: number | '';
   onPriceChange: (p: number | '') => void;
-  sourceSeasonalBagPrice: number | '';
-  onSeasonalPriceChange: (p: number | '') => void;
-  sourceMonthlyBagPrice: number | '';
-  onMonthlyPriceChange: (p: number | '') => void;
-  movementDate: string;
-  submitting: boolean;
-  onBack: () => void;
-  onNext: () => void;
+  sourceSeasonalBagPrice: number | ''; onSeasonalPriceChange: (p: number | '') => void;
+  sourceMonthlyBagPrice: number | ''; onMonthlyPriceChange: (p: number | '') => void;
+  yearlyHybridRates?: YearlyHybridRates; onYearlyHybridRatesChange?: (next: YearlyHybridRates | undefined) => void;
+  movementDate: string; submitting: boolean; onBack: () => void; onNext: () => void;
 }
 
 export function TransferStep2Dues(props: TransferStep2DuesProps) {
@@ -43,8 +41,8 @@ export function TransferStep2Dues(props: TransferStep2DuesProps) {
     currentGrn, commodity, remainingBags, isUnverified, confirmedSmallBags, onSmallChange,
     confirmedBigBags, onBigChange, sourceBagCategory, onCategoryChange,
     sourceBagPrice, onPriceChange, sourceSeasonalBagPrice, onSeasonalPriceChange,
-    sourceMonthlyBagPrice, onMonthlyPriceChange, movementDate,
-    submitting, onBack, onNext,
+    sourceMonthlyBagPrice, onMonthlyPriceChange, yearlyHybridRates, onYearlyHybridRatesChange,
+    movementDate, submitting, onBack, onNext,
   } = props;
 
   const effectiveRentType = resolveEffectiveGrnRentType({
@@ -99,19 +97,21 @@ export function TransferStep2Dues(props: TransferStep2DuesProps) {
         </div>
 
         <MergeBagTypeFields
-          idPrefix="transfer"
-          value={value}
-          onChange={handlePatch}
-          totalMovedBags={remainingBags}
-          rentType={effectiveRentType}
-          inwardDate={currentGrn.date}
-          movementDate={movementDate}
-          submitting={submitting}
-          rates={rates}
-          sourceBagType={currentGrn.bagType}
-          isConfirmed={!isUnverified}
-          defaultHybridRates={defaultHybridRates}
+          idPrefix="transfer" value={value} onChange={handlePatch} totalMovedBags={remainingBags}
+          rentType={effectiveRentType} inwardDate={currentGrn.date} movementDate={movementDate}
+          submitting={submitting} rates={rates} sourceBagType={currentGrn.bagType}
+          isConfirmed={!isUnverified} defaultHybridRates={defaultHybridRates}
         />
+        {(isHybridBagCategory(sourceBagCategory) || isHybridBagCategory(currentGrn.bagType)) && onYearlyHybridRatesChange && (
+          <HybridYearlyRateAdjustments
+            rentType={effectiveRentType} inwardDate={currentGrn.date} operationalDate={movementDate}
+            completedRentThrough={currentGrn.completedRentThrough} completedOnly
+            lockedPeriodKeys={resolveRepackedLockedPeriodKeys(currentGrn)}
+            baseSeasonalRate={typeof sourceSeasonalBagPrice === 'number' ? sourceSeasonalBagPrice : (resolveHybridAgreement(currentGrn).seasonalRate ?? currentGrn.bagPrice)}
+            baseMonthlyRate={typeof sourceMonthlyBagPrice === 'number' ? sourceMonthlyBagPrice : (resolveHybridAgreement(currentGrn).monthlyRate ?? currentGrn.bagPrice)}
+            value={yearlyHybridRates} onChange={onYearlyHybridRatesChange} readOnly={submitting}
+          />
+        )}
       </div>
 
       <WizardStepActions

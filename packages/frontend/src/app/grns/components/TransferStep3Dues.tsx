@@ -6,6 +6,7 @@ import type {
   Grn,
   OutwardBagCategory,
   TransferPaymentDecision,
+  YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { TransferRentAssessment } from './TransferRentAssessment';
 import { MovementSettlementDecisionSection } from './MovementSettlementDecisionSection';
@@ -25,6 +26,7 @@ export interface TransferStep3DuesProps {
   sourceBagPrice: number | '';
   sourceSeasonalBagPrice: number | '';
   sourceMonthlyBagPrice: number | '';
+  yearlyHybridRates?: YearlyHybridRates;
   confirmedSmallBags: number | '';
   confirmedBigBags: number | '';
   selectedNewCustomer?: Customer;
@@ -46,7 +48,7 @@ export interface TransferStep3DuesProps {
 export function TransferStep3Dues(props: TransferStep3DuesProps) {
   const {
     currentGrn, remainingBags, movementDate, sourceBagCategory,
-    sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice,
+    sourceBagPrice, sourceSeasonalBagPrice, sourceMonthlyBagPrice, yearlyHybridRates,
     confirmedSmallBags, confirmedBigBags, selectedNewCustomer,
     totalPaid, outstandingBalance, assessedRent, effectiveDue,
     hamaliRate, currentCommodityHamaliRate, seasonalRates, monthlyRates,
@@ -64,6 +66,7 @@ export function TransferStep3Dues(props: TransferStep3DuesProps) {
         sourceBagPrice={sourceBagPrice}
         sourceSeasonalBagPrice={sourceSeasonalBagPrice}
         sourceMonthlyBagPrice={sourceMonthlyBagPrice}
+        yearlyHybridRates={yearlyHybridRates}
         confirmedSmallBags={confirmedSmallBags}
         confirmedBigBags={confirmedBigBags}
         newCustomerName={selectedNewCustomer?.name}

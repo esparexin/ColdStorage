@@ -2,8 +2,9 @@
 
 import React, { useMemo } from 'react';
 import { Package, ShieldCheck } from 'lucide-react';
-import { type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
+import { isHybridBagCategory, resolveHybridAgreement, resolveRepackedLockedPeriodKeys, type Commodity, type Grn, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge } from '@/components/ui';
+import { HybridYearlyRateAdjustments } from '@/components/rent/HybridYearlyRateAdjustments';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
 import { MergeBagTypeFields } from './MergeBagTypeFields';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
@@ -121,6 +122,16 @@ export function MergeStep2BagType({
               <MergeBagTypeFields idPrefix={`target-${targetGrn.id}`} value={targetConfirmation} onChange={onTargetConfirmationChange} totalMovedBags={targetCurrentRemaining} rentType={effectiveTargetRentType} inwardDate={targetGrn.date} movementDate={movementDate} submitting={submitting} rates={targetRates} sourceBagType={targetGrn.bagType} />
             </div>
           )}
+          {(isTargetHybrid || isHybridBagCategory(targetConfirmation?.category)) && targetConfirmation && onTargetConfirmationChange && (
+            <HybridYearlyRateAdjustments
+              rentType={effectiveTargetRentType} inwardDate={targetGrn.date} operationalDate={movementDate}
+              completedRentThrough={targetGrn.completedRentThrough} completedOnly lockedPeriodKeys={resolveRepackedLockedPeriodKeys(targetGrn)}
+              baseSeasonalRate={typeof targetConfirmation.seasonalBagPrice === 'number' ? targetConfirmation.seasonalBagPrice : (resolveHybridAgreement(targetGrn).seasonalRate ?? targetGrn.bagPrice)}
+              baseMonthlyRate={typeof targetConfirmation.monthlyBagPrice === 'number' ? targetConfirmation.monthlyBagPrice : (resolveHybridAgreement(targetGrn).monthlyRate ?? targetGrn.bagPrice)}
+              value={targetConfirmation.yearlyHybridRates} readOnly={submitting}
+              onChange={(yearlyHybridRates) => onTargetConfirmationChange({ yearlyHybridRates })}
+            />
+          )}
         </div>
 
         {selectedSources.map((source) => (
@@ -129,11 +140,7 @@ export function MergeStep2BagType({
       </div>
 
       <WizardStepActions
-        onBack={onBack}
-        backLabel="Back to Batches"
-        onNext={onNext}
-        nextLabel="Next: Rent Settlement Decision"
-        submitting={submitting}
+        onBack={onBack} backLabel="Back to Batches" onNext={onNext} nextLabel="Next: Rent Settlement Decision" submitting={submitting}
       />
     </div>
   );
