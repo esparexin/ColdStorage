@@ -1,7 +1,11 @@
 import { resolveActiveStorageRent } from '../../internal-movement/movement-historical-rent.helper.js';
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
-import { isHybridBagCategory, resolveHybridAgreement, type BagType, type RentType, type CreateDeliveryInput, type DeliveryChallan } from '@cold-storage/contracts';
+import {
+  activeStorageStart, isHybridBagCategory, resolveHybridAgreement, resolveHybridPeriodRatesByKey,
+  resolveOutwardHybridAgreement, resolveRepackedLockedPeriodKeys, shouldEvaluateSeasonalBreakdown,
+  type BagType, type RentType, type CreateDeliveryInput, type DeliveryChallan,
+} from '@cold-storage/contracts';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
@@ -63,13 +67,31 @@ export async function persistOutwardChallanAndLedger(
 
   const marks = input.marks?.trim() || grn.marks || null;
   const { outwardSnapshot } = params;
+  const section = input.unclassifiedDispatch ?? input.confirmedDispatch;
   const basePrices = isHybrid && isHybridBagCategory(grn.bagType)
     ? resolveHybridAgreement({ ...grn, date: grn.date, rentType: grn.rentType }) : null;
   const prices = {
-    bagPrice: input.bagPrice ?? basePrices?.flatRate ?? undefined,
-    seasonalBagPrice: input.seasonalBagPrice ?? basePrices?.seasonalRate ?? undefined,
-    monthlyBagPrice: input.monthlyBagPrice ?? basePrices?.monthlyRate ?? undefined,
+    bagPrice: section?.bagPrice ?? input.bagPrice ?? basePrices?.flatRate ?? undefined,
+    seasonalBagPrice: section?.seasonalBagPrice ?? input.seasonalBagPrice ?? basePrices?.seasonalRate ?? undefined,
+    monthlyBagPrice: section?.monthlyBagPrice ?? input.monthlyBagPrice ?? basePrices?.monthlyRate ?? undefined,
   };
+  const effYearly = section?.yearlyHybridRates ?? input.yearlyHybridRates;
+  const yrKeys = effYearly && Object.keys(effYearly).length > 0 ? effYearly : undefined;
+  const agr = isHybrid ? resolveOutwardHybridAgreement({ ...grn, date: grn.date }, prices) : null;
+  const sRate = agr ? (agr.seasonalRate ?? agr.flatRate ?? 0) : 0;
+  const mRate = agr ? (agr.monthlyRate ?? agr.flatRate ?? 0) : 0;
+  const isSeasonalEval = shouldEvaluateSeasonalBreakdown({
+    rentType: grn.rentType as RentType, inwardDate: grn.date, deliveryDate,
+  });
+  const settled = (outwardSnapshot.billedHamaliAmount ?? 0) === 0 && !outwardSnapshot.billedHamaliRate;
+  const hRate = grn.activeHamaliRate ?? grn.hamaliRate ?? outwardSnapshot.billedHamaliRate ?? 0;
+  const periodRatesByKey = isHybrid && isSeasonalEval && (sRate > 0 || mRate > 0)
+    ? resolveHybridPeriodRatesByKey({
+      inwardDate: activeStorageStart({ date: grn.date, completedRentThrough: grn.completedRentThrough, rentType: grn.rentType as RentType }),
+      operationalDate: deliveryDate, rentType: grn.rentType as RentType,
+      baseSeasonalRate: sRate, baseMonthlyRate: mRate, yearlyHybridRates: yrKeys,
+      lockedPeriodKeys: resolveRepackedLockedPeriodKeys(grn), hamaliRate: hRate, hamaliAlreadySettled: settled,
+    }) : undefined;
   const challanDocs = await DeliveryChallanModel.create(
     [
       {
@@ -78,6 +100,8 @@ export async function persistOutwardChallanAndLedger(
         commodityId: grn.commodityId, commodityName: grn.commodityName, chamber: grn.chamber,
         bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType ?? 'S/B'), bagCategory: input.bagCategory || null, bagPrice: prices.bagPrice ?? null,
         seasonalBagPrice: prices.seasonalBagPrice ?? null, monthlyBagPrice: prices.monthlyBagPrice ?? null,
+        ...(yrKeys ? { yearlyHybridRates: yrKeys } : {}),
+        ...(periodRatesByKey ? { periodRatesByKey } : {}),
         smallBags: finalSmall, bigBags: finalBig, marks, gpNumber,
         vehicleNumber: input.vehicleNumber?.trim().toUpperCase() || null, driverName: input.driverName?.trim() || null,
         weight: input.weight ?? null, remarks: input.remarks?.trim() || null,

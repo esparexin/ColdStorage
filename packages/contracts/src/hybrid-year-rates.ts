@@ -9,7 +9,9 @@ import { bagPriceSchema, calculateMonthlyElapsedCycles, resolveMonthlyCycleBound
 import { resolveSeasonalElapsedPeriods, type SeasonalElapsedPeriod } from './seasonal-periods.js';
 
 /** Normalizes legacy `null` values on read without persisting `null` for optional fields. */
-export function omitNullOptional<T extends z.ZodTypeAny>(schema: T) {
+export function omitNullOptional<T extends z.ZodTypeAny>(
+  schema: T,
+): z.ZodType<z.output<T> | undefined, z.ZodTypeDef, z.input<T> | null | undefined> {
   return z.preprocess((v) => (v === null || v === '' ? undefined : v), schema.optional());
 }
 

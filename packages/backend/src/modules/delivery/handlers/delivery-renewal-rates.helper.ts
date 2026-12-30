@@ -29,6 +29,7 @@ export async function computeBoundaryMonthlyOutwardRent(input: {
   isHamaliApplicable?: boolean;
   isRatesInclusiveOfHamali?: boolean;
   hamaliAlreadySettled?: boolean;
+  yearlyMonthlyRatesByYear?: Record<string, number>;
   session?: mongoose.ClientSession;
   preloadedMonthlyDoc?: RateVersionSnapshot | null;
 }): Promise<number> {
@@ -61,5 +62,6 @@ export async function computeBoundaryMonthlyOutwardRent(input: {
     isHamaliApplicable: isHamaliApp,
     isRatesInclusiveOfHamali: input.isRatesInclusiveOfHamali,
     hamaliAlreadySettled: input.hamaliAlreadySettled,
+    yearlyMonthlyRatesByYear: input.yearlyMonthlyRatesByYear,
   }).totalRent;
 }

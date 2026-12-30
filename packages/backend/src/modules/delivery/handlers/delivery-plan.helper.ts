@@ -180,9 +180,7 @@ export async function resolveDeliveryPlan(params: {
     quantity: isHybrid && !hasSpecificBags ? reqQty : undefined,
     bagType: isHybrid ? 'Hybrid' : (input.bagType ?? grn.bagType),
     bagCategory: input.bagCategory,
-    bagPrice: input.bagPrice,
-    seasonalBagPrice: input.seasonalBagPrice,
-    monthlyBagPrice: input.monthlyBagPrice,
+    bagPrice: input.bagPrice, seasonalBagPrice: input.seasonalBagPrice, monthlyBagPrice: input.monthlyBagPrice, yearlyHybridRates: input.yearlyHybridRates,
   });
 
   return {

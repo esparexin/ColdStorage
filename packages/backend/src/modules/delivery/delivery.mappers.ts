@@ -24,6 +24,8 @@ export function toChallanEntity(doc: DeliveryChallanDoc | Record<string, unknown
     bagPrice: d.bagPrice !== null && d.bagPrice !== undefined ? Number(d.bagPrice) : null,
     seasonalBagPrice: d.seasonalBagPrice !== null && d.seasonalBagPrice !== undefined ? Number(d.seasonalBagPrice) : null,
     monthlyBagPrice: d.monthlyBagPrice !== null && d.monthlyBagPrice !== undefined ? Number(d.monthlyBagPrice) : null,
+    ...(d.yearlyHybridRates != null ? { yearlyHybridRates: d.yearlyHybridRates as DeliveryChallan['yearlyHybridRates'] } : {}),
+    ...(d.periodRatesByKey != null ? { periodRatesByKey: d.periodRatesByKey as DeliveryChallan['periodRatesByKey'] } : {}),
     smallBags,
     bigBags,
     totalBags: smallBags + bigBags,

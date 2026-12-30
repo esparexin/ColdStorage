@@ -178,8 +178,14 @@ const ex22PrTransitions = new Map([
 const EX23_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
 const ex23PrTransitions = new Map([]);
 const ex23LocalTransitions = new Map([
-  ["packages/contracts/src/delivery.ts", ["10cca2725d4ccebe4fd2b332d406bcba1b5b689d", "9cca811df8693b5c3a40b757920b5ab26dc32e86"]],
-  ["packages/contracts/src/monthly-boundary-pricing.ts", ["3fa93f234b7f598faab5cc13b2cac773b52893da", "e668828a53800963e946a361c4217993b029c85b"]],
+  ["packages/backend/src/database/models/delivery-challan.model.ts", ["17be0e1f29094ae6aea3e143509ed6235f7d606e", "1bc41d33f62bacf52b6da49fa6b2fdbfb5cee4be"]],
+  ["packages/backend/src/modules/delivery/delivery.mappers.ts", ["a3927e3926d7cb3f8e711af0ed2f96f65ec501be", "08e8e36c14f33089b3cb661bd40af401d8dc1d68"]],
+  ["packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts", ["8cadc783f684b8eeee9dbccf03685161165a665c", "bbc711c6fd33adefced7e35a65004b644795375d"]],
+  ["packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts", ["058f4b32dfe227fd736c6fa0996a49c5c22b0e3f", "5e967fa57e64fb83cd3594dc44fe5752238b5584"]],
+  ["packages/backend/src/modules/delivery/handlers/delivery-plan.helper.ts", ["66cf6c44545f6570c0593913898944a85b329101", "f0a4f5530d9d2d96b424f5badd1cc985e0e6bd87"]],
+  ["packages/backend/src/modules/delivery/handlers/delivery-renewal-rates.helper.ts", ["d23cdd37acf28692e59cf745aeddf69bb628e5da", "86e4d40dbbd8fde33d6eaf6818023a9495e72d64"]],
+  ["packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts", ["8114b8dd4758f31cb7d8c5df72ecc231a413a5df", "57b8c9335f14a862cf12af58b1c4bd6d57dbdab5"]],
+  ["packages/backend/src/modules/delivery/handlers/dual-section-rent.helper.ts", ["2e5a6d0d1731a0fcef1ccc5210ee0f489cda9457", "fb237c77d3844be8b6a1402052696191ca9bbcc5"]],
 ]);
 
 function lockedOutwardFiles(files, revisions) {

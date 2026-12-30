@@ -87,7 +87,7 @@ export async function transferOwnership(
 
       const {
         effectiveObligation, transferHamaliRate, transferCommodity, lockInwardHamaliRate, lockInwardHamaliAmount,
-        totalDue, totalPaid, rentBal, incrementalBillAmount,
+        totalDue, totalPaid, rentBal, incrementalBillAmount, yearlyHybridRates, periodRatesByKey,
       } = await calculateTransferDues({
         facilityId, grn, bal, confSmall, confBig, isHybrid, isExplicitRepack, movementDate, input, userId, session,
       });
@@ -107,7 +107,7 @@ export async function transferOwnership(
         commodityId: grn.commodityId,
         commodityName: transferCommodity?.name || 'Commodity',
         chamber: grn.chamber, resultingBagType: isHybrid ? 'Hybrid' : 'S/B', confSmall, confBig,
-        movementDate, totalDue, totalPaid, rentBal, incrementalBillAmount, skipZeroChallan: true, input, userId, session,
+        movementDate, totalDue, totalPaid, rentBal, incrementalBillAmount, yearlyHybridRates, periodRatesByKey, skipZeroChallan: true, input, userId, session,
       });
 
       const twoBill = await applyTransferRepackTwoBillUpdates({

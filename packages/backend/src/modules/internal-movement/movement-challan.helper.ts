@@ -3,8 +3,10 @@ import type mongoose from 'mongoose';
 import {
   type ChallanBillScope,
   type PaymentMode,
+  type PeriodRatesByKey,
   type RentPayment,
   type RepackBillingDecision,
+  type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { counterService } from '../common/counter.service.js';
@@ -39,6 +41,8 @@ export interface InsertMovementChallanParams {
   billedHamaliBags?: number | null;
   billedNetRentAmount?: number | null;
   billedHamaliAmount?: number | null;
+  yearlyHybridRates?: YearlyHybridRates;
+  periodRatesByKey?: PeriodRatesByKey;
 }
 
 /** Inserts an ISSUED internal-movement settlement or billing delivery challan inside the session. */
@@ -86,6 +90,8 @@ export async function insertInternalMovementChallanBill(
         billedHamaliBags: params.billedHamaliBags ?? undefined,
         billedNetRentAmount: params.billedNetRentAmount ?? params.rentCharge,
         billedHamaliAmount: 0,
+        ...(params.yearlyHybridRates ? { yearlyHybridRates: params.yearlyHybridRates } : {}),
+        ...(params.periodRatesByKey ? { periodRatesByKey: params.periodRatesByKey } : {}),
       },
     ],
     { session: params.session, ordered: true },

@@ -49,6 +49,7 @@ export async function computeDualSectionRent(
         bagPrice: u.bagPrice,
         seasonalBagPrice: u.seasonalBagPrice,
         monthlyBagPrice: u.monthlyBagPrice,
+        yearlyHybridRates: u.yearlyHybridRates,
         excludePeriodKeys,
       });
       unclassifiedRent = res.expectedRentCharge;
@@ -75,6 +76,7 @@ export async function computeDualSectionRent(
         bagPrice: c.bagPrice,
         seasonalBagPrice: c.seasonalBagPrice,
         monthlyBagPrice: c.monthlyBagPrice,
+        yearlyHybridRates: c.yearlyHybridRates,
         excludePeriodKeys,
       });
       confirmedRent = res.expectedRentCharge;

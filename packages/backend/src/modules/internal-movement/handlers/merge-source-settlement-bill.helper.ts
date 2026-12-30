@@ -68,6 +68,8 @@ export async function createMergeSourceSettlementBill(
     bigBags,
     marks: sourceGrn.remarks || null,
     rentCharge: billAmount, billScope: 'PRIOR_STOCK', billedNetRentAmount: billAmount, billedHamaliAmount: 0,
+    ...(rentResolution.yearlyHybridRates ? { yearlyHybridRates: rentResolution.yearlyHybridRates } : {}),
+    ...(rentResolution.periodRatesByKey ? { periodRatesByKey: rentResolution.periodRatesByKey } : {}),
     remarks: `Consignment Merge Settlement into GRN ${targetGrnNumber}`,
     date: movementDate,
     userId,

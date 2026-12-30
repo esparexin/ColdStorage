@@ -36,6 +36,7 @@ export interface ComputeDeliveryRentParams {
   bagPrice?: number | null;
   seasonalBagPrice?: number | null;
   monthlyBagPrice?: number | null;
+  yearlyHybridRates?: import('@cold-storage/contracts').YearlyHybridRates | null;
   /** Elapsed-period keys already billed via finalized extensions; skipped to prevent double-count. */
   excludePeriodKeys?: string[] | null;
   isRatesInclusiveOfHamali?: boolean;
@@ -79,7 +80,8 @@ export async function computeExpectedDeliveryRent(
     const hybrid = await computeHybridDeliveryRent({
       originalDate: grn.date, grn: { ...grn, date: seasonalStart }, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, outwardState: lifecycleCtx.outwardState,
       bagCategory: params.bagCategory, bagPrice: params.bagPrice, seasonalBagPrice: params.seasonalBagPrice,
-      monthlyBagPrice: params.monthlyBagPrice, excludePeriodKeys: params.excludePeriodKeys, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session,
+      monthlyBagPrice: params.monthlyBagPrice, yearlyHybridRates: params.yearlyHybridRates ?? undefined,
+      excludePeriodKeys: params.excludePeriodKeys, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session,
     });
     return { ...hybrid, hamaliAlreadySettled };
   }

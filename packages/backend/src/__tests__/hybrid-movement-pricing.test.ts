@@ -104,7 +104,7 @@ describe('Hybrid completed rent on internal movements', () => {
     expect(t.body.grn).toMatchObject({ activeNetRent: 1000, bagPrice: 105 });
     expect(await GrnModel.findOne({ id: grnId }).lean()).toMatchObject({ bagPrice: 105, completedRentThrough: today });
     expect(await DeliveryChallanModel.find({ grnId }).lean()).toMatchObject([
-      { rentCharge: 240, billedHamaliAmount: 0, billScope: 'PRIOR_STOCK' },
+      { rentCharge: 480, billedHamaliAmount: 0, billScope: 'PRIOR_STOCK' },
     ]);
   });
 
@@ -121,7 +121,7 @@ describe('Hybrid completed rent on internal movements', () => {
     expect(transferUnpaid.status, transferUnpaid.body.error).toBe(200);
     expect(transferUnpaid.body.grn.bagPrice).toBe(110);
     expect(await DeliveryChallanModel.find({ grnId: unpaidTransferId }).lean()).toMatchObject([
-      { rentCharge: 1260, billedHamaliAmount: 0, billScope: 'PRIOR_STOCK' },
+      { rentCharge: 7560, billedHamaliAmount: 0, billScope: 'PRIOR_STOCK' },
     ]);
 
     const merge = () => post('internal-movements/merge').send({
@@ -147,7 +147,7 @@ describe('Hybrid completed rent on internal movements', () => {
     }
     const mergeBills = await DeliveryChallanModel.find({ facilityId, grnId: { $in: [source, targetGrnId] } }).lean();
     expect(mergeBills).toHaveLength(2);
-    expect(mergeBills).toContainEqual(expect.objectContaining({ grnId: source, rentCharge: 240, billedHamaliAmount: 0 }));
-    expect(mergeBills).toContainEqual(expect.objectContaining({ grnId: targetGrnId, rentCharge: 240, billedHamaliAmount: 0 }));
+    expect(mergeBills).toContainEqual(expect.objectContaining({ grnId: source, rentCharge: 480, billedHamaliAmount: 0 }));
+    expect(mergeBills).toContainEqual(expect.objectContaining({ grnId: targetGrnId, rentCharge: 480, billedHamaliAmount: 0 }));
   });
 });

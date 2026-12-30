@@ -44,7 +44,8 @@ export async function finalizeTargetCompletedMergePeriods(
     ...targetGrn, session, effectiveRentType: effectiveTargetRentType, isHybrid: isTargetHybrid,
   });
   const oldBagsBill = await resolveTargetOldBagsBill({
-    facilityId, targetGrn, input, effectiveTargetRentType, effectiveBagType,
+    facilityId, targetGrn, effectiveTargetRentType, effectiveBagType,
+    input: input.targetYearlyHybridRates ? { ...input, yearlyHybridRates: input.targetYearlyHybridRates } : input,
     isTargetHybrid, confirmedTotalBags, snapshotSmallBags, snapshotBigBags,
     effectiveTargetHamaliRate, moveDate, session, storageOnly: true,
   });

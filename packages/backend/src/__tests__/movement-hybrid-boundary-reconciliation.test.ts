@@ -119,7 +119,7 @@ describe('Real API: completedRentThrough boundary, deduplication, and legacy his
 
     const trfBills = await DeliveryChallanModel.find({ facilityId, grnId: legacyGrnId }).lean();
     expect(trfBills).toHaveLength(1);
-    expect(trfBills[0]).toMatchObject({ rentCharge: 8500, billedHamaliAmount: 0, billScope: 'PRIOR_STOCK' });
+    expect(trfBills[0]).toMatchObject({ rentCharge: 51000, billedHamaliAmount: 0, billScope: 'PRIOR_STOCK' });
 
     const payRes = await request(app)
       .post(`/api/facilities/${facilityId}/rent/collect`)
@@ -157,6 +157,6 @@ describe('Real API: completedRentThrough boundary, deduplication, and legacy his
     const srcSummary = await request(app)
       .get(`/api/facilities/${facilityId}/rent/grn/${legacyGrnId}`)
       .set('Authorization', `Bearer ${token}`).expect(200);
-    expect(srcSummary.body).toMatchObject({ totalDue: 8500, totalPaid: 3000, remainingBalance: 5500 });
+    expect(srcSummary.body).toMatchObject({ totalDue: 51000, totalPaid: 3000, remainingBalance: 48000 });
   });
 });
