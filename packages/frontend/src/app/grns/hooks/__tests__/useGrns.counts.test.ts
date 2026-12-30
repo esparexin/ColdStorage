@@ -77,9 +77,9 @@ describe('useGrns includeCounts optimization', () => {
     const initialCounts = { all: 25, active: 15, partial: 5, pendingPayment: 2, closed: 3, merged: 0 };
     mockRequestApiJson.mockResolvedValue({ items: [{ id: 'grn-1', grnNumber: '0001' }], total: 25, counts: initialCounts });
 
-    let view = renderGrns('fac-1');
+    renderGrns('fac-1');
     await flush();
-    view = renderGrns('fac-1');
+    let view = renderGrns('fac-1');
     expect(mockRequestApiJson).toHaveBeenLastCalledWith('/api/facilities/fac-1/grns?page=1&limit=20');
     expect(view.tabCounts).toEqual(initialCounts);
 
