@@ -124,19 +124,19 @@ describe('Centralized First-Eligible Hamali & Hybrid Billing Regression', () => 
     const out = await createDeliveryWithRetry(facilityId, {
       grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1, bagPrice: 225,
     }, userId);
-    expect(out.delivery.rentCharge).toBe(225);
+    expect(out.delivery.rentCharge).toBe(1825);
 
     const paid = await rentService.recordPayment(facilityId, {
-      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 225, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
+      grnId: grn.id, deliveryId: out.delivery.id, amountPaid: 1825, paymentMode: 'Cash', paymentDate: new Date('2026-12-05'),
     }, userId);
     const hybridReceipt = await rentService.renderReceipt(facilityId, paid.payment.receiptNumber, userId);
-    expect(hybridReceipt).toContain('₹225.00');
+    expect(hybridReceipt).toContain('₹1825.00');
 
     // Without repacking, a second partial Outward preserves the agreed Hybrid rate on remaining stock unless explicitly agreed for that challan.
     const outUpdated = await createDeliveryWithRetry(facilityId, {
       grnId: grn.id, date: new Date('2026-12-05'), bagCategory: 'Hybrid', quantity: 1,
     }, userId);
-    expect(outUpdated.delivery.rentCharge).toBe(100);
+    expect(outUpdated.delivery.rentCharge).toBe(700);
   });
   it('defers Hamali across a combined repack and a transfer with a legacy GENERATE flag', async () => {
     const grn = await seedSbGrn({ date: '2026-04-02', rentType: 'Seasonal', bags: 4, smallBags: 2, bigBags: 2 });

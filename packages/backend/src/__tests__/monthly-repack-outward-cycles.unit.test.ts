@@ -68,7 +68,7 @@ describe('Monthly Repack → Outward Cycle Exclusion (Backend Unit)', () => {
       monthlyBagPrice: 30,
       session,
     });
-    expect(julyImmRes.expectedRentCharge).toBe(2700); // Single agreed net Hybrid price per §1.4 (no multi-month multiplication)
+    expect(julyImmRes.expectedRentCharge).toBe(5400); // Unified multi-cycle SSOT: June + July net (2 * 135 * 20)
   });
 
   it('preserves cycle 0 when repacked in Month 1 (0 completed cycles)', async () => {

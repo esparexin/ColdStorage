@@ -111,16 +111,8 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   const isHybrid = bagType === 'Hybrid' || isHybridBagCategory(bagCategory);
   const totalWithdrawing = smallBags + bigBags;
 
-  if (isHybrid && preview?.hybridRows && !reconcileToTotalRent) {
-    const bill = resolvePhysicalOutward({ gross: totalRent, bags: totalWithdrawing, subscriptionHamali: hamaliRate ?? 0,
-      configuredHamali: preview.configuredHamali, settled: preview.settled });
-    const periods = preview.hybridRows.filter(p => !p.settled && p.net != null).map(p => ({
-      id: p.key, title: p.monthly ? 'Monthly' : 'Seasonal', periodMeta: p.start,
-      details: `${totalWithdrawing} bags × ₹${p.net}`, amount: Number((totalWithdrawing * p.net!).toFixed(2)),
-    }));
-    return { storageRent: bill.netStorageRent, netStorageRent: bill.netStorageRent, hamaliAmount: bill.hamaliAmount,
-      additionalHamaliAmount: bill.hamaliAmount, totalAmount: bill.totalAmount,
-      rows: appendHamaliRowIfNeeded(periods, totalWithdrawing, bill.rate) };
+  if (isHybrid && !reconcileToTotalRent && totalRent <= 0) {
+    return { storageRent: 0, netStorageRent: 0, hamaliAmount: 0, additionalHamaliAmount: 0, totalAmount: 0, rows: [] };
   }
   const discriminatedPricing: DiscriminatedOutwardPricing = isHybrid
     ? {
@@ -151,6 +143,7 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
           excludePeriodKeys,
           hamaliRate,
           isRatesInclusiveOfHamali,
+          hamaliAlreadySettled: Boolean(params.monthlyPricing?.settled ?? params.monthlyPricing?.hamaliAlreadySettled),
         })
       : null;
 

@@ -79,7 +79,7 @@ describe('outwardRentBreakdown.helper', () => {
       expect(rows[0].amount).toBe(460);
     });
 
-    it('renders consecutive January and February as individual monthly rows', () => {
+    it('groups consecutive January and February into a single Jan - Feb row', () => {
       const rows = formatSeasonalBreakdownRows({
         periods: [
           {
@@ -118,12 +118,10 @@ describe('outwardRentBreakdown.helper', () => {
         hamaliRate: 4,
       });
 
-      expect(rows).toHaveLength(3);
+      expect(rows).toHaveLength(2);
       expect(rows[0].title).toBe('(2024) Mar - Dec');
-      expect(rows[1].title).toBe('Jan 2025');
-      expect(rows[1].amount).toBe(20);
-      expect(rows[2].title).toBe('Feb 2025');
-      expect(rows[2].amount).toBe(20);
+      expect(rows[1].title).toBe('Jan - Feb 2025');
+      expect(rows[1].amount).toBe(40);
     });
 
     it('handles standalone January without February correctly', () => {
@@ -188,14 +186,12 @@ describe('outwardRentBreakdown.helper', () => {
         hamaliRate: 20,
       });
 
-      expect(rows).toHaveLength(7);
+      expect(rows).toHaveLength(5);
       expect(rows.map((r) => r.title)).toEqual([
         '(2024) Mar - Dec',
-        'Jan 2025',
-        'Feb 2025',
+        'Jan - Feb 2025',
         '(2025) Mar - Dec',
-        'Jan 2026',
-        'Feb 2026',
+        'Jan - Feb 2026',
         '(2026) Mar - Dec',
       ]);
       const totalAmount = rows.reduce((sum, r) => sum + r.amount, 0);

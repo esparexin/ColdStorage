@@ -77,35 +77,31 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
       hamaliRate,
     });
 
-    expect(rows).toHaveLength(7); // 7 individual periods (2024, Jan 25, Feb 25, 2025, Jan 26, Feb 26, 2026)
+    expect(rows).toHaveLength(5); // 5 rows (2024, Jan - Feb 2025, 2025, Jan - Feb 2026, 2026)
 
     // Season 2024 row - uses Complete Agreed Rates!
     expect(rows[0].title).toBe('(2024) Mar - Dec');
     expect(rows[0].details).toBe('1 Small × ₹110 (₹110) + 1 Big × ₹185 (₹185)');
     expect(rows[0].amount).toBe(295);
 
-    // Jan 2025 & Feb 2025 individual rows - net of Hamali
-    expect(rows[1].title).toBe('Jan 2025');
-    expect(rows[1].details).toBe('1 Small × ₹5 (₹5) + 1 Big × ₹15 (₹15)');
-    expect(rows[1].amount).toBe(20);
-    expect(rows[2].title).toBe('Feb 2025');
-    expect(rows[2].amount).toBe(20);
+    // Jan - Feb 2025 combined row - net of Hamali
+    expect(rows[1].title).toBe('Jan - Feb 2025');
+    expect(rows[1].details).toBe('1 Small × ₹5 × 2 (₹10) + 1 Big × ₹15 × 2 (₹30)');
+    expect(rows[1].amount).toBe(40);
 
     // Season 2025 row - uses Net Storage Rates!
-    expect(rows[3].title).toBe('(2025) Mar - Dec');
-    expect(rows[3].details).toBe('1 Small × ₹85 (₹85) + 1 Big × ₹160 (₹160)');
-    expect(rows[3].amount).toBe(245);
+    expect(rows[2].title).toBe('(2025) Mar - Dec');
+    expect(rows[2].details).toBe('1 Small × ₹85 (₹85) + 1 Big × ₹160 (₹160)');
+    expect(rows[2].amount).toBe(245);
 
-    // Jan 2026 & Feb 2026 individual rows - net of Hamali
-    expect(rows[4].title).toBe('Jan 2026');
-    expect(rows[4].amount).toBe(20);
-    expect(rows[5].title).toBe('Feb 2026');
-    expect(rows[5].amount).toBe(20);
+    // Jan - Feb 2026 combined row - net of Hamali
+    expect(rows[3].title).toBe('Jan - Feb 2026');
+    expect(rows[3].amount).toBe(40);
 
     // Season 2026 row - uses Net Storage Rates!
-    expect(rows[6].title).toBe('(2026) Mar - Dec');
-    expect(rows[6].details).toBe('1 Small × ₹85 (₹85) + 1 Big × ₹160 (₹160)');
-    expect(rows[6].amount).toBe(245);
+    expect(rows[4].title).toBe('(2026) Mar - Dec');
+    expect(rows[4].details).toBe('1 Small × ₹85 (₹85) + 1 Big × ₹160 (₹160)');
+    expect(rows[4].amount).toBe(245);
     // Grand total sum
     const grandTotal = rows.reduce((sum, r) => sum + r.amount, 0);
     expect(grandTotal).toBe(865);

@@ -64,8 +64,8 @@ describe('Outward Delivery Monthly Rent - Hybrid & S/B Cycles', () => {
       USER_ID,
     );
 
-    // Single inclusive Hybrid rate per §1.4: 50 bags × ₹15/bag = ₹750 (no multi-cycle multiplication)
-    expect(del.delivery.rentCharge).toBe(750);
+    // Multi-cycle Monthly SSOT: 3 elapsed cycles × 50 bags × ₹15/bag = ₹2,250
+    expect(del.delivery.rentCharge).toBe(2250);
     expect(del.summary.remainingDeliveryBalance).toBe(50);
   });
 

@@ -113,7 +113,7 @@ describe('Consumer 4: Gate Pass-Based Rent Billing Breakdown (GRN #0007 Scenario
     expect(bd1.totalAmount + bd2.totalAmount).toBe(15250);
   });
 
-  it('displays January and February post-season extensions as individual monthly rows', () => {
+  it('displays January and February post-season extensions as a combined Jan - Feb row', () => {
     const inwardDate = '2025-04-10';
     const deliveryDate = '2026-02-15'; // withdrawn in February extension
     const rates = { small: 100, big: 160 };
@@ -133,7 +133,7 @@ describe('Consumer 4: Gate Pass-Based Rent Billing Breakdown (GRN #0007 Scenario
       totalWithdrawing: 30,
     });
 
-    expect(rows.map((r) => r.title)).toEqual(['(2025) Mar - Dec', 'Jan 2026', 'Feb 2026']);
+    expect(rows.map((r) => r.title)).toEqual(['(2025) Mar - Dec', 'Jan - Feb 2026']);
   });
 });
 

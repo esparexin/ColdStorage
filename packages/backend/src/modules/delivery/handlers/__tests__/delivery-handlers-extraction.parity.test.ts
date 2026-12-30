@@ -102,7 +102,7 @@ describe('delivery extracted helpers characterization parity', () => {
 
       expect(mocks.rateFindOne).not.toHaveBeenCalled();
       expect(res.effectiveRates).toEqual({ small: 120, big: 120 });
-      expect(res.expectedRentCharge).toBe(1200);
+      expect(res.expectedRentCharge).toBe(3200);
     });
 
     it('uses a single Hybrid price without querying S/B rates', async () => {

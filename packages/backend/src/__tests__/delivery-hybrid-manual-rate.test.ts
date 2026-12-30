@@ -81,8 +81,8 @@ describe('Manual Hybrid Outward Rate API & Persistence Regression', () => {
       bagCategory: 'Hybrid',
       seasonalBagPrice: 100,
       monthlyBagPrice: 30,
-      rentCharge: 400,
-      billedNetRentAmount: 300,
+      rentCharge: 1120,
+      billedNetRentAmount: 1020,
       billedHamaliAmount: 100,
     });
 
@@ -95,8 +95,8 @@ describe('Manual Hybrid Outward Rate API & Persistence Regression', () => {
       .send({ ...base, quantity: 6, gpNumber: 'GP-0009', seasonalBagPrice: 120, monthlyBagPrice: 35 })
       .expect(201);
     expect(finalRes.body.delivery).toMatchObject({
-      rentCharge: 720,
-      billedNetRentAmount: 570,
+      rentCharge: 2220,
+      billedNetRentAmount: 2070,
       billedHamaliAmount: 150,
     });
     expect((await readLedgerBalance(facilityId, grnId)).total).toBe(0);

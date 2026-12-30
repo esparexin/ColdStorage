@@ -1,7 +1,7 @@
 import { resolveActiveStorageRent } from '../../internal-movement/movement-historical-rent.helper.js';
 import { randomUUID } from 'node:crypto';
 import type mongoose from 'mongoose';
-import { hybridSubscriptions, isHybridBagCategory, type BagType, type RentType, type CreateDeliveryInput, type DeliveryChallan } from '@cold-storage/contracts';
+import { isHybridBagCategory, resolveHybridAgreement, type BagType, type RentType, type CreateDeliveryInput, type DeliveryChallan } from '@cold-storage/contracts';
 import { DeliveryChallanModel, type DeliveryChallanDoc } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { InventoryTransactionModel } from '../../../database/models/inventory-transaction.model.js';
@@ -64,11 +64,11 @@ export async function persistOutwardChallanAndLedger(
   const marks = input.marks?.trim() || grn.marks || null;
   const { outwardSnapshot } = params;
   const basePrices = isHybrid && isHybridBagCategory(grn.bagType)
-    ? hybridSubscriptions({ ...grn, rentType: grn.rentType as RentType }, deliveryDate).prices : input;
+    ? resolveHybridAgreement({ ...grn, date: grn.date, rentType: grn.rentType }) : null;
   const prices = {
-    bagPrice: input.bagPrice ?? basePrices.bagPrice,
-    seasonalBagPrice: input.seasonalBagPrice ?? basePrices.seasonalBagPrice,
-    monthlyBagPrice: input.monthlyBagPrice ?? basePrices.monthlyBagPrice,
+    bagPrice: input.bagPrice ?? basePrices?.flatRate ?? undefined,
+    seasonalBagPrice: input.seasonalBagPrice ?? basePrices?.seasonalRate ?? undefined,
+    monthlyBagPrice: input.monthlyBagPrice ?? basePrices?.monthlyRate ?? undefined,
   };
   const challanDocs = await DeliveryChallanModel.create(
     [

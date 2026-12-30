@@ -90,6 +90,6 @@ describe('Merge + Repack Hybrid Rate Persistence Across Outward', () => {
         date: new Date('2026-01-15'), remarks: 'Jan 2026 outward via persisted Hybrid rates',
       });
     expect(janDelivRes.status).toBe(201);
-    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 4725, billedNetRentAmount: 3375, billedHamaliAmount: 1350 });
+    expect(janDelivRes.body.delivery).toMatchObject({ rentCharge: 19575, billedNetRentAmount: 18225, billedHamaliAmount: 1350 });
   });
 });

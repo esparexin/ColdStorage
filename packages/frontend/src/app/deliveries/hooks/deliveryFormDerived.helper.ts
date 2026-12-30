@@ -1,5 +1,5 @@
 import {
-  subscriptionHamaliBasis, hybridSubscriptions, resolveOutwardHybridAgreement, validateOutwardHybridRates, physicalHamaliRate, resolvePhysicalOutward, subscriptionRateGap, activeStorageStart, calculateHamaliAmount, resolveCalendarPeriodRates, resolveInitialSubscriptionRates,
+  subscriptionHamaliBasis, resolveOutwardHybridAgreement, validateOutwardHybridRates, physicalHamaliRate, resolvePhysicalOutward, subscriptionRateGap, activeStorageStart, calculateHamaliAmount, resolveCalendarPeriodRates, resolveInitialSubscriptionRates,
   deriveHybridRateVisibility,
   isHybridBagCategory,
   isUnclassifiedCombinedPool,
@@ -96,8 +96,12 @@ export function deriveCreateDeliveryFormState(params: {
     seasonalBagPrice: seasonalBagPrice === '' ? undefined : seasonalBagPrice,
     monthlyBagPrice: monthlyBagPrice === '' ? undefined : monthlyBagPrice,
   }, { respectExplicitClear: true }) : null;
-  const plan = selectedGrn && isHybrid && hybridAgreement ? hybridSubscriptions({ ...selectedGrn, hamaliRate: selectedGrn.hamaliRate ?? activeHamali,
-    completedRentThrough: repackDate }, deliveryDateVal, hybridAgreement, excludePeriodKeys) : null;
+  const hybridRateError = selectedGrn && isHybrid && hybridAgreement
+    ? Object.values(validateOutwardHybridRates({ ...rateVisibility,
+        seasonalBagPrice: hybridAgreement.seasonalRate ?? hybridAgreement.flatRate,
+        monthlyBagPrice: hybridAgreement.monthlyRate ?? hybridAgreement.flatRate,
+        bagPrice: hybridAgreement.flatRate ?? hybridAgreement.seasonalRate ?? hybridAgreement.monthlyRate,
+        hamaliRate: activeHamali, backendLabels: true }))[0] : undefined;
   const periodRatesByKey = selectedGrn && !isHybrid && inwardDate && isSeasonalTransitioned && selectedGrn.rentType !== 'Seasonal_3M' && commodityRateDocs
     ? resolveCalendarPeriodRates({
         grn: selectedGrn, inwardDate, deliveryDate: deliveryDateVal,
@@ -110,13 +114,15 @@ export function deriveCreateDeliveryFormState(params: {
     : undefined;
   const monthlyPricing = { startCycleIndex: monthlyStartCycleIndex, monthlyRateDoc: commodityRateDocs?.monthly, hamaliAlreadySettled: hasImmediateRepackHamali };
   const rateGap = selectedGrn && !isHybrid && commodityRateDocs ? subscriptionRateGap(selectedGrn, deliveryDateVal, commodityRateDocs, excludePeriodKeys) : undefined;
-  const rawOutwardRent = rateGap || plan?.error ? 0 : plan ? plan.gross(hybridQty, hasImmediateRepackHamali ? 0 : activeHamali) : computeOutwardRentCharge({
+  const rawOutwardRent = rateGap || hybridRateError ? 0 : computeOutwardRentCharge({
     rentType: selectedGrn?.rentType ?? 'Seasonal',
     bagCategory,
     smallBags: isHybrid ? 0 : smallBags,
     bigBags: isHybrid ? 0 : bigBags,
     quantity: isHybrid ? hybridQty : undefined,
-    manualBagPrice: useSingleHybridInput && typeof manualBagPrice === 'number' ? manualBagPrice : undefined,
+    manualBagPrice: isHybrid ? (hybridAgreement?.flatRate ?? undefined) : undefined,
+    seasonalBagPrice: isHybrid ? (hybridAgreement?.seasonalRate ?? hybridAgreement?.flatRate ?? undefined) : undefined,
+    monthlyBagPrice: isHybrid ? (hybridAgreement?.monthlyRate ?? hybridAgreement?.flatRate ?? undefined) : undefined,
     rentMonths: billableRentMonths,
     inwardDate, periodRatesByKey,
     deliveryDate: deliveryDateVal,
@@ -126,7 +132,7 @@ export function deriveCreateDeliveryFormState(params: {
     bigBagPrice: isHybrid ? undefined : initial?.big ?? (isMonthlyTransitioned
       ? (seasonalCommodityRates?.big ?? selectedGrn?.bigBagPrice)
       : (selectedGrn?.bigBagPrice ?? (selectedGrn?.rentType === 'Monthly' ? monthlyCommodityRates?.big : seasonalCommodityRates?.big))),
-    bagPrice: selectedGrn?.bagPrice,
+    bagPrice: isHybrid ? (hybridAgreement?.flatRate ?? selectedGrn?.bagPrice) : selectedGrn?.bagPrice,
     monthlySmallBagPrice: isHybrid ? undefined : (isMonthlyTransitioned
       ? (selectedGrn?.smallBagPrice ?? selectedGrn?.bagPrice ?? monthlyCommodityRates?.small)
       : (monthlyCommodityRates?.small ?? selectedGrn?.smallBagPrice)),
@@ -137,14 +143,14 @@ export function deriveCreateDeliveryFormState(params: {
     hamaliRate: activeHamali,
     commodityHamaliRate: activeHamali, isHamaliApplicable: activeHamali > 0,
     seasonalRateDoc: isHybrid ? undefined : commodityRateDocs?.seasonal,
-    monthlyRateDoc: commodityRateDocs?.monthly,
+    monthlyRateDoc: isHybrid ? undefined : commodityRateDocs?.monthly,
     hasSeasonalRates,
     hamaliAlreadySettled: hasImmediateRepackHamali && (isSeasonalScope || monthlyStartCycleIndex > 0),
     monthlyStartCycleIndex,
   });
   const billedRepackBags = activeBills.filter((b) => b.billScope === 'REPACK_NEW_BAGS').reduce((s, b) => s + (b.billedHamaliBags ?? b.totalBags), 0);
   const creditedOutBags = activeBills.filter((b) => b.billScope === 'OUTWARD' && b.hamaliGenerationMode === 'GENERATE' && (b.billedHamaliAmount ?? 0) === 0).reduce((s, b) => s + b.totalBags, 0);
-  const monthlyCreditBags = !plan && hasImmediateRepackHamali && !isSeasonalScope && monthlyStartCycleIndex === 0
+  const monthlyCreditBags = hasImmediateRepackHamali && !isSeasonalScope && monthlyStartCycleIndex === 0
     ? Math.min(totalWithdrawingBags, Math.max(0, billedRepackBags - creditedOutBags))
     : 0;
   const gross = monthlyCreditBags > 0 && activeHamali > 0
@@ -165,15 +171,10 @@ export function deriveCreateDeliveryFormState(params: {
     isUnsegregatedLot ||
     (smallBags <= (grnSummary?.availableSmallBags ?? withdrawal.availableSmall) &&
       bigBags <= (grnSummary?.availableBigBags ?? withdrawal.availableBig));
-  const hasValidPrice = !isHybrid || (plan?.net != null && Object.keys(validateOutwardHybridRates({
-    ...rateVisibility, seasonalBagPrice: hybridAgreement?.seasonalRate ?? hybridAgreement?.flatRate,
-    monthlyBagPrice: hybridAgreement?.monthlyRate ?? hybridAgreement?.flatRate,
-    bagPrice: hybridAgreement?.flatRate ?? hybridAgreement?.seasonalRate ?? hybridAgreement?.monthlyRate, hamaliRate: activeHamali,
-  })).length === 0);
+  const hasValidPrice = !isHybrid || !hybridRateError;
   const isFormValid = Boolean(
-    !rateGap && !plan?.error && selectedGrn && createDate.trim() && createVehicleNumber.trim() && createGpNumber.trim() && createDriverName.trim() &&
-      !isLoanHoldActive && !submitting && totalWithdrawingBags > 0 && totalWithdrawingBags <= availableStock &&
-      perSideValid && hasValidPrice,
+    !rateGap && !hybridRateError && selectedGrn && createDate.trim() && createVehicleNumber.trim() && createGpNumber.trim() && createDriverName.trim() &&
+      !isLoanHoldActive && !submitting && totalWithdrawingBags > 0 && totalWithdrawingBags <= availableStock && perSideValid && hasValidPrice,
   );
 
   const elapsedForSettledCheck =
@@ -188,7 +189,7 @@ export function deriveCreateDeliveryFormState(params: {
   const outwardRent = gross > 0 ? resolvePhysicalOutward({ gross, bags: totalWithdrawingBags, subscriptionHamali: activeHamali, configuredHamali, settled: inwardHamaliAlreadySettled }).totalAmount : 0;
   return {
     isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty,
-    hybridRateError: plan?.error, totalWithdrawingBags, rateVisibility, rateGap, initial, monthlyPricing: { ...monthlyPricing, hybridRows: plan?.rows, configuredHamali, gross, settled: inwardHamaliAlreadySettled }, periodRatesByKey, outwardRent, isRatesInclusiveOfHamali, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
+    hybridRateError, totalWithdrawingBags, rateVisibility, rateGap, initial, monthlyPricing: { ...monthlyPricing, configuredHamali, gross, settled: inwardHamaliAlreadySettled }, periodRatesByKey, outwardRent, isRatesInclusiveOfHamali, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
   };
 }
 

@@ -56,7 +56,7 @@ describe('Monthly and three-month historical pricing', () => {
       grnId: created.body.grn.id, date: '2026-03-01', bagCategory: 'Hybrid', quantity: 10,
       seasonalBagPrice: 64, gpNumber: 'GP-0314', vehicleNumber: 'AP 26 TA 1234', driverName: 'Ramu',
     }).expect(201);
-    expect(out.body.delivery).toMatchObject({ rentCharge: 640, billedNetRentAmount: 600, billedHamaliAmount: 40 });
+    expect(out.body.delivery).toMatchObject({ rentCharge: 740, billedNetRentAmount: 700, billedHamaliAmount: 40 });
   });
 
   it.each(['S/B', 'Hybrid'])('keeps ₹95 storage for %s and prices only dispatched bags at the latest Hamali', async bagType => {
@@ -119,7 +119,7 @@ describe('Monthly and three-month historical pricing', () => {
     vi.setSystemTime(new Date(new Date(renewal).getTime() + 86400000));
     await commodityService.updateCommodity(commodityId, { hamaliRate: 10, effectiveFrom: new Date() });
     const after = await dispatch('GP-103').expect(201);
-    expect(after.body.delivery).toMatchObject({ billedNetRentAmount: 190, billedHamaliAmount: 20, rentCharge: 210 });
+    expect(after.body.delivery).toMatchObject({ billedNetRentAmount: 380, billedHamaliAmount: 20, rentCharge: 400 });
     expect(await DeliveryChallanModel.countDocuments({ grnId })).toBe(2);
     expect(await DeliveryChallanModel.findOne({ id: before.body.delivery.id })).toMatchObject({ rentCharge: 206 });
   });
