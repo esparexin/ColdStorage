@@ -29,6 +29,11 @@ export interface SourceRentResolution {
   hybridSource?: boolean;
   yearlyHybridRates?: YearlyHybridRates;
   periodRatesByKey?: PeriodRatesByKey;
+  billedSmallRate?: number;
+  billedBigRate?: number;
+  bagPrice?: number;
+  seasonalBagPrice?: number;
+  monthlyBagPrice?: number;
 }
 
 export interface ResolveSourceRentParams {
@@ -121,6 +126,11 @@ export async function resolveSourceRentObligation(
     incrementalBillAmount, hybridSource: isHybrid,
     ...(bill?.yearlyHybridRates ? { yearlyHybridRates: bill.yearlyHybridRates } : {}),
     ...(bill?.periodRatesByKey ? { periodRatesByKey: bill.periodRatesByKey } : {}),
+    ...(bill?.billedSmallRate != null ? { billedSmallRate: bill.billedSmallRate } : {}),
+    ...(bill?.billedBigRate != null ? { billedBigRate: bill.billedBigRate } : {}),
+    ...(bill?.bagPrice != null ? { bagPrice: bill.bagPrice } : {}),
+    ...(bill?.seasonalBagPrice != null ? { seasonalBagPrice: bill.seasonalBagPrice } : {}),
+    ...(bill?.monthlyBagPrice != null ? { monthlyBagPrice: bill.monthlyBagPrice } : {}),
   };
 }
 

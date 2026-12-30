@@ -180,9 +180,13 @@ const ex23PrTransitions = new Map([]);
 const ex23LocalTransitions = new Map([
   ["packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts", ["bbc711c6fd33adefced7e35a65004b644795375d", "ff62c86ac03c1c3b20c7585bf154f14dc33731b9"]],
   ["packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts", ["57b8c9335f14a862cf12af58b1c4bd6d57dbdab5", "f9011c536326b7cea9f3792507410a79646679a4"]],
+  ["packages/contracts/src/challan-kind.ts", ["9a58099bf8711d5af333a323dc745ddfd10c0bda", "8ad6796eaabe8f97fc7c04ec12b8f40871d636e9"]],
   ["packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx", ["fc30272d0ae27f137c686e2825526dcfe6c2f3e7", "b2628ff9ef3e3d323de4f1dbed71030363f18fdf"]],
+  ["packages/frontend/src/app/deliveries/components/outwardRentBreakdown.helper.ts", ["fc2405f39769b092c1f4262d5039d73c2edd0bc5", "c7b8fa310756cf07607b411b577364691dd78fb1"]],
+  ["packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts", ["bec531169f50332145f653d13215f0ac48601b7b", "c23aa58e949f136b79ec860f93c111e8e3248bd8"]],
   ["packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts", ["06b804bd7479ccd3a1d0be5fe0dcc0b7a8a006cf", "9d3d7e2595a9208c6b71562ea8baccc880e3dd77"]],
   ["packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts", ["d3371ced2b900f3e9a837908d3d87be04f7cf8c2", "76aa63f0179966760eca9456de77028a27e01c89"]],
+  ["packages/frontend/src/app/rent/hooks/rentDeliveries.helper.ts", ["6dd86b95741e27af9552ab272c524a6ec8890a9f", "d940276c5e5702d24e507857ef9b2f34fa228ae0"]],
 ]);
 
 function lockedOutwardFiles(files, revisions) {

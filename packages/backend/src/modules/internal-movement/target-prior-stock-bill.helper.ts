@@ -1,7 +1,7 @@
 import type mongoose from 'mongoose';
 import {
   resolveCommodityRateAtDate, subscriptionRateGap, resolvePriorStockHybridAgreement, type HybridRenewal, computeRepackPriorStockBill, resolveControllerRentType,
-  isHybridBagCategory, resolveEffectiveGrnRentType, resolveHybridPeriodRatesByKey, resolveRepackedLockedPeriodKeys, toExcludedPeriodKeys, validateYearlyHybridRates,
+  isHybridBagCategory, resolveEffectiveGrnRentType, resolveRepackedLockedPeriodKeys, toExcludedPeriodKeys, validateYearlyHybridRates,
   type BagType, type RepackBillingDecision, type RepackGrnInput, type RepackPriorStockBillSummary,
   type PeriodRatesByKey, type RentType, type YearlyHybridRates,
 } from '@cold-storage/contracts';
@@ -11,7 +11,10 @@ import { commodityRateService } from '../commodities/commodity-rate.service.js';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import { resolveSettledThroughDate, type ResolvedHybridRatesResult } from './movement-historical-rent.helper.js';
 import { rentExtensionRepository } from '../rent/rent-extension.repository.js';
-import { insertInternalMovementChallanBill } from './movement-challan.helper.js';
+import {
+  insertInternalMovementChallanBill,
+  pickChallanRateSnapshot,
+} from './movement-challan.helper.js';
 
 export type TargetOldBagsBillSummary = RepackPriorStockBillSummary & {
   yearlyHybridRates?: YearlyHybridRates; periodRatesByKey?: PeriodRatesByKey;
@@ -123,13 +126,8 @@ export async function resolveTargetOldBagsBill(params: {
     hamaliRate: priorAgreedHamaliRate, intakeHamaliRate: targetGrn.hamaliRate, excludePeriodKeys, lockedPeriodKeys,
     storedRentAmount: targetGrn.rentAmount, alreadyBilledAmount, seasonalRateDoc, monthlyRateDoc, yearlyHybridRates: yrKeys,
   });
-  if (!bill || !yrKeys) return bill;
-  const periodRatesByKey = effectiveTargetRentType === 'Seasonal' ? resolveHybridPeriodRatesByKey({
-    inwardDate: targetGrn.date, operationalDate: moveDate, completedRentThrough: through, excludePeriodKeys, lockedPeriodKeys, completedOnly: Boolean(params.storageOnly),
-    baseSeasonalRate: hybridSeasonal ?? hybridFlat ?? undefined, baseMonthlyRate: hybridMonthly ?? hybridFlat ?? undefined,
-    hamaliRate: priorAgreedHamaliRate, hamaliAlreadySettled: Boolean(params.storageOnly), yearlyHybridRates: yrKeys,
-  }) : undefined;
-  return { ...bill, yearlyHybridRates: yrKeys, ...(periodRatesByKey ? { periodRatesByKey } : {}) };
+  if (!bill) return null;
+  return yrKeys ? { ...bill, yearlyHybridRates: yrKeys } : bill;
 }
 
 /** Resolves CommodityRate fallback pair when a non-hybrid GRN lacks persisted per-bag prices. */
@@ -181,8 +179,7 @@ export async function createTargetOldBagsBill(params: {
     date: moveDate, userId, session, movementId: movementId ?? undefined, billScope: 'PRIOR_STOCK',
     billedHamaliRate: oldBagsBill.hamaliRate, billedHamaliBags: oldBagsBill.hamaliBags,
     billedNetRentAmount: oldBagsBill.netRentAmount, billedHamaliAmount: oldBagsBill.hamaliAmount,
-    ...(oldBagsBill.yearlyHybridRates ? { yearlyHybridRates: oldBagsBill.yearlyHybridRates } : {}),
-    ...(oldBagsBill.periodRatesByKey ? { periodRatesByKey: oldBagsBill.periodRatesByKey } : {}),
+    ...pickChallanRateSnapshot(oldBagsBill),
   });
 }
 

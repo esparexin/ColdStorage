@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import type { PeriodRatesByKey, RentPayment, RentType, TransferOwnershipInput, YearlyHybridRates } from '@cold-storage/contracts';
+import type { RentPayment, RentType, TransferOwnershipInput } from '@cold-storage/contracts';
 import {
   resolveEffectiveGrnRentType,
 } from '@cold-storage/contracts';
@@ -9,7 +9,7 @@ import { resolveTargetOldBagsBill } from '../target-prior-stock-bill.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
-import { insertInternalMovementChallanBill, recordTransferSettlementPayment } from '../movement-challan.helper.js';
+import { insertInternalMovementChallanBill, pickChallanRateSnapshot, recordTransferSettlementPayment, type ChallanRateSnapshotSource } from '../movement-challan.helper.js';
 
 export interface CalculateTransferDuesParams {
   facilityId: string;
@@ -36,8 +36,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   rentBal: RentBalance;
   incrementalBillAmount: number;
   isActiveSeasonalRepack: boolean;
-  yearlyHybridRates?: YearlyHybridRates;
-  periodRatesByKey?: PeriodRatesByKey;
+  rateSnapshot?: ChallanRateSnapshotSource;
 }> {
   const { facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, session } = params;
 
@@ -74,8 +73,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     rentBal,
     incrementalBillAmount,
     isActiveSeasonalRepack: false,
-    ...(bill?.yearlyHybridRates ? { yearlyHybridRates: bill.yearlyHybridRates } : {}),
-    ...(bill?.periodRatesByKey ? { periodRatesByKey: bill.periodRatesByKey } : {}),
+    rateSnapshot: bill ?? undefined,
   };
 }
 
@@ -86,7 +84,7 @@ export interface SettleTransferRentParams {
   commodityId: string; commodityName?: string; chamber: string; resultingBagType: string;
   confSmall: number; confBig: number; movementDate: Date;
   totalDue: number; totalPaid: number; rentBal: RentBalance;
-  incrementalBillAmount?: number; yearlyHybridRates?: YearlyHybridRates; periodRatesByKey?: PeriodRatesByKey;
+  incrementalBillAmount?: number; rateSnapshot?: ChallanRateSnapshotSource;
   skipZeroChallan?: boolean;
   input: TransferOwnershipInput; userId: string; session: mongoose.ClientSession;
 }
@@ -123,8 +121,7 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
       commodityId, commodityName: commodityName || 'Commodity', chamber: chamber || 'N/A',
       bagType: resultingBagType, smallBags: confSmall, bigBags: confBig, marks: null,
       rentCharge: billCharge, billScope: 'PRIOR_STOCK', billedNetRentAmount: billCharge, billedHamaliAmount: 0,
-      ...(params.yearlyHybridRates ? { yearlyHybridRates: params.yearlyHybridRates } : {}),
-      ...(params.periodRatesByKey ? { periodRatesByKey: params.periodRatesByKey } : {}),
+      ...pickChallanRateSnapshot(params.rateSnapshot),
       remarks, date: movementDate, userId, session,
     });
     settlementChallanNumber = challanNumber;

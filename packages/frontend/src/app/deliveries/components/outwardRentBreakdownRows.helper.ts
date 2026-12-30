@@ -189,7 +189,8 @@ export function buildOutwardBreakdownState(params: OutwardBreakdownStateParams):
   } else {
     const { rows: periodRows, derivedTotal } = buildNonSeasonalPeriodRows({
       monthlyPricing: params.storageOnly ? { ...params.monthlyPricing, hamaliAlreadySettled: true } : params.monthlyPricing,
-      isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths,
+      isSeasonal3M, isHybrid, storageOnly: params.storageOnly, completedRentThrough: params.completedRentThrough,
+      bagCategory, inwardDate, deliveryDate, rentMonths,
       totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, yearlyMonthlyRatesByYear, resolved,
     });
     const billing = resolveInclusiveBillingBreakdown({

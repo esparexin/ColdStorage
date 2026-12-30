@@ -78,3 +78,73 @@ export function isMovementSettlementBillId(deliveryId?: string | null): boolean 
 export function isSeparateRentBill(bill: { id: string; billScope?: string | null }): boolean {
   return bill.billScope === 'PRIOR_STOCK' || isRepackLaborBillId(bill.id);
 }
+
+/** Resolves ChallanBillKind with intentional remarks fallback for legacy `del-` settlement rows. */
+export function resolveChallanKindWithRemarks(delivery: {
+  id?: string | null;
+  remarks?: string | null;
+}): ChallanBillKind {
+  const byId = classifyChallanBillKind(delivery.id);
+  if (byId !== 'OUTWARD') return byId;
+  const remarks = delivery.remarks;
+  if (remarks?.startsWith('Repacking') || remarks?.includes('Repack Settlement')) return 'REPACK_LABOR';
+  if (remarks?.includes('Old-Bags')) return 'REPACK_OLD_BAGS';
+  if (remarks?.includes('Sorting & Repack') || remarks?.includes('Sorting Settlement')) return 'SORTING';
+  if (remarks?.includes('Merge Settlement')) return 'MERGE';
+  if (remarks?.includes('Transfer Settlement')) return 'TRANSFER';
+  return 'OUTWARD';
+}
+
+export function formatChallanBillTitle(delivery: {
+  id?: string | null;
+  challanNumber?: string | null;
+  gpNumber?: string | null;
+  remarks?: string | null;
+}): string {
+  const kind = resolveChallanKindWithRemarks(delivery);
+  const num = delivery.challanNumber ?? '';
+  if (kind === 'REPACK_LABOR') {
+    const isLegacy = Boolean(delivery.remarks?.includes('Repack Settlement'));
+    return `${isLegacy ? 'Repack Settlement' : 'Repacking ·'} ${num}`.replace('· ', '· ');
+  }
+  if (kind === 'REPACK_OLD_BAGS') return `Old-Bags Bill · ${num}`;
+  if (kind === 'SORTING') {
+    return delivery.remarks?.includes('Sorting & Repack')
+      ? `Repack Settlement ${num}`
+      : `Sorting Settlement · ${num}`;
+  }
+  if (kind === 'TRANSFER') return `Transfer Settlement ${num}`;
+  if (kind === 'MERGE') return `Merge Settlement ${num}`;
+  return `Gate Pass ${num}${delivery.gpNumber ? ` (${delivery.gpNumber})` : ''}`;
+}
+
+export function formatChallanTransactionReason(delivery: {
+  id?: string | null;
+  remarks?: string | null;
+}): string {
+  const kind = resolveChallanKindWithRemarks(delivery);
+  if (kind === 'REPACK_OLD_BAGS') return 'Old-Bags Storage Settlement';
+  if (kind === 'REPACK_LABOR') return 'Repacking Labor Charge';
+  if (kind === 'SORTING') return 'Sorting Settlement';
+  if (kind === 'MERGE') return 'Consignment Merge Settlement';
+  if (kind === 'TRANSFER') return 'Ownership Transfer Settlement';
+  return 'Physical Outward Delivery';
+}
+
+const CHALLAN_ROW_PREFIX: Record<Exclude<ChallanBillKind, 'OUTWARD'>, string> = {
+  REPACK_OLD_BAGS: 'Old-Bags Bill',
+  REPACK_LABOR: 'Repacking',
+  SORTING: 'Sorting Settlement',
+  MERGE: 'Merge Settlement',
+  TRANSFER: 'Transfer Settlement',
+};
+
+export function formatChallanRowLabel(row: {
+  deliveryId?: string | null;
+  challanNumber?: string | null;
+  gpNumber?: string | null;
+}): string {
+  const kind = classifyChallanBillKind(row.deliveryId);
+  if (kind === 'OUTWARD') return `OutWard - ${row.challanNumber}${row.gpNumber ? ` (${row.gpNumber})` : ''}`;
+  return `${CHALLAN_ROW_PREFIX[kind]} - ${row.challanNumber}`;
+}

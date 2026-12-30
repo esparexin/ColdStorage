@@ -37,12 +37,39 @@ export interface InsertMovementChallanParams {
   hamaliGenerationMode?: RepackBillingDecision | null;
   billedSmallRate?: number | null;
   billedBigRate?: number | null;
+  bagPrice?: number | null;
+  seasonalBagPrice?: number | null;
+  monthlyBagPrice?: number | null;
   billedHamaliRate?: number | null;
   billedHamaliBags?: number | null;
   billedNetRentAmount?: number | null;
   billedHamaliAmount?: number | null;
   yearlyHybridRates?: YearlyHybridRates;
   periodRatesByKey?: PeriodRatesByKey;
+}
+
+export interface ChallanRateSnapshotSource {
+  billedSmallRate?: number | null;
+  billedBigRate?: number | null;
+  bagPrice?: number | null;
+  seasonalBagPrice?: number | null;
+  monthlyBagPrice?: number | null;
+  yearlyHybridRates?: YearlyHybridRates;
+  periodRatesByKey?: PeriodRatesByKey;
+}
+
+/** Extracts defined persisted rate snapshot fields without emitting null placeholders. */
+export function pickChallanRateSnapshot(src?: ChallanRateSnapshotSource | null) {
+  if (!src) return {};
+  return {
+    ...(src.billedSmallRate != null ? { billedSmallRate: src.billedSmallRate } : {}),
+    ...(src.billedBigRate != null ? { billedBigRate: src.billedBigRate } : {}),
+    ...(src.bagPrice != null ? { bagPrice: src.bagPrice } : {}),
+    ...(src.seasonalBagPrice != null ? { seasonalBagPrice: src.seasonalBagPrice } : {}),
+    ...(src.monthlyBagPrice != null ? { monthlyBagPrice: src.monthlyBagPrice } : {}),
+    ...(src.yearlyHybridRates ? { yearlyHybridRates: src.yearlyHybridRates } : {}),
+    ...(src.periodRatesByKey ? { periodRatesByKey: src.periodRatesByKey } : {}),
+  };
 }
 
 /** Inserts an ISSUED internal-movement settlement or billing delivery challan inside the session. */
@@ -86,6 +113,9 @@ export async function insertInternalMovementChallanBill(
         hamaliGenerationMode: params.hamaliGenerationMode ?? undefined,
         billedSmallRate: params.billedSmallRate ?? undefined,
         billedBigRate: params.billedBigRate ?? undefined,
+        bagPrice: params.bagPrice ?? undefined,
+        seasonalBagPrice: params.seasonalBagPrice ?? undefined,
+        monthlyBagPrice: params.monthlyBagPrice ?? undefined,
         billedHamaliRate: params.billedHamaliRate ?? undefined,
         billedHamaliBags: params.billedHamaliBags ?? undefined,
         billedNetRentAmount: params.billedNetRentAmount ?? params.rentCharge,
