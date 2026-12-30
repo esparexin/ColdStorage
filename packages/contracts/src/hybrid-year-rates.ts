@@ -77,16 +77,22 @@ function preSettledKeys(inwardDate: Date | string, through?: Date | string | nul
 
 /** Identifies the agreed active period of previously repacked Hybrid stock so it stays protected. */
 export function resolveRepackedLockedPeriodKeys(grn: {
-  bagType?: string | null; date?: Date | string; sortedAt?: Date | string | null;
+  bagType?: string | null; rentType?: RentType | string | null; date?: Date | string; sortedAt?: Date | string | null;
   completedRentThrough?: Date | string | null; activeMovementId?: string | null; isSorted?: boolean | null;
   bagPrice?: number | null; smallBagPrice?: number | null; bigBagPrice?: number | null;
 }): string[] {
-  if (!isHybridBagCategory(grn.bagType)) return [];
   const hasRepack = Boolean(grn.activeMovementId || grn.isSorted || grn.completedRentThrough);
-  if (!hasRepack || (pos(grn.smallBagPrice) ?? pos(grn.bigBagPrice) ?? pos(grn.bagPrice)) == null) return [];
+  if (!isHybridBagCategory(grn.bagType) || !hasRepack || (pos(grn.smallBagPrice) ?? pos(grn.bigBagPrice) ?? pos(grn.bagPrice)) == null) return [];
   const anchor = grn.completedRentThrough ?? grn.sortedAt ?? grn.date;
   const activeKey = anchor ? resolveActiveSubscriptionPeriodKey(anchor) : null;
-  return activeKey ? [activeKey] : [];
+  const keys = activeKey ? [activeKey] : [];
+  if (grn.date && anchor && (grn.rentType === 'Monthly' || grn.rentType === 'Seasonal_3M')) {
+    const idx = Math.max(0, calculateMonthlyElapsedCycles(grn.date, anchor) - 1);
+    keys.push(`CYCLE_${idx}`);
+    const baseYr = grn.rentType === 'Seasonal_3M' && idx < 3 ? toKolkataDateParts(resolveMonthlyCycleBoundaryDates(grn.date, anchor)[0])?.year : undefined;
+    if (baseYr) keys.push(`SEASON_${baseYr}`);
+  }
+  return Array.from(new Set(keys));
 }
 
 function collectEligiblePeriods(input: HybridAdjustableYearsInput): SeasonalElapsedPeriod[] {
@@ -191,30 +197,21 @@ export function resolveHybridYearlyMonthlyRatesMap(input: HybridAdjustableYearsI
 /** Resolves Hybrid storage-only settlement rate context for computeRepackPriorStockBill. */
 export function resolveHybridPriorStockPricing(params: {
   effectiveRentType: RentType; inwardDate: Date | string; movementDate: Date | string;
-  completedRentThrough?: Date | string | null; excludePeriodKeys: string[];
+  completedRentThrough?: Date | string | null; excludePeriodKeys: string[]; lockedPeriodKeys?: string[];
   seasonalSmall: number; monthlySmall: number; bagPrice?: number | null; hamaliRate: number;
   yearlyHybridRates?: YearlyHybridRates; periodRatesByKey?: PeriodRatesByKey; hybridMovement?: 'continuing' | 'mergeSource';
 }) {
   const s = params.seasonalSmall || params.bagPrice || params.monthlySmall || 0;
   const m = params.monthlySmall || params.bagPrice || params.seasonalSmall || 0;
-  const rows = resolveHybridAdjustableYears({
-    rentType: params.effectiveRentType, inwardDate: params.inwardDate, operationalDate: params.movementDate,
+  const yrArgs = { rentType: params.effectiveRentType, inwardDate: params.inwardDate, operationalDate: params.movementDate,
     completedRentThrough: params.completedRentThrough, excludePeriodKeys: params.excludePeriodKeys,
-    completedOnly: true, baseSeasonalRate: s, baseMonthlyRate: m, yearlyHybridRates: params.yearlyHybridRates,
-  });
+    lockedPeriodKeys: params.lockedPeriodKeys, completedOnly: true, baseSeasonalRate: s, baseMonthlyRate: m, yearlyHybridRates: params.yearlyHybridRates };
+  const rows = resolveHybridAdjustableYears(yrArgs);
   if (rows.length === 0) return { skip: true as const, s, m };
-  if (params.hybridMovement && s <= 0 && m <= 0 && !params.periodRatesByKey) {
-    throw new Error('Hybrid rate is required and must exceed Hamali');
-  }
+  if (params.hybridMovement && s <= 0 && m <= 0 && !params.periodRatesByKey) throw new Error('Hybrid rate is required and must exceed Hamali');
   const yearlyMonthlyMap = params.yearlyHybridRates
-    ? Object.fromEntries(rows.filter((r) => r.monthlyRate != null && r.monthlyRate > 0).map((r) => [r.year, r.monthlyRate!]))
-    : undefined;
-  const periodRatesByKey = params.periodRatesByKey ?? resolveHybridPeriodRatesByKey({
-    inwardDate: params.inwardDate, operationalDate: params.movementDate, rentType: params.effectiveRentType,
-    completedRentThrough: params.completedRentThrough, excludePeriodKeys: params.excludePeriodKeys,
-    completedOnly: true, baseSeasonalRate: s, baseMonthlyRate: m, yearlyHybridRates: params.yearlyHybridRates,
-    hamaliRate: params.hamaliRate, hamaliAlreadySettled: true,
-  });
+    ? Object.fromEntries(rows.filter((r) => r.monthlyRate != null && r.monthlyRate > 0).map((r) => [r.year, r.monthlyRate!])) : undefined;
+  const periodRatesByKey = params.periodRatesByKey ?? resolveHybridPeriodRatesByKey({ ...yrArgs, hamaliRate: params.hamaliRate, hamaliAlreadySettled: true });
   return { skip: false as const, s, m, yearlyMonthlyMap, periodRatesByKey };
 }
 

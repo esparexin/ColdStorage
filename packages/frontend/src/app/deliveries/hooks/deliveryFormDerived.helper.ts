@@ -1,5 +1,5 @@
 import {
-  subscriptionHamaliBasis, resolveOutwardHybridAgreement, validateOutwardHybridRates, physicalHamaliRate, resolvePhysicalOutward, subscriptionRateGap, activeStorageStart, calculateHamaliAmount, resolveCalendarPeriodRates, resolveInitialSubscriptionRates,
+  subscriptionHamaliBasis, resolveOutwardHybridAgreement, validateOutwardHybridRates, physicalHamaliRate, resolvePhysicalOutward, subscriptionRateGap, resolveOutwardStorageContext, calculateHamaliAmount, resolveCalendarPeriodRates, resolveInitialSubscriptionRates,
   deriveHybridRateVisibility,
   isHybridBagCategory,
   isUnclassifiedCombinedPool,
@@ -79,17 +79,18 @@ export function deriveCreateDeliveryFormState(params: {
       ? 0
       : resolveEffectiveHamaliRate(selectedGrn?.hamaliRate, hamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate } : null);
   const useSingleHybridInput = isHybrid && !rateVisibility.showSeasonalRate && !rateVisibility.showMonthlyRate;
-  const inwardDate = selectedGrn && isSeasonalTransitioned ? activeStorageStart(selectedGrn) : selectedGrn?.date;
+  const storageCtx = selectedGrn ? resolveOutwardStorageContext(selectedGrn, isSeasonalTransitioned, repackDate) : null;
+  const inwardDate = storageCtx?.inwardDate;
   const hybridAgreement = selectedGrn && isHybrid ? resolveOutwardHybridAgreement(selectedGrn, {
     bagPrice: useSingleHybridInput ? (manualBagPrice === '' ? undefined : manualBagPrice) : (manualBagPrice === null ? null : undefined),
     seasonalBagPrice: seasonalBagPrice === '' ? undefined : seasonalBagPrice,
     monthlyBagPrice: monthlyBagPrice === '' ? undefined : monthlyBagPrice,
   }, { respectExplicitClear: true }) : null;
   const lockedPeriodKeys = selectedGrn && isHybrid ? resolveRepackedLockedPeriodKeys(selectedGrn) : [];
-  const completedThroughForYr = isSeasonalTransitioned ? undefined : repackDate;
+  const completedThroughForYr = storageCtx?.completedRentThrough;
   const yrErr = selectedGrn && isHybrid && yearlyHybridRates && Object.keys(yearlyHybridRates).length > 0
     ? validateYearlyHybridRates({
-        rentType: selectedGrn.rentType, inwardDate: selectedGrn.date, operationalDate: deliveryDateVal,
+        rentType: selectedGrn.rentType, inwardDate: inwardDate!, operationalDate: deliveryDateVal,
         completedRentThrough: completedThroughForYr, excludePeriodKeys, yearlyHybridRates, lockedPeriodKeys, hamaliRate: activeHamali,
       }) : null;
   const hybridRateError = (selectedGrn && isHybrid && hybridAgreement
@@ -185,7 +186,7 @@ export function deriveCreateDeliveryFormState(params: {
   const configuredHamali = physicalHamaliRate(deliveryDateVal, currentCommodityHamaliRate, [commodityRateDocs?.seasonal, commodityRateDocs?.monthly]);
   const outwardRent = gross > 0 ? resolvePhysicalOutward({ gross, bags: totalWithdrawingBags, subscriptionHamali: activeHamali, configuredHamali, settled: inwardHamaliAlreadySettled }).totalAmount : 0;
   return {
-    isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty, lockedPeriodKeys, completedRentThrough: completedThroughForYr, excludePeriodKeys,
+    isLoanHoldActive, billableRentMonths, isHybrid, smallBags, bigBags, hybridQty, lockedPeriodKeys, inwardDate, completedRentThrough: completedThroughForYr, excludePeriodKeys,
     hybridRateError, totalWithdrawingBags, rateVisibility, rateGap, initial, monthlyPricing: { ...monthlyPricing, configuredHamali, gross, settled: inwardHamaliAlreadySettled }, periodRatesByKey, outwardRent, isRatesInclusiveOfHamali, inwardHamaliAlreadySettled, activeHamaliRate: activeHamali, isFormValid,
   };
 }
@@ -213,7 +214,7 @@ export function runDeliveryFormValidation(params: {
     seasonalBagPrice: typeof params.seasonalBagPrice === 'number' ? params.seasonalBagPrice : undefined,
     monthlyBagPrice: typeof params.monthlyBagPrice === 'number' ? params.monthlyBagPrice : undefined,
     yearlyHybridRates: derived.isHybrid ? params.yearlyHybridRates : undefined,
-    rentType: selectedGrn?.rentType, inwardDate: selectedGrn?.date,
+    rentType: selectedGrn?.rentType, inwardDate: derived.inwardDate,
     completedRentThrough: derived.completedRentThrough, excludePeriodKeys: derived.excludePeriodKeys, lockedPeriodKeys: derived.lockedPeriodKeys,
     showSeasonalRate: derived.isHybrid && derived.rateVisibility.showSeasonalRate,
     showMonthlyRate: derived.isHybrid && derived.rateVisibility.showMonthlyRate,

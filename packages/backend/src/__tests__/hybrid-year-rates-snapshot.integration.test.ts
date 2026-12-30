@@ -197,4 +197,51 @@ describe('Year-Wise Hybrid Rate Adjustment & Optional Challan Snapshots (Phase 3
     expect(trfZero.body.movement).toBeTruthy();
     expect(await DeliveryChallanModel.countDocuments({ facilityId, grnId: freshId })).toBe(0);
   });
+
+  it('rejects crafted API requests overriding locked active repacked Hybrid period across transfer, merge, and repack (F-02)', async () => {
+    const grnId = await seedGrn({
+      facilityId, customerId: customerA, commodityId, commodityName: 'Mirchi YR',
+      chamber: 'CH-1', grnNumber: 'YR-107', date: new Date('2025-03-01'), rentType: 'Seasonal',
+      bagType: 'S/B', bags: 6, smallBags: 6, bigBags: 0,
+    });
+    const peerId = await seedGrn({
+      facilityId, customerId: customerA, commodityId, commodityName: 'Mirchi YR',
+      chamber: 'CH-2', grnNumber: 'YR-108', date: new Date('2025-03-01'), rentType: 'Seasonal',
+      bagType: 'Hybrid', bagPrice: 120, bags: 4, smallBags: 4, bigBags: 0,
+    });
+    await GrnModel.updateOne({ id: grnId }, { $set: { hamaliRate: 25, isCompositionVerified: true } });
+    await GrnModel.updateOne({ id: peerId }, { $set: { hamaliRate: 25 } });
+
+    await post('internal-movements/repack').send({
+      grnId, movementDate: '2025-03-05',
+      confirmation: { grnId, confirmedBagType: 'S/B', confirmedBags: 6, confirmedSmallBags: 6, confirmedBigBags: 0 },
+      resultingBagType: 'Hybrid', repackedQuantity: 6, repackSeasonalBagPrice: 120, repackMonthlyBagPrice: 80, remarks: 'Lock 2025 rate',
+    }).expect(200);
+
+    const forged = { '2025': { seasonalRate: 999 } };
+    await post('internal-movements/transfer-ownership').send({
+      grnId, newCustomerId: customerB, movementDate: '2026-12-30', sourceBagCategory: 'Hybrid',
+      sourceQuantity: 6, paymentDecision: 'AGREED_PENDING', remarks: 'Forged lock override', yearlyHybridRates: forged,
+    }).expect(400);
+    await post('internal-movements/merge').send({
+      targetGrnId: peerId, sourceGrnIds: [grnId], movementDate: '2026-12-30',
+      remarks: 'Forged source lock override', sourceBagCategory: 'Hybrid', sourceQuantity: 6,
+      targetBagType: 'Hybrid', targetQuantity: 4, yearlyHybridRates: forged,
+    }).expect(400);
+    await post('internal-movements/merge').send({
+      targetGrnId: grnId, sourceGrnIds: [peerId], movementDate: '2026-12-30',
+      remarks: 'Forged target lock override', sourceBagCategory: 'Hybrid', sourceQuantity: 4,
+      targetBagType: 'Hybrid', targetQuantity: 6, targetYearlyHybridRates: forged,
+    }).expect(400);
+    await post('internal-movements/repack').send({
+      grnId, movementDate: '2026-12-30', resultingBagType: 'Hybrid', repackedQuantity: 6,
+      repackSeasonalBagPrice: 120, repackMonthlyBagPrice: 80, remarks: 'Forged repack lock override',
+      confirmation: { grnId, confirmedBagType: 'Hybrid', confirmedBags: 6, yearlyHybridRates: forged },
+    }).expect(400);
+
+    await post('internal-movements/transfer-ownership').send({
+      grnId, newCustomerId: customerB, movementDate: '2026-12-30', sourceBagCategory: 'Hybrid',
+      sourceQuantity: 6, paymentDecision: 'AGREED_PENDING', remarks: 'Valid 2026 override', yearlyHybridRates: { '2026': { monthlyRate: 90 } },
+    }).expect(200);
+  });
 });

@@ -1,8 +1,8 @@
 import type mongoose from 'mongoose';
 import {
-  activeStorageStart, calculate3MAdditionalMonths, calculateOutwardSeasonalBreakdown,
+  calculate3MAdditionalMonths, calculateOutwardSeasonalBreakdown,
   calculateRentAmount, deriveNetStorageRate, isHybridBagCategory, resolveInitialSubscriptionRates,
-  resolveCompletedMonthlyPreRepackCycles, resolveOutwardRates,
+  resolveCompletedMonthlyPreRepackCycles, resolveOutwardRates, resolveOutwardStorageContext,
   subscriptionRateGap, resolveCalendarPeriodRates, shouldEvaluateSeasonalBreakdown,
   type BagComposition, type RentType,
 } from '@cold-storage/contracts';
@@ -72,7 +72,7 @@ export async function computeExpectedDeliveryRent(
     grnId: grn.id, hamaliRate: grn.hamaliRate, hamaliAmount: grn.hamaliAmount, session,
   });
   if (grn.completedRentThrough) lifecycleCtx.outwardState.repackMovementDate = grn.completedRentThrough;
-  const seasonalStart = isSeasonalEval ? activeStorageStart(grn) : grn.date;
+  const seasonalStart = resolveOutwardStorageContext(grn, isSeasonalEval).inwardDate;
   const effectiveHamaliRate: number | null = lifecycleCtx.hamaliRateOverride ?? (grn.hamaliAmount === 0 ? 0 : (typeof grn.hamaliRate === 'number' ? grn.hamaliRate : null));
   const hamaliAlreadySettled = lifecycleCtx.outwardState.billedHamaliAlreadySettled;
 

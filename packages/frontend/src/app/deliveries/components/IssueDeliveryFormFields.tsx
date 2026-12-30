@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { Grn, OutwardBagCategory } from '@cold-storage/contracts';
-import { activeStorageStart, isHybridBagCategory, toOperationalBagType } from '@cold-storage/contracts';
+import { isHybridBagCategory, toOperationalBagType } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
 import { FeedbackStates } from '@/components/ui/FeedbackStates';
 import { LOADING_LABELS } from '@/components/ui/stateCopy';
@@ -76,7 +76,7 @@ export function IssueDeliveryFormFields({
               smallBagPrice={form.selectedGrn.smallBagPrice ?? (form.selectedGrn.rentType === 'Monthly' ? form.monthlyCommodityRates?.small : form.seasonalCommodityRates?.small)}
               bigBagPrice={form.selectedGrn.bigBagPrice ?? (form.selectedGrn.rentType === 'Monthly' ? form.monthlyCommodityRates?.big : form.seasonalCommodityRates?.big)}
               bagPrice={form.selectedGrn.bagPrice}
-              inwardDate={form.selectedGrn.rentType === 'Seasonal' ? activeStorageStart(form.selectedGrn) : form.selectedGrn.date}
+              inwardDate={form.inwardDate}
               deliveryDate={form.createDate}
               seasonalRates={form.seasonalCommodityRates}
               monthlyRates={form.monthlyCommodityRates}

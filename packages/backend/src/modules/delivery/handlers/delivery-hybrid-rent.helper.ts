@@ -3,7 +3,7 @@ import {
   calculate3MAdditionalMonths, calculateOutwardSeasonalBreakdown, calculateRentAmount,
   deriveHybridRateVisibility, deriveNetStorageRate, resolveCompletedMonthlyPreRepackCycles,
   resolveHybridPeriodRatesByKey, resolveHybridYearlyMonthlyRatesMap, resolveOutwardHybridAgreement,
-  resolveRepackedLockedPeriodKeys, validateOutwardHybridRates, validateYearlyHybridRates,
+  resolveOutwardStorageContext, resolveRepackedLockedPeriodKeys, validateOutwardHybridRates, validateYearlyHybridRates,
   type HybridRenewal, type PeriodRatesByKey, type RentType, type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { deductImmediateRepackMonthlyCredit, type ActiveLifecycleOutwardHamaliState } from '../../common/hamali-resolution.js';
@@ -64,9 +64,10 @@ export async function computeHybridDeliveryRent(
   const effHamali = hRate > 0 ? hRate : params.effectiveHamaliRate;
   const lockedPeriodKeys = resolveRepackedLockedPeriodKeys({ ...grn, date: originDate });
   const preSettled = outwardState?.repackMovementDate ?? grn.completedRentThrough;
+  const storageCtx = resolveOutwardStorageContext({ ...grn, date: isSeasonalEval ? grn.date : originDate }, isSeasonalEval, preSettled);
   const yrErr = validateYearlyHybridRates({
-    rentType: grn.rentType, inwardDate: isSeasonalEval ? grn.date : originDate, operationalDate: deliveryDate,
-    completedRentThrough: isSeasonalEval ? undefined : preSettled, excludePeriodKeys: params.excludePeriodKeys ?? undefined,
+    rentType: grn.rentType, inwardDate: storageCtx.inwardDate, operationalDate: deliveryDate,
+    completedRentThrough: storageCtx.completedRentThrough, excludePeriodKeys: params.excludePeriodKeys ?? undefined,
     baseSeasonalRate: sRate, baseMonthlyRate: mRate, yearlyHybridRates: params.yearlyHybridRates,
     lockedPeriodKeys, hamaliRate: validationHamali,
   });

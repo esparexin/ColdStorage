@@ -8,6 +8,8 @@ import {
   resolveHybridAdjustableYears,
   resolveHybridPeriodRatesByKey,
   resolveHybridYearlyMonthlyRatesMap,
+  resolveOutwardStorageContext,
+  resolvePriorStockHybridAgreement,
   resolveRepackedLockedPeriodKeys,
   validateYearlyHybridRates,
 } from '../index.js';
@@ -169,5 +171,44 @@ describe('hybrid-year-rates SSOT', () => {
     });
     expect(legacyDto.yearlyHybridRates).toBeUndefined();
     expect(legacyDto.periodRatesByKey).toBeUndefined();
+  });
+
+  it('enforces locked repacked periods on Monthly/Seasonal_3M cycles, prior-stock pricing, and shared start context (F-02..F-05)', () => {
+    const monthlyLocked = resolveRepackedLockedPeriodKeys({
+      bagType: 'Hybrid', rentType: 'Monthly', date: '2025-12-10', sortedAt: '2025-12-15', isSorted: true, bagPrice: 80,
+    });
+    expect(monthlyLocked).toEqual(['SEASON_2025', 'CYCLE_0']);
+    const monthlyRows = resolveHybridAdjustableYears({
+      rentType: 'Monthly', inwardDate: '2025-12-10', operationalDate: '2026-02-20',
+      baseSeasonalRate: 80, baseMonthlyRate: 80, lockedPeriodKeys: monthlyLocked,
+    });
+    expect(monthlyRows).toMatchObject([{ year: '2025', monthlyLocked: true }, { year: '2026', monthlyLocked: false }]);
+
+    const s3mLocked = resolveRepackedLockedPeriodKeys({
+      bagType: 'Hybrid', rentType: 'Seasonal_3M', date: '2025-12-10', sortedAt: '2025-12-15', isSorted: true, bagPrice: 120,
+    });
+    expect(s3mLocked).toEqual(['SEASON_2025', 'CYCLE_0']);
+
+    const lockedPrior = computeRepackPriorStockBill({
+      inwardDate: '2025-03-05', movementDate: '2026-12-30', effectiveRentType: 'Seasonal',
+      bagType: 'Hybrid', isHybrid: true, oldTotalBags: 10, oldSmallBags: 10, oldBigBags: 0,
+      seasonalRates: { small: 120, big: 120 }, monthlyRates: { small: 80, big: 80 },
+      bagPrice: 120, hamaliRate: 25, intakeHamaliRate: 25, storageOnly: true,
+      lockedPeriodKeys: ['SEASON_2025'], yearlyHybridRates: { '2025': { seasonalRate: 999 } },
+    });
+    expect(lockedPrior?.amount).toBe(2050); // 10*(120-25) + 10*(80-25)*2 = 2050 (2025 locked at 120)
+
+    const grnSettled = { date: '2024-03-01', completedRentThrough: '2025-03-05', rentType: 'Seasonal' as const };
+    expect(resolveOutwardStorageContext(grnSettled, true, '2025-03-05')).toEqual({
+      inwardDate: '2025-03-05', completedRentThrough: undefined,
+    });
+    expect(resolveOutwardStorageContext({ ...grnSettled, rentType: 'Monthly' }, false, '2025-03-05')).toEqual({
+      inwardDate: '2024-03-01', completedRentThrough: '2025-03-05',
+    });
+
+    expect(resolvePriorStockHybridAgreement(
+      { date: '2024-03-01', bagType: 'Hybrid', rentType: 'Seasonal', bagPrice: 110 },
+      { bagPrice: 999, seasonalBagPrice: 999, monthlyBagPrice: 70 },
+    )).toEqual({ seasonalRate: 110, monthlyRate: 70, flatRate: 110 });
   });
 });

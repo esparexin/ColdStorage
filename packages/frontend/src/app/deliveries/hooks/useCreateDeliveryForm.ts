@@ -132,7 +132,7 @@ export function useCreateDeliveryForm(facilityId: string, onSuccess: (newDeliver
   return {
     availableGrns, loadingGrns, grnsError, createGrnId, grnSummary, loadingGrnSummary, createDate, bagCategory, outwardRent: derived.outwardRent, periodRatesByKey: derived.periodRatesByKey, isRatesInclusiveOfHamali: derived.isRatesInclusiveOfHamali, inwardHamaliAlreadySettled: derived.inwardHamaliAlreadySettled, withdrawal,
     setCreateDate: (v: string) => { setCreateDate(v); clearFieldError('date'); }, setBagCategory: handleBagCategoryChange,
-    ...prices, rateVisibility: derived.rateVisibility, lockedPeriodKeys: derived.lockedPeriodKeys, completedRentThrough: derived.completedRentThrough,
+    ...prices, rateVisibility: derived.rateVisibility, lockedPeriodKeys: derived.lockedPeriodKeys, inwardDate: derived.inwardDate, completedRentThrough: derived.completedRentThrough,
     setManualBagPrice: setHybridRate('bagPrice', setManualBagPrice), setSeasonalBagPrice: setHybridRate('seasonalBagPrice', setSeasonalBagPrice), setMonthlyBagPrice: setHybridRate('monthlyBagPrice', setMonthlyBagPrice), setYearlyHybridRates,
     setWithdrawalSmallBags: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, smallBags: val })); clearFieldError('bags'); clearFieldError('smallBags'); },
     setWithdrawalBigBags: (val: number | '') => { setWithdrawal((prev) => ({ ...prev, bigBags: val })); clearFieldError('bags'); clearFieldError('bigBags'); },

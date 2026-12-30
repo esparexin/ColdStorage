@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Grn } from '@cold-storage/contracts';
-import { buildDeliverySubmitInputs, deriveCreateDeliveryFormState } from '../../../deliveries/hooks/deliveryFormDerived.helper';
+import { buildDeliverySubmitInputs, deriveCreateDeliveryFormState, runDeliveryFormValidation } from '../../../deliveries/hooks/deliveryFormDerived.helper';
 import { buildDeliveryPayload } from '../../../deliveries/hooks/deliveryPayload.helper';
 import { calculateMergeSourceRentSummary } from '../mergeRentAssessment.helper';
 import { buildMergeExecutionPayload, formatSourceConfirmations } from '../mergeExecutionPayload.helper';
@@ -78,5 +78,37 @@ describe('Phase 5: Outward, Merge & Transfer yearly Hybrid rate wiring', () => {
     });
     const tPayload = buildTransferPayload(grnHybrid.id, 'cust-2', 'Sale', undefined, '2026-12-30', 'AGREED_PENDING', undefined, args.conf, args.repack);
     expect(tPayload.yearlyHybridRates).toEqual({ '2025': { seasonalRate: 130 } });
+  });
+
+  it('matches backend stored-Hybrid priority in Merge preview and shared start context in Outward validation (F-04 & F-05)', () => {
+    const calc = calculateMergeSourceRentSummary({
+      source: { ...grnHybrid, smallBagPrice: 110, bigBagPrice: 70 }, movementDate: '2026-12-30', commodityHamaliRate: 25,
+      confirmation: { category: 'Hybrid', quantity: 10, bagPrice: 999, seasonalBagPrice: 999, monthlyBagPrice: 999 },
+    });
+    expect(calc.totalRent).toBe(3500); // 10*(2*85 + 4*45) = 3500 (ignores spoofed 999 override)
+
+    const repackedSeasonal = {
+      ...grnHybrid, completedRentThrough: new Date('2025-03-05'), activeMovementId: 'mov-1',
+      smallBagPrice: 120, bigBagPrice: 80, bagPrice: null,
+    } as Grn;
+    const withdrawal = { quantity: 2, smallBags: '' as const, bigBags: '' as const, availableSmall: 10, availableBig: 0 };
+    const derived = deriveCreateDeliveryFormState({
+      selectedGrn: repackedSeasonal, grnSummary: { grnId: grnHybrid.id, closingBags: 10, availableSmallBags: 10, availableBigBags: 0 } as never,
+      createDate: '2026-12-30', bagCategory: 'Hybrid', manualBagPrice: '', seasonalBagPrice: 120, monthlyBagPrice: 80,
+      yearlyHybridRates: { '2025': { seasonalRate: 150 } },
+      withdrawal, createVehicleNumber: 'AP09CD1234', createGpNumber: 'GP-9', createDriverName: 'Raju',
+      submitting: false, hamaliRate: 25, seasonalCommodityRates: null, monthlyCommodityRates: null, excludePeriodKeys: [],
+    });
+    expect(derived.inwardDate).toEqual(new Date('2025-03-05'));
+    expect(derived.completedRentThrough).toBeUndefined();
+    expect(derived.hybridRateError).toBe('Seasonal rate adjustment is not applicable for 2025');
+    const validation = runDeliveryFormValidation({
+      selectedGrn: repackedSeasonal, grnSummary: { grnId: grnHybrid.id, closingBags: 10, availableSmallBags: 10, availableBigBags: 0 } as never,
+      withdrawal, createGrnId: grnHybrid.id, createDate: '2026-12-30', derived,
+      manualBagPrice: '', seasonalBagPrice: 120, monthlyBagPrice: 80,
+      yearlyHybridRates: { '2025': { seasonalRate: 150 } },
+      createVehicleNumber: 'AP09CD1234', createGpNumber: 'GP-9', createDriverName: 'Raju',
+    });
+    expect(validation.errors.yearlyHybridRates).toBe('Seasonal rate adjustment is not applicable for 2025');
   });
 });

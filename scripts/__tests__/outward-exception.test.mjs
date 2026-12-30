@@ -230,11 +230,12 @@ test('EX-22 permits only the 21 exact Hybrid SSOT and Jan-Feb breakdown transiti
   ], '2026-12-30T18:15:00Z', '2027-02-28T00:00:00Z');
 });
 
-test('EX-23 localMap permits only exact local Phase 6 transitions while blocking unpinned PR head or altered hashes', () => {
+test('EX-23 localMap permits only exact local Phase 7A transitions while blocking unpinned PR head or altered hashes', () => {
   const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
   for (const [file, base, after] of [
-    ['packages/frontend/src/app/rent/components/GatePassRentBillCard.tsx', '45d4e0b6edcb9f1a975775bfb433c74bdeb62102', '3da6a12b5657ba8afd4747b390f9a6c263a23fcb'],
-    ['packages/frontend/src/app/rent/components/OutwardTransactionCard.tsx', '85605875f2e02ae514889de0bdd52a99205d3093', '73fa1b0bb17a738cd49668169ea75935463f8bea'],
+    ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', 'bbc711c6fd33adefced7e35a65004b644795375d', 'ff62c86ac03c1c3b20c7585bf154f14dc33731b9'], ['packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts', '57b8c9335f14a862cf12af58b1c4bd6d57dbdab5', 'f9011c536326b7cea9f3792507410a79646679a4'],
+    ['packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx', 'fc30272d0ae27f137c686e2825526dcfe6c2f3e7', 'b2628ff9ef3e3d323de4f1dbed71030363f18fdf'], ['packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts', '06b804bd7479ccd3a1d0be5fe0dcc0b7a8a006cf', '9d3d7e2595a9208c6b71562ea8baccc880e3dd77'],
+    ['packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts', 'd3371ced2b900f3e9a837908d3d87be04f7cf8c2', '76aa63f0179966760eca9456de77028a27e01c89'],
   ]) {
     let staged = after;
     const mod = { exports: {} };

@@ -71,7 +71,6 @@ export async function executeRepackGrn(
           throw new Error('CONFIRMATION_MISMATCH: Stock changed. Refresh the GRN.');
         }
         await applyRepackConfirmation(grn, bal.total, confirmation);
-        grn.sortedAt = movementDate;
         prevStock.smallBags = grn.smallBags;
         prevStock.bigBags = grn.bigBags;
       }
@@ -108,6 +107,7 @@ export async function executeRepackGrn(
         effectiveIntakeHamaliRate: effectiveIntakeRate, newRepackHamaliRate: effectiveIntakeRate,
         hamaliGenerationMode, resolvedHybridRates, movementId, movementDate, input, userId, session,
       });
+      if (confirmation) grn.sortedAt = movementDate;
       await createRepackLedgerTransactions({
         facilityId, grn: { id: grn.id, grnNumber: grn.grnNumber, chamber: grn.chamber, commodityId: grn.commodityId, bagType: originalBagType },
         movementId, destinationChamber, resultingBagType, isHybrid, balTotal: bal.total,

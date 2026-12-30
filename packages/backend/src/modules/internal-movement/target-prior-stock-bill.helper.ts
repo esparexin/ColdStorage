@@ -1,7 +1,7 @@
 import type mongoose from 'mongoose';
 import {
-  resolveCommodityRateAtDate, subscriptionRateGap, resolveHybridAgreement, type HybridRenewal, computeRepackPriorStockBill, resolveControllerRentType,
-  isHybridBagCategory, resolveEffectiveGrnRentType, resolveHybridPeriodRatesByKey, toExcludedPeriodKeys, validateYearlyHybridRates,
+  resolveCommodityRateAtDate, subscriptionRateGap, resolvePriorStockHybridAgreement, type HybridRenewal, computeRepackPriorStockBill, resolveControllerRentType,
+  isHybridBagCategory, resolveEffectiveGrnRentType, resolveHybridPeriodRatesByKey, resolveRepackedLockedPeriodKeys, toExcludedPeriodKeys, validateYearlyHybridRates,
   type BagType, type RepackBillingDecision, type RepackGrnInput, type RepackPriorStockBillSummary,
   type PeriodRatesByKey, type RentType, type YearlyHybridRates,
 } from '@cold-storage/contracts';
@@ -33,6 +33,8 @@ export interface PriorStockBillGrnLike {
   hamaliRate?: number | null;
   hybridRenewals?: HybridRenewal[];
   completedRentThrough?: Date | null;
+  sortedAt?: Date | string | null;
+  isSorted?: boolean | null;
   activeMovementId?: string | null;
   activeHamaliRate?: number | null;
   bagPrice?: number | null;
@@ -62,11 +64,11 @@ export async function resolveTargetOldBagsBill(params: {
     throw new Error('Movement date cannot precede the last rent settlement');
   }
 
-  const storedHybrid = isTargetHybrid && (targetGrn.bagPrice != null || targetGrn.smallBagPrice != null || targetGrn.bigBagPrice != null);
-  const { seasonalRate: hybridSeasonal, monthlyRate: hybridMonthly, flatRate: hybridFlat } = resolveHybridAgreement(
+  const { seasonalRate: hybridSeasonal, monthlyRate: hybridMonthly, flatRate: hybridFlat } = resolvePriorStockHybridAgreement(
     { date: targetGrn.date, bagType: targetGrn.bagType, rentType: targetGrn.rentType ?? effectiveTargetRentType,
       bagPrice: targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice },
-    storedHybrid ? {} : { bagPrice: input?.targetBagPrice, seasonalBagPrice: input?.targetSeasonalBagPrice, monthlyBagPrice: input?.targetMonthlyBagPrice },
+    { bagPrice: input?.targetBagPrice, seasonalBagPrice: input?.targetSeasonalBagPrice, monthlyBagPrice: input?.targetMonthlyBagPrice },
+    isTargetHybrid,
   );
   const seasonalPair = isTargetHybrid
     ? { smallRate: hybridSeasonal ?? hybridFlat ?? 0, bigRate: hybridSeasonal ?? hybridFlat ?? 0 }
@@ -104,10 +106,11 @@ export async function resolveTargetOldBagsBill(params: {
   const gap = !isTargetHybrid && subscriptionRateGap({ bagType: targetGrn.bagType, date: targetGrn.date, completedRentThrough: through, rentType: targetGrn.rentType ?? effectiveTargetRentType,
     bagPrice: targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice }, moveDate, { seasonal: seasonalRateDoc, monthly: monthlyRateDoc }, excludePeriodKeys);
   if (gap) throw new Error(gap);
+  const lockedPeriodKeys = isTargetHybrid ? resolveRepackedLockedPeriodKeys({ ...targetGrn, rentType: effectiveTargetRentType }) : [];
   const yrKeys = isTargetHybrid && input?.yearlyHybridRates && Object.keys(input.yearlyHybridRates).length > 0 ? input.yearlyHybridRates : undefined;
   if (yrKeys) {
     const baseS = hybridSeasonal ?? hybridFlat ?? undefined, baseM = hybridMonthly ?? hybridFlat ?? undefined;
-    const yrErr = validateYearlyHybridRates({ rentType: effectiveTargetRentType, inwardDate: targetGrn.date, operationalDate: moveDate, completedRentThrough: through, excludePeriodKeys, completedOnly: Boolean(params.storageOnly), baseSeasonalRate: baseS, baseMonthlyRate: baseM, hamaliRate: priorAgreedHamaliRate, yearlyHybridRates: yrKeys });
+    const yrErr = validateYearlyHybridRates({ rentType: effectiveTargetRentType, inwardDate: targetGrn.date, operationalDate: moveDate, completedRentThrough: through, excludePeriodKeys, lockedPeriodKeys, completedOnly: Boolean(params.storageOnly), baseSeasonalRate: baseS, baseMonthlyRate: baseM, hamaliRate: priorAgreedHamaliRate, yearlyHybridRates: yrKeys });
     if (yrErr) throw new Error(`Hybrid rate invalid: ${yrErr}`);
   }
   const bill = computeRepackPriorStockBill({
@@ -117,12 +120,12 @@ export async function resolveTargetOldBagsBill(params: {
     oldSmallBags: snapshotSmallBags, oldBigBags: snapshotBigBags, isHybrid: isTargetHybrid,
     seasonalRates: { small: seasonalPair.smallRate, big: seasonalPair.bigRate }, monthlyRates: { small: monthlyPair.smallRate, big: monthlyPair.bigRate },
     bagPrice: isTargetHybrid ? hybridFlat : targetGrn.bagPrice, smallBagPrice: targetGrn.smallBagPrice, bigBagPrice: targetGrn.bigBagPrice,
-    hamaliRate: priorAgreedHamaliRate, intakeHamaliRate: targetGrn.hamaliRate, excludePeriodKeys,
+    hamaliRate: priorAgreedHamaliRate, intakeHamaliRate: targetGrn.hamaliRate, excludePeriodKeys, lockedPeriodKeys,
     storedRentAmount: targetGrn.rentAmount, alreadyBilledAmount, seasonalRateDoc, monthlyRateDoc, yearlyHybridRates: yrKeys,
   });
   if (!bill || !yrKeys) return bill;
   const periodRatesByKey = effectiveTargetRentType === 'Seasonal' ? resolveHybridPeriodRatesByKey({
-    inwardDate: targetGrn.date, operationalDate: moveDate, completedRentThrough: through, excludePeriodKeys, completedOnly: Boolean(params.storageOnly),
+    inwardDate: targetGrn.date, operationalDate: moveDate, completedRentThrough: through, excludePeriodKeys, lockedPeriodKeys, completedOnly: Boolean(params.storageOnly),
     baseSeasonalRate: hybridSeasonal ?? hybridFlat ?? undefined, baseMonthlyRate: hybridMonthly ?? hybridFlat ?? undefined,
     hamaliRate: priorAgreedHamaliRate, hamaliAlreadySettled: Boolean(params.storageOnly), yearlyHybridRates: yrKeys,
   }) : undefined;

@@ -46,7 +46,7 @@ export interface ComputeRepackPriorStockBillInput {
   completedRentThrough?: Date | string | null;
   seasonalRateDoc?: RateVersionSnapshot | null;
   monthlyRateDoc?: RateVersionSnapshot | null;
-  storageOnly?: boolean; hybridRenewals?: HybridRenewal[];
+  storageOnly?: boolean; hybridRenewals?: HybridRenewal[]; lockedPeriodKeys?: string[];
   hybridMovement?: 'continuing' | 'mergeSource';
   yearlyHybridRates?: YearlyHybridRates;
   periodRatesByKey?: PeriodRatesByKey;
@@ -67,7 +67,7 @@ export function computeRepackPriorStockBill(params: ComputeRepackPriorStockBillI
   const effBig = isHybrid && oldSmallBags === 0 && oldBigBags === 0 ? 0 : oldBigBags;
   const effBagType: BagType = isHybrid ? 'Hybrid' : bagType;
   const hyb = isHybrid && params.storageOnly ? resolveHybridPriorStockPricing({
-    effectiveRentType, inwardDate, movementDate, completedRentThrough: params.completedRentThrough, excludePeriodKeys,
+    effectiveRentType, inwardDate, movementDate, completedRentThrough: params.completedRentThrough, excludePeriodKeys, lockedPeriodKeys: params.lockedPeriodKeys,
     seasonalSmall: seasonalRates.small, monthlySmall: monthlyRates.small, bagPrice, hamaliRate: hybridHamali,
     yearlyHybridRates: params.yearlyHybridRates, periodRatesByKey: params.periodRatesByKey, hybridMovement: params.hybridMovement,
   }) : null;
