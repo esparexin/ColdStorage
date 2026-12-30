@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connectToDatabase, resolveAutoIndexOptions } from '../database/connection.js';
-import { findMissingGrnUniqueIndexes, findRedundantDeclaredIndexes, inspectDatabaseIndexesReadOnly, verifyIndexDeclarations } from '../database/indexes.js';
+import { findMissingGrnUniqueIndexes, findRedundantDeclaredIndexes, inspectDatabaseIndexesReadOnly, REQUIRED_DELIVERY_COMPOUND_INDEX_KEYS, verifyIndexDeclarations } from '../database/indexes.js';
 import { AuditLogModel } from '../database/models/audit-log.model.js';
 import { CommodityModel } from '../database/models/commodity.model.js';
 import { CustomerModel } from '../database/models/customer.model.js';
@@ -108,7 +108,7 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
       challans.push({
         id: `del-idx-${i}`, facilityId: fac, grnId: gid, grnNumber: `GIDX-${String(i).padStart(4, '0')}`,
         challanNumber: `DCIDX-${i}`, customerId: cust, customerName: 'Idx Cust', commodityId: 'cmd-idx', commodityName: 'Potato Idx',
-        chamber: 'CH-0', status: i % 5 === 0 ? 'REVERSED' : 'ISSUED', smallBags: 5, bigBags: 0, rentCharge: 100,
+        chamber: 'CH-0', status: i % 5 === 0 ? 'REVERSED' : 'ISSUED', billScope: 'OUTWARD', smallBags: 5, bigBags: 0, rentCharge: 100,
         issuedBy: 'usr-idx', date: new Date(Date.UTC(2026, 2, 1 + (i % 30))), createdAt: new Date(Date.UTC(2026, 2, 1 + i)),
       });
       txs.push({
@@ -134,6 +134,7 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
       DeliveryChallanModel.insertMany(challans), InventoryTransactionModel.insertMany(txs),
       RentPaymentModel.insertMany(pays), RentExtensionModel.insertMany(exts),
     ]);
+    await mongoose.connection.db?.command({ planCacheClear: DeliveryChallanModel.collection.collectionName });
   });
 
   afterAll(disconnectTestDatabase);
@@ -142,6 +143,8 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
     expect(findRedundantDeclaredIndexes()).toEqual([]);
     const reports = verifyIndexDeclarations();
     expect(reports.every((r) => r.isCompliant)).toBe(true);
+    const deliveryReport = reports.find((r) => r.modelName === 'DeliveryChallan');
+    expect(deliveryReport?.compoundIndexes).toEqual(expect.arrayContaining(REQUIRED_DELIVERY_COMPOUND_INDEX_KEYS));
     const live = await inspectDatabaseIndexesReadOnly(mongoose.connection);
     expect(findMissingGrnUniqueIndexes(live['GRN'])).toEqual([]);
   });
@@ -156,6 +159,7 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
       GrnModel.collection.find({ facilityId: f1, isBondForLoan: true }).sort({ date: -1, createdAt: -1, id: -1 }).limit(20).explain('executionStats'),
       GrnModel.collection.find({ facilityId: f1, $or: [{ mergedIntoGrnId: { $in: sampleGrns } }, { mergedIntoGrnNumber: { $in: ['GIDX-0000'] } }] }).explain('executionStats'),
       DeliveryChallanModel.collection.find({ facilityId: f1, status: 'ISSUED' }).sort({ date: -1, createdAt: -1 }).limit(20).explain('executionStats'),
+      DeliveryChallanModel.collection.find({ facilityId: f1, billScope: 'OUTWARD' }).sort({ date: -1, createdAt: -1 }).limit(20).explain('executionStats'),
       DeliveryChallanModel.collection.find({ facilityId: f1, status: 'ISSUED' }).sort({ date: 1, createdAt: 1 }).explain('executionStats'),
       DeliveryChallanModel.collection.find({ facilityId: f1, status: 'ISSUED', grnId: { $in: sampleGrns } }).sort({ date: 1, createdAt: 1 }).explain('executionStats'),
       InventoryTransactionModel.collection.find({ facilityId: f1, grnId: sampleGrns[0] }).sort({ createdAt: 1 }).explain('executionStats'),
@@ -169,7 +173,7 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
 
     const labels = [
       'Auth $lookup', 'Session eviction', 'Session rotate', 'GRN default page',
-      'GRN OPEN page', 'Bonds page', 'Stock mergeIn $or', 'Deliveries page',
+      'GRN OPEN page', 'Bonds page', 'Stock mergeIn $or', 'Deliveries page', 'Delivery billScope active',
       'Rent challans facility', 'Rent challans scoped', 'Ledger single-GRN history',
       'Dashboard recent outward', 'RentPayment single-GRN', 'RentExtension by GRN',
       'Customer facility sorted', 'InternalMovement facility sorted', 'AuditLog facility event sorted',
@@ -185,6 +189,9 @@ describe('PERF-06 — Centralized Index Optimization & Performance Regression Gu
     expect(plans.find((p) => p.label === 'GRN OPEN page')?.docsExamined).toBe(20);
     expect(plans.find((p) => p.label === 'Bonds page')?.docsExamined).toBe(20);
     expect(plans.find((p) => p.label === 'Deliveries page')?.docsExamined).toBe(20);
+    const scopePlan = plans.find((p) => p.label === 'Delivery billScope active');
+    expect(scopePlan?.docsExamined).toBe(20);
+    expect(scopePlan?.indexes).toContain('facilityId_1_billScope_1_date_-1_createdAt_-1');
     expect(plans.find((p) => p.label === 'Stock mergeIn $or')?.docsExamined).toBeLessThanOrEqual(5);
     expect(plans.find((p) => p.label === 'Rent challans scoped')?.docsExamined).toBe(16);
   });
