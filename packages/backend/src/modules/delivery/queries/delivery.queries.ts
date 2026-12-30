@@ -2,15 +2,25 @@ import { isSeparateRentBill, type DeliveryChallan, type DeliveryQuery } from '@c
 import { DeliveryChallanModel } from '../../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../../database/models/grn.model.js';
 import { RentPaymentModel } from '../../../database/models/rent-payment.model.js';
-import { readLedgerBalanceMany } from '../../inventory/ledger-balance.js';
+import { readLedgerBalanceMany, type LedgerBalance } from '../../inventory/ledger-balance.js';
 import { toChallanEntity } from '../delivery.mappers.js';
+import { reconcileDeliveriesWithPayments, type ReconciledDeliveryPayment } from '../handlers/delivery-settlement-reconciliation.helper.js';
 import {
-  reconcileDeliveriesWithPayments,
-  type ReconciledDeliveryPayment,
-} from '../handlers/delivery-settlement-reconciliation.helper.js';
-import { buildDeliveryBaseFilter, matchesDeliveryDerivedFilters } from './delivery-filter.helper.js';
+  buildDeliveryBaseFilter, deriveChallanPaymentFields,
+  matchesDeliveryDerivedFilters, matchesLightDeliveryTab,
+} from './delivery-filter.helper.js';
 
 export { getDeliverySummary } from './delivery-summary.helper.js';
+
+function groupByGrnId<T extends { grnId: string }>(docs: readonly T[]): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const doc of docs) {
+    const list = map.get(doc.grnId);
+    if (list) list.push(doc);
+    else map.set(doc.grnId, [doc]);
+  }
+  return map;
+}
 
 async function resolvePriorObligationForRepack(
   facilityId: string,
@@ -18,13 +28,8 @@ async function resolvePriorObligationForRepack(
   challans: Array<{ id: string; billScope?: string | null }>,
 ): Promise<number> {
   if (!challans.some(isSeparateRentBill)) return 0;
-  const grnDoc = await GrnModel.findOne({ id: grnId, facilityId })
-    .select('rentAmount')
-    .lean()
-    .exec();
-  return grnDoc && (grnDoc.rentAmount ?? 0) > 0
-    ? (grnDoc.rentAmount ?? 0)
-    : 0;
+  const grnDoc = await GrnModel.findOne({ id: grnId, facilityId }).select('rentAmount').lean().exec();
+  return grnDoc && (grnDoc.rentAmount ?? 0) > 0 ? (grnDoc.rentAmount ?? 0) : 0;
 }
 
 export async function getDeliveryById(
@@ -35,116 +40,105 @@ export async function getDeliveryById(
   if (!doc) return null;
   const entity = toChallanEntity(doc);
   const [allChallans, paymentDocs] = await Promise.all([
-    DeliveryChallanModel.find({ facilityId, grnId: doc.grnId, status: 'ISSUED' }).lean().exec(),
-    RentPaymentModel.find({ facilityId, grnId: doc.grnId }, null, { lean: true })
+    DeliveryChallanModel.find({ facilityId, grnId: doc.grnId, status: 'ISSUED' })
+      .select('id grnId challanNumber gpNumber rentCharge date createdAt billScope')
+      .lean()
+      .exec(),
+    RentPaymentModel.find({ facilityId, grnId: doc.grnId })
+      .select('id grnId deliveryId challanNumber gpNumber amountPaid paymentDate createdAt')
       .sort({ paymentDate: 1, createdAt: 1 })
+      .lean()
       .exec(),
   ]);
   const prior = await resolvePriorObligationForRepack(facilityId, doc.grnId, allChallans);
   const reconciliationMap = reconcileDeliveriesWithPayments(allChallans, paymentDocs, {
     priorNonChallanObligation: prior,
   });
-  const recon = reconciliationMap.get(doc.id);
-  const deliveryCharge = doc.rentCharge ?? 0;
-  const deliveryPaid = recon?.rentTotalPaid ?? 0;
-  const deliveryRemaining = recon?.rentRemainingBalance ?? deliveryCharge;
-  const deliveryPaymentStatus: 'Settled' | 'Not Settled' =
-    recon?.rentPaymentStatus ?? (deliveryCharge > 0 && deliveryRemaining === 0 ? 'Settled' : 'Not Settled');
-
-  return {
-    ...entity,
-    rentPaymentStatus: deliveryPaymentStatus,
-    rentRemainingBalance: deliveryRemaining,
-    rentTotalAmount: deliveryCharge,
-    rentTotalPaid: deliveryPaid,
-  };
+  return { ...entity, ...deriveChallanPaymentFields(doc.rentCharge, reconciliationMap.get(doc.id)) };
 }
 
-async function enrichDeliveryChallans(
+interface DeliveryEnrichContext {
+  grnMap: Map<string, { id: string; bags: number; rentAmount?: number | null }>;
+  balanceMap: Map<string, LedgerBalance>;
+  settledGrnSet: Set<string>;
+  reconciliationMap: Map<string, ReconciledDeliveryPayment>;
+}
+
+async function loadDeliveryEnrichContext(
   facilityId: string,
-  docs: Array<Record<string, unknown> & { id: string; grnId: string; rentCharge?: number | null }>,
-): Promise<DeliveryChallan[]> {
-  if (docs.length === 0) return [];
+  docs: Array<{ grnId: string; rentCharge?: number | null }>,
+  preloadedBalanceMap?: Map<string, LedgerBalance>,
+): Promise<DeliveryEnrichContext> {
   const grnIds = Array.from(new Set(docs.map((d) => d.grnId)));
-  // Batched rent summaries fix N+1 (F10) and lazy import breaks the
-  // delivery->rent static cycle; rentService is loaded only on this path.
-  const { rentService } = await import('../../rent/rent.service.js');
-  const [grnDocs, balanceMap, allRentSummaries, paymentDocs, allGrnChallans] = await Promise.all([
-    GrnModel.find({ id: { $in: grnIds }, facilityId }).lean().exec(),
-    readLedgerBalanceMany(facilityId, grnIds),
-    rentService.getRentSummariesForFacility(facilityId, grnIds),
-    RentPaymentModel.find(
-      { facilityId, grnId: { $in: grnIds } },
-      null,
-      { lean: true },
-    )
+  const zeroChargeGrnIds = Array.from(new Set(docs.filter((d) => (d.rentCharge ?? 0) === 0).map((d) => d.grnId)));
+  const [grnDocs, balanceMap, paymentDocs, allGrnChallans, zeroRentSummaries] = await Promise.all([
+    GrnModel.find({ id: { $in: grnIds }, facilityId }).select('id bags rentAmount').lean().exec(),
+    preloadedBalanceMap ? Promise.resolve(preloadedBalanceMap) : readLedgerBalanceMany(facilityId, grnIds),
+    RentPaymentModel.find({ facilityId, grnId: { $in: grnIds } })
+      .select('id grnId deliveryId challanNumber gpNumber amountPaid paymentDate createdAt')
       .sort({ paymentDate: 1, createdAt: 1 })
+      .lean()
       .exec(),
-    DeliveryChallanModel.find({ facilityId, grnId: { $in: grnIds }, status: 'ISSUED' }).lean().exec(),
+    DeliveryChallanModel.find({ facilityId, grnId: { $in: grnIds }, status: 'ISSUED' })
+      .select('id grnId challanNumber gpNumber rentCharge date createdAt billScope')
+      .lean()
+      .exec(),
+    zeroChargeGrnIds.length > 0
+      ? import('../../rent/rent.service.js').then(({ rentService }) =>
+          rentService.getRentSummariesForFacility(facilityId, zeroChargeGrnIds),
+        )
+      : Promise.resolve([]),
   ]);
-  const wanted = new Set(grnIds);
-
-  const paymentsByGrn = new Map<string, typeof paymentDocs>();
-  for (const p of paymentDocs) {
-    const list = paymentsByGrn.get(p.grnId);
-    if (list) list.push(p);
-    else paymentsByGrn.set(p.grnId, [p]);
-  }
-
-  const challansByGrn = new Map<string, typeof allGrnChallans>();
-  for (const c of allGrnChallans) {
-    const list = challansByGrn.get(c.grnId);
-    if (list) list.push(c);
-    else challansByGrn.set(c.grnId, [c]);
-  }
 
   const grnMap = new Map(grnDocs.map((g) => [g.id, g]));
-  const rentMap = new Map(
-    (allRentSummaries ?? []).filter((r) => wanted.has(r.grnId)).map((r) => [r.grnId, r]),
+  const paymentsByGrn = groupByGrnId(paymentDocs);
+  const challansByGrn = groupByGrnId(allGrnChallans);
+  const settledGrnSet = new Set(
+    zeroRentSummaries.filter((r) => r.paymentStatus === 'Settled').map((r) => r.grnId),
   );
-
   const reconciliationMap = new Map<string, ReconciledDeliveryPayment>();
   for (const grnId of grnIds) {
-    const grnChallans = challansByGrn.get(grnId) ?? [];
-    const grnPayments = paymentsByGrn.get(grnId) ?? [];
-    const r = rentMap.get(grnId);
-    const prior = r && r.rentAmount > 0 ? r.rentAmount : 0;
-    const recon = reconcileDeliveriesWithPayments(grnChallans, grnPayments, { priorNonChallanObligation: prior });
-    for (const [delId, val] of recon.entries()) {
-      reconciliationMap.set(delId, val);
-    }
+    const grn = grnMap.get(grnId);
+    const prior = grn && (grn.rentAmount ?? 0) > 0 ? (grn.rentAmount ?? 0) : 0;
+    const recon = reconcileDeliveriesWithPayments(
+      challansByGrn.get(grnId) ?? [],
+      paymentsByGrn.get(grnId) ?? [],
+      { priorNonChallanObligation: prior },
+    );
+    for (const [delId, val] of recon.entries()) reconciliationMap.set(delId, val);
   }
+  return { grnMap, balanceMap, settledGrnSet, reconciliationMap };
+}
 
+function applyDeliveryEnrichment(
+  docs: Array<Record<string, unknown> & { id: string; grnId: string; rentCharge?: number | null }>,
+  ctx: DeliveryEnrichContext,
+): DeliveryChallan[] {
   return docs.map((d) => {
     const entity = toChallanEntity(d);
-    const grn = grnMap.get(d.grnId);
-    const bal = balanceMap.get(d.grnId);
-    const rent = rentMap.get(d.grnId);
-    const recon = reconciliationMap.get(d.id);
-
-    const deliveryCharge = d.rentCharge ?? 0;
-    const deliveryPaid = recon?.rentTotalPaid ?? 0;
-    const deliveryRemaining = recon?.rentRemainingBalance ?? Math.max(0, Number((deliveryCharge - deliveryPaid).toFixed(2)));
-    const deliveryPaymentStatus: 'Settled' | 'Not Settled' =
-      recon?.rentPaymentStatus ??
-      (deliveryCharge > 0 && deliveryRemaining === 0
-        ? 'Settled'
-        : deliveryCharge === 0 && rent && rent.paymentStatus === 'Settled'
-          ? 'Settled'
-          : 'Not Settled');
-
+    const grn = ctx.grnMap.get(d.grnId);
+    const bal = ctx.balanceMap.get(d.grnId);
     return {
       ...entity,
       originalBags: grn ? grn.bags : undefined,
       remainingSmallBags: bal ? bal.smallBags : undefined,
       remainingBigBags: bal ? bal.bigBags : undefined,
       remainingTotalBags: bal ? bal.total : undefined,
-      rentPaymentStatus: deliveryPaymentStatus,
-      rentRemainingBalance: deliveryRemaining,
-      rentTotalAmount: deliveryCharge,
-      rentTotalPaid: deliveryPaid,
+      ...deriveChallanPaymentFields(d.rentCharge, ctx.reconciliationMap.get(d.id), ctx.settledGrnSet.has(d.grnId)),
     };
   });
+}
+
+async function fetchOrderedPageDocs(
+  facilityId: string,
+  pageIds: string[],
+): Promise<Array<Record<string, unknown> & { id: string; grnId: string; rentCharge?: number | null }>> {
+  if (pageIds.length === 0) return [];
+  const rawDocs = await DeliveryChallanModel.find({ facilityId, id: { $in: pageIds } }).lean().exec();
+  const byId = new Map(rawDocs.map((d) => [d.id, d]));
+  return pageIds
+    .map((id) => byId.get(id))
+    .filter((d): d is NonNullable<typeof d> => d !== undefined);
 }
 
 export async function listDeliveries(
@@ -155,31 +149,60 @@ export async function listDeliveries(
   const skip = (query.page - 1) * query.limit;
   const requiresDerivedFilter = Boolean((query.tab && query.tab !== 'ALL') || query.rentStatus);
 
-  if (requiresDerivedFilter) {
-    const docs = await DeliveryChallanModel.find(filter).sort({ date: -1, createdAt: -1 }).lean().exec();
-    const enriched = await enrichDeliveryChallans(facilityId, docs);
-    const filtered = enriched.filter((item) =>
-      matchesDeliveryDerivedFilters(item, query.tab, query.rentStatus),
-    );
-    return {
-      items: filtered.slice(skip, skip + query.limit),
-      total: filtered.length,
-      page: query.page,
-      limit: query.limit,
-    };
+  if (!requiresDerivedFilter) {
+    const [docs, total] = await Promise.all([
+      DeliveryChallanModel.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(query.limit).lean().exec(),
+      DeliveryChallanModel.countDocuments(filter).exec(),
+    ]);
+    if (docs.length === 0) return { items: [], total, page: query.page, limit: query.limit };
+    const ctx = await loadDeliveryEnrichContext(facilityId, docs);
+    return { items: applyDeliveryEnrichment(docs, ctx), total, page: query.page, limit: query.limit };
   }
 
-  const [docs, total] = await Promise.all([
-    DeliveryChallanModel.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(query.limit).lean().exec(),
-    DeliveryChallanModel.countDocuments(filter).exec(),
-  ]);
+  // Bag-only ACTIVE/CLOSED filters only depend on per-GRN remaining balance, so filter light IDs before hydrating.
+  if (!query.rentStatus && (query.tab === 'ACTIVE' || query.tab === 'CLOSED')) {
+    const lightDocs = await DeliveryChallanModel.find(filter)
+      .sort({ date: -1, createdAt: -1 })
+      .select('id grnId status')
+      .lean()
+      .exec();
+    if (lightDocs.length === 0) return { items: [], total: 0, page: query.page, limit: query.limit };
+    const uniqueGrnIds = Array.from(new Set(lightDocs.map((d) => d.grnId)));
+    const balanceMap = await readLedgerBalanceMany(facilityId, uniqueGrnIds);
+    const matchingIds: string[] = [];
+    for (const d of lightDocs) {
+      if (matchesLightDeliveryTab(d.status, balanceMap.get(d.grnId)?.total, query.tab)) matchingIds.push(d.id);
+    }
+    const pageIds = matchingIds.slice(skip, skip + query.limit);
+    const pageDocs = await fetchOrderedPageDocs(facilityId, pageIds);
+    if (pageDocs.length === 0) return { items: [], total: matchingIds.length, page: query.page, limit: query.limit };
+    const ctx = await loadDeliveryEnrichContext(facilityId, pageDocs, balanceMap);
+    return { items: applyDeliveryEnrichment(pageDocs, ctx), total: matchingIds.length, page: query.page, limit: query.limit };
+  }
 
-  return {
-    items: await enrichDeliveryChallans(facilityId, docs),
-    total,
-    page: query.page,
-    limit: query.limit,
-  };
+  const lightDocs = await DeliveryChallanModel.find(filter)
+    .sort({ date: -1, createdAt: -1 })
+    .select('id grnId status rentCharge')
+    .lean()
+    .exec();
+  if (lightDocs.length === 0) return { items: [], total: 0, page: query.page, limit: query.limit };
+  const ctx = await loadDeliveryEnrichContext(facilityId, lightDocs);
+  const matchingIds: string[] = [];
+  for (const d of lightDocs) {
+    const paymentFields = deriveChallanPaymentFields(d.rentCharge, ctx.reconciliationMap.get(d.id), ctx.settledGrnSet.has(d.grnId));
+    const bal = ctx.balanceMap.get(d.grnId);
+    if (
+      matchesDeliveryDerivedFilters(
+        { status: d.status, remainingTotalBags: bal?.total, rentCharge: d.rentCharge ?? undefined, ...paymentFields },
+        query.tab,
+        query.rentStatus,
+      )
+    ) {
+      matchingIds.push(d.id);
+    }
+  }
+  const pageDocs = await fetchOrderedPageDocs(facilityId, matchingIds.slice(skip, skip + query.limit));
+  return { items: applyDeliveryEnrichment(pageDocs, ctx), total: matchingIds.length, page: query.page, limit: query.limit };
 }
 
 export async function listDeliveriesForGrn(
@@ -187,12 +210,11 @@ export async function listDeliveriesForGrn(
   grnId: string,
 ): Promise<DeliveryChallan[]> {
   const [docs, paymentDocs] = await Promise.all([
-    DeliveryChallanModel.find({ facilityId, grnId })
-      .sort({ date: -1, createdAt: -1 })
-      .lean()
-      .exec(),
-    RentPaymentModel.find({ facilityId, grnId }, null, { lean: true })
+    DeliveryChallanModel.find({ facilityId, grnId }).sort({ date: -1, createdAt: -1 }).lean().exec(),
+    RentPaymentModel.find({ facilityId, grnId })
+      .select('id grnId deliveryId challanNumber gpNumber amountPaid paymentDate createdAt')
       .sort({ paymentDate: 1, createdAt: 1 })
+      .lean()
       .exec(),
   ]);
 
@@ -202,29 +224,13 @@ export async function listDeliveriesForGrn(
     priorNonChallanObligation: prior,
   });
 
-  return docs.map((d) => {
-    const entity = toChallanEntity(d);
-    const recon = reconciliationMap.get(d.id);
-    const deliveryCharge = d.rentCharge ?? 0;
-    const deliveryPaid = recon?.rentTotalPaid ?? 0;
-    const deliveryRemaining = recon?.rentRemainingBalance ?? deliveryCharge;
-    const deliveryPaymentStatus: 'Settled' | 'Not Settled' =
-      recon?.rentPaymentStatus ?? (deliveryCharge > 0 && deliveryRemaining === 0 ? 'Settled' : 'Not Settled');
-
-    return {
-      ...entity,
-      rentPaymentStatus: deliveryPaymentStatus,
-      rentRemainingBalance: deliveryRemaining,
-      rentTotalAmount: deliveryCharge,
-      rentTotalPaid: deliveryPaid,
-    };
-  });
+  return docs.map((d) => ({
+    ...toChallanEntity(d),
+    ...deriveChallanPaymentFields(d.rentCharge, reconciliationMap.get(d.id)),
+  }));
 }
 
 export async function resolveFacilityIdForDelivery(deliveryId: string): Promise<string | null> {
-  const doc = await DeliveryChallanModel.findOne({ id: deliveryId })
-    .select('facilityId')
-    .lean()
-    .exec();
+  const doc = await DeliveryChallanModel.findOne({ id: deliveryId }).select('facilityId').lean().exec();
   return doc?.facilityId ?? null;
 }

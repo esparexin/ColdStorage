@@ -1,13 +1,15 @@
 'use client';
 
 import React, { Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { ArrowLeft } from 'lucide-react';
 import { Banner, Button, FeedbackStates } from '@/components/ui';
 import { ACCESS_MESSAGES, EMPTY_MESSAGES, ERROR_TITLES, LOADING_LABELS } from '@/components/ui/stateCopy';
 import { InternalMovementMergeTab } from '../components/InternalMovementMergeTab';
-import { MergeSuccessCard } from './MergeSuccessCard';
 import { useGrnMergePage } from './useGrnMergePage';
 import styles from './page.module.css';
+
+const MergeSuccessCard = dynamic(() => import('./MergeSuccessCard').then((m) => m.MergeSuccessCard), { ssr: false });
 
 function MergeScreenContent() {
   const {

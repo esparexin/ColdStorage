@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Grn, InternalMovementRecord } from '@cold-storage/contracts';
 import { Badge, DataTable, type DataTableColumn } from '@/components/ui';
-import { requestApiJson } from '@/lib/api-response';
+import { DETAIL_CACHE_TTL_MS, fetchCachedJson } from '@/lib/api-cache';
 import {
   type MergeTableRow,
   mapStructuredMovementsToTableRows,
@@ -83,8 +83,9 @@ export function GrnMergedDetailsTable({ currentGrn, allGrns = [], movements: pro
     let active = true;
     if (!currentGrn.facilityId || !currentGrn.id) return;
 
-    requestApiJson<{ movements?: InternalMovementRecord[] }>(
+    fetchCachedJson<{ movements?: InternalMovementRecord[] }>(
       `/api/facilities/${encodeURIComponent(currentGrn.facilityId)}/internal-movements/grn/${encodeURIComponent(currentGrn.id)}`,
+      { ttlMs: DETAIL_CACHE_TTL_MS },
     )
       .then((data) => {
         if (active && Array.isArray(data.movements)) {

@@ -14,6 +14,7 @@ import {
 import { compressionMiddleware } from './middleware/compression.middleware.js';
 import { observabilityMiddleware } from './middleware/observability.middleware.js';
 import { generalRateLimiter } from './middleware/rate-limiter.middleware.js';
+import { enterGrnTabMutationBarrier } from './modules/grn/grn-tab-agg.helper.js';
 import { authRouter } from './routes/auth.routes.js';
 import { commodityRouter } from './routes/commodity.routes.js';
 import { customerRouter } from './routes/customer.routes.js';
@@ -130,7 +131,21 @@ export function createApp(): Express {
     res.status(healthy ? 200 : 503).json(payload);
   });
 
-  app.use('/api', generalRateLimiter);
+  // /auth/login, /auth/refresh, and /auth/change-password already enforce stricter
+  // fail-closed IP limiters; skipping generalRateLimiter avoids duplicate Redis calls.
+  const dedicatedAuthLimitPaths = new Set(['/auth/login', '/auth/refresh', '/auth/change-password']);
+  app.use('/api', (req: Request, res: Response, next: NextFunction): void => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && !req.path.startsWith('/auth/')) {
+      const done = enterGrnTabMutationBarrier();
+      res.once('finish', done);
+      res.once('close', done);
+    }
+    if (dedicatedAuthLimitPaths.has(req.path)) {
+      next();
+      return;
+    }
+    void generalRateLimiter(req, res, next);
+  });
 
   app.use('/api/auth', authRouter);
   app.use('/api', assetRouter);

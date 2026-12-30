@@ -1,8 +1,17 @@
 /** Builds or consumes the cancelable quick-action event for creating a GRN from the header. */
 export const OPEN_CREATE_GRN_EVENT = 'open-create-grn';
 
+let pendingOpenCreateGrn = false;
+
 export function consumeOpenCreateGrnEvent(ev: Event): void {
   ev.preventDefault();
+  pendingOpenCreateGrn = false;
+}
+
+export function consumePendingOpenCreateGrn(): boolean {
+  if (!pendingOpenCreateGrn) return false;
+  pendingOpenCreateGrn = false;
+  return true;
 }
 
 export function triggerInwardQuickAction(input: {
@@ -16,6 +25,7 @@ export function triggerInwardQuickAction(input: {
     const handled = !input.target.dispatchEvent(ev);
     if (handled) return true;
   }
+  if (input.canCreateGrn) pendingOpenCreateGrn = true;
   input.push(input.canCreateGrn ? '/grns?action=create' : '/grns');
   return false;
 }

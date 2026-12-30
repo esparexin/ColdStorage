@@ -10,10 +10,7 @@ import {
   type RentStatusFilter,
   type RentTypeFilter,
 } from './rentFilter.helper';
-import {
-  filterRentBillRows,
-  projectRentBillRows,
-} from './rentTableRows.helper';
+import { filterRentBillRows, projectRentBillRows } from './rentTableRows.helper';
 
 export const RENT_PAGE_SIZE = 20;
 
@@ -62,7 +59,7 @@ export function useRentData() {
       // then call /rent/grn/:id once per GRN, which cost ~100 requests and
       // roughly 400 MongoDB round trips per page view.
       const data = await requestApiJson<{ summaries?: RentSummaryDto[] }>(
-        `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/summaries`,
+        `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/summaries?billedOnly=true`,
       );
       if (!isCurrent()) return;
       const allSummaries = data.summaries ?? [];
@@ -109,10 +106,7 @@ export function useRentData() {
 
   const totalPages = Math.ceil(filteredBillRows.length / RENT_PAGE_SIZE);
 
-  const pagedBillRows = filteredBillRows.slice(
-    (page - 1) * RENT_PAGE_SIZE,
-    page * RENT_PAGE_SIZE,
-  );
+  const pagedBillRows = filteredBillRows.slice((page - 1) * RENT_PAGE_SIZE, page * RENT_PAGE_SIZE);
 
   const currentFacilityName = useMemo(() => {
     return availableFacilities.find((f) => f.id === selectedFacilityId)?.name ?? selectedFacilityId;

@@ -134,6 +134,7 @@ deliveryChallanSchema.index(
 );
 deliveryChallanSchema.index({ facilityId: 1, grnId: 1, status: 1, date: 1, createdAt: 1 });
 deliveryChallanSchema.index({ facilityId: 1, status: 1, date: 1, createdAt: 1 });
+deliveryChallanSchema.index({ facilityId: 1, billScope: 1, date: -1, createdAt: -1 });
 deliveryChallanSchema.index({ facilityId: 1, date: -1 });
 deliveryChallanSchema.index({ customerId: 1, facilityId: 1 });
 

@@ -4,6 +4,8 @@ import {
   finalizeExtensionInputSchema,
   overrideExtensionInputSchema,
   recordRentPaymentInputSchema,
+  rentSummariesQuerySchema,
+  rentSummariesResponseSchema,
   storageOccupancyFilterSchema,
 } from '@cold-storage/contracts';
 import { authenticate, requirePasswordChanged } from '../middleware/auth.middleware.js';
@@ -64,9 +66,11 @@ rentRouter.post('/facilities/:facilityId/rent/collect', requirePermission('rent:
 });
 
 rentRouter.get('/facilities/:facilityId/rent/summaries', requirePermission('rent:view'), facilityScope, async (req: Request, res: Response): Promise<void> => {
+  const query = parseOr400(rentSummariesQuerySchema, req.query, res);
+  if (!query) return;
   try {
-    const summaries = await rentService.getRentSummariesForFacility(getParamId(req.params.facilityId));
-    res.status(200).json({ summaries });
+    const result = await rentService.getRentSummariesResponse(getParamId(req.params.facilityId), query);
+    res.status(200).json(rentSummariesResponseSchema.parse(result));
   } catch (err: unknown) {
     sendServiceError(res, err, 'Failed to retrieve rent summaries');
   }

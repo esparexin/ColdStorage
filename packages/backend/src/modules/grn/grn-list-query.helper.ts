@@ -1,11 +1,8 @@
 import {
-  buildGrnStockMetaMap, CHALLAN_ID_REGEX_PATTERNS, resolveGrnStockMovement,
-  type GrnMergeInInfo, type GrnQuery, type GrnSortDirection, type GrnSortField, type GrnStatusCounts,
+  CHALLAN_ID_REGEX_PATTERNS, resolveGrnStockMovement,
+  type GrnMergeInInfo, type GrnQuery, type GrnSortDirection, type GrnSortField,
 } from '@cold-storage/contracts';
-import { type LedgerBalance } from '../inventory/ledger-balance.js';
-import { DeliveryChallanModel } from '../../database/models/delivery-challan.model.js';
 import { GrnModel } from '../../database/models/grn.model.js';
-import { InternalMovementModel } from '../../database/models/internal-movement.model.js';
 
 // Completed stock bills are additive to outward rent. Legacy settlement totals remain floors.
 const priorStock = { $eq: ['$billScope', 'PRIOR_STOCK'] };
@@ -85,54 +82,35 @@ export function resolveMongoGrnSort(
   return { [dbField]: dir, date: -1, createdAt: -1, id: dir };
 }
 
-export async function readDeliveredBagsByGrnIds(facilityId: string, grnIds: string[]): Promise<Map<string, number>> {
-  if (grnIds.length === 0) return new Map();
-  const rows = await DeliveryChallanModel.aggregate<{ _id: string; totalDelivered: number }>([
-    { $match: { facilityId, status: 'ISSUED', grnId: { $in: grnIds } } },
-    { $group: { _id: '$grnId', totalDelivered: { $sum: { $cond: [NON_DELIVERY_CHALLAN_ID_EXPR, 0, { $add: ['$smallBags', '$bigBags'] }] } } } },
-  ]);
-  return new Map(rows.map((r) => [r._id, r.totalDelivered]));
+export function hasExtraGrnListFilter(query: GrnQuery): boolean {
+  return Boolean(
+    query.customerId ||
+    query.commodityId ||
+    query.chamber ||
+    query.groupId ||
+    query.grnNumber ||
+    query.isBondForLoan !== undefined ||
+    query.loanStatus ||
+    query.search?.trim(),
+  );
 }
 
-export async function readFacilityStockStatusSummary(
+export async function fetchGrnDocsByOrderedIds(
   facilityId: string,
-  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, LedgerBalance>>,
-): Promise<{ counts: GrnStatusCounts; openIds: string[]; closedIds: string[]; balances: Map<string, LedgerBalance> }> {
-  const rows = await GrnModel.find({ facilityId }).select('id bags status mergedIntoGrnId mergedIntoGrnNumber').lean().exec();
-  const balances = await loadBalancesMany(facilityId, rows.map((r) => r.id));
-  const openIds: string[] = [];
-  const closedIds: string[] = [];
-  for (const r of rows) {
-    const isMerged = Boolean(r.mergedIntoGrnId || r.mergedIntoGrnNumber);
-    const closing = computeGrnClosingBags(isMerged, balances.get(r.id)?.total, r.bags, 0);
-    if (r.status === 'CLOSED' || isMerged || closing <= 0) closedIds.push(r.id);
-    else openIds.push(r.id);
-  }
-  return { counts: { all: rows.length, open: openIds.length, closed: closedIds.length }, openIds, closedIds, balances };
-}
-
-export async function readMergeInMapForDocs(
-  facilityId: string,
-  docs: Array<{ id: string; grnNumber: string }>,
-): Promise<Record<string, GrnMergeInInfo>> {
-  if (docs.length === 0) return {};
-  const pageIds = docs.map((d) => d.id);
-  const pageNumbers = docs.map((d) => d.grnNumber);
-  const [sources, outwardRows, movRows] = await Promise.all([
-    GrnModel.find({ facilityId, $or: [{ mergedIntoGrnId: { $in: pageIds } }, { mergedIntoGrnNumber: { $in: pageNumbers } }] })
-      .select('grnNumber mergedIntoGrnId mergedIntoGrnNumber remarks updatedAt').lean().exec(),
-    DeliveryChallanModel.aggregate<{ _id: string; lastDate: Date; lastCreated: Date }>([
-      { $match: { facilityId, status: 'ISSUED', grnId: { $in: pageIds } } },
-      { $match: { $expr: { $not: [NON_DELIVERY_CHALLAN_ID_EXPR] } } },
-      { $sort: { date: -1, createdAt: -1 } },
-      { $group: { _id: '$grnId', lastDate: { $first: '$date' }, lastCreated: { $first: '$createdAt' } } },
-    ]),
-    InternalMovementModel.find({
-      facilityId,
-      $or: [{ targetGrnId: { $in: pageIds } }, { grnId: { $in: pageIds } }, { sourceGrnIds: { $in: pageIds } }],
-    }).select('movementType movementDate createdAt grnId targetGrnId sourceGrnIds sourceGrnNumbers').sort({ movementDate: 1, createdAt: 1 }).lean().exec(),
-  ]);
-  return buildGrnStockMetaMap({ pageIds, sources, outwardRows, movRows });
+  orderedDescIds: string[],
+  skip: number,
+  limit: number,
+  sortDir?: GrnSortDirection,
+) {
+  const total = orderedDescIds.length;
+  if (total === 0 || skip >= total) return { docs: [], total };
+  const pageIds = sortDir === 'asc'
+    ? orderedDescIds.slice(Math.max(0, total - skip - limit), total - skip).reverse()
+    : orderedDescIds.slice(skip, skip + limit);
+  if (pageIds.length === 0) return { docs: [], total };
+  const rawDocs = await GrnModel.find({ facilityId, id: { $in: pageIds } }).lean().exec();
+  const byId = new Map(rawDocs.map((d) => [d.id, d]));
+  return { docs: pageIds.map((id) => byId.get(id)!).filter(Boolean), total };
 }
 
 type SortableRow = {
@@ -176,41 +154,6 @@ export function computeGrnClosingBags(
 ): number {
   if (isMergedSource) return 0;
   return ledgerTotal !== undefined && ledgerTotal >= 0 ? ledgerTotal : Math.max(0, bags - netDelivered);
-}
-
-export async function fetchPagedGrnDocs(params: {
-  facilityId: string; filter: Record<string, unknown>; skip: number; limit: number;
-  sortBy?: GrnSortField; sortDir?: GrnSortDirection;
-  deliveredMap?: Map<string, number>; closingMap?: Map<string, number>;
-  loadBalancesMany: (facilityId: string, grnIds: string[]) => Promise<Map<string, { total: number }>>;
-}) {
-  const { facilityId, filter, skip, limit, sortBy, sortDir, loadBalancesMany } = params;
-  const mongoSort = resolveMongoGrnSort(sortBy, sortDir);
-  if (mongoSort) {
-    const [docs, total] = await Promise.all([
-      GrnModel.find(filter).sort(mongoSort).skip(skip).limit(limit).lean().exec(),
-      GrnModel.countDocuments(filter).exec(),
-    ]);
-    return { docs, total };
-  }
-
-  const lightRows = await GrnModel.find(filter)
-    .select('id grnNumber bags status date createdAt updatedAt remarks mergedIntoGrnId mergedIntoGrnNumber')
-    .lean().exec();
-  const total = lightRows.length;
-  const allIds = lightRows.map((r) => r.id);
-  const [deliveredAll, closingAll, mergeInAll] = await Promise.all([
-    params.deliveredMap ? Promise.resolve(params.deliveredMap) : readDeliveredBagsByGrnIds(facilityId, allIds),
-    params.closingMap
-      ? Promise.resolve(params.closingMap)
-      : loadBalancesMany(facilityId, allIds).then((bal) => new Map(Array.from(bal.entries()).map(([k, v]) => [k, v.total]))),
-    sortBy === 'type' || sortBy === 'closureDate' ? readMergeInMapForDocs(facilityId, lightRows) : Promise.resolve(undefined),
-  ]);
-
-  const pageIds = sortComputedPageIds(lightRows, sortBy!, sortDir, deliveredAll, closingAll, mergeInAll).slice(skip, skip + limit);
-  const rawDocs = pageIds.length > 0 ? await GrnModel.find({ facilityId, id: { $in: pageIds } }).lean().exec() : [];
-  const docById = new Map(rawDocs.map((d) => [d.id, d]));
-  return { docs: pageIds.map((id) => docById.get(id)!).filter(Boolean), total };
 }
 
 export function sortComputedPageIds(

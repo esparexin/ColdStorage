@@ -1,5 +1,6 @@
 import type { ErrorCode, ValidationDetails } from '@cold-storage/contracts';
-import { requestWithAuth } from './api-client';
+import { invalidateCachesAfterMutation, registerClientMutationHook } from './api-cache';
+import * as apiClient from './api-client';
 
 export interface ParsedApiSuccess<T> {
   ok: true;
@@ -65,7 +66,8 @@ export async function parseApiResponse<T = unknown>(res: Response): Promise<Pars
   else if (status === 403) fallbackMessage = 'You do not have permission to perform this action.';
   else if (status === 404) fallbackMessage = 'The requested resource was not found.';
   else if (status === 409) fallbackMessage = 'A conflicting record already exists.';
-  else if (status >= 500) fallbackMessage = 'Server is temporarily unavailable. Please try again later.';
+  else if (status >= 500)
+    fallbackMessage = 'Server is temporarily unavailable. Please try again later.';
 
   const error =
     typeof errObj.error === 'string' && errObj.error.trim().length > 0
@@ -112,6 +114,11 @@ export interface ApiJsonRequestOptions extends RequestInit {
 const inFlightJsonGets = new Map<string, Promise<unknown>>();
 let jsonRequestEpoch = 0;
 
+registerClientMutationHook(() => {
+  jsonRequestEpoch += 1;
+  inFlightJsonGets.clear();
+});
+
 function buildGetCoalesceKey(url: string, headers: Headers, init: RequestInit): string | null {
   const method = (init.method ?? 'GET').toUpperCase();
   if (method !== 'GET') return null;
@@ -125,11 +132,17 @@ function buildGetCoalesceKey(url: string, headers: Headers, init: RequestInit): 
   });
   headerPairs.sort();
 
-  return [url, headerPairs.join('&'), init.credentials ?? '', init.mode ?? '', String(jsonRequestEpoch)].join('|');
+  return [
+    url,
+    headerPairs.join('&'),
+    init.credentials ?? '',
+    init.mode ?? '',
+    String(jsonRequestEpoch),
+  ].join('|');
 }
 
 async function executeJsonRequest<T>(url: string, requestInit: RequestInit): Promise<T> {
-  const res = await requestWithAuth(url, requestInit);
+  const res = await apiClient.requestWithAuth(url, requestInit);
   const parsed = await parseApiResponse<T>(res);
   if (!parsed.ok) {
     throw new Error(formatApiErrorMessage(parsed));
@@ -163,7 +176,9 @@ export async function requestApiJson<T = unknown>(
     // Non-GET mutations or auth calls advance the epoch so subsequent GETs never join older flights.
     jsonRequestEpoch += 1;
     inFlightJsonGets.clear();
-    return executeJsonRequest<T>(url, requestInit);
+    const result = await executeJsonRequest<T>(url, requestInit);
+    invalidateCachesAfterMutation(url);
+    return result;
   }
 
   const existingFlight = inFlightJsonGets.get(coalesceKey);

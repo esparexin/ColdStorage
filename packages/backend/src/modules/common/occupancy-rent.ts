@@ -27,14 +27,17 @@ function resolveOccupancyInputs(grn: GrnDoc, history: GrnMovementHistory) {
       rentAmount: grn.rentAmount,
     }) ??
     0;
-  const movementSnapshots: MovementSnapshot[] = history.entries
-    .filter((e) => e.type !== 'INWARD')
-    .map((e) => ({
-      date: e.date,
-      type: e.type,
-      deliveredBags: e.deliveredBags,
-      closingBags: e.closingBags,
-    }));
+  const movementSnapshots: MovementSnapshot[] = [];
+  for (const e of history.entries) {
+    if (e.type !== 'INWARD') {
+      movementSnapshots.push({
+        date: e.date,
+        type: e.type,
+        deliveredBags: e.deliveredBags,
+        closingBags: e.closingBags,
+      });
+    }
+  }
   return { effectiveBagRate, movementSnapshots };
 }
 
@@ -113,6 +116,9 @@ export function computeSeasonalOccupancyFromHistory(
   });
 }
 
+const OCCUPANCY_GRN_FIELDS =
+  'id facilityId grnNumber rentType date bags bagPrice smallBagPrice bigBagPrice rentMonths rentAmount';
+
 /** Canonical service for calculating monthly occupancy-based rent. */
 export async function calculateGrnMonthlyOccupancyRent(
   facilityId: string,
@@ -120,7 +126,7 @@ export async function calculateGrnMonthlyOccupancyRent(
   options?: { asOfDate?: Date },
 ): Promise<GrnOccupancyRentSummary | null> {
   const [grn, history] = await Promise.all([
-    GrnModel.findOne({ id: grnId, facilityId }).lean<GrnDoc>().exec(),
+    GrnModel.findOne({ id: grnId, facilityId }).select(OCCUPANCY_GRN_FIELDS).lean<GrnDoc>().exec(),
     getGrnMovementHistory(facilityId, grnId),
   ]);
   if (!grn || !history) return null;
@@ -134,7 +140,7 @@ export async function calculateGrnSeasonalOccupancyRent(
   options?: { seasonName?: string; seasonStart?: Date; seasonEnd?: Date },
 ): Promise<SeasonalOccupancySummary | null> {
   const [grn, history] = await Promise.all([
-    GrnModel.findOne({ id: grnId, facilityId }).lean<GrnDoc>().exec(),
+    GrnModel.findOne({ id: grnId, facilityId }).select(OCCUPANCY_GRN_FIELDS).lean<GrnDoc>().exec(),
     getGrnMovementHistory(facilityId, grnId),
   ]);
   if (!grn || !history) return null;

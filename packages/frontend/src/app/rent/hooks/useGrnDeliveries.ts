@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DeliveryChallan } from '@cold-storage/contracts';
 import { useRequestGuard } from '../../../hooks/useRequestGuard';
-import { requestApiJson } from '../../../lib/api-response';
+import { DETAIL_CACHE_TTL_MS, fetchCachedJson } from '../../../lib/api-cache';
 import { summarizeOutwardRent } from './rentDeliveries.helper';
 
 export {
@@ -34,8 +34,9 @@ export function useGrnDeliveries(facilityId: string, grnId: string) {
     setError(null);
     const isCurrent = beginRequest();
     try {
-      const data = await requestApiJson<{ deliveries?: DeliveryChallan[] }>(
+      const data = await fetchCachedJson<{ deliveries?: DeliveryChallan[] }>(
         `/api/facilities/${encodeURIComponent(facilityId)}/grns/${encodeURIComponent(grnId)}/deliveries`,
+        { ttlMs: DETAIL_CACHE_TTL_MS },
       );
       if (!isCurrent()) return;
       setDeliveries(data.deliveries ?? []);

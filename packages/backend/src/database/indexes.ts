@@ -127,6 +127,16 @@ export const REQUIRED_GRN_UNIQUE_INDEX_KEYS: Array<Record<string, number>> = [
   { facilityId: 1, inwardReceiptNumber: 1 },
 ];
 
+/**
+ * Verified compound index keys expected for DeliveryChallan active/scoped listings.
+ * Checked read-only via verifyIndexDeclarations / inspectDatabaseIndexesReadOnly.
+ */
+export const REQUIRED_DELIVERY_COMPOUND_INDEX_KEYS: Array<Record<string, number>> = [
+  { facilityId: 1, billScope: 1, date: -1, createdAt: -1 },
+  { facilityId: 1, status: 1, date: 1, createdAt: 1 },
+  { facilityId: 1, grnId: 1, status: 1, date: 1, createdAt: 1 },
+];
+
 function indexKeySignature(key: Record<string, unknown>): string {
   return JSON.stringify(Object.entries(key));
 }

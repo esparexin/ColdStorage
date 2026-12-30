@@ -4,6 +4,7 @@ import {
   cachedRequestWithAuth,
   fetchCachedJson,
   invalidateCache,
+  invalidateFacilityReadCaches,
   clearCache,
   getCachedEntryCount,
 } from '../api-cache';
@@ -189,5 +190,22 @@ describe('api-cache', () => {
     const freshRes = await cachedRequestWithAuth('/api/customers?facilityId=fac-1');
     expect(await freshRes.json()).toEqual({ version: 'fresh' });
     expect(apiClient.requestWithAuth).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidates only dashboard summary and GRN movement/delivery read caches for the targeted facility', async () => {
+    vi.mocked(apiClient.requestWithAuth)
+      .mockResolvedValueOnce(new Response('{"summary":{}}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"movements":[]}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"deliveries":[]}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"summary":{}}', { status: 200 }));
+
+    await cachedRequestWithAuth('/api/facilities/fac-1/dashboard/summary');
+    await cachedRequestWithAuth('/api/facilities/fac-1/internal-movements/grn/grn-1');
+    await cachedRequestWithAuth('/api/facilities/fac-1/grns/grn-1/deliveries');
+    await cachedRequestWithAuth('/api/facilities/fac-2/dashboard/summary');
+    expect(getCachedEntryCount()).toBe(4);
+
+    invalidateFacilityReadCaches('fac-1');
+    expect(getCachedEntryCount()).toBe(1);
   });
 });

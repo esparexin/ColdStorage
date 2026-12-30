@@ -3,8 +3,8 @@ import {
   resolveCommodityRateAtDate,
   resolveEffectiveGrnRentType,
   type RecordRentPaymentInput, type RecordRentPaymentResult,
-  type RentReceiptDocumentDto, type RentSummaryDto, type StorageOccupancyFilter,
-  type RentType,
+  type RentReceiptDocumentDto, type RentSummariesQuery, type RentSummaryDto,
+  type StorageOccupancyFilter, type RentType,
 } from '@cold-storage/contracts';
 import { GrnModel, type GrnDoc } from '../../database/models/grn.model.js';
 import { readLedgerStockSnapshotsMany } from '../inventory/ledger-balance.js';
@@ -14,8 +14,8 @@ import { renderRentReceiptTemplate } from '../documents/templates/rent-receipt.t
 import { getFacilitySubHeader, getVerifiedOrganization } from '../documents/document-headers.helper.js';
 import { executeRecordPayment } from './handlers/record-payment.handler.js';
 import { rentExtensionRepository } from './rent-extension.repository.js';
-import { rentRepository, summarizeOutwardRentFromChallans } from './rent.repository.js';
-import { buildRentSummary } from './rent-summary.helper.js';
+import { CHALLAN_SUMMARY_FIELDS, rentRepository, summarizeOutwardRentFromChallans } from './rent.repository.js';
+import { buildPaginatedRentSummariesResult, buildRentSummary } from './rent-summary.helper.js';
 import { CommodityModel } from '../../database/models/commodity.model.js';
 import { CommodityRateModel } from '../../database/models/commodity-rate.model.js';
 import { resolveReceiptDeliveryInfo } from './handlers/rent-receipt-delivery.helper.js';
@@ -89,41 +89,35 @@ export class RentService {
     return (await this.buildRentSummaryWithContext(facilityId, grn)).summary;
   }
 
-  /**
-   * Derives the rent summary for every GRN in a facility using batch queries.
-   */
+  /** Derives the rent summary for every GRN in a facility using batch queries. */
   public async getRentSummariesForFacility(facilityId: string, onlyGrnIds?: string[]): Promise<RentSummaryDto[]> {
-    const grns = await GrnModel.find(
-      onlyGrnIds && onlyGrnIds.length > 0 ? { facilityId, id: { $in: onlyGrnIds } } : { facilityId },
-    )
-      .sort({ date: -1, createdAt: -1 })
-      .lean<GrnDoc[]>()
-      .exec();
+    const grnSelect = 'id facilityId grnNumber customerId customerName commodityId commodityName chamber date bags bagType smallBags bigBags bagPrice smallBagPrice bigBagPrice totalBagsWeight rentType rentAmount hamaliRate hamaliAmount rentMonths remarks mergedIntoGrnId mergedIntoGrnNumber createdAt isCompositionVerified';
+    const grns = await GrnModel.find(onlyGrnIds && onlyGrnIds.length > 0 ? { facilityId, id: { $in: onlyGrnIds } } : { facilityId })
+      .select(grnSelect).sort({ date: -1, createdAt: -1 }).lean<GrnDoc[]>().exec();
     const grnIds = grns.map((g) => g.id);
     if (grnIds.length === 0) return [];
     const scoped = onlyGrnIds !== undefined;
     const commodityIds = Array.from(new Set(grns.map((g) => g.commodityId)));
+    const needComm = grns.some((g) => g.hamaliRate == null);
+    const needRate = grns.some((g) => g.smallBagPrice == null && g.bigBagPrice == null && g.bagPrice == null);
 
     const [paymentsByGrn, snapshotMap, extensionsByGrn, challansByGrn, commodityDocs, rateDocs] = await Promise.all([
       scoped ? rentRepository.findPaymentsByGrnIdsGrouped(facilityId, grnIds) : rentRepository.findPaymentsByFacilityGrouped(facilityId),
       readLedgerStockSnapshotsMany(facilityId, grnIds),
       scoped ? rentExtensionRepository.findExtensionsByGrnIdsGrouped(facilityId, grnIds) : rentExtensionRepository.findExtensionsByFacilityGrouped(facilityId),
-      rentRepository.findIssuedChallansByGrnIdsGrouped(facilityId, scoped ? grnIds : undefined),
-      CommodityModel.find({ id: { $in: commodityIds } }).lean().exec(),
-      CommodityRateModel.find({ commodityId: { $in: commodityIds }, isActive: true }).lean().exec(),
+      rentRepository.findIssuedChallansByGrnIdsGrouped(facilityId, scoped ? grnIds : undefined, undefined, CHALLAN_SUMMARY_FIELDS),
+      needComm ? CommodityModel.find({ id: { $in: commodityIds } }).select('id isHamaliApplicable hamaliRate').lean().exec() : Promise.resolve([]),
+      needRate ? CommodityRateModel.find({ commodityId: { $in: commodityIds }, isActive: true }).lean().exec() : Promise.resolve([]),
     ]);
     const commodityMap = new Map(commodityDocs.map((c) => [c.id, c]));
     const rateMap = new Map(rateDocs.map((r) => [`${r.commodityId}:${r.rentType}`, r]));
-    const priorMap = new Map(grns.map((g) => {
-      return [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) : 0];
-    }));
+    const priorMap = new Map(grns.map((g) => [g.id, (g.rentAmount ?? 0) > 0 ? (g.rentAmount ?? 0) : 0]));
     const delBillsMap = deriveDeliveryBillsFromChallans(grnIds, challansByGrn, paymentsByGrn, priorMap);
 
     return grns.map((grn) => {
       const snap = snapshotMap.get(grn.id);
       const delivered = snap?.netDelivered.total ?? 0;
       const remaining = snap?.balance.total ?? Math.max(0, grn.bags - delivered);
-      const extensions = extensionsByGrn.get(grn.id) ?? [];
       const comm = commodityMap.get(grn.commodityId);
       const outwardInfo = summarizeOutwardRentFromChallans(challansByGrn.get(grn.id) ?? []);
       const ctrlType = resolveEffectiveGrnRentType({ rentType: grn.rentType as RentType, inwardDate: grn.date }) === 'Monthly' ? 'Monthly' : 'Seasonal';
@@ -132,12 +126,16 @@ export class RentService {
       const fallbackRate = rateDoc ? resolveCommodityRateAtDate(rateDoc, grn.date) : null;
       const effectiveHamali = grn.hamaliRate ?? (comm?.isHamaliApplicable ? comm.hamaliRate : null) ?? null;
       return buildRentSummary(
-        grn, paymentsByGrn.get(grn.id) ?? [], extensions, delivered, remaining,
+        grn, paymentsByGrn.get(grn.id) ?? [], extensionsByGrn.get(grn.id) ?? [], delivered, remaining,
         outwardInfo.total, 0, outwardInfo.earliestCreatedAt,
         { smallRate: fallbackRate?.smallRate ?? 0, bigRate: fallbackRate?.bigRate ?? 0, hamaliRate: effectiveHamali },
         delBillsMap.get(grn.id) ?? [], outwardInfo.repackTotal, outwardInfo.transferTotal, outwardInfo.sortTotal, outwardInfo.mergeTotal, outwardInfo.outwardHamali, outwardInfo.settlementHamali,
       );
     });
+  }
+
+  public async getRentSummariesResponse(facilityId: string, query?: RentSummariesQuery) {
+    return buildPaginatedRentSummariesResult(await this.getRentSummariesForFacility(facilityId), query);
   }
 
   /**
