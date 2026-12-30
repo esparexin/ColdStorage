@@ -119,75 +119,61 @@ export const recordRentPaymentResultSchema = z.object({
 
 export type RecordRentPaymentResult = z.infer<typeof recordRentPaymentResultSchema>;
 
-export const monthlyOccupancyPeriodSchema = z.object({
-  grnId: z.string().min(1),
-  grnNumber: z.string().min(1),
-  inwardDate: z.coerce.date(),
-  outwardDate: z.coerce.date().nullable().optional(),
-  billingPeriod: z.string().min(1),
-  applicableMonth: z.string().min(1),
-  periodIndex: z.number().int().min(1),
-  openingBags: z.number().int().min(0),
-  deliveredBags: z.number().int().min(0),
-  remainingBags: z.number().int().min(0),
-  occupancyBags: z.number().int().min(0),
-  bagRate: z.number().min(0),
-  calculatedCharge: z.number().min(0),
+export const rentSummariesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  billedOnly: z.preprocess((v) => v === 'true' || v === '1' || v === true, z.boolean()).optional(),
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(['UNPAID', 'PARTIALLY_PAID', 'SETTLED', 'PENDING_DUES', 'NO_DUES', 'MERGED', 'CLOSED_WITH_DUES']).optional(),
+  rentType: rentTypeSchema.optional(),
 });
+export type RentSummariesQuery = z.infer<typeof rentSummariesQuerySchema>;
 
+export const rentSummariesMetricsSchema = z.object({
+  totalBilled: z.number(), totalCollected: z.number(), totalOutstanding: z.number(),
+});
+export const rentSummariesResponseSchema = z.object({
+  summaries: z.array(rentSummaryDtoSchema),
+  total: z.number().int().min(0).optional(), page: z.number().int().min(1).optional(),
+  limit: z.number().int().min(1).optional(), totalPages: z.number().int().min(0).optional(),
+  metrics: rentSummariesMetricsSchema.optional(),
+});
+export type RentSummariesResponse = z.infer<typeof rentSummariesResponseSchema>;
+
+export const monthlyOccupancyPeriodSchema = z.object({
+  grnId: z.string().min(1), grnNumber: z.string().min(1), inwardDate: z.coerce.date(),
+  outwardDate: z.coerce.date().nullable().optional(), billingPeriod: z.string().min(1),
+  applicableMonth: z.string().min(1), periodIndex: z.number().int().min(1),
+  openingBags: z.number().int().min(0), deliveredBags: z.number().int().min(0),
+  remainingBags: z.number().int().min(0), occupancyBags: z.number().int().min(0),
+  bagRate: z.number().min(0), calculatedCharge: z.number().min(0),
+});
 export type MonthlyOccupancyPeriod = z.infer<typeof monthlyOccupancyPeriodSchema>;
 
 export const grnOccupancyRentSummarySchema = z.object({
-  grnId: z.string().min(1),
-  facilityId: z.string().min(1),
-  grnNumber: z.string().min(1),
-  rentType: rentTypeSchema,
-  totalInwardBags: z.number().int().positive(),
-  currentRemainingBags: z.number().int().min(0),
-  bagRate: z.number().min(0),
-  totalOccupancyCharge: z.number().min(0),
-  periods: z.array(monthlyOccupancyPeriodSchema),
+  grnId: z.string().min(1), facilityId: z.string().min(1), grnNumber: z.string().min(1),
+  rentType: rentTypeSchema, totalInwardBags: z.number().int().positive(),
+  currentRemainingBags: z.number().int().min(0), bagRate: z.number().min(0),
+  totalOccupancyCharge: z.number().min(0), periods: z.array(monthlyOccupancyPeriodSchema),
 });
-
 export type GrnOccupancyRentSummary = z.infer<typeof grnOccupancyRentSummarySchema>;
 
 export const seasonalOccupancySummarySchema = z.object({
-  grnId: z.string().min(1),
-  facilityId: z.string().min(1),
-  grnNumber: z.string().min(1),
-  seasonName: z.string().min(1),
-  seasonStart: z.coerce.date(),
-  seasonEnd: z.coerce.date(),
-  inwardDate: z.coerce.date(),
-  finalOutwardDate: z.coerce.date().nullable().optional(),
-  totalInwardBags: z.number().int().positive(),
-  netDeliveredBags: z.number().int().min(0),
-  remainingBags: z.number().int().min(0),
-  bagOccupancy: z.number().int().min(0),
-  applicableRate: z.number().min(0),
-  seasonMonths: z.number().int().min(1).default(10),
-  calculatedCharge: z.number().min(0),
-  status: grnStatusSchema,
+  grnId: z.string().min(1), facilityId: z.string().min(1), grnNumber: z.string().min(1),
+  seasonName: z.string().min(1), seasonStart: z.coerce.date(), seasonEnd: z.coerce.date(),
+  inwardDate: z.coerce.date(), finalOutwardDate: z.coerce.date().nullable().optional(),
+  totalInwardBags: z.number().int().positive(), netDeliveredBags: z.number().int().min(0),
+  remainingBags: z.number().int().min(0), bagOccupancy: z.number().int().min(0),
+  applicableRate: z.number().min(0), seasonMonths: z.number().int().min(1).default(10),
+  calculatedCharge: z.number().min(0), status: grnStatusSchema,
 });
-
 export type SeasonalOccupancySummary = z.infer<typeof seasonalOccupancySummarySchema>;
 
 export interface SeasonalOccupancyCalculationInput {
-  grnId: string;
-  facilityId: string;
-  grnNumber: string;
-  inwardDate: Date;
-  totalBags: number;
-  bagRate: number;
-  movements: Array<{
-    date: Date;
-    type: string;
-    deliveredBags: number;
-    closingBags: number;
-  }>;
-  seasonName?: string;
-  seasonStart?: Date;
-  seasonEnd?: Date;
+  grnId: string; facilityId: string; grnNumber: string; inwardDate: Date;
+  totalBags: number; bagRate: number;
+  movements: Array<{ date: Date; type: string; deliveredBags: number; closingBags: number }>;
+  seasonName?: string; seasonStart?: Date; seasonEnd?: Date;
 }
 
 /**
@@ -197,11 +183,9 @@ export interface SeasonalOccupancyCalculationInput {
 export function calculateSeasonalOccupancy(input: SeasonalOccupancyCalculationInput): SeasonalOccupancySummary {
   const { grnId, facilityId, grnNumber, inwardDate, totalBags, bagRate, movements } = input;
   const inDate = new Date(inwardDate);
-
   let sStart = input.seasonStart;
   let sEnd = input.seasonEnd;
   let sName = input.seasonName;
-
   if (!sStart || !sEnd) {
     const yr = inDate.getFullYear();
     const startYear = inDate.getMonth() < 2 ? yr - 1 : yr;
@@ -212,38 +196,22 @@ export function calculateSeasonalOccupancy(input: SeasonalOccupancyCalculationIn
 
   let netDelivered = 0;
   let remaining = totalBags;
-  let finalOutwardDate: Date | null = null;
-
+  let lastFinalOutwardRaw: Date | null = null;
   for (const m of movements) {
     if (m.type === 'OUTWARD' || m.type === 'PARTIAL_OUTWARD' || m.type === 'FINAL_OUTWARD') {
       netDelivered += m.deliveredBags;
       remaining = Math.max(0, remaining - m.deliveredBags);
-      if (remaining === 0) {
-        finalOutwardDate = new Date(m.date);
-      }
+      if (remaining === 0) lastFinalOutwardRaw = m.date;
     }
   }
-
-  // Informational season length; the charge is the whole-season total.
-  const seasonMonths = 10;
+  const finalOutwardDate = lastFinalOutwardRaw ? new Date(lastFinalOutwardRaw) : null;
+  const seasonMonths = 10; // Informational season length; charge is the whole-season total.
   const calculatedCharge = Number((totalBags * bagRate).toFixed(2));
-
   return {
-    grnId,
-    facilityId,
-    grnNumber,
-    seasonName: sName ?? 'Seasonal Term',
-    seasonStart: sStart,
-    seasonEnd: sEnd,
-    inwardDate: inDate,
-    finalOutwardDate,
-    totalInwardBags: totalBags,
-    netDeliveredBags: netDelivered,
-    remainingBags: remaining,
-    bagOccupancy: totalBags,
-    applicableRate: bagRate,
-    seasonMonths,
-    calculatedCharge,
+    grnId, facilityId, grnNumber, seasonName: sName ?? 'Seasonal Term',
+    seasonStart: sStart, seasonEnd: sEnd, inwardDate: inDate, finalOutwardDate,
+    totalInwardBags: totalBags, netDeliveredBags: netDelivered, remainingBags: remaining,
+    bagOccupancy: totalBags, applicableRate: bagRate, seasonMonths, calculatedCharge,
     status: remaining === 0 ? 'CLOSED' : 'OPEN',
   };
 }

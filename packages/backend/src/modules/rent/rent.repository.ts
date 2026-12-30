@@ -98,6 +98,11 @@ function groupByGrnId<T extends { grnId: string }>(docs: readonly T[]): Map<stri
   return grouped;
 }
 
+export const PAYMENT_SUMMARY_FIELDS =
+  'id facilityId grnId grnNumber customerId customerName deliveryId challanNumber gpNumber receiptNumber amountPaid paymentMode paymentDate notes createdBy createdAt';
+export const CHALLAN_SUMMARY_FIELDS =
+  'id grnId challanNumber gpNumber date smallBags bigBags rentCharge movementId billScope hamaliGenerationMode billedHamaliRate billedHamaliBags billedHamaliAmount createdAt';
+
 export class RentRepository {
   public async findPaymentsByGrnId(
     facilityId: string,
@@ -116,6 +121,7 @@ export class RentRepository {
     grnIds: string[],
   ): Promise<Map<string, RentPaymentDoc[]>> {
     const docs = await RentPaymentModel.find({ facilityId, grnId: { $in: grnIds } }, null, { lean: true })
+      .select(PAYMENT_SUMMARY_FIELDS)
       .sort({ paymentDate: -1, _id: -1 })
       .lean<RentPaymentDoc[]>()
       .exec();
@@ -127,15 +133,15 @@ export class RentRepository {
     facilityId: string,
     grnIds?: string[],
     session?: ClientSession,
+    selectFields?: string,
   ): Promise<Map<string, DeliveryChallanDoc[]>> {
     if (grnIds && grnIds.length === 0) return new Map();
     const filter = grnIds
       ? { facilityId, status: 'ISSUED', grnId: { $in: grnIds } }
       : { facilityId, status: 'ISSUED' };
-    const docs = await DeliveryChallanModel.find(filter, null, { session, lean: true })
-      .sort({ date: 1, createdAt: 1 })
-      .lean<DeliveryChallanDoc[]>()
-      .exec();
+    const query = DeliveryChallanModel.find(filter, null, { session, lean: true }).sort({ date: 1, createdAt: 1 });
+    if (selectFields) query.select(selectFields);
+    const docs = await query.lean<DeliveryChallanDoc[]>().exec();
     return groupByGrnId(docs);
   }
 
@@ -159,6 +165,7 @@ export class RentRepository {
     facilityId: string,
   ): Promise<Map<string, RentPaymentDoc[]>> {
     const docs = await RentPaymentModel.find({ facilityId }, null, { lean: true })
+      .select(PAYMENT_SUMMARY_FIELDS)
       .sort({ paymentDate: -1, _id: -1 })
       .lean<RentPaymentDoc[]>()
       .exec();

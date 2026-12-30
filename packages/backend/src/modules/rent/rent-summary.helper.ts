@@ -1,11 +1,13 @@
 import {
   canCalculateAuthoritativeRent,
+  isMovementSettlementBillId,
   parseMergedConsignmentBreakdown,
   resolveEffectiveGrnRentType,
   resolveStoredCompositionVerified,
   splitRentObligation,
   type RentDeliveryBill,
   type RentExtension,
+  type RentSummariesQuery,
   type RentSummaryDto,
   type RentType,
 } from '@cold-storage/contracts';
@@ -154,11 +156,9 @@ export function buildRentSummary(
     extensions,
   });
 
-  const mergedConsignment = parseMergedConsignmentBreakdown(
-    grn.remarks,
-    grn.bags,
-    grn.customerName,
-  );
+  const mergedConsignment = grn.remarks?.includes('[MERGE')
+    ? parseMergedConsignmentBreakdown(grn.remarks, grn.bags, grn.customerName)
+    : undefined;
 
   return {
     grnId: grn.id,
@@ -203,5 +203,41 @@ export function buildRentSummary(
     mergedIntoGrnNumber: grn.mergedIntoGrnNumber ?? null,
     mergedConsignment: mergedConsignment ?? null,
     deliveryBills,
+  };
+}
+
+function isBilledSummary(acc: RentSummaryDto): boolean {
+  const isSettledOrZero = acc.remainingBalance === 0 || acc.paymentStatus === 'Settled';
+  const hasSettlement = Boolean(acc.deliveryBills?.some((b) => isMovementSettlementBillId(b.deliveryId)));
+  return !(acc.totalPaid === 0 && !hasSettlement && isSettledOrZero && (acc.rentAmount === 0 || acc.totalDue === 0 || acc.rentState === 'UNBILLED'));
+}
+
+export function buildPaginatedRentSummariesResult(allSummaries: RentSummaryDto[], query?: RentSummariesQuery) {
+  let list = query?.billedOnly ? allSummaries.filter(isBilledSummary) : allSummaries;
+  if (query?.search || query?.rentType || query?.status) {
+    const term = query.search?.trim().toLowerCase() ?? '';
+    list = list.filter((acc) => {
+      if (term && ![acc.grnNumber, acc.customerName, acc.commodityName, acc.chamber].some((v) => v.toLowerCase().includes(term)) && !acc.payments.some((p) => p.receiptNumber.toLowerCase().includes(term))) return false;
+      if (query.rentType && acc.rentType !== query.rentType) return false;
+      if (!query.status) return true;
+      if (query.status === 'MERGED') return Boolean(acc.mergedIntoGrnNumber || acc.mergedIntoGrnId || acc.mergedConsignment?.isMergedTarget || acc.remarks?.includes('[MERGE'));
+      if (query.status === 'CLOSED_WITH_DUES') return acc.remainingBalance > 0 && ((acc.remainingBags ?? 0) === 0 || Boolean(acc.mergedIntoGrnNumber || acc.mergedIntoGrnId));
+      if (query.status === 'PENDING_DUES') return acc.paymentStatus === 'Not Settled' || acc.remainingBalance > 0;
+      if (query.status === 'NO_DUES') return !isBilledSummary(acc);
+      if (query.status === 'SETTLED') return isBilledSummary(acc) && (acc.remainingBalance === 0 || acc.paymentStatus === 'Settled');
+      if (query.status === 'PARTIALLY_PAID') return acc.totalPaid > 0 && acc.remainingBalance > 0;
+      return isBilledSummary(acc) && acc.totalPaid === 0 && acc.remainingBalance > 0;
+    });
+  }
+  if (!query?.page || !query?.limit) return { summaries: list };
+  let totalBilled = 0, totalCollected = 0, totalOutstanding = 0;
+  for (const r of list) { totalBilled += r.totalDue; totalCollected += r.totalPaid; totalOutstanding += r.remainingBalance; }
+  const total = list.length;
+  const skip = (query.page - 1) * query.limit;
+  return {
+    summaries: list.slice(skip, skip + query.limit),
+    total, page: query.page, limit: query.limit,
+    totalPages: Math.ceil(total / query.limit),
+    metrics: { totalBilled, totalCollected, totalOutstanding },
   };
 }

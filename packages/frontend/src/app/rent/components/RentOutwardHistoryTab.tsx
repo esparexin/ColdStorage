@@ -6,7 +6,7 @@ import { FeedbackStates, StatCard, StatGrid } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
 import { isSettlementBill } from '../hooks/rentDeliveries.helper';
 import { useResolvedAccountBillingRates, type ResolvedAccountBillingRates } from '../hooks/useRentBillingCharges';
-import { parseMergedGrnNotes, useGrnDeliveries } from '../hooks/useGrnDeliveries';
+import { parseMergedGrnNotes, summarizeOutwardRent, useGrnDeliveries } from '../hooks/useGrnDeliveries';
 import { GatePassRentBillCard } from './GatePassRentBillCard';
 import { OutwardMergedNotesSection } from './OutwardMergedNotesSection';
 import { OutwardTransactionCard } from './OutwardTransactionCard';
@@ -15,6 +15,7 @@ import styles from './RentOutwardHistoryTab.module.css';
 interface RentOutwardHistoryTabProps {
   facilityId: string;
   account: RentSummaryDto;
+  preloadedDeliveries?: DeliveryChallan[];
   resolvedRates?: ResolvedAccountBillingRates;
   canPrint?: boolean;
   printingChallanId?: string | null;
@@ -35,12 +36,20 @@ function enrichWithDeliveryBill(d: DeliveryChallan, account: RentSummaryDto): De
 export function RentOutwardHistoryTab({
   facilityId,
   account,
+  preloadedDeliveries,
   resolvedRates,
   canPrint,
   printingChallanId,
   onPrintChallan,
 }: RentOutwardHistoryTabProps) {
-  const { deliveries: rawDeliveries, loading, error, metrics } = useGrnDeliveries(facilityId, account.grnId);
+  const fetched = useGrnDeliveries(preloadedDeliveries ? '' : facilityId, preloadedDeliveries ? '' : account.grnId);
+  const rawDeliveries = preloadedDeliveries ?? fetched.deliveries;
+  const loading = preloadedDeliveries ? false : fetched.loading;
+  const error = preloadedDeliveries ? null : fetched.error;
+  const metrics = useMemo(
+    () => (preloadedDeliveries ? summarizeOutwardRent(preloadedDeliveries) : fetched.metrics),
+    [preloadedDeliveries, fetched.metrics],
+  );
   const outwardDeliveries = useMemo(
     () => rawDeliveries.filter((d) => !isSettlementBill(d)),
     [rawDeliveries],
