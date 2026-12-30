@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   OPEN_CREATE_GRN_EVENT,
   consumeOpenCreateGrnEvent,
+  consumePendingOpenCreateGrn,
   triggerInwardQuickAction,
 } from '../appHeaderQuickActions.helper';
 
@@ -24,10 +25,11 @@ describe('appHeaderQuickActions.helper (Next.js 15 hydration fallback)', () => {
 
     expect(handledInPlace).toBe(true);
     expect(opened).toBe(true);
+    expect(consumePendingOpenCreateGrn()).toBe(false);
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('falls back to /grns?action=create when /grns listener has not hydrated yet', () => {
+  it('queues pending create intent and falls back to /grns?action=create when /grns listener has not hydrated yet', () => {
     const target = new EventTarget();
     const push = vi.fn();
 
@@ -40,6 +42,8 @@ describe('appHeaderQuickActions.helper (Next.js 15 hydration fallback)', () => {
 
     expect(handledInPlace).toBe(false);
     expect(push).toHaveBeenCalledWith('/grns?action=create');
+    expect(consumePendingOpenCreateGrn()).toBe(true);
+    expect(consumePendingOpenCreateGrn()).toBe(false);
   });
 
   it('routes non-/grns pages directly based on grn:create permission', () => {
@@ -48,5 +52,6 @@ describe('appHeaderQuickActions.helper (Next.js 15 hydration fallback)', () => {
 
     triggerInwardQuickAction({ pathname: '/deliveries', canCreateGrn: false, target, push });
     expect(push).toHaveBeenCalledWith('/grns');
+    expect(consumePendingOpenCreateGrn()).toBe(false);
   });
 });
