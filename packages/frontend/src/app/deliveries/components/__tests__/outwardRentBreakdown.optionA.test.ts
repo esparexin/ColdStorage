@@ -154,89 +154,52 @@ describe('Option A Path 2 - Outward Rent Calculation Breakdown (User Screenshot 
     expect(state.rows[1].amount).toBe(20);
   });
 
-  it('reconciles persisted challan charge when live hamali rate or historical charge differs', () => {
-    // Image 3 case: non-inclusive Jan-Feb 200 + persisted hamali 40 = 240, even if live hamaliRate is 25
+  it('preserves persisted challan totals honestly without fabricating period adjustments or rewriting hamali', () => {
     const preSeason = buildOutwardBreakdownState({
-      rentType: 'Seasonal',
-      inwardDate: '2024-01-10',
-      deliveryDate: '2024-02-29',
-      smallBags: 1,
-      bigBags: 1,
-      bagType: 'S/B',
-      seasonalRates: { small: 135, big: 225 },
-      monthlyRates: { small: 40, big: 60 },
-      totalRent: 240,
-      hamaliRate: 25,
-      isRatesInclusiveOfHamali: false,
-      reconcileToTotalRent: true,
+      rentType: 'Seasonal', inwardDate: '2024-01-10', deliveryDate: '2024-02-29', smallBags: 1, bigBags: 1,
+      bagType: 'S/B', seasonalRates: { small: 135, big: 225 }, monthlyRates: { small: 40, big: 60 },
+      totalRent: 240, hamaliRate: 25, isRatesInclusiveOfHamali: false, reconcileToTotalRent: true,
     });
     expect(preSeason.totalAmount).toBe(240);
-    expect(preSeason.hamaliAmount).toBe(40);
-    expect(preSeason.rows.find((r) => r.id === 'hamali-charges')?.amount).toBe(40);
+    expect(preSeason.rows).toEqual([expect.objectContaining({ id: 'historical-bill-total', amount: 240 })]);
+    expect(preSeason.rows.some((r) => r.id === 'persisted-bill-adjustment')).toBe(false);
+    expect(preSeason.breakdownNotice).toMatch(/unavailable/i);
 
-    // Image 1 historical case: persisted 1010 vs recomputed 985
     const historical = buildOutwardBreakdownState({
-      rentType: 'Seasonal',
-      inwardDate: '2024-01-10',
-      deliveryDate: '2026-12-03',
-      smallBags: 1,
-      bigBags: 0,
-      bagType: 'Hybrid',
-      bagCategory: 'Hybrid',
-      seasonalBagPrice: 225,
-      monthlyBagPrice: 60,
-      seasonalRates: { small: 225, big: 225 },
-      monthlyRates: { small: 60, big: 60 },
-      totalRent: 1010,
-      hamaliRate: 25,
-      reconcileToTotalRent: true,
+      rentType: 'Seasonal', inwardDate: '2024-01-10', deliveryDate: '2026-12-03', smallBags: 1, bigBags: 0,
+      bagType: 'Hybrid', bagCategory: 'Hybrid', seasonalBagPrice: 225, monthlyBagPrice: 60,
+      seasonalRates: { small: 225, big: 225 }, monthlyRates: { small: 60, big: 60 },
+      totalRent: 1010, hamaliRate: 25, reconcileToTotalRent: true,
     });
     expect(historical.totalAmount).toBe(1010);
-    expect(historical.netStorageRent).toBe(985);
-    expect(historical.hamaliAmount).toBe(25);
-    expect(historical.rows.find((r) => r.id === 'persisted-bill-adjustment')?.amount).toBe(175);
+    expect(historical.rows).toEqual([expect.objectContaining({ id: 'historical-bill-total', amount: 1010 })]);
+    expect(historical.rows.some((r) => r.id === 'persisted-bill-adjustment')).toBe(false);
 
     const negativeAdj = buildOutwardBreakdownState({
-      rentType: 'Seasonal',
-      inwardDate: '2025-04-15',
-      deliveryDate: '2026-12-04',
-      smallBags: 6,
-      bigBags: 0,
-      bagType: 'S/B',
-      seasonalRates: { small: 100, big: 150 },
-      monthlyRates: { small: 30, big: 45 },
-      totalRent: 960,
-      hamaliRate: 25,
-      reconcileToTotalRent: true,
+      rentType: 'Seasonal', inwardDate: '2025-04-15', deliveryDate: '2026-12-04', smallBags: 6, bigBags: 0,
+      bagType: 'S/B', seasonalRates: { small: 100, big: 150 }, monthlyRates: { small: 30, big: 45 },
+      totalRent: 960, hamaliRate: 25, reconcileToTotalRent: true,
     });
     expect(negativeAdj.totalAmount).toBe(960);
-    expect(negativeAdj.hamaliAmount).toBe(150);
-    expect(negativeAdj.netStorageRent).toBe(810);
-    expect(negativeAdj.rows.find((r) => r.id === 'persisted-bill-adjustment')?.amount).toBe(-150);
+    expect(negativeAdj.rows).toEqual([expect.objectContaining({ id: 'historical-bill-total', amount: 960 })]);
+    expect(negativeAdj.rows.some((r) => r.id === 'persisted-bill-adjustment')).toBe(false);
   });
 
-  it('preserves GRN 0001 ₹300 Rent + ₹120 Hamali = ₹420 breakdown across multiple commodity rate changes', async () => {
+  it('preserves GRN 0001 ₹300 Rent + ₹120 Hamali = ₹420 breakdown from persisted snapshot without mutating live commodity notice', async () => {
     const { formatInwardAgreedHamaliNotice } = await import('@cold-storage/contracts');
     const agreedHamaliRate = 20;
 
     for (const currentCommodityHamaliRate of [25, 40]) {
       const state = buildOutwardBreakdownState({
-        rentType: 'Seasonal',
-        inwardDate: '2024-01-10',
-        deliveryDate: '2024-02-29',
-        smallBags: 4,
-        bigBags: 2,
-        bagType: 'S/B',
-        seasonalRates: { small: 100, big: 150 },
-        monthlyRates: { small: 30, big: 45 },
-        totalRent: 420,
-        hamaliRate: agreedHamaliRate,
-        reconcileToTotalRent: true,
+        rentType: 'Seasonal', inwardDate: '2024-01-10', deliveryDate: '2024-02-29', smallBags: 4, bigBags: 2,
+        bagType: 'S/B', seasonalRates: { small: 100, big: 150 }, monthlyRates: { small: 30, big: 45 },
+        totalRent: 420, billedNetRentAmount: 300, billedHamaliAmount: 120, hamaliRate: agreedHamaliRate, reconcileToTotalRent: true,
       });
 
       expect(state.netStorageRent).toBe(300);
       expect(state.hamaliAmount).toBe(120);
       expect(state.totalAmount).toBe(420);
+      expect(state.rows.map((r) => r.id)).toEqual(['persisted-net-storage', 'persisted-hamali']);
       expect(formatInwardAgreedHamaliNotice(agreedHamaliRate, currentCommodityHamaliRate)).toBe(
         `Using inward agreed hamali rate (₹20/bag), not current commodity rate (₹${currentCommodityHamaliRate}/bag).`,
       );

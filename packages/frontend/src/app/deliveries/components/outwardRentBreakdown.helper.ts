@@ -116,9 +116,10 @@ export function buildNonSeasonalPeriodRows(params: {
   totalWithdrawing: number;
   hamaliRate?: number | null;
   isRatesInclusiveOfHamali?: boolean;
+  yearlyMonthlyRatesByYear?: Record<string, number>;
   resolved: ResolvedOutwardBreakdownRates;
 }): { rows: RentBreakdownItem[]; derivedTotal: number } {
-  const { isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths, totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, resolved } = params;
+  const { isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths, totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, yearlyMonthlyRatesByYear, resolved } = params;
   const hVal = typeof hamaliRate === 'number' && hamaliRate > 0 ? hamaliRate : 0;
   const rows: RentBreakdownItem[] = [];
   let derivedTotal = totalRent;
@@ -149,6 +150,7 @@ export function buildNonSeasonalPeriodRows(params: {
         smallBags: resolved.smallBags, bigBags: resolved.bigBags, totalBags: totalWithdrawing,
         cycle0Rates: { small: resolved.effectiveMonthlyRates.small, big: resolved.effectiveMonthlyRates.big, single: resolved.effectiveMonthlyRates.small },
         ...pricing, startCycleIndex: Math.max(3, start), hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
+        ...(yearlyMonthlyRatesByYear ? { yearlyMonthlyRatesByYear } : {}),
       });
       for (const c of extra.cycles) {
         rows.push({
@@ -169,6 +171,7 @@ export function buildNonSeasonalPeriodRows(params: {
     smallBags: resolved.smallBags, bigBags: resolved.bigBags, totalBags: totalWithdrawing,
     cycle0Rates: { small: resolved.effectiveMonthlyRates.small, big: resolved.effectiveMonthlyRates.big, single: resolved.effectiveMonthlyRates.small },
     hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
+    ...(yearlyMonthlyRatesByYear ? { yearlyMonthlyRatesByYear } : {}),
   }) : { totalRent: 0, cycles: [] };
   if (mSub.cycles.length > 0 && (mSub.totalRent > 0 || totalRent > 0)) {
     derivedTotal = mSub.totalRent > 0 ? mSub.totalRent : totalRent;

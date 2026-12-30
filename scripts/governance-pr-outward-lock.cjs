@@ -178,14 +178,10 @@ const ex22PrTransitions = new Map([
 const EX23_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
 const ex23PrTransitions = new Map([]);
 const ex23LocalTransitions = new Map([
-  ["packages/backend/src/database/models/delivery-challan.model.ts", ["17be0e1f29094ae6aea3e143509ed6235f7d606e", "1bc41d33f62bacf52b6da49fa6b2fdbfb5cee4be"]],
-  ["packages/backend/src/modules/delivery/delivery.mappers.ts", ["a3927e3926d7cb3f8e711af0ed2f96f65ec501be", "08e8e36c14f33089b3cb661bd40af401d8dc1d68"]],
-  ["packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts", ["8cadc783f684b8eeee9dbccf03685161165a665c", "bbc711c6fd33adefced7e35a65004b644795375d"]],
-  ["packages/backend/src/modules/delivery/handlers/delivery-persistence.helper.ts", ["058f4b32dfe227fd736c6fa0996a49c5c22b0e3f", "5e967fa57e64fb83cd3594dc44fe5752238b5584"]],
-  ["packages/backend/src/modules/delivery/handlers/delivery-plan.helper.ts", ["66cf6c44545f6570c0593913898944a85b329101", "f0a4f5530d9d2d96b424f5badd1cc985e0e6bd87"]],
-  ["packages/backend/src/modules/delivery/handlers/delivery-renewal-rates.helper.ts", ["d23cdd37acf28692e59cf745aeddf69bb628e5da", "86e4d40dbbd8fde33d6eaf6818023a9495e72d64"]],
-  ["packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts", ["8114b8dd4758f31cb7d8c5df72ecc231a413a5df", "57b8c9335f14a862cf12af58b1c4bd6d57dbdab5"]],
-  ["packages/backend/src/modules/delivery/handlers/dual-section-rent.helper.ts", ["2e5a6d0d1731a0fcef1ccc5210ee0f489cda9457", "fb237c77d3844be8b6a1402052696191ca9bbcc5"]],
+  ["packages/frontend/src/app/deliveries/components/OutwardRentBreakdown.tsx", ["935309fa7aa16b5fa0d24a09363ea364fc62f69f", "21a9eda551d4419b2af278c1d87ba6a3b1948061"]],
+  ["packages/frontend/src/app/deliveries/components/__tests__/outwardRentBreakdown.optionA.test.ts", ["1b0ec07e5af7302f4719f4404dc2f54a48a7da5d", "01eb6587730c10a28a9e3210a496e2053ab0fc7a"]],
+  ["packages/frontend/src/app/deliveries/components/outwardRentBreakdown.helper.ts", ["2e392776afabdc7acebf6a33fdb6c16de7e52637", "fc2405f39769b092c1f4262d5039d73c2edd0bc5"]],
+  ["packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts", ["45cf51761367d77868a4afde072f0b5ae30f26bb", "bec531169f50332145f653d13215f0ac48601b7b"]],
 ]);
 
 function lockedOutwardFiles(files, revisions) {
