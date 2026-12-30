@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { IndianRupee, Printer } from 'lucide-react';
-import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
+import { resolveUncompletedPeriodKeys, type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { findLinkedGatePassPayments, formatGatePassBagSummary, resolveGatePassBillState } from '../hooks/rentDeliveries.helper';
@@ -50,6 +50,11 @@ export function GatePassRentBillCard({
   } = resolveGatePassBillState(account, d);
 
   const linkedPayments = useMemo(() => findLinkedGatePassPayments(account.payments, d, totalPaid), [account.payments, d, totalPaid]);
+  const showOutwardBreakdown = !isSettlementBill || (!isRepackingBill && Boolean(d.periodRatesByKey || d.yearlyHybridRates));
+  const effectiveExcludeKeys = useMemo(
+    () => (isSettlementBill ? Array.from(new Set([...excludePeriodKeys, ...resolveUncompletedPeriodKeys(account.inwardDate, d.date)])) : excludePeriodKeys),
+    [isSettlementBill, excludePeriodKeys, account.inwardDate, d.date],
+  );
   const summaryStats = [
     { label: 'Total Bill Amount', value: deliveryCharge, cls: styles.gatePassBillStatValue },
     { label: 'Total Paid', value: totalPaid, cls: styles.gatePassBillStatSuccess },
@@ -85,7 +90,7 @@ export function GatePassRentBillCard({
         </div>
       </div>
 
-      {isSettlementBill ? (
+      {!showOutwardBreakdown ? (
         <DataTable
           columns={settlementColumns}
           rows={[{ id: d.id, item: isRepackingBill ? 'Repacking' : billLabel, details: d.remarks || `${d.totalBags} bags (${d.smallBags} Small / ${d.bigBags} Big)`, amount: deliveryCharge }]}
@@ -94,25 +99,17 @@ export function GatePassRentBillCard({
         />
       ) : (
         <OutwardRentBreakdown
-          hideHeader={true}
-          rentType={account.rentType}
-          inwardDate={account.inwardDate}
-          deliveryDate={d.date}
-          smallBags={d.smallBags}
-          bigBags={d.bigBags}
-          bagType={d.bagType}
-          bagCategory={d.bagCategory}
-          bagPrice={d.bagPrice}
-          seasonalBagPrice={d.seasonalBagPrice}
-          monthlyBagPrice={d.monthlyBagPrice}
-          seasonalRates={agreedRates}
-          monthlyRates={monthlyRates ?? agreedRates}
-          totalRent={d.rentCharge ?? 0}
-          hamaliRate={hamaliRate}
+          hideHeader={true} storageOnly={isSettlementBill}
+          rentType={account.rentType} inwardDate={account.inwardDate} deliveryDate={d.date}
+          smallBags={d.smallBags} bigBags={d.bigBags} bagType={d.bagType} bagCategory={d.bagCategory}
+          bagPrice={d.bagPrice} seasonalBagPrice={d.seasonalBagPrice} monthlyBagPrice={d.monthlyBagPrice}
+          periodRatesByKey={d.periodRatesByKey} yearlyHybridRates={d.yearlyHybridRates}
+          billedNetRentAmount={d.billedNetRentAmount} billedHamaliAmount={d.billedHamaliAmount}
+          seasonalRates={agreedRates} monthlyRates={monthlyRates ?? agreedRates}
+          totalRent={d.rentCharge ?? 0} hamaliRate={d.billedHamaliRate ?? hamaliRate}
           currentCommodityHamaliRate={currentCommodityHamaliRate}
-          excludePeriodKeys={excludePeriodKeys}
-          grnNumber={account.grnNumber}
-          reconcileToTotalRent={true}
+          excludePeriodKeys={effectiveExcludeKeys} grnNumber={account.grnNumber}
+          totalLabel={isSettlementBill ? 'Total Billed Amount' : undefined} reconcileToTotalRent={true}
         />
       )}
 
