@@ -41,11 +41,14 @@ export function RentHistoryModal({
   const [printingReceiptNum, setPrintingReceiptNum] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [viewDeliveryId, setViewDeliveryId] = useState<string | undefined>(selectedDeliveryId);
+
   const { deliveries } = useGrnDeliveries(selectedFacilityId, account.grnId);
   const resolvedRates = useResolvedAccountBillingRates(account);
+  const activeCount = deliveries.filter((d) => d.status !== 'REVERSED').length;
   const selectedDelivery = useMemo(
-    () => resolveSelectedHistoryDelivery(deliveries, selectedDeliveryId, account),
-    [deliveries, selectedDeliveryId, account],
+    () => resolveSelectedHistoryDelivery(deliveries, viewDeliveryId, account),
+    [deliveries, viewDeliveryId, account],
   );
 
   const originSeason = seasonYearForInwardDate(new Date(account.inwardDate));
@@ -82,28 +85,23 @@ export function RentHistoryModal({
       }
     >
       <div className={styles.modalBody}>
-        <nav className={styles.actionGroup} role="tablist" aria-label="Rent details tabs">
-          <Button
-            role="tab"
-            aria-selected={activeTab === 'cash-memos'}
-            variant={activeTab === 'cash-memos' ? 'primary' : 'outline'}
-            size="sm"
-            onClick={() => setActiveTab('cash-memos')}
-            leftIcon={<FileText size={14} aria-hidden="true" />}
-          >
-            Cash Memos & Bills
-          </Button>
-          <Button
-            role="tab"
-            aria-selected={activeTab === 'outward-history'}
-            variant={activeTab === 'outward-history' ? 'primary' : 'outline'}
-            size="sm"
-            onClick={() => setActiveTab('outward-history')}
-            leftIcon={<History size={14} aria-hidden="true" />}
-          >
-            Outward Rent History
-          </Button>
-        </nav>
+        <div className={styles.headerRow}>
+          <nav className={styles.actionGroup} role="tablist" aria-label="Rent details tabs">
+            <Button role="tab" aria-selected={activeTab === 'cash-memos'} variant={activeTab === 'cash-memos' ? 'primary' : 'outline'}
+              size="sm" onClick={() => setActiveTab('cash-memos')} leftIcon={<FileText size={14} aria-hidden="true" />}>
+              Cash Memos & Bills
+            </Button>
+            <Button role="tab" aria-selected={activeTab === 'outward-history'} variant={activeTab === 'outward-history' ? 'primary' : 'outline'}
+              size="sm" onClick={() => setActiveTab('outward-history')} leftIcon={<History size={14} aria-hidden="true" />}>
+              Outward Rent History
+            </Button>
+          </nav>
+          {selectedDeliveryId && activeCount > 1 && (
+            <Button variant="outline" size="sm" onClick={() => setViewDeliveryId(viewDeliveryId ? undefined : selectedDeliveryId)}>
+              {viewDeliveryId ? `View All GRN Bills (${activeCount})` : 'Selected Bill Only'}
+            </Button>
+          )}
+        </div>
 
         <RentHistoryStatsGrid
           grnNumber={account.grnNumber}
@@ -116,10 +114,10 @@ export function RentHistoryModal({
         {activeTab === 'cash-memos' ? (
           <RentCashMemosTab
             account={account}
-            selectedDeliveryId={selectedDeliveryId}
+            selectedDeliveryId={viewDeliveryId}
             selectedDeliveryChallanNumber={
               selectedDelivery?.challanNumber ??
-              account.deliveryBills?.find((b) => b.deliveryId === selectedDeliveryId)?.challanNumber
+              account.deliveryBills?.find((b) => b.deliveryId === viewDeliveryId)?.challanNumber
             }
             originSeason={originSeason}
             resolvedRates={resolvedRates}
