@@ -18,6 +18,7 @@ describe('reset-facility-grns guarded Scope A reset', () => {
 
   beforeAll(async () => {
     await connectToDatabase();
+    await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-reset-fac-'));
   });
 
