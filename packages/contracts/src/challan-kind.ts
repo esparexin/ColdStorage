@@ -105,7 +105,7 @@ export function formatChallanBillTitle(delivery: {
   const num = delivery.challanNumber ?? '';
   if (kind === 'REPACK_LABOR') {
     const isLegacy = Boolean(delivery.remarks?.includes('Repack Settlement'));
-    return `${isLegacy ? 'Repack Settlement' : 'Repacking ·'} ${num}`.replace('· ', '· ');
+    return `${isLegacy ? 'Repack Settlement' : 'Repacking ·'} ${num}`;
   }
   if (kind === 'REPACK_OLD_BAGS') return `Old-Bags Bill · ${num}`;
   if (kind === 'SORTING') {
