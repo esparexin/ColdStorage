@@ -134,6 +134,18 @@ describe('reset-facility-grns guarded Scope A reset', () => {
       facilityId: 'fac-a', backupId, manifest: badManifest, apply: false, targetUri: TEST_URI, overrideBackupKey: TEST_KEY,
     })).rejects.toThrow(/BACKUP_SCOPE_INCOMPLETE/);
 
+    const liveDbConn = Object.create(mongoose.connection, {
+      db: {
+        value: {
+          databaseName: 'cold_storage',
+          collection: mongoose.connection.db!.collection.bind(mongoose.connection.db),
+        },
+      },
+    }) as mongoose.Connection;
+    await expect(executeFacilityGrnReset(liveDbConn, {
+      facilityId: 'fac-a', backupId, manifest, apply: true, targetUri: TEST_URI, overrideBackupKey: TEST_KEY,
+    })).rejects.toThrow(/PRODUCTION_EXECUTION_DISABLED/);
+
     fs.writeFileSync(backupFile, Buffer.from('tampered'));
     await expect(executeFacilityGrnReset(mongoose.connection, {
       facilityId: 'fac-a', backupId, manifest, apply: false, targetUri: TEST_URI, overrideBackupKey: TEST_KEY,
@@ -159,6 +171,15 @@ describe('reset-facility-grns guarded Scope A reset', () => {
     await expect(executeFacilityGrnReset(mongoose.connection, {
       facilityId: 'fac-a', backupId: 'bkp-swapped', manifest, apply: false, targetUri: TEST_URI, overrideBackupKey: TEST_KEY,
     })).rejects.toThrow(/BACKUP_MISSING_MANIFEST_ID/);
+
+    // Verify --allow-live unlocks the live DB guard when explicitly enabled
+    await clearTestCollections();
+    const freshSeed = await seedTwoFacilitiesAndBackup();
+    const unlocked = await executeFacilityGrnReset(liveDbConn, {
+      facilityId: 'fac-a', backupId: freshSeed.backupId, manifest: freshSeed.manifest, apply: true, allowLive: true, targetUri: TEST_URI, overrideBackupKey: TEST_KEY,
+    });
+    expect(unlocked.mode).toBe('APPLIED');
+    expect(unlocked.database).toBe('cold_storage');
   });
 
   it('rejects count drift, same-count content drift, cross-facility refs, and rolls back on transaction error', async () => {
