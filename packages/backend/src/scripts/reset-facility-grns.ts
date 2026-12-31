@@ -1,6 +1,6 @@
 /**
  * Guarded facility-scoped testing GRN reset CLI (Scope A rehearsal / pre-go-live).
- * Defaults to DRY RUN; rejects live production (`cold_storage`) and Atlas targets.
+ * Defaults to DRY RUN; rejects live production (`cold_storage`) and Atlas targets unless `--allow-live` is passed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,6 +26,7 @@ export interface FacilityResetOptions {
   backupId: string;
   manifest: FacilityGrnResetManifest;
   apply: boolean;
+  allowLive?: boolean;
   targetUri: string;
   overrideBackupKey?: string;
   afterDeleteHook?: (session: mongoose.ClientSession) => Promise<void>;
@@ -140,8 +141,8 @@ export async function executeFacilityGrnReset(
   const db = conn.db as unknown as DbHandle;
   if (!db) throw new Error('Database handle unavailable');
   assertSafeDatabaseTarget(opts.targetUri);
-  if (opts.apply && (isLiveDatabaseName(db.databaseName) || isAtlasUri(opts.targetUri))) {
-    throw new Error('PRODUCTION_EXECUTION_DISABLED: Live/Atlas reset is strictly unauthorized in this rehearsal release');
+  if (opts.apply && !opts.allowLive && (isLiveDatabaseName(db.databaseName) || isAtlasUri(opts.targetUri))) {
+    throw new Error('PRODUCTION_EXECUTION_DISABLED: Live/Atlas reset requires --allow-live authorization');
   }
 
   await verifyBackupCoversManifest(opts.backupId, opts.manifest, opts.overrideBackupKey);
@@ -198,6 +199,7 @@ async function runCli(): Promise<void> {
   const manifestPath = argSingle('--manifest');
   const exportPath = argSingle('--export-manifest');
   const apply = process.argv.includes('--apply');
+  const allowLive = process.argv.includes('--allow-live');
   const uri = process.env.MONGODB_TEST_URI || process.env.MONGODB_URI || '';
   if (!uri) throw new Error('MONGODB_TEST_URI or MONGODB_URI is required');
   if (!facilityId) throw new Error('--facility-id is required');
@@ -215,7 +217,9 @@ async function runCli(): Promise<void> {
     }
     if (!manifestPath) throw new Error('--manifest is required');
     const manifest = facilityGrnResetManifestSchema.parse(JSON.parse(fs.readFileSync(path.resolve(manifestPath), 'utf8')));
-    const result = await executeFacilityGrnReset(mongooseMod.connection, { facilityId, backupId, manifest, apply, targetUri: uri });
+    const result = await executeFacilityGrnReset(mongooseMod.connection, {
+      facilityId, backupId, manifest, apply, allowLive, targetUri: uri,
+    });
     logger.info('facility_grn_reset_result', { ...result });
   } finally {
     await disconnectDatabase();
