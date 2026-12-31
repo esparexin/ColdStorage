@@ -178,6 +178,7 @@ const ex22PrTransitions = new Map([
 const EX23_EXPIRY = Date.parse('2027-02-28T00:00:00Z');
 const ex23PrTransitions = new Map([]);
 const ex23LocalTransitions = new Map([
+  ["packages/backend/src/database/models/delivery-challan.model.ts", ["1bc41d33f62bacf52b6da49fa6b2fdbfb5cee4be", "36c954371a081f634c77467fcb543d0c36f904c8"]],
   ["packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts", ["bbc711c6fd33adefced7e35a65004b644795375d", "ff62c86ac03c1c3b20c7585bf154f14dc33731b9"]],
   ["packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts", ["57b8c9335f14a862cf12af58b1c4bd6d57dbdab5", "f9011c536326b7cea9f3792507410a79646679a4"]],
   ["packages/contracts/src/challan-kind.ts", ["9a58099bf8711d5af333a323dc745ddfd10c0bda", "8ad6796eaabe8f97fc7c04ec12b8f40871d636e9"]],

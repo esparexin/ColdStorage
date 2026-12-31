@@ -71,7 +71,7 @@ const deliveryChallanSchema = new Schema<DeliveryChallanDoc>(
     facilityId: { type: String, required: true },
     challanNumber: { type: String, required: true, index: true },
     date: { type: Date, required: true, index: true },
-    grnId: { type: String, required: true, index: true },
+    grnId: { type: String, required: true },
     grnNumber: { type: String, required: true, trim: true },
     customerId: { type: String, required: true, index: true },
     customerName: { type: String, required: true, trim: true },
