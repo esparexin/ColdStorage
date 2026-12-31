@@ -13,7 +13,7 @@ export interface MergeTargetSettlementCardProps {
   targetCalc: ReturnType<typeof calculateMergeSourceRentSummary>;
   preview?: unknown;
   movementDate: string;
-  targetSummary?: { totalPaid?: number };
+  targetSummary?: { totalPaid?: number; remainingBalance?: number; totalDue?: number };
 }
 
 export function MergeTargetSettlementCard({
@@ -23,6 +23,7 @@ export function MergeTargetSettlementCard({
     rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate,
   });
   const targetPaid = targetSummary?.totalPaid ?? 0;
+  const existingRemaining = Math.max(0, targetSummary?.remainingBalance ?? 0);
   const hasTargetDues = targetCalc.totalAmountToPay > 0;
   const billing = resolveMovementBillingClassification({
     isCompositionVerified: targetGrn.isCompositionVerified,
@@ -49,6 +50,21 @@ export function MergeTargetSettlementCard({
           )
         }
       />
+
+      {existingRemaining > 0 && (
+        <div className={lotStyles.footerNoteBox}>
+          <div className={lotStyles.footerNoteRow}>
+            <span>Existing GRN Outstanding Balance (prior to merge)</span>
+            <strong>₹{existingRemaining.toLocaleString('en-IN')}</strong>
+          </div>
+          {hasTargetDues && (
+            <div className={lotStyles.footerNoteRow}>
+              <span>Newly Assessed Merge Dues (Completed Storage Rent)</span>
+              <strong>₹{targetCalc.totalAmountToPay.toLocaleString('en-IN')}</strong>
+            </div>
+          )}
+        </div>
+      )}
 
       {hasTargetDues ? (
         <OutwardRentBreakdown

@@ -18,8 +18,8 @@ interface RentOutwardHistoryTabProps {
   preloadedDeliveries?: DeliveryChallan[];
   resolvedRates?: ResolvedAccountBillingRates;
   canPrint?: boolean;
-  printingChallanId?: string | null;
-  onPrintChallan?: (challanId: string) => void;
+  printingReceiptNum?: string | null;
+  onPrintReceipt?: (receiptNumber: string) => void;
 }
 
 function enrichWithDeliveryBill(d: DeliveryChallan, account: RentSummaryDto): DeliveryChallan {
@@ -39,8 +39,8 @@ export function RentOutwardHistoryTab({
   preloadedDeliveries,
   resolvedRates,
   canPrint,
-  printingChallanId,
-  onPrintChallan,
+  printingReceiptNum,
+  onPrintReceipt,
 }: RentOutwardHistoryTabProps) {
   const fetched = useGrnDeliveries(preloadedDeliveries ? '' : facilityId, preloadedDeliveries ? '' : account.grnId);
   const rawDeliveries = preloadedDeliveries ?? fetched.deliveries;
@@ -126,8 +126,8 @@ export function RentOutwardHistoryTab({
                 currentCommodityHamaliRate={commodityHamaliRate}
                 excludePeriodKeys={excludePeriodKeys}
                 canPrint={canPrint}
-                printingReceiptNum={printingChallanId}
-                onPrintChallan={onPrintChallan}
+                printingReceiptNum={printingReceiptNum}
+                onPrintReceipt={onPrintReceipt}
               />
             ))}
           </div>

@@ -3,10 +3,13 @@
 import React from 'react';
 import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
 import { Button } from '@/components/ui';
+import { resolveRentModalPayAction } from '../hooks/rentBillView.helper';
 import styles from '../page.module.css';
+import accordionStyles from './RentBillingAccordion.module.css';
 
 interface RentHistoryModalFooterProps {
   account: RentSummaryDto;
+  deliveries?: DeliveryChallan[];
   selectedDelivery?: DeliveryChallan;
   canCollect?: boolean;
   onClose: () => void;
@@ -15,38 +18,39 @@ interface RentHistoryModalFooterProps {
 
 export function RentHistoryModalFooter({
   account,
+  deliveries = [],
   selectedDelivery,
   canCollect,
   onClose,
   onOpenCollect,
 }: RentHistoryModalFooterProps) {
-  const collectTarget =
-    selectedDelivery && (selectedDelivery.rentRemainingBalance ?? selectedDelivery.rentCharge ?? 0) > 0
-      ? selectedDelivery
-      : undefined;
+  const payAction = resolveRentModalPayAction({ account, deliveries, selectedDelivery });
 
   return (
     <div className={styles.modalFooterContent}>
-      <div>
-        {canCollect && account.remainingBalance > 0 && (
+      <div className={accordionStyles.footerBalanceMeta}>
+        {canCollect && payAction.canPay && (
           <span className={styles.outstandingBadge}>
-            Balance Due: <strong>₹{account.remainingBalance.toLocaleString('en-IN')}</strong>
+            {payAction.balanceLabel} <strong>₹{payAction.displayedBalance.toLocaleString('en-IN')}</strong>
           </span>
+        )}
+        {canCollect && payAction.balanceMismatchNote && (
+          <span className={accordionStyles.billMetaHint}>{payAction.balanceMismatchNote}</span>
         )}
       </div>
       <div className={styles.footerActions}>
         <Button variant="outline" onClick={onClose}>
           Close
         </Button>
-        {canCollect && account.remainingBalance > 0 && onOpenCollect && (
+        {canCollect && payAction.canPay && onOpenCollect && (
           <Button
             variant="primary"
             onClick={() => {
               onClose();
-              onOpenCollect(account, collectTarget);
+              onOpenCollect(account, payAction.collectDelivery);
             }}
           >
-            Pay ₹{account.remainingBalance.toLocaleString('en-IN')}
+            {payAction.payLabel}
           </Button>
         )}
       </div>

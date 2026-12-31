@@ -73,6 +73,7 @@ export function RentHistoryModal({
       footer={
         <RentHistoryModalFooter
           account={account}
+          deliveries={deliveries}
           selectedDelivery={selectedDelivery}
           canCollect={canCollect}
           onClose={onClose}
@@ -127,7 +128,6 @@ export function RentHistoryModal({
             printingReceiptNum={printingReceiptNum}
             error={error}
             onPrintReceipt={(num) => void handlePrintDocument(num, `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/receipts/${encodeURIComponent(num)}/print`, 'Failed to generate rent receipt')}
-            onPrintChallan={(id) => void handlePrintDocument(id, `/api/facilities/${encodeURIComponent(selectedFacilityId)}/documents/challan/${encodeURIComponent(id)}`, 'Failed to generate settlement bill')}
             onCollectDelivery={(delivery) => {
               onClose();
               onOpenCollect?.(account, delivery);
@@ -139,8 +139,8 @@ export function RentHistoryModal({
             account={account}
             resolvedRates={resolvedRates}
             canPrint={canPrint}
-            printingChallanId={printingReceiptNum}
-            onPrintChallan={(id) => void handlePrintDocument(id, `/api/facilities/${encodeURIComponent(selectedFacilityId)}/documents/challan/${encodeURIComponent(id)}`, 'Failed to generate settlement bill')}
+            printingReceiptNum={printingReceiptNum}
+            onPrintReceipt={(num) => void handlePrintDocument(num, `/api/facilities/${encodeURIComponent(selectedFacilityId)}/rent/receipts/${encodeURIComponent(num)}/print`, 'Failed to generate rent receipt')}
           />
         )}
       </div>

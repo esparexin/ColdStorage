@@ -21,7 +21,6 @@ export interface RentCashMemosTabProps {
   printingReceiptNum: string | null;
   error: string | null;
   onPrintReceipt: (receiptNumber: string) => void;
-  onPrintChallan?: (challanId: string) => void;
   onCollectDelivery?: (delivery?: DeliveryChallan) => void;
 }
 
@@ -36,7 +35,6 @@ export function RentCashMemosTab({
   printingReceiptNum,
   error,
   onPrintReceipt,
-  onPrintChallan,
   onCollectDelivery,
 }: RentCashMemosTabProps) {
   const relevantPayments = useMemo(() => {
@@ -74,7 +72,6 @@ export function RentCashMemosTab({
         canPrint={canPrint}
         printingReceiptNum={printingReceiptNum}
         onPrintReceipt={onPrintReceipt}
-        onPrintChallan={onPrintChallan}
       />
 
       {!isOutwardAssessed && (

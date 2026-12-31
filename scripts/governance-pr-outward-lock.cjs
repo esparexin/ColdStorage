@@ -186,6 +186,9 @@ const ex23LocalTransitions = new Map([
   ["packages/frontend/src/app/deliveries/components/outwardRentBreakdownRows.helper.ts", ["bec531169f50332145f653d13215f0ac48601b7b", "c23aa58e949f136b79ec860f93c111e8e3248bd8"]],
   ["packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts", ["06b804bd7479ccd3a1d0be5fe0dcc0b7a8a006cf", "9d3d7e2595a9208c6b71562ea8baccc880e3dd77"]],
   ["packages/frontend/src/app/deliveries/hooks/useCreateDeliveryForm.ts", ["d3371ced2b900f3e9a837908d3d87be04f7cf8c2", "76aa63f0179966760eca9456de77028a27e01c89"]],
+  ["packages/frontend/src/app/rent/components/GatePassRentBillCard.tsx", ["3da6a12b5657ba8afd4747b390f9a6c263a23fcb", "5a85ed9ca01dcbc72828dbd2b9eb2cbdca32f373"]],
+  ["packages/frontend/src/app/rent/components/RentBillingChargesSection.tsx", ["9790c8b4da1fe581bd9620c1fcbe3b3d5a29cf28", "11962381fa4ab52c4afd5acff94ea65031c6f085"]],
+  ["packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx", ["fc55872b559c32788c6560ba9e84bd7171e52f3b", "ca2c8851114e738ce8ff8caf6e8024f8d787b60e"]],
   ["packages/frontend/src/app/rent/hooks/rentDeliveries.helper.ts", ["6dd86b95741e27af9552ab272c524a6ec8890a9f", "d940276c5e5702d24e507857ef9b2f34fa228ae0"]],
 ]);
 
