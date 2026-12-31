@@ -23,7 +23,7 @@ Owner-authorized consolidated governance exception (`expiry 2027-02-28T00:00:00Z
 | `packages/backend/src/modules/delivery/handlers/delivery-renewal-rates.helper.ts` | `d23cdd37acf28692e59cf745aeddf69bb628e5da` | `86e4d40dbbd8fde33d6eaf6818023a9495e72d64` |
 | `packages/backend/src/modules/delivery/handlers/delivery-rent.helper.ts` | `8114b8dd4758f31cb7d8c5df72ecc231a413a5df` | `f9011c536326b7cea9f3792507410a79646679a4` |
 | `packages/backend/src/modules/delivery/handlers/dual-section-rent.helper.ts` | `2e5a6d0d1731a0fcef1ccc5210ee0f489cda9457` | `fb237c77d3844be8b6a1402052696191ca9bbcc5` |
-| `packages/contracts/src/challan-kind.ts` | `9a58099bf8711d5af333a323dc745ddfd10c0bda` | `8ad6796eaabe8f97fc7c04ec12b8f40871d636e9` |
+| `packages/contracts/src/challan-kind.ts` | `9a58099bf8711d5af333a323dc745ddfd10c0bda` | `4ddd71ff641b7491f1513fe422cfa8d17a997c8e` |
 | `packages/contracts/src/delivery.ts` | `10cca2725d4ccebe4fd2b332d406bcba1b5b689d` | `9cca811df8693b5c3a40b757920b5ab26dc32e86` |
 | `packages/contracts/src/monthly-boundary-pricing.ts` | `3fa93f234b7f598faab5cc13b2cac773b52893da` | `e668828a53800963e946a361c4217993b029c85b` |
 | `packages/frontend/src/app/deliveries/components/DeliveryBagCompositionFields.tsx` | `7a6a255e80511aa9d2c07604439daa3cbd789a77` | `4b41c2556f27fd57a6d7b2d905fc1a0558d75dfe` |
