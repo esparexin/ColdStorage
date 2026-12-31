@@ -9,7 +9,7 @@ import { RentPaymentModel } from '../../../database/models/rent-payment.model.js
 import type { LedgerBalance } from '../../inventory/ledger-balance.js';
 import { toPaymentEntity } from '../../rent/rent.repository.js';
 import type { MergeSourceGrn, SourceRentResolution } from './merge-grn.helper.js';
-import { insertInternalMovementChallanBill } from '../movement-challan.helper.js';
+import { insertInternalMovementChallanBill, pickChallanRateSnapshot } from '../movement-challan.helper.js';
 
 export interface CreateMergeSourceSettlementBillParams {
   facilityId: string;
@@ -68,6 +68,7 @@ export async function createMergeSourceSettlementBill(
     bigBags,
     marks: sourceGrn.remarks || null,
     rentCharge: billAmount, billScope: 'PRIOR_STOCK', billedNetRentAmount: billAmount, billedHamaliAmount: 0,
+    ...pickChallanRateSnapshot(rentResolution),
     remarks: `Consignment Merge Settlement into GRN ${targetGrnNumber}`,
     date: movementDate,
     userId,

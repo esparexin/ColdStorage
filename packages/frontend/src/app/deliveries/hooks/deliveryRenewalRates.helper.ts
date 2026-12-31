@@ -53,6 +53,7 @@ export function computeFrontendBoundaryMonthlyRent(input: {
   isHamaliApplicable?: boolean;
   isRatesInclusiveOfHamali?: boolean;
   hamaliAlreadySettled?: boolean;
+  yearlyMonthlyRatesByYear?: Record<string, number>;
 }): number {
   return calculateBoundaryMonthlySubscription({
     inwardDate: input.inwardDate,
@@ -71,5 +72,6 @@ export function computeFrontendBoundaryMonthlyRent(input: {
     isHamaliApplicable: input.isHamaliApplicable,
     isRatesInclusiveOfHamali: input.isRatesInclusiveOfHamali,
     hamaliAlreadySettled: input.hamaliAlreadySettled,
+    ...(input.yearlyMonthlyRatesByYear ? { yearlyMonthlyRatesByYear: input.yearlyMonthlyRatesByYear } : {}),
   }).totalRent;
 }

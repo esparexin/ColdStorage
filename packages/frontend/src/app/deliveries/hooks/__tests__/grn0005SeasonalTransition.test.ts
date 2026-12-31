@@ -64,7 +64,7 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
     expect(rent).toBe(450);
   });
 
-  it('GRN 0005 breakdown rows: formats individual Jan 2026, Feb 2026, and (2026) Mar - Dec rows', () => {
+  it('GRN 0005 breakdown rows: formats combined Jan - Feb 2026 and (2026) Mar - Dec rows', () => {
     const breakdown = calculateOutwardSeasonalBreakdown({
       inwardDate,
       deliveryDate,
@@ -85,15 +85,12 @@ describe('GRN 0005 Seasonal Transition Remediation', () => {
       hamaliRate: 25,
     });
 
-    expect(rows).toHaveLength(3);
-    expect(rows[0].title).toBe('Jan 2026');
-    expect(rows[0].amount).toBe(110);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].title).toBe('Jan - Feb 2026');
+    expect(rows[0].amount).toBe(170);
 
-    expect(rows[1].title).toBe('Feb 2026');
-    expect(rows[1].amount).toBe(60);
-
-    expect(rows[2].title).toBe('(2026) Mar - Dec');
-    expect(rows[2].amount).toBe(280);
+    expect(rows[1].title).toBe('(2026) Mar - Dec');
+    expect(rows[1].amount).toBe(280);
   });
 
   it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb + Mar-Dec Seasonal', () => {

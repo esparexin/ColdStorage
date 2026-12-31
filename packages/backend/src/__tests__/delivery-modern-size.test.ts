@@ -221,8 +221,11 @@ describe('Hybrid Bag Outward Delivery Flow', () => {
       USER_ID,
     );
 
-    // Approved §1.4 single agreed Hybrid inclusive price: 20 bags × ₹100 = ₹2,000
-    expect(result.delivery.rentCharge).toBe(2000);
+    // 20 bags:
+    // 3 seasons × (20 bags × ₹100) = ₹6,000
+    // 4 extensions × (20 bags × ₹10) = ₹800
+    // Total = ₹6,800
+    expect(result.delivery.rentCharge).toBe(6800);
     expect(result.delivery.bagCategory).toBe('Hybrid');
     expect(result.delivery.seasonalBagPrice).toBe(100);
     expect(result.delivery.monthlyBagPrice).toBe(10);

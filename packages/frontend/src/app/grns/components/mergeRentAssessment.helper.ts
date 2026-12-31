@@ -1,9 +1,10 @@
 import {
-  resolveHybridAgreement, computeRepackPriorStockBill, isHybridBagCategory, resolveEffectiveGrnRentType, resolveEffectiveHamaliRate,
-  resolveUncompletedPeriodKeys, settledStoragePeriods, toExcludedPeriodKeys,
+  resolvePriorStockHybridAgreement, computeRepackPriorStockBill, isHybridBagCategory, resolveEffectiveGrnRentType, resolveEffectiveHamaliRate,
+  resolveRepackedLockedPeriodKeys, resolveUncompletedPeriodKeys, settledStoragePeriods, toExcludedPeriodKeys,
   type Commodity,
   type Grn,
   type RentSummaryDto,
+  type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { resolveTransferRates } from './transferRentRates.helper';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
@@ -24,6 +25,11 @@ export interface MergeSourceRentCalculation {
   isConfirmed: boolean;
   bagCountLabel: string;
   excludePeriodKeys?: string[];
+  seasonalRates: { small: number; big: number };
+  monthlyRates: { small: number; big: number };
+  hybridSeasonalPrice?: number;
+  hybridMonthlyPrice?: number;
+  yearlyHybridRates?: YearlyHybridRates;
 }
 
 export function calculateMergeSourceRentSummary(params: {
@@ -74,19 +80,27 @@ export function calculateMergeSourceRentSummary(params: {
     commodityHamaliRate > 0 ? { isHamaliApplicable: true, hamaliRate: commodityHamaliRate } : null,
   );
 
-  const { seasonalRate: seasonal, monthlyRate: monthly } = resolveHybridAgreement(source, { seasonalBagPrice, monthlyBagPrice, bagPrice: manualBagPrice });
+  const effectiveSourceRentType = resolveEffectiveGrnRentType({ rentType: source.rentType, inwardDate: source.date, asOfDate: movementDate });
+  const { seasonalRate: seasonal, monthlyRate: monthly } = resolvePriorStockHybridAgreement(
+    { ...source, rentType: effectiveSourceRentType },
+    { seasonalBagPrice, monthlyBagPrice, bagPrice: manualBagPrice },
+    isHybrid,
+  );
+  const lockedPeriodKeys = isHybrid ? resolveRepackedLockedPeriodKeys({ ...source, rentType: effectiveSourceRentType }) : undefined;
+  const effSeasonalRates = isHybrid ? { small: seasonal ?? 0, big: seasonal ?? 0 } : seasonalRates;
+  const effMonthlyRates = isHybrid ? { small: monthly ?? 0, big: monthly ?? 0 } : monthlyRates;
   const bill = isConfirmed && movementDate ? computeRepackPriorStockBill({
     hybridRenewals: source.hybridRenewals,
     seasonalRateDoc: commodity?.rates?.find(r => r.rentType === 'Seasonal' && r.isActive !== false),
     monthlyRateDoc: commodity?.rates?.find(r => r.rentType === 'Monthly' && r.isActive !== false),
     storedRentAmount: source.rentAmount, intakeHamaliRate: source.hamaliRate,
     inwardDate: source.date, movementDate, completedRentThrough: source.completedRentThrough,
-    effectiveRentType: resolveEffectiveGrnRentType({ rentType: source.rentType, inwardDate: source.date, asOfDate: movementDate }),
+    effectiveRentType: effectiveSourceRentType,
     bagType: isHybrid ? 'Hybrid' : 'S/B', isHybrid, oldTotalBags: sourceBags, oldSmallBags: smallBags, oldBigBags: bigBags,
-    seasonalRates: isHybrid ? { small: seasonal ?? 0, big: seasonal ?? 0 } : seasonalRates,
-    monthlyRates: isHybrid ? { small: monthly ?? 0, big: monthly ?? 0 } : monthlyRates,
+    seasonalRates: effSeasonalRates, monthlyRates: effMonthlyRates,
     smallBagPrice: source.smallBagPrice, bigBagPrice: source.bigBagPrice, bagPrice: source.bagPrice,
-    hamaliRate: source.activeHamaliRate ?? effectiveHamaliRate, storageOnly: true, excludePeriodKeys,
+    hamaliRate: source.activeHamaliRate ?? effectiveHamaliRate, storageOnly: true, excludePeriodKeys, lockedPeriodKeys,
+    yearlyHybridRates: isHybrid ? confirmation?.yearlyHybridRates : undefined,
   }) : null;
   const totalRent = bill?.amount ?? 0;
   let bagCountLabel = `${sourceBags} Bags`;
@@ -111,6 +125,10 @@ export function calculateMergeSourceRentSummary(params: {
     isConfirmed,
     bagCountLabel,
     excludePeriodKeys,
+    seasonalRates: effSeasonalRates,
+    monthlyRates: effMonthlyRates,
+    ...(isHybrid ? { hybridSeasonalPrice: seasonal ?? 0, hybridMonthlyPrice: monthly ?? 0 } : {}),
+    ...(isHybrid && confirmation?.yearlyHybridRates ? { yearlyHybridRates: confirmation.yearlyHybridRates } : {}),
   };
 }
 

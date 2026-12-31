@@ -2,7 +2,10 @@ import {
   deriveHybridRateVisibility,
   isHybridBagCategory,
   MERGE_BAG_FAMILY_INCOMPATIBILITY_MESSAGE,
+  resolveEffectiveGrnRentType,
+  resolveRepackedLockedPeriodKeys,
   validateRepackingInputs,
+  validateYearlyHybridRates,
   type Grn,
   type OperationalBagType,
 } from '@cold-storage/contracts';
@@ -63,6 +66,15 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
           return `Target GRN '${targetGrn.grnNumber}': Bag Price is required and must be greater than 0.`;
         }
       }
+      if (targetConfirmation.yearlyHybridRates && movementDate) {
+        const yrErr = validateYearlyHybridRates({
+          rentType: resolveEffectiveGrnRentType({ rentType: targetGrn.rentType, inwardDate: targetGrn.date, asOfDate: movementDate }),
+          inwardDate: targetGrn.date, operationalDate: movementDate, completedRentThrough: targetGrn.completedRentThrough,
+          completedOnly: true, lockedPeriodKeys: resolveRepackedLockedPeriodKeys(targetGrn),
+          hamaliRate: targetGrn.activeHamaliRate ?? targetGrn.hamaliRate ?? 0, yearlyHybridRates: targetConfirmation.yearlyHybridRates,
+        });
+        if (yrErr) return `Target GRN '${targetGrn.grnNumber}': ${yrErr}`;
+      }
     }
   }
   for (const s of selectedSources) {
@@ -91,6 +103,15 @@ export function validateStep3Proceed(params: Step3ValidationParams): string | nu
       }
       if (!vis.showSeasonalRate && !vis.showMonthlyRate && (typeof conf.bagPrice !== 'number' || conf.bagPrice <= 0)) {
         return `Source GRN '${s.grnNumber}': Bag Price is required and must be greater than 0.`;
+      }
+      if (conf.yearlyHybridRates && movementDate) {
+        const yrErr = validateYearlyHybridRates({
+          rentType: resolveEffectiveGrnRentType({ rentType: s.rentType, inwardDate: s.date, asOfDate: movementDate }),
+          inwardDate: s.date, operationalDate: movementDate, completedRentThrough: s.completedRentThrough,
+          completedOnly: true, lockedPeriodKeys: resolveRepackedLockedPeriodKeys(s),
+          hamaliRate: s.activeHamaliRate ?? s.hamaliRate ?? 0, yearlyHybridRates: conf.yearlyHybridRates,
+        });
+        if (yrErr) return `Source GRN '${s.grnNumber}': ${yrErr}`;
       }
     }
   }

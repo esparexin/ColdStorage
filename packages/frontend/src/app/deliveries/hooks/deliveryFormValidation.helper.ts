@@ -1,5 +1,5 @@
 import { resolveOperationDate } from '../../../lib/date-format';
-import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, validateOutwardHybridRates } from '@cold-storage/contracts';
+import { indianVehicleSchema, INDIAN_VEHICLE_ERROR_MESSAGE, validateOutwardHybridRates, validateYearlyHybridRates, type RentType, type YearlyHybridRates } from '@cold-storage/contracts';
 
 export interface ValidateDeliveryFormInput {
   createGrnId: string;
@@ -15,6 +15,12 @@ export interface ValidateDeliveryFormInput {
   bagPrice?: number | '';
   seasonalBagPrice?: number | '';
   monthlyBagPrice?: number | '';
+  yearlyHybridRates?: YearlyHybridRates;
+  rentType?: RentType;
+  inwardDate?: Date | string | null;
+  completedRentThrough?: Date | string | null;
+  excludePeriodKeys?: string[];
+  lockedPeriodKeys?: string[];
   showSeasonalRate?: boolean;
   showMonthlyRate?: boolean;
   hamaliRate?: number | null;
@@ -80,6 +86,14 @@ export function validateDeliveryForm(input: ValidateDeliveryFormInput): Delivery
       bagPrice: typeof input.bagPrice === 'number' ? input.bagPrice : null,
       hamaliRate: input.hamaliRate,
     }));
+    if (input.yearlyHybridRates && Object.keys(input.yearlyHybridRates).length > 0 && input.inwardDate) {
+      const yrErr = validateYearlyHybridRates({
+        rentType: input.rentType ?? 'Seasonal', inwardDate: input.inwardDate, operationalDate: input.createDate,
+        completedRentThrough: input.completedRentThrough, excludePeriodKeys: input.excludePeriodKeys,
+        yearlyHybridRates: input.yearlyHybridRates, lockedPeriodKeys: input.lockedPeriodKeys, hamaliRate: input.hamaliRate,
+      });
+      if (yrErr) errors.yearlyHybridRates = yrErr;
+    }
   } else {
     if (input.smallBags < 0 || !Number.isInteger(input.smallBags)) {
       errors.smallBags = 'Small bags must be a non-negative whole number';

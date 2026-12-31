@@ -4,6 +4,7 @@ import type {
   OutwardBagCategory,
   PaymentMode,
   SourceBagConfirmation,
+  YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { isHybridBagCategory } from '@cold-storage/contracts';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
@@ -20,7 +21,7 @@ export type MergeExecuteHandler = (
   partyMark?: string, storageMark?: string,
   sourceConfirmations?: Record<string, SourceBagConfirmation>,
   repackBagPrice?: number, repackSeasonalBagPrice?: number, repackMonthlyBagPrice?: number,
-  idempotencyKey?: string,
+  idempotencyKey?: string, yearlyHybridRates?: YearlyHybridRates, targetYearlyHybridRates?: YearlyHybridRates,
 ) => Promise<void>;
 
 export interface MergeExecutionPayloadParams {
@@ -124,6 +125,7 @@ export function formatSourceConfirmations(
     const price = typeof conf.bagPrice === 'number' ? conf.bagPrice : undefined;
     const sPrice = typeof conf.seasonalBagPrice === 'number' ? conf.seasonalBagPrice : undefined;
     const mPrice = typeof conf.monthlyBagPrice === 'number' ? conf.monthlyBagPrice : undefined;
+    const yr = conf.yearlyHybridRates && Object.keys(conf.yearlyHybridRates).length > 0 ? conf.yearlyHybridRates : undefined;
     formatted[srcId] = {
       category: conf.category,
       smallBags: small,
@@ -132,6 +134,7 @@ export function formatSourceConfirmations(
       bagPrice: price,
       seasonalBagPrice: sPrice,
       monthlyBagPrice: mPrice,
+      ...(yr ? { yearlyHybridRates: yr } : {}),
     };
   }
   return formatted;
@@ -154,6 +157,7 @@ export function buildTargetMergeExecutionFields(params: {
     tPrice: !skipTargetComposition && typeof targetConfirmation.bagPrice === 'number' ? targetConfirmation.bagPrice : undefined,
     tSeasonalPrice: !skipTargetComposition && typeof targetConfirmation.seasonalBagPrice === 'number' ? targetConfirmation.seasonalBagPrice : undefined,
     tMonthlyPrice: !skipTargetComposition && typeof targetConfirmation.monthlyBagPrice === 'number' ? targetConfirmation.monthlyBagPrice : undefined,
+    tYearlyHybridRates: targetConfirmation.yearlyHybridRates && Object.keys(targetConfirmation.yearlyHybridRates).length > 0 ? targetConfirmation.yearlyHybridRates : undefined,
   };
 }
 
@@ -194,5 +198,7 @@ export function buildMergeExecuteArgs(params: {
     partyMark.trim() || undefined, (targetGrn.storageMark || targetGrn.grnNumber || '').trim() || undefined,
     formatSourceConfirmations(sourceConfirmations),
     p.effRepackBagPrice, p.effRepackSeasonalPrice, p.effRepackMonthlyPrice, idempotencyKey,
+    payloadParams.primaryConf.yearlyHybridRates && Object.keys(payloadParams.primaryConf.yearlyHybridRates).length > 0 ? payloadParams.primaryConf.yearlyHybridRates : undefined,
+    t.tYearlyHybridRates,
   ];
 }

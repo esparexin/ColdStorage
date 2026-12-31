@@ -3,8 +3,10 @@ import type {
   ChallanBillScope,
   DeliveryStatus,
   ConfirmedDispatchAllocation,
+  PeriodRatesByKey,
   RepackBillingDecision,
   UnclassifiedDispatchAllocation,
+  YearlyHybridRates,
 } from '@cold-storage/contracts';
 
 export interface DeliveryChallanDoc extends Document {
@@ -28,6 +30,8 @@ export interface DeliveryChallanDoc extends Document {
   bagPrice?: number | null;
   seasonalBagPrice?: number | null;
   monthlyBagPrice?: number | null;
+  yearlyHybridRates?: YearlyHybridRates;
+  periodRatesByKey?: PeriodRatesByKey;
   /** Bag composition dispatched. The total is their sum and is never stored. */
   smallBags: number;
   bigBags: number;
@@ -67,7 +71,7 @@ const deliveryChallanSchema = new Schema<DeliveryChallanDoc>(
     facilityId: { type: String, required: true },
     challanNumber: { type: String, required: true, index: true },
     date: { type: Date, required: true, index: true },
-    grnId: { type: String, required: true, index: true },
+    grnId: { type: String, required: true },
     grnNumber: { type: String, required: true, trim: true },
     customerId: { type: String, required: true, index: true },
     customerName: { type: String, required: true, trim: true },
@@ -79,6 +83,8 @@ const deliveryChallanSchema = new Schema<DeliveryChallanDoc>(
     bagPrice: { type: Number, min: 0, default: null },
     seasonalBagPrice: { type: Number, min: 0, default: null },
     monthlyBagPrice: { type: Number, min: 0, default: null },
+    yearlyHybridRates: { type: Schema.Types.Mixed },
+    periodRatesByKey: { type: Schema.Types.Mixed },
     smallBags: { type: Number, required: true, min: 0 },
     bigBags: { type: Number, required: true, min: 0 },
     marks: { type: String, trim: true, default: null },

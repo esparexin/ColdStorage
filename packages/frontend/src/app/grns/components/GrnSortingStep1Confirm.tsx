@@ -2,13 +2,14 @@
 
 import React from 'react';
 import {
-  formatConfirmedBagComposition,
+  formatConfirmedBagComposition, resolveEffectiveGrnRentType, resolveRepackedLockedPeriodKeys, toExcludedPeriodKeys,
   type Commodity,
   type Grn,
   type RepackConfirmation,
 } from '@cold-storage/contracts';
 import { Badge, Button, Input } from '@/components/ui';
 import { Banner } from '@/components/ui/Banner';
+import { HybridYearlyRateAdjustments } from '@/components/rent/HybridYearlyRateAdjustments';
 import { useGrnSortingStep1Form } from '../hooks/useGrnSortingStep1Form';
 import { GrnSortingStep1BagFields } from './GrnSortingStep1BagFields';
 import { GrnSortingStep1Breakdown } from './GrnSortingStep1Breakdown';
@@ -55,6 +56,17 @@ export function GrnSortingStep1Confirm({
             showSeasonalRate={form.showSeasonalRate} showMonthlyRate={form.showMonthlyRate}
             totalWeight={form.totalWeight} onTotalWeightChange={form.setTotalWeight}
           />
+          {form.isHybrid && (
+            <HybridYearlyRateAdjustments
+              rentType={resolveEffectiveGrnRentType({ rentType: grn.rentType, inwardDate: grn.date })}
+              inwardDate={grn.date} operationalDate={new Date()} completedRentThrough={grn.completedRentThrough}
+              excludePeriodKeys={toExcludedPeriodKeys(form.rentSummary?.extensions ?? [])} completedOnly
+              lockedPeriodKeys={resolveRepackedLockedPeriodKeys(grn)}
+              baseSeasonalRate={form.parsedSeasonalPrice ?? grn.smallBagPrice ?? grn.bagPrice}
+              baseMonthlyRate={form.parsedMonthlyPrice ?? grn.bigBagPrice ?? grn.bagPrice}
+              value={form.yearlyHybridRates} onChange={form.setYearlyHybridRates} readOnly={submitting}
+            />
+          )}
 
 
           <div className={styles.fieldGroup}>
@@ -71,6 +83,7 @@ export function GrnSortingStep1Confirm({
               smallBags={form.isHybrid ? form.availableBags : (form.parsedSmall ?? 0)}
               bigBags={form.isHybrid ? 0 : (form.parsedBig ?? 0)}
               hybridSeasonalRate={form.parsedSeasonalPrice} hybridMonthlyRate={form.parsedMonthlyPrice}
+              yearlyHybridRates={form.isHybrid ? form.yearlyHybridRates : undefined}
             />
           )}
 

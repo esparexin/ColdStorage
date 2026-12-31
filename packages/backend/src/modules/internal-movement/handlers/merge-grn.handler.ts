@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  isHybridBagCategory, resolveMergeParticipantBagFamily, resolveMergedBagType,
+  hasCompletedStorage, isHybridBagCategory, resolveMergeParticipantBagFamily, resolveMergedBagType,
   type BagType, type Grn, type InternalMovementRecord, type MergeGrnInput, type RentPayment,
 } from '@cold-storage/contracts';
 import { resolveSettledThroughDate } from '../movement-historical-rent.helper.js';
@@ -163,7 +163,9 @@ export async function mergeGrn(
       const settledThrough = resolveSettledThroughDate({
         effectiveRentType: targetSettlement.effectiveTargetRentType, inwardDate: targetGrn.date, movementDate: moveDate,
         currentCompletedRentThrough: targetGrn.completedRentThrough,
-        settled: Boolean(targetSettlement.oldBagsBill && targetSettlement.oldBagsBill.amount > 0),
+        settled: Boolean(targetSettlement.oldBagsBill && targetSettlement.oldBagsBill.amount > 0) || ((targetGrn.rentAmount ?? 0) > 0 && hasCompletedStorage({
+          effectiveRentType: targetSettlement.effectiveTargetRentType, inwardDate: targetGrn.date, movementDate: moveDate, completedRentThrough: targetGrn.completedRentThrough,
+        })),
       });
       if (newRentAmount != null) targetUpdateFields.activeNetRent = newRentAmount;
       if (settledThrough) targetUpdateFields.completedRentThrough = settledThrough;

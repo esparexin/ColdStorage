@@ -3,10 +3,11 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Package } from 'lucide-react';
 import {
-  resolveActiveGrnRateType, resolveEffectiveGrnRentType, resolveMovementBillingClassification,
+  resolveActiveGrnRateType, resolveEffectiveGrnRentType, resolveHybridAgreement, resolveMovementBillingClassification, resolveRepackedLockedPeriodKeys, toExcludedPeriodKeys,
   type Commodity, type Grn, type RentSummaryDto,
 } from '@cold-storage/contracts';
 import { Badge, Button } from '@/components/ui';
+import { HybridYearlyRateAdjustments } from '@/components/rent/HybridYearlyRateAdjustments';
 import { MergeBagTypeFields } from './MergeBagTypeFields';
 import { MergeLotHeaderStrip } from './MergeLotHeaderStrip';
 import type { BagConfirmationValue } from './bagConfirmation.helper';
@@ -106,18 +107,9 @@ export function MergeSourceGrnCard({
 
           {(!isDbCompositionLocked || rentCalc.isHybrid) && (
             <div className={lotStyles.bagConfigBox}>
-              <div
-                className={`${lotStyles.bagConfigHeader} ${isBagTypeExpanded ? lotStyles.bagConfigHeaderOpen : ''}`}
-                onClick={() => setIsBagTypeExpanded((prev) => !prev)}
-              >
+              <div className={`${lotStyles.bagConfigHeader} ${isBagTypeExpanded ? lotStyles.bagConfigHeaderOpen : ''}`} onClick={() => setIsBagTypeExpanded((prev) => !prev)}>
                 <div className={lotStyles.inlineIconRow}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={isBagTypeExpanded ? `Collapse Bag Type for GRN #${source.grnNumber}` : `Expand Bag Type for GRN #${source.grnNumber}`}
-                    className={lotStyles.expandGhostBtn}
-                  >
+                  <Button type="button" variant="ghost" size="sm" aria-label={isBagTypeExpanded ? `Collapse Bag Type for GRN #${source.grnNumber}` : `Expand Bag Type for GRN #${source.grnNumber}`} className={lotStyles.expandGhostBtn}>
                     {isBagTypeExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </Button>
                   <span className={lotStyles.bagConfigTitle}>Bag Configuration</span>
@@ -125,19 +117,18 @@ export function MergeSourceGrnCard({
               </div>
               {isBagTypeExpanded && (
                 <div className={lotStyles.bagConfigBody}>
-                  <MergeBagTypeFields
-                    idPrefix={`source-${source.id}`}
-                    value={confirmation}
-                    onChange={onConfirmationChange}
-                    totalMovedBags={sourceBags}
-                    rentType={effectiveSourceRentType}
-                    inwardDate={source.date}
-                    movementDate={movementDate}
-                    submitting={submitting}
-                    rates={effectiveRates}
-                    sourceBagType={source.bagType}
-                    isConfirmed={isDbCompositionLocked}
-                  />
+                  <MergeBagTypeFields idPrefix={`source-${source.id}`} value={confirmation} onChange={onConfirmationChange} totalMovedBags={sourceBags} rentType={effectiveSourceRentType} inwardDate={source.date} movementDate={movementDate} submitting={submitting} rates={effectiveRates} sourceBagType={source.bagType} isConfirmed={isDbCompositionLocked} />
+                  {rentCalc.isHybrid && (
+                    <HybridYearlyRateAdjustments
+                      rentType={effectiveSourceRentType} inwardDate={source.date} operationalDate={movementDate}
+                      completedRentThrough={source.completedRentThrough} excludePeriodKeys={toExcludedPeriodKeys(summary?.extensions ?? [])}
+                      completedOnly lockedPeriodKeys={resolveRepackedLockedPeriodKeys(source)}
+                      baseSeasonalRate={typeof confirmation.seasonalBagPrice === 'number' ? confirmation.seasonalBagPrice : (resolveHybridAgreement(source).seasonalRate ?? source.bagPrice)}
+                      baseMonthlyRate={typeof confirmation.monthlyBagPrice === 'number' ? confirmation.monthlyBagPrice : (resolveHybridAgreement(source).monthlyRate ?? source.bagPrice)}
+                      value={confirmation.yearlyHybridRates} readOnly={submitting}
+                      onChange={(yearlyHybridRates) => onConfirmationChange({ yearlyHybridRates })}
+                    />
+                  )}
                 </div>
               )}
             </div>

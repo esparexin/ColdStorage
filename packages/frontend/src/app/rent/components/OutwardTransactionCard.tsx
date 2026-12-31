@@ -109,10 +109,14 @@ export function OutwardTransactionCard({
             bagPrice={d.bagPrice}
             seasonalBagPrice={d.seasonalBagPrice}
             monthlyBagPrice={d.monthlyBagPrice}
+            periodRatesByKey={d.periodRatesByKey}
+            yearlyHybridRates={d.yearlyHybridRates}
+            billedNetRentAmount={d.billedNetRentAmount}
+            billedHamaliAmount={d.billedHamaliAmount}
             seasonalRates={agreedRates}
             monthlyRates={monthlyRates}
             totalRent={d.rentCharge ?? 0}
-            hamaliRate={hamaliRate}
+            hamaliRate={d.billedHamaliRate ?? hamaliRate}
             currentCommodityHamaliRate={currentCommodityHamaliRate}
             excludePeriodKeys={excludePeriodKeys}
             grnNumber={account.grnNumber}

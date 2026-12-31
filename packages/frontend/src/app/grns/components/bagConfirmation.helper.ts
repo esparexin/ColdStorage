@@ -5,6 +5,7 @@ import {
   resolveStoredCompositionVerified,
   type Grn,
   type OutwardBagCategory,
+  type YearlyHybridRates,
 } from '@cold-storage/contracts';
 
 export interface BagConfirmationValue {
@@ -13,6 +14,7 @@ export interface BagConfirmationValue {
   bagPrice: number | '';
   seasonalBagPrice: number | '';
   monthlyBagPrice: number | '';
+  yearlyHybridRates?: YearlyHybridRates;
   smallBags?: number | '';
   bigBags?: number | '';
   confirmedSmallBags?: number | '';

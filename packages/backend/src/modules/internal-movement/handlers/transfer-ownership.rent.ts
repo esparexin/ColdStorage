@@ -9,7 +9,7 @@ import { resolveTargetOldBagsBill } from '../target-prior-stock-bill.helper.js';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
 import { resolveMovementObligation } from './resolve-movement-obligation.js';
-import { insertInternalMovementChallanBill, recordTransferSettlementPayment } from '../movement-challan.helper.js';
+import { insertInternalMovementChallanBill, pickChallanRateSnapshot, recordTransferSettlementPayment, type ChallanRateSnapshotSource } from '../movement-challan.helper.js';
 
 export interface CalculateTransferDuesParams {
   facilityId: string;
@@ -36,6 +36,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
   rentBal: RentBalance;
   incrementalBillAmount: number;
   isActiveSeasonalRepack: boolean;
+  rateSnapshot?: ChallanRateSnapshotSource;
 }> {
   const { facilityId, grn, bal, confSmall, confBig, isHybrid, movementDate, input, session } = params;
 
@@ -54,7 +55,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     effectiveBagType: isHybrid ? 'Hybrid' : 'S/B', isTargetHybrid: isHybrid,
     confirmedTotalBags: bal.total, snapshotSmallBags: isHybrid ? bal.total : confSmall, snapshotBigBags: isHybrid ? 0 : confBig,
     effectiveTargetHamaliRate: transferHamaliRate, moveDate: movementDate, storageOnly: true, session,
-    input: { targetBagPrice: input.sourceBagPrice, targetSeasonalBagPrice: input.sourceSeasonalBagPrice, targetMonthlyBagPrice: input.sourceMonthlyBagPrice },
+    input: { targetBagPrice: input.sourceBagPrice, targetSeasonalBagPrice: input.sourceSeasonalBagPrice, targetMonthlyBagPrice: input.sourceMonthlyBagPrice, yearlyHybridRates: input.yearlyHybridRates },
   });
   const incrementalBillAmount = bill?.amount ?? 0;
   const effectiveObligation = grn.rentAmount ?? 0;
@@ -72,6 +73,7 @@ export async function calculateTransferDues(params: CalculateTransferDuesParams)
     rentBal,
     incrementalBillAmount,
     isActiveSeasonalRepack: false,
+    rateSnapshot: bill ?? undefined,
   };
 }
 
@@ -82,7 +84,7 @@ export interface SettleTransferRentParams {
   commodityId: string; commodityName?: string; chamber: string; resultingBagType: string;
   confSmall: number; confBig: number; movementDate: Date;
   totalDue: number; totalPaid: number; rentBal: RentBalance;
-  incrementalBillAmount?: number;
+  incrementalBillAmount?: number; rateSnapshot?: ChallanRateSnapshotSource;
   skipZeroChallan?: boolean;
   input: TransferOwnershipInput; userId: string; session: mongoose.ClientSession;
 }
@@ -118,7 +120,9 @@ export async function settleTransferRent(params: SettleTransferRentParams): Prom
       customerId: billedCustomerId, customerName: billedCustomerName,
       commodityId, commodityName: commodityName || 'Commodity', chamber: chamber || 'N/A',
       bagType: resultingBagType, smallBags: confSmall, bigBags: confBig, marks: null,
-      rentCharge: billCharge, billScope: 'PRIOR_STOCK', billedNetRentAmount: billCharge, billedHamaliAmount: 0, remarks, date: movementDate, userId, session,
+      rentCharge: billCharge, billScope: 'PRIOR_STOCK', billedNetRentAmount: billCharge, billedHamaliAmount: 0,
+      ...pickChallanRateSnapshot(params.rateSnapshot),
+      remarks, date: movementDate, userId, session,
     });
     settlementChallanNumber = challanNumber;
 

@@ -38,9 +38,9 @@ describe('mergeRentAssessment.helper - calculateMergeSourceRentSummary', () => {
     expect(result.totalBags).toBe(100);
     expect(result.bagCountLabel).toBe('100 Bags');
     expect(result.hamaliAmount).toBe(0);
-    expect(result.netStorageRent).toBe(9500);
-    expect(result.totalRent).toBe(9500);
-    expect(result.totalAmountToPay).toBe(9500);
+    expect(result.netStorageRent).toBe(16500);
+    expect(result.totalRent).toBe(16500);
+    expect(result.totalAmountToPay).toBe(16500);
   });
 
   it('computes S/B source GRN with split counts and formats breakdown label', () => {

@@ -80,7 +80,7 @@ describe('Internal Movement & Hybrid Integrity Corrections (Unit)', () => {
       isHybrid: true, movementDate: new Date('2026-10-23'), userId: 'usr-1', session,
       input: { grnId: 'grn-h-1', newCustomerId: 'cust-2', remarks: 'Hybrid unpaid transfer' } as never,
     });
-    expect(unpaidDues.incrementalBillAmount).toBe(8500);
+    expect(unpaidDues.incrementalBillAmount).toBe(51000);
     expect(unpaidDues.transferHamaliShare).toBe(0);
 
     const alreadySettledDues = await calculateTransferDues({

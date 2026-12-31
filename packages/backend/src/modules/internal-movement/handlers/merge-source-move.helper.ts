@@ -172,6 +172,7 @@ export async function prepareMergeSource(params: {
     sourceBagPrice: sourceConf?.bagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceBagPrice : undefined),
     sourceSeasonalBagPrice: sourceConf?.seasonalBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceSeasonalBagPrice : undefined),
     sourceMonthlyBagPrice: sourceConf?.monthlyBagPrice ?? (input.sourceGrnIds.length === 1 ? input.sourceMonthlyBagPrice : undefined),
+    yearlyHybridRates: sourceConf?.yearlyHybridRates ?? (input.sourceGrnIds.length === 1 ? input.yearlyHybridRates : undefined),
     confirmedSmallBags: confirmedSmall, confirmedBigBags: confirmedBig,
     isSingleSource: input.sourceGrnIds.length === 1,
     isRepackSelected: Boolean(input.isRepackSelected),

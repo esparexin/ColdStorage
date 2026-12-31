@@ -1,12 +1,9 @@
 import React, { useMemo } from 'react';
 import {
   toExcludedPeriodKeys,
-  type BagType,
-  type GrnInventorySummary,
-  type OutwardBagCategory,
-  type RentSummaryDto,
-  type RentType,
+  type BagType, type GrnInventorySummary, type OutwardBagCategory, type RentSummaryDto, type RentType, type YearlyHybridRates,
 } from '@cold-storage/contracts';
+import { HybridYearlyRateAdjustments } from '@/components/rent/HybridYearlyRateAdjustments';
 import type { GrnWithdrawal } from '../types';
 import {
   applyClampedSideInput,
@@ -26,35 +23,26 @@ interface DeliveryBagCompositionFieldsProps {
   smallBagPrice?: number | null;
   bigBagPrice?: number | null;
   bagPrice?: number | null;
-  manualBagPrice?: number | '';
-  onManualBagPriceChange?: (value: number | '') => void;
-  seasonalBagPrice?: number | '';
-  monthlyBagPrice?: number | '';
-  onSeasonalBagPriceChange?: (value: number | '') => void;
-  onMonthlyBagPriceChange?: (value: number | '') => void;
-  showSeasonalRate?: boolean;
-  showMonthlyRate?: boolean;
-  inwardDate?: Date | string | null;
-  deliveryDate?: Date | string | null;
-  seasonalRates?: { small: number; big: number } | null;
-  monthlyRates?: { small: number; big: number } | null;
-  withdrawal: GrnWithdrawal;
-  bagCategory?: OutwardBagCategory;
-  onQuantityChange?: (value: number | '') => void;
-  onSmallBagsChange: (value: number | '') => void;
-  onBigBagsChange: (value: number | '') => void;
+  manualBagPrice?: number | ''; onManualBagPriceChange?: (value: number | '') => void;
+  seasonalBagPrice?: number | ''; monthlyBagPrice?: number | '';
+  onSeasonalBagPriceChange?: (value: number | '') => void; onMonthlyBagPriceChange?: (value: number | '') => void;
+  yearlyHybridRates?: YearlyHybridRates; onYearlyHybridRatesChange?: (next: YearlyHybridRates | undefined) => void;
+  completedRentThrough?: Date | string | null; lockedPeriodKeys?: string[];
+  showSeasonalRate?: boolean; showMonthlyRate?: boolean;
+  inwardDate?: Date | string | null; deliveryDate?: Date | string | null;
+  seasonalRates?: { small: number; big: number } | null; monthlyRates?: { small: number; big: number } | null;
+  withdrawal: GrnWithdrawal; bagCategory?: OutwardBagCategory;
+  onQuantityChange?: (value: number | '') => void; onSmallBagsChange: (value: number | '') => void; onBigBagsChange: (value: number | '') => void;
   monthlyPricing?: import('./outwardRentBreakdown.helper').MonthlyBreakdownPricing;
-  periodRatesByKey?: Record<string, { small: number; big: number }>;
-  outwardRent?: number;
-  fieldErrors?: Record<string, string>;
+  periodRatesByKey?: Record<string, { small: number; big: number }>; outwardRent?: number; fieldErrors?: Record<string, string>;
   rentSummary?: RentSummaryDto | null; hamaliRate?: number | null; currentCommodityHamaliRate?: number | null;
 }
 
 export function DeliveryBagCompositionFields({
   summary, bagType, isCompositionVerified, rentType, rentMonths, smallBagPrice, bigBagPrice, bagPrice,
-  manualBagPrice, onManualBagPriceChange, seasonalBagPrice, monthlyBagPrice,
-  onSeasonalBagPriceChange, onMonthlyBagPriceChange, showSeasonalRate, showMonthlyRate,
-  inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
+  manualBagPrice, onManualBagPriceChange, seasonalBagPrice, monthlyBagPrice, onSeasonalBagPriceChange, onMonthlyBagPriceChange,
+  yearlyHybridRates, onYearlyHybridRatesChange, completedRentThrough, lockedPeriodKeys,
+  showSeasonalRate, showMonthlyRate, inwardDate, deliveryDate, seasonalRates, monthlyRates, withdrawal, bagCategory,
   onQuantityChange, onSmallBagsChange, onBigBagsChange, outwardRent = 0, periodRatesByKey, monthlyPricing,
   hamaliRate, currentCommodityHamaliRate, fieldErrors = {}, rentSummary,
 }: DeliveryBagCompositionFieldsProps) {
@@ -125,23 +113,27 @@ export function DeliveryBagCompositionFields({
         </span>
       )}
 
+      {state.isHybrid && onYearlyHybridRatesChange && (
+        <HybridYearlyRateAdjustments
+          rentType={rentType} inwardDate={inwardDate} operationalDate={deliveryDate || new Date().toISOString().split('T')[0]}
+          completedRentThrough={completedRentThrough} excludePeriodKeys={excludePeriodKeys} lockedPeriodKeys={lockedPeriodKeys}
+          baseSeasonalRate={typeof seasonalBagPrice === 'number' ? seasonalBagPrice : (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice)}
+          baseMonthlyRate={typeof monthlyBagPrice === 'number' ? monthlyBagPrice : (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice)}
+          value={yearlyHybridRates} onChange={onYearlyHybridRatesChange} errors={fieldErrors}
+        />
+      )}
+
       <OutwardRentBreakdown
-        rentType={rentType}
-        inwardDate={inwardDate}
-        deliveryDate={deliveryDate || new Date().toISOString().split('T')[0]}
-        smallBags={state.isHybrid ? state.hybridQty : state.smallQty}
-        bigBags={state.isHybrid ? 0 : state.bigQty}
-        bagType={state.isHybrid ? 'Hybrid' : bagType}
-        bagCategory={bagCategory}
-        bagPrice={state.isHybrid && !showSeasonalRate && !showMonthlyRate ? (typeof manualBagPrice === 'number' ? manualBagPrice : bagPrice) : undefined}
+        rentType={rentType} inwardDate={inwardDate} deliveryDate={deliveryDate || new Date().toISOString().split('T')[0]}
+        smallBags={state.isHybrid ? state.hybridQty : state.smallQty} bigBags={state.isHybrid ? 0 : state.bigQty}
+        bagType={state.isHybrid ? 'Hybrid' : bagType} bagCategory={bagCategory}
+        bagPrice={state.isHybrid ? (typeof manualBagPrice === 'number' ? manualBagPrice : (!showSeasonalRate && !showMonthlyRate ? bagPrice : undefined)) : undefined}
         seasonalBagPrice={state.isHybrid && typeof seasonalBagPrice === 'number' ? seasonalBagPrice : undefined}
         monthlyBagPrice={state.isHybrid && typeof monthlyBagPrice === 'number' ? monthlyBagPrice : undefined}
-        seasonalRates={state.effectiveSeasonalRates}
-        monthlyRates={state.effectiveMonthlyRates}
-        rentMonths={rentMonths}
-        totalRent={outwardRent} periodRatesByKey={periodRatesByKey} monthlyPricing={monthlyPricing}
-        hamaliRate={hamaliRate} currentCommodityHamaliRate={currentCommodityHamaliRate}
-        excludePeriodKeys={excludePeriodKeys}
+        yearlyHybridRates={state.isHybrid ? yearlyHybridRates : undefined} completedRentThrough={completedRentThrough} lockedPeriodKeys={lockedPeriodKeys}
+        seasonalRates={state.effectiveSeasonalRates} monthlyRates={state.effectiveMonthlyRates}
+        rentMonths={rentMonths} totalRent={outwardRent} periodRatesByKey={periodRatesByKey} monthlyPricing={monthlyPricing}
+        hamaliRate={hamaliRate} currentCommodityHamaliRate={currentCommodityHamaliRate} excludePeriodKeys={excludePeriodKeys}
       />
     </>
   );

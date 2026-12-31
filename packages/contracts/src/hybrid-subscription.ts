@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { isHybridBagCategory } from './bags.js';
 import { toKolkataDateParts } from './date-kolkata.js';
-import { resolveHybridAgreement } from './discriminated-pricing.js';
+import { resolveHybridAgreement, type OutwardHybridRateInput } from './discriminated-pricing.js';
 import type { RentType } from './grn-rent.js';
 import { deriveNetStorageRate, hamaliRateSchema, validateSubscriptionRateAboveHamali } from './hamali.js';
 import { resolveEffectiveGrnRentType } from './outward-seasonal-transition.js';
 import { bagPriceSchema, resolveMonthlyCycleBoundaryDates } from './pricing.js';
+import { activeStorageStart } from './repack-two-bill.js';
 import { extensionSnapshotDate } from './rent-extension.js';
 import { resolveSeasonalElapsedPeriods } from './seasonal-periods.js';
 
@@ -32,6 +34,31 @@ export function hybridNetRate(rate: number, hamali: number) {
   const error = validateSubscriptionRateAboveHamali(rate, hamali, 'Hybrid rate');
   if (error) throw new Error(error);
   return deriveNetStorageRate(rate, hamali);
+}
+
+/** Resolves prior-stock Hybrid rates, giving persisted GRN Hybrid terms priority over manual overrides. */
+export function resolvePriorStockHybridAgreement(
+  grn: Parameters<typeof resolveHybridAgreement>[0],
+  input: OutwardHybridRateInput = {},
+  isHybrid = isHybridBagCategory(grn.bagType),
+) {
+  const hasStored = isHybrid && (grn.bagPrice != null || grn.smallBagPrice != null || grn.bigBagPrice != null);
+  return resolveHybridAgreement(
+    grn,
+    hasStored ? { seasonalBagPrice: input.seasonalBagPrice, monthlyBagPrice: input.monthlyBagPrice } : input,
+  );
+}
+
+/** Centralizes effective storage start & completed-through anchor across Outward UI, validation, and backend. */
+export function resolveOutwardStorageContext<T extends Date | string>(
+  grn: { date: T; completedRentThrough?: T | null; rentType?: RentType | null },
+  isSeasonalEval: boolean,
+  preSettled?: T | null,
+): { inwardDate: T; completedRentThrough: T | undefined } {
+  return {
+    inwardDate: isSeasonalEval ? activeStorageStart(grn) : grn.date,
+    completedRentThrough: isSeasonalEval ? undefined : (preSettled ?? grn.completedRentThrough ?? undefined),
+  };
 }
 
 // Single agreed inclusive Hybrid price (§1.4): carries forward without renewal prompts or multi-period multiplication.

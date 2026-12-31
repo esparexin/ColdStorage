@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { IndianRupee, Printer } from 'lucide-react';
-import type { DeliveryChallan, RentSummaryDto } from '@cold-storage/contracts';
+import { IndianRupee } from 'lucide-react';
+import { type DeliveryChallan, type RentSummaryDto } from '@cold-storage/contracts';
 import { Badge, Button, DataTable, type DataTableColumn } from '@/components/ui';
 import { OutwardRentBreakdown } from '@/app/deliveries/components/OutwardRentBreakdown';
 import { findLinkedGatePassPayments, formatGatePassBagSummary, resolveGatePassBillState } from '../hooks/rentDeliveries.helper';
+import { resolveBillCardBreakdownContext } from '../hooks/rentBillView.helper';
 import { GatePassLinkedPayments } from './GatePassLinkedPayments';
 import styles from '../page.module.css';
+import accordionStyles from './RentBillingAccordion.module.css';
 
 export interface GatePassRentBillCardProps {
   delivery: DeliveryChallan;
@@ -18,12 +20,12 @@ export interface GatePassRentBillCardProps {
   hamaliRate?: number;
   currentCommodityHamaliRate?: number | null;
   excludePeriodKeys: string[];
+  embedded?: boolean;
   canCollect?: boolean;
   onCollectDelivery?: (delivery: DeliveryChallan) => void;
   canPrint?: boolean;
   printingReceiptNum?: string | null;
   onPrintReceipt?: (receiptNumber: string) => void;
-  onPrintChallan?: (challanId: string) => void;
 }
 
 const settlementColumns: DataTableColumn<{ id: string; item: string; details: string; amount: number }>[] = [
@@ -34,86 +36,88 @@ const settlementColumns: DataTableColumn<{ id: string; item: string; details: st
 
 export function GatePassRentBillCard({
   delivery: d, index: idx, account, agreedRates, monthlyRates, hamaliRate,
-  currentCommodityHamaliRate, excludePeriodKeys, canCollect, onCollectDelivery,
-  canPrint, printingReceiptNum, onPrintReceipt, onPrintChallan,
+  currentCommodityHamaliRate, excludePeriodKeys, embedded = false, canCollect, onCollectDelivery,
+  canPrint, printingReceiptNum, onPrintReceipt,
 }: GatePassRentBillCardProps) {
   const {
-    deliveryCharge,
-    remainingDue,
-    totalPaid,
-    isSettled,
-    isPartiallyPaid,
-    isRepackingBill,
-    isSettlementBill,
-    billLabel,
-    dateLabel,
+    deliveryCharge, remainingDue, totalPaid, isSettled, isPartiallyPaid,
+    isRepackingBill, isSettlementBill, billLabel, dateLabel,
   } = resolveGatePassBillState(account, d);
 
-  const linkedPayments = useMemo(() => findLinkedGatePassPayments(account.payments, d, totalPaid), [account.payments, d, totalPaid]);
+  const linkedPayments = useMemo(
+    () => findLinkedGatePassPayments(account.payments, d, totalPaid),
+    [account.payments, d, totalPaid],
+  );
+  const ctx = useMemo(
+    () => resolveBillCardBreakdownContext({
+      account, delivery: d, isSettlementBill, isRepackingBill, isSettled, isPartiallyPaid,
+      excludePeriodKeys, agreedRates, monthlyRates, hamaliRate,
+    }),
+    [account, d, isSettlementBill, isRepackingBill, isSettled, isPartiallyPaid, excludePeriodKeys, agreedRates, monthlyRates, hamaliRate],
+  );
   const summaryStats = [
-    { label: 'Total Bill Amount', value: deliveryCharge, cls: styles.gatePassBillStatValue },
-    { label: 'Total Paid', value: totalPaid, cls: styles.gatePassBillStatSuccess },
-    { label: 'Balance Due', value: remainingDue, cls: remainingDue > 0 ? styles.gatePassBillStatWarning : styles.gatePassBillStatSuccess },
+    { label: 'Total Billed', value: deliveryCharge, cls: styles.gatePassBillStatValue },
+    { label: 'Paid', value: totalPaid, cls: styles.gatePassBillStatSuccess },
+    { label: 'Remaining Due', value: remainingDue, cls: remainingDue > 0 ? styles.gatePassBillStatWarning : styles.gatePassBillStatSuccess },
   ];
 
   return (
-    <div className={styles.gatePassBillCard}>
-      <div className={styles.gatePassBillHeader}>
-        <div className={styles.gatePassBillTitle}>
-          <div className={styles.gatePassBillName}>
-            <strong>{`RENT BILL #${idx + 1}: ${billLabel} · ${dateLabel}`}</strong>
-            <Badge variant={d.status === 'ISSUED' ? 'success' : 'neutral'}>{d.status}</Badge>
-            <Badge variant={isSettled ? 'success' : 'warning'}>
-              {isSettled ? 'Settled' : isPartiallyPaid ? 'Partially Paid' : 'Unsettled'}
-            </Badge>
+    <div className={embedded ? accordionStyles.gatePassBillEmbedded : styles.gatePassBillCard}>
+      {!embedded && (
+        <div className={styles.gatePassBillHeader}>
+          <div className={styles.gatePassBillTitle}>
+            <div className={styles.gatePassBillName}>
+              <strong>{`${billLabel} · ${dateLabel}`}</strong>
+              <Badge variant={isSettled ? 'success' : 'warning'}>{ctx.statusLabel}</Badge>
+            </div>
+            <div className={styles.gatePassBillMeta}>
+              {`${ctx.transactionReason} · ${formatGatePassBagSummary(d, account.bagType)} · ${d.customerName}`}
+            </div>
           </div>
-          <div className={styles.gatePassBillMeta}>
-            {`Customer: ${d.customerName} | Commodity: ${d.commodityName} | Bags: ${formatGatePassBagSummary(d, account.bagType)}`}
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-          {canPrint && isSettlementBill && onPrintChallan && (
-            <Button variant="secondary" size="sm" onClick={() => onPrintChallan(d.id)} isLoading={printingReceiptNum === d.id} disabled={Boolean(printingReceiptNum)} leftIcon={<Printer size={12} aria-hidden="true" />}>
-              Print Bill
-            </Button>
-          )}
           {canCollect && !isSettled && remainingDue > 0 && onCollectDelivery && (
-            <Button variant="secondary" size="sm" onClick={() => onCollectDelivery(d)} leftIcon={<IndianRupee size={12} aria-hidden="true" />}>
-              {`Collect Rent (₹${remainingDue.toLocaleString('en-IN')})`}
+            <Button variant="primary" size="sm" onClick={() => onCollectDelivery(d)} leftIcon={<IndianRupee size={12} aria-hidden="true" />}>
+              {`Pay ₹${remainingDue.toLocaleString('en-IN')}`}
             </Button>
           )}
         </div>
-      </div>
+      )}
 
-      {isSettlementBill ? (
-        <DataTable
-          columns={settlementColumns}
-          rows={[{ id: d.id, item: isRepackingBill ? 'Repacking' : billLabel, details: d.remarks || `${d.totalBags} bags (${d.smallBags} Small / ${d.bigBags} Big)`, amount: deliveryCharge }]}
-          rowKey={(r) => r.id}
-          caption="Settlement bill breakdown"
-        />
-      ) : (
-        <OutwardRentBreakdown
-          hideHeader={true}
-          rentType={account.rentType}
-          inwardDate={account.inwardDate}
-          deliveryDate={d.date}
-          smallBags={d.smallBags}
-          bigBags={d.bigBags}
-          bagType={d.bagType}
-          bagCategory={d.bagCategory}
-          bagPrice={d.bagPrice}
-          seasonalBagPrice={d.seasonalBagPrice}
-          monthlyBagPrice={d.monthlyBagPrice}
-          seasonalRates={agreedRates}
-          monthlyRates={monthlyRates ?? agreedRates}
-          totalRent={d.rentCharge ?? 0}
-          hamaliRate={hamaliRate}
-          currentCommodityHamaliRate={currentCommodityHamaliRate}
-          excludePeriodKeys={excludePeriodKeys}
-          grnNumber={account.grnNumber}
-          reconcileToTotalRent={true}
-        />
+      {embedded && (
+        <div className={styles.gatePassBillHeader}>
+          <div className={styles.gatePassBillMeta}>
+            {`Bill #${idx + 1} · ${ctx.transactionReason} · ${formatGatePassBagSummary(d, account.bagType)} · ${d.customerName}`}
+          </div>
+          {canCollect && !isSettled && remainingDue > 0 && onCollectDelivery && (
+            <Button variant="primary" size="sm" onClick={() => onCollectDelivery(d)} leftIcon={<IndianRupee size={12} aria-hidden="true" />}>
+              {`Pay ₹${remainingDue.toLocaleString('en-IN')}`}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!isSettled && (
+        !ctx.showOutwardBreakdown ? (
+          <DataTable
+            columns={settlementColumns}
+            rows={[{ id: d.id, item: isRepackingBill ? 'Repacking Labor Charge' : billLabel, details: d.remarks || `${d.totalBags} bags (${d.smallBags} Small / ${d.bigBags} Big)`, amount: deliveryCharge }]}
+            rowKey={(r) => r.id}
+            caption="Settlement bill breakdown"
+          />
+        ) : (
+          <OutwardRentBreakdown
+            hideHeader={true} storageOnly={isSettlementBill}
+            rentType={account.rentType} inwardDate={account.inwardDate} deliveryDate={d.date}
+            smallBags={d.smallBags} bigBags={d.bigBags} bagType={d.bagType} bagCategory={d.bagCategory}
+            bagPrice={d.bagPrice} seasonalBagPrice={d.seasonalBagPrice} monthlyBagPrice={d.monthlyBagPrice}
+            periodRatesByKey={d.periodRatesByKey} yearlyHybridRates={d.yearlyHybridRates}
+            billedNetRentAmount={d.billedNetRentAmount} billedHamaliAmount={d.billedHamaliAmount}
+            seasonalRates={ctx.effectiveSeasonalRates} monthlyRates={ctx.effectiveMonthlyRates}
+            totalRent={d.rentCharge ?? 0} hamaliRate={ctx.breakdownHamaliRate}
+            currentCommodityHamaliRate={currentCommodityHamaliRate}
+            excludePeriodKeys={ctx.effectiveExcludeKeys} grnNumber={account.grnNumber}
+            totalLabel={isSettlementBill ? 'Total Billed Amount' : undefined} reconcileToTotalRent={true}
+          />
+        )
       )}
 
       <div className={styles.gatePassBillFooterSummary}>

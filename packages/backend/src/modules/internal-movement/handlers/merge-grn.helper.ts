@@ -7,7 +7,7 @@ import { computeRentBalance, type RentBalance } from '../../common/rent-balance.
 import { counterService } from '../../common/counter.service.js';
 import {
   resolveEffectiveGrnRentType, canCalculateAuthoritativeRent, isHybridBagCategory, seasonYearForInwardDate,
-  type BagType, type PaymentMode, type RentPayment, type RentType,
+  type BagType, type PaymentMode, type PeriodRatesByKey, type RentPayment, type RentType, type YearlyHybridRates,
 } from '@cold-storage/contracts';
 import { CommodityModel } from '../../../database/models/commodity.model.js';
 import { resolveEffectiveHamaliRate } from '../../common/hamali-resolution.js';
@@ -27,6 +27,13 @@ export interface SourceRentResolution {
   paidAmount: number;
   incrementalBillAmount?: number;
   hybridSource?: boolean;
+  yearlyHybridRates?: YearlyHybridRates;
+  periodRatesByKey?: PeriodRatesByKey;
+  billedSmallRate?: number;
+  billedBigRate?: number;
+  bagPrice?: number;
+  seasonalBagPrice?: number;
+  monthlyBagPrice?: number;
 }
 
 export interface ResolveSourceRentParams {
@@ -34,6 +41,7 @@ export interface ResolveSourceRentParams {
   sourcePaymentAmount?: number | null; session: mongoose.ClientSession;
   sourceBagType?: BagType | null; sourceBagCategory?: string | null; sourceQuantity?: number | null;
   sourceBagPrice?: number | null; sourceSeasonalBagPrice?: number | null; sourceMonthlyBagPrice?: number | null;
+  yearlyHybridRates?: YearlyHybridRates;
   confirmedSmallBags?: number | null; confirmedBigBags?: number | null; isSingleSource?: boolean; isRepackSelected?: boolean;
 }
 
@@ -58,7 +66,7 @@ export async function resolveSourceRentObligation(
     snapshotSmallBags: isHybrid ? total : params.confirmedSmallBags ?? sourceGrn.smallBags,
     snapshotBigBags: isHybrid ? 0 : params.confirmedBigBags ?? sourceGrn.bigBags,
     effectiveTargetHamaliRate: resolvedHamaliRate, moveDate: movementDate, session, storageOnly: true,
-    input: { targetBagPrice: params.sourceBagPrice, targetSeasonalBagPrice: params.sourceSeasonalBagPrice, targetMonthlyBagPrice: params.sourceMonthlyBagPrice },
+    input: { targetBagPrice: params.sourceBagPrice, targetSeasonalBagPrice: params.sourceSeasonalBagPrice, targetMonthlyBagPrice: params.sourceMonthlyBagPrice, yearlyHybridRates: params.yearlyHybridRates },
   });
   const incrementalBillAmount = bill?.amount ?? 0;
   const existingPayments = await rentRepository.findPaymentsByGrnId(facilityId, sourceGrn.id, session);
@@ -116,6 +124,13 @@ export async function resolveSourceRentObligation(
     verificationReason,
     paidAmount,
     incrementalBillAmount, hybridSource: isHybrid,
+    ...(bill?.yearlyHybridRates ? { yearlyHybridRates: bill.yearlyHybridRates } : {}),
+    ...(bill?.periodRatesByKey ? { periodRatesByKey: bill.periodRatesByKey } : {}),
+    ...(bill?.billedSmallRate != null ? { billedSmallRate: bill.billedSmallRate } : {}),
+    ...(bill?.billedBigRate != null ? { billedBigRate: bill.billedBigRate } : {}),
+    ...(bill?.bagPrice != null ? { bagPrice: bill.bagPrice } : {}),
+    ...(bill?.seasonalBagPrice != null ? { seasonalBagPrice: bill.seasonalBagPrice } : {}),
+    ...(bill?.monthlyBagPrice != null ? { monthlyBagPrice: bill.monthlyBagPrice } : {}),
   };
 }
 

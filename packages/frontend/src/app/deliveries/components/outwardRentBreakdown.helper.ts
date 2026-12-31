@@ -3,35 +3,22 @@ import {
   calculate3MAdditionalMonths, deriveNetStorageRate,
   calculateBoundaryMonthlySubscription,
   calculateHamaliAmount,
+  calculateMonthlyElapsedCycles,
   calculateRentAmount,
   resolveActiveSubscriptionPeriodKey,
+  resolveCompletedMonthlyPreRepackCycles,
   type CalculateBoundaryMonthlyInput, type ResolvedOutwardBreakdownRates,
 } from '@cold-storage/contracts';
 import type { DataTableColumn } from '@/components/ui';
 
-export interface RentBreakdownItem {
-  id: string;
-  title: string;
-  periodMeta: string;
-  details: string;
-  amount: number;
-}
+export interface RentBreakdownItem { id: string; title: string; periodMeta: string; details: string; amount: number; }
 
-export function deriveLivePeriodLabel(
-  asOfDate: Date | string | null | undefined,
-  excludePeriodKeys?: string[],
-): string | undefined {
+export function deriveLivePeriodLabel(asOfDate: Date | string | null | undefined, excludePeriodKeys?: string[]): string | undefined {
   if (!asOfDate) return undefined;
   const activeKey = resolveActiveSubscriptionPeriodKey(asOfDate);
-  if (activeKey && (!excludePeriodKeys || excludePeriodKeys.includes(activeKey))) {
-    const yr = new Date(asOfDate).getFullYear();
-    return activeKey.startsWith('SEASON')
-      ? `(${yr}) Mar - Dec`
-      : activeKey.startsWith('JANUARY')
-        ? `(${yr}) January`
-        : `(${yr}) February`;
-  }
-  return undefined;
+  if (!activeKey || (excludePeriodKeys && !excludePeriodKeys.includes(activeKey))) return undefined;
+  const yr = new Date(asOfDate).getFullYear();
+  return activeKey.startsWith('SEASON') ? `(${yr}) Mar - Dec` : activeKey.startsWith('JANUARY') ? `(${yr}) January` : `(${yr}) February`;
 }
 
 export function getPeriodMeta(periodType: string) {
@@ -53,12 +40,14 @@ export function formatBagRateDetails(params: {
   smallRate: number;
   bigRate: number;
   amount: number;
+  months?: number;
 }): string {
-  const { isHybrid, totalWithdrawing, smallBags, bigBags, smallRate, bigRate, amount } = params;
-  if (isHybrid) return `${totalWithdrawing} Bags × ₹${smallRate} (₹${amount.toLocaleString('en-IN')})`;
+  const { isHybrid, totalWithdrawing, smallBags, bigBags, smallRate, bigRate, amount, months = 1 } = params;
+  const mult = months > 1 ? ` × ${months}` : '';
+  if (isHybrid) return `${totalWithdrawing} Bags × ₹${smallRate}${mult} (₹${amount.toLocaleString('en-IN')})`;
   const parts: string[] = [];
-  if (smallBags > 0) parts.push(`${smallBags} Small × ₹${smallRate} (₹${(smallBags * smallRate).toLocaleString('en-IN')})`);
-  if (bigBags > 0) parts.push(`${bigBags} Big × ₹${bigRate} (₹${(bigBags * bigRate).toLocaleString('en-IN')})`);
+  if (smallBags > 0) parts.push(`${smallBags} Small × ₹${smallRate}${mult} (₹${(smallBags * smallRate * months).toLocaleString('en-IN')})`);
+  if (bigBags > 0) parts.push(`${bigBags} Big × ₹${bigRate}${mult} (₹${(bigBags * bigRate * months).toLocaleString('en-IN')})`);
   return parts.join(' + ') || '0 bags';
 }
 
@@ -82,13 +71,23 @@ export function formatSeasonalBreakdownRows(params: {
   const { periods, isHybrid, totalWithdrawing, hamaliRate } = params;
   const rows: RentBreakdownItem[] = [];
 
-  for (const p of periods) {
+  for (let i = 0; i < periods.length; i += 1) {
+    const p = periods[i];
     const yr = extractYear(p.periodKey, p.label);
-    const title = p.periodType === 'SEASON'
-      ? (yr ? `(${yr}) Mar - Dec` : p.label)
-      : p.periodType === 'JANUARY'
-        ? (yr ? `Jan ${yr}` : 'January')
-        : (yr ? `Feb ${yr}` : 'February');
+    const next = periods[i + 1];
+    const nextYr = next ? extractYear(next.periodKey, next.label) : '';
+    if (p.periodType === 'JANUARY' && next?.periodType === 'FEBRUARY' && yr && yr === nextYr) {
+      const amount = Number((p.amount + next.amount).toFixed(2));
+      const sameRate = p.smallRate === next.smallRate && p.bigRate === next.bigRate;
+      const details = sameRate
+        ? formatBagRateDetails({ isHybrid, totalWithdrawing, smallBags: p.smallBags, bigBags: p.bigBags, smallRate: p.smallRate, bigRate: p.bigRate, amount, months: 2 })
+        : `Jan: ${formatBagRateDetails({ isHybrid, totalWithdrawing, smallBags: p.smallBags, bigBags: p.bigBags, smallRate: p.smallRate, bigRate: p.bigRate, amount: p.amount })} | Feb: ${formatBagRateDetails({ isHybrid, totalWithdrawing, smallBags: next.smallBags, bigBags: next.bigBags, smallRate: next.smallRate, bigRate: next.bigRate, amount: next.amount })}`;
+      rows.push({ id: `JAN_FEB_${yr}`, title: `Jan - Feb ${yr}`, periodMeta: '', details, amount });
+      i += 1;
+      continue;
+    }
+    const title = p.periodType === 'SEASON' ? (yr ? `(${yr}) Mar - Dec` : p.label)
+      : p.periodType === 'JANUARY' ? (yr ? `Jan ${yr}` : 'January') : (yr ? `Feb ${yr}` : 'February');
     const details = formatBagRateDetails({
       isHybrid, totalWithdrawing, smallBags: p.smallBags, bigBags: p.bigBags,
       smallRate: p.smallRate, bigRate: p.bigRate, amount: p.amount,
@@ -97,21 +96,13 @@ export function formatSeasonalBreakdownRows(params: {
   }
 
   if (params.livePeriodLabel) {
-    rows.push({
-      id: 'live-subscription-info',
-      title: params.livePeriodLabel,
-      periodMeta: '',
-      details: 'Active Subscription (Billed at Outward)',
-      amount: 0,
-    });
+    rows.push({ id: 'live-subscription-info', title: params.livePeriodLabel, periodMeta: '', details: 'Active Subscription (Billed at Outward)', amount: 0 });
   }
-
   const allowHamaliRow = periods.length === 0 || Boolean(params.includeAdditionalHamaliRow);
   return allowHamaliRow ? appendHamaliRowIfNeeded(rows, totalWithdrawing, hamaliRate) : rows;
 }
 
 export type MonthlyBreakdownPricing = Pick<CalculateBoundaryMonthlyInput, 'monthlyRateDoc' | 'startCycleIndex' | 'hamaliAlreadySettled'> & {
-  hybridRows?: ReturnType<typeof import('@cold-storage/contracts').hybridSubscriptions>['rows'];
   configuredHamali?: number | null; gross?: number; settled?: boolean;
 };
 
@@ -119,6 +110,8 @@ export function buildNonSeasonalPeriodRows(params: {
   monthlyPricing?: MonthlyBreakdownPricing;
   isSeasonal3M: boolean;
   isHybrid: boolean;
+  storageOnly?: boolean;
+  completedRentThrough?: Date | string | null;
   bagCategory?: string;
   inwardDate?: Date | string | null;
   deliveryDate: Date | string;
@@ -127,16 +120,25 @@ export function buildNonSeasonalPeriodRows(params: {
   totalWithdrawing: number;
   hamaliRate?: number | null;
   isRatesInclusiveOfHamali?: boolean;
+  yearlyMonthlyRatesByYear?: Record<string, number>;
   resolved: ResolvedOutwardBreakdownRates;
 }): { rows: RentBreakdownItem[]; derivedTotal: number } {
-  const { isSeasonal3M, isHybrid, bagCategory, inwardDate, deliveryDate, rentMonths, totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, resolved } = params;
+  const { isSeasonal3M, isHybrid, storageOnly, completedRentThrough, bagCategory, inwardDate, deliveryDate, rentMonths, totalRent, totalWithdrawing, hamaliRate, isRatesInclusiveOfHamali, yearlyMonthlyRatesByYear, resolved } = params;
   const hVal = typeof hamaliRate === 'number' && hamaliRate > 0 ? hamaliRate : 0;
   const rows: RentBreakdownItem[] = [];
   let derivedTotal = totalRent;
-  const start = params.monthlyPricing?.startCycleIndex ?? 0;
-  const pricing = { ...params.monthlyPricing, firstEligibleCycleIndex: start };
+  const elapsedCompleted = storageOnly && inwardDate
+    ? Math.max(0, calculateMonthlyElapsedCycles(inwardDate, deliveryDate) - 1)
+    : undefined;
+  const start = storageOnly && inwardDate
+    ? resolveCompletedMonthlyPreRepackCycles(inwardDate, completedRentThrough)
+    : (params.monthlyPricing?.startCycleIndex ?? 0);
+  const pricing = { ...params.monthlyPricing, monthlyRateDoc: isHybrid ? undefined : params.monthlyPricing?.monthlyRateDoc, firstEligibleCycleIndex: start };
 
   if (isSeasonal3M) {
+    if (storageOnly && elapsedCompleted !== undefined && elapsedCompleted < 3) {
+      return { rows, derivedTotal: 0 };
+    }
     const baseRate = (rate: number) => pricing.hamaliAlreadySettled && isRatesInclusiveOfHamali !== false ? deriveNetStorageRate(rate, hVal) : rate;
     const baseRateS = baseRate(resolved.effectiveSeasonalRates.small);
     const baseRateB = baseRate(resolved.effectiveSeasonalRates.big);
@@ -153,13 +155,18 @@ export function buildNonSeasonalPeriodRows(params: {
         amount: displayBase,
       });
     }
-    const extraMonths = inwardDate ? calculate3MAdditionalMonths(inwardDate, deliveryDate) : 0;
+    const extraMonths = elapsedCompleted !== undefined
+      ? Math.max(0, elapsedCompleted - Math.max(3, start))
+      : (inwardDate ? calculate3MAdditionalMonths(inwardDate, deliveryDate) : 0);
     if (extraMonths > 0 && inwardDate && totalWithdrawing > 0) {
       const extra = calculateBoundaryMonthlySubscription({
         inwardDate, deliveryDate, bagType: isHybrid ? 'Hybrid' : 'S+B', bagCategory,
         smallBags: resolved.smallBags, bigBags: resolved.bigBags, totalBags: totalWithdrawing,
         cycle0Rates: { small: resolved.effectiveMonthlyRates.small, big: resolved.effectiveMonthlyRates.big, single: resolved.effectiveMonthlyRates.small },
-        ...pricing, startCycleIndex: Math.max(3, start), hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
+        ...pricing, startCycleIndex: Math.max(3, start),
+        ...(elapsedCompleted !== undefined ? { cycleCountOverride: extraMonths } : {}),
+        hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
+        ...(yearlyMonthlyRatesByYear ? { yearlyMonthlyRatesByYear } : {}),
       });
       for (const c of extra.cycles) {
         rows.push({
@@ -171,16 +178,23 @@ export function buildNonSeasonalPeriodRows(params: {
         });
       }
       if (baseAmt > 0 || start >= 3) derivedTotal = Number((baseAmt + extra.totalRent).toFixed(2));
+    } else if (storageOnly && baseAmt > 0) {
+      derivedTotal = Number(baseAmt.toFixed(2));
     }
     return { rows, derivedTotal };
   }
 
-  const mSub = totalWithdrawing > 0 ? calculateBoundaryMonthlySubscription({
-    ...pricing, inwardDate, deliveryDate, rentMonths, bagType: isHybrid ? 'Hybrid' : 'S+B', bagCategory,
-    smallBags: resolved.smallBags, bigBags: resolved.bigBags, totalBags: totalWithdrawing,
-    cycle0Rates: { small: resolved.effectiveMonthlyRates.small, big: resolved.effectiveMonthlyRates.big, single: resolved.effectiveMonthlyRates.small },
-    hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
-  }) : { totalRent: 0, cycles: [] };
+  const completedMonthlyCount = elapsedCompleted !== undefined ? Math.max(0, elapsedCompleted - start) : undefined;
+  const mSub = totalWithdrawing > 0 && (completedMonthlyCount === undefined || completedMonthlyCount > 0)
+    ? calculateBoundaryMonthlySubscription({
+        ...pricing, inwardDate, deliveryDate, rentMonths, bagType: isHybrid ? 'Hybrid' : 'S+B', bagCategory,
+        smallBags: resolved.smallBags, bigBags: resolved.bigBags, totalBags: totalWithdrawing,
+        cycle0Rates: { small: resolved.effectiveMonthlyRates.small, big: resolved.effectiveMonthlyRates.big, single: resolved.effectiveMonthlyRates.small },
+        ...(completedMonthlyCount !== undefined ? { cycleCountOverride: completedMonthlyCount } : {}),
+        hamaliRate: hVal, isHamaliApplicable: hVal > 0, isRatesInclusiveOfHamali,
+        ...(yearlyMonthlyRatesByYear ? { yearlyMonthlyRatesByYear } : {}),
+      })
+    : { totalRent: 0, cycles: [] };
   if (mSub.cycles.length > 0 && (mSub.totalRent > 0 || totalRent > 0)) {
     derivedTotal = mSub.totalRent > 0 ? mSub.totalRent : totalRent;
     for (const c of mSub.cycles) {
@@ -197,22 +211,9 @@ export function buildNonSeasonalPeriodRows(params: {
   return { rows, derivedTotal };
 }
 
-export function appendHamaliRowIfNeeded(
-  rows: RentBreakdownItem[],
-  totalWithdrawing: number,
-  hamaliRate?: number | null,
-): RentBreakdownItem[] {
+export function appendHamaliRowIfNeeded(rows: RentBreakdownItem[], totalWithdrawing: number, hamaliRate?: number | null): RentBreakdownItem[] {
   if (typeof hamaliRate === 'number' && hamaliRate > 0 && totalWithdrawing > 0 && !rows.some((r) => r.id === 'hamali-charges')) {
-    return [
-      ...rows,
-      {
-        id: 'hamali-charges',
-        title: 'Hamali Charges',
-        periodMeta: '',
-        details: `${totalWithdrawing} bags × ₹${hamaliRate.toFixed(2)} / bag`,
-        amount: calculateHamaliAmount(totalWithdrawing, hamaliRate),
-      },
-    ];
+    return [...rows, { id: 'hamali-charges', title: 'Hamali Charges', periodMeta: '', details: `${totalWithdrawing} bags × ₹${hamaliRate.toFixed(2)} / bag`, amount: calculateHamaliAmount(totalWithdrawing, hamaliRate) }];
   }
   return rows;
 }

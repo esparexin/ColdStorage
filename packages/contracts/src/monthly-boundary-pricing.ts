@@ -1,5 +1,6 @@
 import { isHybridBagCategory, type BagType } from './bags.js';
 import { resolveCommodityRateAtDate, type RateVersionSnapshot } from './commodity-rate.js';
+import { toKolkataDateParts } from './date-kolkata.js';
 import { deriveNetStorageRate } from './hamali.js';
 import { calculateMonthlyElapsedCycles, calculateRentAmount, resolveMonthlyCycleBoundaryDates } from './pricing.js';
 
@@ -49,6 +50,8 @@ export interface CalculateBoundaryMonthlyInput {
   isHamaliApplicable?: boolean;
   isRatesInclusiveOfHamali?: boolean;
   hamaliAlreadySettled?: boolean;
+  /** Optional calendar-year rate overrides (gross inclusive) keyed by 4-digit year. */
+  yearlyMonthlyRatesByYear?: Record<string, number>;
 }
 
 /**
@@ -87,12 +90,15 @@ export function calculateBoundaryMonthlySubscription(
     const version = absIdx > 0 && input.monthlyRateDoc && boundaryDate
       ? resolveCommodityRateAtDate(input.monthlyRateDoc, boundaryDate)
       : null;
-    const resolved = input.bagType === 'Hybrid' || isHybridBagCategory(input.bagCategory) ? null : version;
-    const rawSmall = resolved ? resolved.smallRate : input.cycle0Rates.small;
-    const rawBig = resolved ? (resolved.bigRate ?? resolved.smallRate) : input.cycle0Rates.big;
+    const isHybrid = input.bagType === 'Hybrid' || isHybridBagCategory(input.bagCategory);
+    const resolved = isHybrid ? null : version;
+    const calYear = boundaryDate ? String(toKolkataDateParts(boundaryDate)?.year ?? '') : '';
+    const hybridYearRate = isHybrid && calYear ? input.yearlyMonthlyRatesByYear?.[calYear] : undefined;
+    const rawSmall = resolved ? resolved.smallRate : (hybridYearRate ?? input.cycle0Rates.small);
+    const rawBig = resolved ? (resolved.bigRate ?? resolved.smallRate) : (hybridYearRate ?? input.cycle0Rates.big);
     const rawSingle = resolved
       ? (input.bagType === 'B' ? (resolved.bigRate ?? resolved.smallRate) : resolved.smallRate)
-      : (input.cycle0Rates.single ?? (input.bagType === 'B' ? input.cycle0Rates.big : input.cycle0Rates.small));
+      : (hybridYearRate ?? input.cycle0Rates.single ?? (input.bagType === 'B' ? input.cycle0Rates.big : input.cycle0Rates.small));
     const effHamali = version?.hamaliRate ?? (hamaliEnabled ? input.hamaliRate ?? 0 : 0);
     const dispatch = isFirstEligible ? (input.hamaliRate ?? effHamali) : 0;
     const price = (rate: number) => isInclusive && (hamaliEnabled || effHamali > 0) ? subscriptionPrice(rate, effHamali, dispatch) : rate;

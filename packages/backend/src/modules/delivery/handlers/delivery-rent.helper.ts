@@ -1,8 +1,8 @@
 import type mongoose from 'mongoose';
 import {
-  activeStorageStart, calculate3MAdditionalMonths, calculateOutwardSeasonalBreakdown,
+  calculate3MAdditionalMonths, calculateOutwardSeasonalBreakdown,
   calculateRentAmount, deriveNetStorageRate, isHybridBagCategory, resolveInitialSubscriptionRates,
-  resolveCompletedMonthlyPreRepackCycles, resolveOutwardRates,
+  resolveCompletedMonthlyPreRepackCycles, resolveOutwardRates, resolveOutwardStorageContext,
   subscriptionRateGap, resolveCalendarPeriodRates, shouldEvaluateSeasonalBreakdown,
   type BagComposition, type RentType,
 } from '@cold-storage/contracts';
@@ -36,6 +36,7 @@ export interface ComputeDeliveryRentParams {
   bagPrice?: number | null;
   seasonalBagPrice?: number | null;
   monthlyBagPrice?: number | null;
+  yearlyHybridRates?: import('@cold-storage/contracts').YearlyHybridRates | null;
   /** Elapsed-period keys already billed via finalized extensions; skipped to prevent double-count. */
   excludePeriodKeys?: string[] | null;
   isRatesInclusiveOfHamali?: boolean;
@@ -71,7 +72,7 @@ export async function computeExpectedDeliveryRent(
     grnId: grn.id, hamaliRate: grn.hamaliRate, hamaliAmount: grn.hamaliAmount, session,
   });
   if (grn.completedRentThrough) lifecycleCtx.outwardState.repackMovementDate = grn.completedRentThrough;
-  const seasonalStart = isSeasonalEval ? activeStorageStart(grn) : grn.date;
+  const seasonalStart = resolveOutwardStorageContext(grn, isSeasonalEval).inwardDate;
   const effectiveHamaliRate: number | null = lifecycleCtx.hamaliRateOverride ?? (grn.hamaliAmount === 0 ? 0 : (typeof grn.hamaliRate === 'number' ? grn.hamaliRate : null));
   const hamaliAlreadySettled = lifecycleCtx.outwardState.billedHamaliAlreadySettled;
 
@@ -79,7 +80,8 @@ export async function computeExpectedDeliveryRent(
     const hybrid = await computeHybridDeliveryRent({
       originalDate: grn.date, grn: { ...grn, date: seasonalStart }, withdrawnTotal, deliveryDate, isSeasonalEval, effectiveHamaliRate, outwardState: lifecycleCtx.outwardState,
       bagCategory: params.bagCategory, bagPrice: params.bagPrice, seasonalBagPrice: params.seasonalBagPrice,
-      monthlyBagPrice: params.monthlyBagPrice, excludePeriodKeys: params.excludePeriodKeys, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session,
+      monthlyBagPrice: params.monthlyBagPrice, yearlyHybridRates: params.yearlyHybridRates ?? undefined,
+      excludePeriodKeys: params.excludePeriodKeys, isRatesInclusiveOfHamali: params.isRatesInclusiveOfHamali, session,
     });
     return { ...hybrid, hamaliAlreadySettled };
   }

@@ -114,7 +114,7 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
     }
   });
 
-  it('GRN 0005 Hybrid: delivers using single agreed Seasonal Hybrid price (₹500) without Jan-Feb multiplication', async () => {
+  it('GRN 0005 Hybrid: transitions Jan inward delivery to Jan-Feb + Mar-Dec Seasonal using unified SSOT (₹950)', async () => {
     const session = await mongoose.startSession();
     try {
       const res = await computeExpectedDeliveryRent({
@@ -135,8 +135,8 @@ describe('Pre-Season Monthly to Seasonal Transition (GRN 0005 Audit)', () => {
         session,
       });
 
-      // Single agreed inclusive price (§1.4): 5 bags × ₹100 = ₹500
-      expect(res.expectedRentCharge).toBe(500);
+      // Jan-Feb = 5 * 45 * 2 = 450; Mar-Dec = 5 * 100 = 500; total = 950
+      expect(res.expectedRentCharge).toBe(950);
       expect(res.effectiveRates).toEqual({ small: 100, big: 100 });
     } finally {
       await session.endSession();

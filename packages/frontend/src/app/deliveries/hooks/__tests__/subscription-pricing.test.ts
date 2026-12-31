@@ -58,13 +58,13 @@ describe('Subscription breakdown and outward preview', () => {
     });
     const carried = preview();
     expect(carried.rateGap).toBeUndefined();
-    expect(carried.outwardRent).toBe(210);
+    expect(carried.outwardRent).toBe(400);
     const overridden = preview(120, 120);
-    expect(overridden.outwardRent).toBe(250);
-    const state = buildOutwardBreakdownState({ rentType: 'Monthly', bagType: 'Hybrid', deliveryDate: '2026-05-11',
+    expect(overridden.outwardRent).toBe(480);
+    const state = buildOutwardBreakdownState({ rentType: 'Monthly', bagType: 'Hybrid', inwardDate: selectedGrn.date, deliveryDate: '2026-05-11',
       seasonalRates: { small: 900, big: 950 }, monthlyRates: { small: 400, big: 500 }, smallBags: 2, bigBags: 0,
-      monthlyPricing: overridden.monthlyPricing, totalRent: overridden.outwardRent, hamaliRate: 5 });
-    expect(state.totalAmount).toBe(250);
+      monthlyBagPrice: 120, monthlyPricing: overridden.monthlyPricing, totalRent: overridden.outwardRent, hamaliRate: 5 });
+    expect(state.totalAmount).toBe(480);
   });
 
   it('blocks an unpriced April intake when only June prices exist', () => {
@@ -132,7 +132,7 @@ describe('Subscription breakdown and outward preview', () => {
 
     const validDual = deriveCreateDeliveryFormState({ ...common, manualBagPrice: '', seasonalBagPrice: 100, monthlyBagPrice: 30 });
     expect(validDual.isFormValid).toBe(true);
-    expect(validDual.outwardRent).toBe(400);
+    expect(validDual.outwardRent).toBe(1120);
 
     const cleared = deriveCreateDeliveryFormState({
       ...common, selectedGrn: { ...grn, bagType: 'Hybrid', bagPrice: 100, smallBagPrice: 100, bigBagPrice: 30 },
