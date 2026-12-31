@@ -241,3 +241,10 @@ test('EX-21 is retired and restores lock protection on Phases 3-5 perf files', (
     ['packages/backend/src/database/indexes.ts', 'ea6b8b21c2ff46a0b060c9f438e08d7fe633eda8', '263b25e8da6cccb5b132af85cb5fe91dba00cc8f'],
   ], '2026-12-30T16:15:00Z', '2026-12-30T16:15:00Z', true);
 });
+test('EX-22 (13) & EX-23 (28) permit only exact 41 PR transitions before expiry', () => {
+  for (const [file, n] of [['ex-22-hybrid-ssot-and-jan-feb-proposal.md', 13], ['ex-23-centralized-breakup-and-year-hybrid-proposal.md', 28]]) {
+    const doc = fs.readFileSync(new URL(`../../docs/governance/${file}`, import.meta.url), 'utf8');
+    const pairs = [...doc.matchAll(/^\| `(packages\/[^`]+)` \| `([a-f0-9]{40})` \| `([a-f0-9]{40})` \|$/gm)].map(([, p, b, a]) => [p, b, a]);
+    assert.equal(pairs.length, n);
+    checkPinnedPairs(pairs, '2026-12-30T21:30:00Z', '2027-02-28T00:00:00Z');
+  } });
