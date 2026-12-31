@@ -104,9 +104,7 @@ test('EX-11 permits only the proposed Hybrid transitions and rejects consumed EX
   }
 });
 
-function checkPinnedPairs(pairs, activeIso, expiryIso, mode = false) {
-  const retiredOnly = mode === true;
-  const localOnly = mode === 'localOnly';
+function checkPinnedPairs(pairs, activeIso, expiryIso, retiredOnly = false) {
   const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
   for (const [file, base, expected] of pairs) {
     let now = Date.parse(activeIso);
@@ -130,20 +128,19 @@ function checkPinnedPairs(pairs, activeIso, expiryIso, mode = false) {
       assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), [file]);
       continue;
     }
-    const targetRev = localOnly ? { base: 'base', index: true } : { base: 'base', head: 'head' };
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), localOnly ? [file] : []);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), []);
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), []);
     unstaged = true;
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), [file]);
     unstaged = false;
     curBase = 'd'.repeat(40);
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], targetRev), [file]);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
     curBase = base;
     after = 'b'.repeat(40);
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], targetRev), [file]);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
     after = expected;
     now = Date.parse(expiryIso);
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], targetRev), [file]);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
   }
 }
 
@@ -230,17 +227,17 @@ const pinnedSuiteCases = [
     ['packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx', 'b31be1f6aacce7d846f3a1b9ca41b51480eef325', 'fc55872b559c32788c6560ba9e84bd7171e52f3b'], ['packages/backend/src/database/models/delivery-challan.model.ts', '37b9203443af38c88d5f348ecadf4973af04878c', '17be0e1f29094ae6aea3e143509ed6235f7d606e'],
     ['packages/backend/src/database/indexes.ts', 'ea6b8b21c2ff46a0b060c9f438e08d7fe633eda8', '263b25e8da6cccb5b132af85cb5fe91dba00cc8f'],
   ], '2026-12-30T16:15:00Z', '2026-12-30T16:15:00Z', true],
-  ['EX-23 local pre-commit pin allows only challan-kind local index transition and never PR mode', [
+  ['EX-23 local pre-commit pin is retired and restores lock protection on challan-kind', [
     ['packages/contracts/src/challan-kind.ts', '8ad6796eaabe8f97fc7c04ec12b8f40871d636e9', '4ddd71ff641b7491f1513fe422cfa8d17a997c8e'],
-  ], '2026-12-31T10:30:00Z', '2027-02-28T00:00:00Z', 'localOnly'],
+  ], '2026-12-31T10:30:00Z', '2027-02-28T00:00:00Z', true],
 ];
 for (const [label, pairs, activeIso, expiryIso, mode] of pinnedSuiteCases) {
   test(label, () => checkPinnedPairs(pairs, activeIso, expiryIso, mode));
 }
-test('EX-22 (13) & EX-23 (28) permit only exact 41 PR transitions before expiry', () => {
+test('EX-22 (13) & EX-23 (28) are retired and restore lock protection on all 41 files', () => {
   for (const [file, n] of [['ex-22-hybrid-ssot-and-jan-feb-proposal.md', 13], ['ex-23-centralized-breakup-and-year-hybrid-proposal.md', 28]]) {
     const doc = fs.readFileSync(new URL(`../../docs/governance/${file}`, import.meta.url), 'utf8');
     const pairs = [...doc.matchAll(/^\| `(packages\/[^`]+)` \| `([a-f0-9]{40})` \| `([a-f0-9]{40})` \|$/gm)].map(([, p, b, a]) => [p, b, a]);
     assert.equal(pairs.length, n);
-    checkPinnedPairs(pairs, '2026-12-30T21:30:00Z', '2027-02-28T00:00:00Z');
+    checkPinnedPairs(pairs, '2026-12-30T21:30:00Z', '2027-02-28T00:00:00Z', true);
   } });
