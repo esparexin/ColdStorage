@@ -188,7 +188,7 @@ export async function buildAffectedGrnCascadePlan(
   const targetChIds = new Set(targetChallans.map((c) => String(c.id)));
   const targetRefIds = new Set([...targetChIds, ...targetMovIds]);
   const targetTxs = txs.filter((t) => targetGrnIds.has(String(t.grnId)) || targetRefIds.has(String(t.referenceId ?? '')));
-  const targetPayments = payments.filter((p) => targetGrnIds.has(String(p.grnId)) || (p.challanId && targetChIds.has(String(p.challanId))));
+  const targetPayments = payments.filter((p) => targetGrnIds.has(String(p.grnId)) || (p.deliveryId && targetChIds.has(String(p.deliveryId))));
   const targetExtensions = extensions.filter((e) => targetGrnIds.has(String(e.grnId)));
   const targetPutaways = putaways.filter((p) => targetGrnIds.has(String(p.grnId)));
   const targetReversals = reversals.filter((r) => targetGrnIds.has(String(r.grnId)) || targetChIds.has(String(r.challanId)));

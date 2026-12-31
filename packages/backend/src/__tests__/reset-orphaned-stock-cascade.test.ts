@@ -9,11 +9,7 @@ describe('reset-orphaned-stock cascade cleanup helper', () => {
     await connectToDatabase();
   });
 
-  afterAll(async () => {
-    await disconnectDatabase();
-  });
-
-  beforeEach(async () => {
+  async function clearCascadeCollections() {
     const db = mongoose.connection.db!;
     for (const col of [
       'grns', 'inventorytransactions', 'deliverychallans', 'internalmovements',
@@ -22,6 +18,15 @@ describe('reset-orphaned-stock cascade cleanup helper', () => {
     ]) {
       await db.collection(col).deleteMany({});
     }
+  }
+
+  afterAll(async () => {
+    await clearCascadeCollections();
+    await disconnectDatabase();
+  });
+
+  beforeEach(async () => {
+    await clearCascadeCollections();
   });
 
   async function seedFixture() {
@@ -95,9 +100,17 @@ describe('reset-orphaned-stock cascade cleanup helper', () => {
       { id: 'ch-2', facilityId: 'fac-1', challanNumber: 'CHL-0002', grnId: 'grn-tgt', movementId: 'mov-1' },
       { id: 'ch-real', facilityId: 'fac-1', challanNumber: 'CHL-0003', grnId: 'grn-real', movementId: null },
     ]);
-    await db.collection('rentpayments').insertOne({
-      id: 'pay-1', facilityId: 'fac-1', grnId: 'grn-src', receiptNumber: 'RRCPT-0001', amountPaid: 50,
-    });
+    await db.collection('rentpayments').insertMany([
+      {
+        id: 'pay-1', facilityId: 'fac-1', grnId: 'grn-src', deliveryId: null, receiptNumber: 'RRCPT-0001', amountPaid: 50,
+      },
+      {
+        id: 'pay-del', facilityId: 'fac-1', grnId: 'grn-other-ref', deliveryId: 'ch-2', receiptNumber: 'RRCPT-0002', amountPaid: 75,
+      },
+      {
+        id: 'pay-real', facilityId: 'fac-1', grnId: 'grn-real', deliveryId: 'ch-real', receiptNumber: 'RRCPT-0003', amountPaid: 100,
+      },
+    ]);
     await db.collection('rentextensions').insertOne({
       id: 'ext-1', facilityId: 'fac-1', grnId: 'grn-tgt', seasonYear: 2026, period: 'SEASON', finalAmount: 100,
     });
@@ -111,7 +124,7 @@ describe('reset-orphaned-stock cascade cleanup helper', () => {
     expect(plan.targets.inventorytransactions.ids).toEqual(['tx-1', 'tx-2']);
     expect(plan.targets.deliverychallans.ids).toEqual(['ch-1', 'ch-2']);
     expect(plan.targets.internalmovements.ids).toEqual(['mov-1']);
-    expect(plan.targets.rentpayments.ids).toEqual(['pay-1']);
+    expect(plan.targets.rentpayments.ids).toEqual(['pay-1', 'pay-del']);
     expect(plan.targets.rentextensions.ids).toEqual(['ext-1']);
     expect(plan.externalDanglingRefs).toEqual([]);
     expect(plan.latestBackup?.id).toBe('bkp-ok');
@@ -145,9 +158,10 @@ describe('reset-orphaned-stock cascade cleanup helper', () => {
       inventorytransactions: 2,
       deliverychallans: 2,
       internalmovements: 1,
-      rentpayments: 1,
+      rentpayments: 2,
       rentextensions: 1,
     });
+    expect(await db.collection('rentpayments').countDocuments({ id: 'pay-real' })).toBe(1);
     expect(res.integrity).toEqual({
       remainingGrns: 1,
       orphanRefs: {
