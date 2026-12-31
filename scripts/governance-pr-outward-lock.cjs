@@ -130,17 +130,25 @@ const ex14PrTransitions = new Map([
 
 function isPinnedTransition(file, revisions, expiry, prMap, localMap) {
   if (!revisions?.base || Date.now() >= expiry) return false;
-  const pair = revisions.head ? prMap.get(file) : revisions.index ? (localMap?.get(file) || prMap.get(file)) : null;
-  if (!pair) return false;
-  const [before, after] = pair;
+  const candidates = (revisions.head
+    ? [prMap.get(file)]
+    : revisions.index
+      ? [prMap.get(file), localMap?.get(file)]
+      : []
+  ).filter(Boolean);
+  if (!candidates.length) return false;
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const atRevision = (ref) => /^100644 blob ([a-f0-9]{40})\t/.exec(git('ls-tree', '--full-tree', ref, '--', file))?.[1] ?? null;
   try {
-    if (before === null ? atRevision(revisions.base) !== null : atRevision(revisions.base) !== before) return false;
-    if (revisions.head) return atRevision(revisions.head) === after;
+    const baseBlob = atRevision(revisions.base);
+    if (revisions.head) {
+      const [before, after] = candidates[0];
+      return (before === null ? baseBlob === null : baseBlob === before) && atRevision(revisions.head) === after;
+    }
     if (!revisions.index) return false;
     git('diff', '--quiet', '--', file);
-    return (/^100644 ([a-f0-9]{40}) 0\t/.exec(git('ls-files', '--stage', '--', file))?.[1] ?? null) === after;
+    const stagedBlob = /^100644 ([a-f0-9]{40}) 0\t/.exec(git('ls-files', '--stage', '--', file))?.[1] ?? null;
+    return candidates.some(([before, after]) => (before === null ? baseBlob === null : baseBlob === before) && stagedBlob === after);
   } catch { return false; }
 }
 
@@ -199,8 +207,12 @@ const ex23PrTransitions = new Map([
   ["packages/frontend/src/app/rent/hooks/rentDeliveries.helper.ts", ["6dd86b95741e27af9552ab272c524a6ec8890a9f", "d940276c5e5702d24e507857ef9b2f34fa228ae0"]],
 ]);
 
+const ex23LocalTransitions = new Map([
+  ["packages/contracts/src/challan-kind.ts", ["8ad6796eaabe8f97fc7c04ec12b8f40871d636e9", "4ddd71ff641b7491f1513fe422cfa8d17a997c8e"]],
+]);
+
 function lockedOutwardFiles(files, revisions) {
-  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX22_EXPIRY, ex22PrTransitions) && !isPinnedTransition(file, revisions, EX23_EXPIRY, ex23PrTransitions));
+  return files.filter(file => paths.some(pattern => pattern.test(file)) && !isApprovedTransition(file, revisions) && !isPinnedTransition(file, revisions, EX14_EXPIRY, ex14PrTransitions) && !isPinnedTransition(file, revisions, EX15_EXPIRY, ex15PrTransitions) && !isPinnedTransition(file, revisions, EX22_EXPIRY, ex22PrTransitions) && !isPinnedTransition(file, revisions, EX23_EXPIRY, ex23PrTransitions, ex23LocalTransitions));
 }
 
 module.exports = { lockedOutwardFiles };
