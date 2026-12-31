@@ -43,3 +43,8 @@ Owner-authorized consolidated governance exception (`expiry 2027-02-28T00:00:00Z
 | `packages/frontend/src/app/rent/components/RentBillingChargesSection.tsx` | `9790c8b4da1fe581bd9620c1fcbe3b3d5a29cf28` | `11962381fa4ab52c4afd5acff94ea65031c6f085` |
 | `packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx` | `fc55872b559c32788c6560ba9e84bd7171e52f3b` | `ca2c8851114e738ce8ff8caf6e8024f8d787b60e` |
 | `packages/frontend/src/app/rent/hooks/rentDeliveries.helper.ts` | `6dd86b95741e27af9552ab272c524a6ec8890a9f` | `d940276c5e5702d24e507857ef9b2f34fa228ae0` |
+
+## 3. Authorized Local Pre-Commit Amendment (`ex23LocalTransitions`)
+
+- `packages/contracts/src/challan-kind.ts`: permits only the local pre-commit transition `8ad6796eaabe8f97fc7c04ec12b8f40871d636e9` → `4ddd71ff641b7491f1513fe422cfa8d17a997c8e` (`HEAD` `65b79d29` → staged CodeQL #150 fix, before `2027-02-28T00:00:00Z`).
+- GitHub PR mode (`ex23PrTransitions`) continues enforcing strictly `9a58099bf8711d5af333a323dc745ddfd10c0bda` → `4ddd71ff641b7491f1513fe422cfa8d17a997c8e`. Retire together with `EX-22` and `EX-23` after PR #394 merges.

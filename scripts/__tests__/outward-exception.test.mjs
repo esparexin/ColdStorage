@@ -104,20 +104,24 @@ test('EX-11 permits only the proposed Hybrid transitions and rejects consumed EX
   }
 });
 
-function checkPinnedPairs(pairs, activeIso, expiryIso, retiredOnly = false) {
+function checkPinnedPairs(pairs, activeIso, expiryIso, mode = false) {
+  const retiredOnly = mode === true;
+  const localOnly = mode === 'localOnly';
   const source = fs.readFileSync(new URL('../governance-pr-outward-lock.cjs', import.meta.url), 'utf8');
   for (const [file, base, expected] of pairs) {
     let now = Date.parse(activeIso);
+    let curBase = base;
     let after = expected;
+    let unstaged = false;
     const mod = { exports: {} };
     vm.runInNewContext(source, {
       module: mod,
       Date: class extends Date { static now() { return now; } },
       require: () => ({
         execFileSync: (_git, args) => {
-          if (args[0] === 'diff') return '';
+          if (args[0] === 'diff') { if (unstaged) throw new Error('dirty'); return ''; }
           if (args[0] === 'ls-files') return `100644 ${after} 0\t${file}\n`;
-          return `100644 blob ${args[2] === 'head' ? after : base}\t${file}\n`;
+          return `100644 blob ${args[2] === 'head' ? after : curBase}\t${file}\n`;
         },
       }),
     });
@@ -126,13 +130,20 @@ function checkPinnedPairs(pairs, activeIso, expiryIso, retiredOnly = false) {
       assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), [file]);
       continue;
     }
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), []);
+    const targetRev = localOnly ? { base: 'base', index: true } : { base: 'base', head: 'head' };
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), localOnly ? [file] : []);
     assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), []);
+    unstaged = true;
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', index: true }), [file]);
+    unstaged = false;
+    curBase = 'd'.repeat(40);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], targetRev), [file]);
+    curBase = base;
     after = 'b'.repeat(40);
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], targetRev), [file]);
     after = expected;
     now = Date.parse(expiryIso);
-    assert.deepEqual(mod.exports.lockedOutwardFiles([file], { base: 'base', head: 'head' }), [file]);
+    assert.deepEqual(mod.exports.lockedOutwardFiles([file], targetRev), [file]);
   }
 }
 
@@ -152,28 +163,19 @@ test('EX-14 permits only the 11 exact reviewed 4-bucket ledger transitions befor
   ], '2026-12-26T12:00:00Z', '2027-01-31T00:00:00Z');
 });
 
-test('EX-15 permits only delivery-sb-composition.test.ts exact transition before expiry', () => {
-  checkPinnedPairs([
+const pinnedSuiteCases = [
+  ['EX-15 permits only delivery-sb-composition.test.ts exact transition before expiry', [
     ['packages/backend/src/__tests__/delivery-sb-composition.test.ts', '22f79eb37ae747926ab0148b3cbc0ff012c78681', '22dbc11d0c9268e9fab37c435115ed7949842cd8'],
-  ], '2026-12-26T12:00:00Z', '2027-01-31T00:00:00Z');
-});
-
-test('EX-16 is retired and restores lock protection on Scope 1 commodity-rate files', () => {
-  checkPinnedPairs([
+  ], '2026-12-26T12:00:00Z', '2027-01-31T00:00:00Z', false],
+  ['EX-16 is retired and restores lock protection on Scope 1 commodity-rate files', [
     ['packages/contracts/src/commodity-rate.ts', '19624024d659fef91383715e091d339d69b9c043', 'c235eadda72872c14e22a40b2556ec8a2f48a9f6'],
     ['packages/backend/src/modules/commodities/commodity-rate.service.ts', '4e16ff7344c0ff62d6879c5bb8b97986f94ed15e', '4a41f9ac21e8113e6a8a2c5eaa61968c8456a978'],
     ['packages/backend/src/modules/commodities/commodity-rate-version.helper.ts', 'd214b5b3ba8763b5f36f1f5eefd1e20e20511ac0', '7422b40ed3ef7b9e9eff0690ca408fc9ba2838a9'],
-  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true);
-});
-
-test('EX-13 is retired and restores lock protection on retired EX-13 transitions', () => {
-  checkPinnedPairs([
+  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true],
+  ['EX-13 is retired and restores lock protection on retired EX-13 transitions', [
     ['packages/contracts/src/pricing.ts', 'cb4fceeefcbc0458835158342d8ab85a824e8a34', '90ac11901912fc5ba45e992c0e3e5578fd0d9d7b'],
-  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true);
-});
-
-test('EX-17 is retired and restores lock protection on Hybrid Outward files', () => {
-  checkPinnedPairs([
+  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true],
+  ['EX-17 is retired and restores lock protection on Hybrid Outward files', [
     ['packages/backend/src/__tests__/centralized-hamali-hybrid-billing-regression.test.ts', '6eecd5146263a53697faaa18b5bc5705c0885f41', '13ba9dcf18794f6ed7d8264c58b3185afe1665e9'],
     ['packages/backend/src/__tests__/delivery-hybrid-rent-cycles.test.ts', '612071ab80f615988ca8fd365ea582818269753c', '656b49aca0a2f47847239e2093bf0f404e3819a8'],
     ['packages/backend/src/__tests__/delivery-modern-size.test.ts', '8d9306925b04b56393a00d92c4da3686b709480c', '4ac1db9ecfa8160d6eebe22580774cf111b5ec32'],
@@ -185,11 +187,8 @@ test('EX-17 is retired and restores lock protection on Hybrid Outward files', ()
     ['packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx', '1797971f8d9057eedba5e3d31644e347ec28bcbc', '64e32f322566243e649ec73ea949aae0d50a453d'],
     ['packages/frontend/src/app/deliveries/hooks/__tests__/subscription-pricing.test.ts', '43cacff4986c7039820402c740ac5037a73d2699', '85671c5570fe7d76c65e42f7caee7a8426926ce0'],
     ['packages/frontend/src/app/deliveries/hooks/deliveryFormDerived.helper.ts', 'bc2e5f6b4577f35c465b5d267c5544495ee78529', '38248f76eed4963db85c4cbc50adb5ba5ea0358a'],
-  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true);
-});
-
-test('EX-18 is retired and restores lock protection on Four-Bucket Outward UI files', () => {
-  checkPinnedPairs([
+  ], '2026-12-28T00:00:00Z', '2026-12-28T00:00:00Z', true],
+  ['EX-18 is retired and restores lock protection on Four-Bucket Outward UI files', [
     ['packages/frontend/src/app/deliveries/components/IssueDeliveryChallanModal.tsx', '59d32bdfded672afb1226163aa1c7354dcadc7b8', 'afcbd9fda420edd6b77bf95fd2f744a352c296b4'],
     ['packages/frontend/src/app/deliveries/components/IssueDeliveryChallanPanel.tsx', '8f5d3e5be9a231e9b73e55a68f89b044cc87421f', '22f1cd02d778605529d6e8a915c776d052c4b5ec'],
     ['packages/frontend/src/app/deliveries/components/__tests__/DeliveryStandardSbFields.unclassified.test.ts', '7ec73994c67c2838e968192d2595d5705a4933a9', '72b49cb5451406bc4eb189fbc40fddc67294e4e2'],
@@ -199,21 +198,15 @@ test('EX-18 is retired and restores lock protection on Four-Bucket Outward UI fi
     ['packages/frontend/src/app/deliveries/hooks/eligibleGrn.helper.ts', '0cdb273cc2754e90cf1487606b2a1a1eda227f81', '852bf1a2f392fda0861b84225409cb6378e4c943'],
     ['packages/frontend/src/app/deliveries/hooks/useDeliveriesPageController.ts', 'c3d4d12c0a7450b6550541ea63c316e987d023eb', '90cd91c1b9c7ba8562685b61045f103c62a78860'],
     ['packages/frontend/src/app/deliveries/page.tsx', 'f697eb385062902c6503a50df38eaace1ef24335', 'ee3359ffce5d439ec851d047abf3d0e87dbf636c'],
-  ], '2026-12-28T16:30:00Z', '2026-12-28T16:30:00Z', true);
-});
-
-test('EX-19 is retired and restores lock protection on Scope 4 Phase B files', () => {
-  checkPinnedPairs([
+  ], '2026-12-28T16:30:00Z', '2026-12-28T16:30:00Z', true],
+  ['EX-19 is retired and restores lock protection on Scope 4 Phase B files', [
     ['packages/backend/src/modules/common/occupancy-rent.ts', '064d851eee5ec7c0bf00eb982341a094f2ba25cf', 'ff2fc0f263a09ea9c7b3d4a52953fab89619110c'],
     ['packages/backend/src/modules/rent/rent.service.ts', 'd377f193b8d80fedbb35be807071c4ae54043720', '150314bf45f987bbb9298b184fab0a0a3281f49a'],
     ['packages/frontend/src/app/rent/components/GatePassRentBillCard.tsx', 'c21393a96894f2692e842086f6cbe409b5413e1f', '45d4e0b6edcb9f1a975775bfb433c74bdeb62102'],
     ['packages/frontend/src/app/rent/components/OutwardTransactionCard.tsx', 'd022154b34affda3e9f94d58dafd00831b95a525', '85605875f2e02ae514889de0bdd52a99205d3093'],
     ['packages/frontend/src/app/rent/hooks/rentDeliveries.helper.ts', '7a3405003696348e0070a14bc5fd3f58d8d40a53', '6dd86b95741e27af9552ab272c524a6ec8890a9f'],
-  ], '2026-12-29T02:45:00Z', '2026-12-29T02:45:00Z', true);
-});
-
-test('EX-20 is retired and restores lock protection on Manual Hybrid Outward files', () => {
-  checkPinnedPairs([
+  ], '2026-12-29T02:45:00Z', '2026-12-29T02:45:00Z', true],
+  ['EX-20 is retired and restores lock protection on Manual Hybrid Outward files', [
     ['packages/contracts/src/discriminated-pricing.ts', '177e8871373d9f0c261600f8e3b3c8d24aa2e0a1', '85c71bda7508927d586063ec1803c270a18231df'],
     ['packages/contracts/src/__tests__/hybrid-outward-rates.contracts.test.ts', null, 'dc6d24f49cc7d7e383631e7f692a19e749ac42d8'],
     ['packages/backend/src/modules/delivery/handlers/delivery-hybrid-rent.helper.ts', '14d493a2066ca2ff14622c0b22448700b1639bb0', '50e983d9fe5145bbbf2d7449d9d1527b4f7fe708'],
@@ -225,11 +218,8 @@ test('EX-20 is retired and restores lock protection on Manual Hybrid Outward fil
     ['packages/frontend/src/app/deliveries/components/IssueDeliveryFormFields.tsx', '64e32f322566243e649ec73ea949aae0d50a453d', '34a7b7445e8ab7bd19a99a03eaaec8ba6cf06ede'],
     ['packages/frontend/src/app/deliveries/components/DeliveryHybridFields.tsx', 'a307ce3572671f21bc4a2094cd5fe88b7b7a28c4', '79e0c99fc5aad0859ab95c266be33c04be5eb273'],
     ['packages/frontend/src/app/deliveries/hooks/__tests__/subscription-pricing.test.ts', '85671c5570fe7d76c65e42f7caee7a8426926ce0', '32935e3f22b3685cee679f694900796c873dd7bf'],
-  ], '2026-12-29T16:00:00Z', '2026-12-29T16:00:00Z', true);
-});
-
-test('EX-21 is retired and restores lock protection on Phases 3-5 perf files', () => {
-  checkPinnedPairs([
+  ], '2026-12-29T16:00:00Z', '2026-12-29T16:00:00Z', true],
+  ['EX-21 is retired and restores lock protection on Phases 3-5 perf files', [
     ['packages/backend/src/modules/delivery/queries/delivery.queries.ts', '0691bd6f8b6aeaacb41e91ac52a3c15eb2d2af99', '0b27e4b8f55a80ec229230ad5cc5047864b994dc'], ['packages/backend/src/modules/delivery/queries/delivery-filter.helper.ts', '5ba728abfc2856147661c38d697f884267699c35', '9cb225b28144fcc3ab8665e567996e7f72dc553f'],
     ['packages/backend/src/modules/delivery/queries/delivery-summary.helper.ts', '2f617f02ce384de1e4a3763f54edbe1dd7d6d4c3', 'af63a22039da22ab8ce2fe8d94b117904f63294a'], ['packages/backend/src/routes/delivery.routes.ts', '93bbdd0d32aeed4d1244f7c22e9922bb654df191', 'b592055d0daa2c25a197c5fca90627c6e6ef527e'],
     ['packages/frontend/src/app/deliveries/hooks/useDeliveries.ts', 'fd35d3a7bdc8bffd8cd6ece1fa1947ccd215bfc2', '45ea067c114991b6b437cd69fd157518095f598a'], ['packages/frontend/src/app/deliveries/hooks/deliveryFormLoader.helper.ts', '36ae65ea907eb36ffbb48f15b0bf076d843f23da', '97d43ef8931ee6fb70675397d9225391a128d203'],
@@ -239,8 +229,14 @@ test('EX-21 is retired and restores lock protection on Phases 3-5 perf files', (
     ['packages/backend/src/modules/common/occupancy-rent.ts', 'ff2fc0f263a09ea9c7b3d4a52953fab89619110c', 'e8e385865f5fe7de1c7fe484c32f16030a5eca32'], ['packages/frontend/src/app/rent/hooks/useGrnDeliveries.ts', 'cc3b6f7ab1c5a4b8e60f3fad1d81fbe801bb4362', '50ceef770477e64007836dad3f38883b9c14cc13'],
     ['packages/frontend/src/app/rent/components/RentOutwardHistoryTab.tsx', 'b31be1f6aacce7d846f3a1b9ca41b51480eef325', 'fc55872b559c32788c6560ba9e84bd7171e52f3b'], ['packages/backend/src/database/models/delivery-challan.model.ts', '37b9203443af38c88d5f348ecadf4973af04878c', '17be0e1f29094ae6aea3e143509ed6235f7d606e'],
     ['packages/backend/src/database/indexes.ts', 'ea6b8b21c2ff46a0b060c9f438e08d7fe633eda8', '263b25e8da6cccb5b132af85cb5fe91dba00cc8f'],
-  ], '2026-12-30T16:15:00Z', '2026-12-30T16:15:00Z', true);
-});
+  ], '2026-12-30T16:15:00Z', '2026-12-30T16:15:00Z', true],
+  ['EX-23 local pre-commit pin allows only challan-kind local index transition and never PR mode', [
+    ['packages/contracts/src/challan-kind.ts', '8ad6796eaabe8f97fc7c04ec12b8f40871d636e9', '4ddd71ff641b7491f1513fe422cfa8d17a997c8e'],
+  ], '2026-12-31T10:30:00Z', '2027-02-28T00:00:00Z', 'localOnly'],
+];
+for (const [label, pairs, activeIso, expiryIso, mode] of pinnedSuiteCases) {
+  test(label, () => checkPinnedPairs(pairs, activeIso, expiryIso, mode));
+}
 test('EX-22 (13) & EX-23 (28) permit only exact 41 PR transitions before expiry', () => {
   for (const [file, n] of [['ex-22-hybrid-ssot-and-jan-feb-proposal.md', 13], ['ex-23-centralized-breakup-and-year-hybrid-proposal.md', 28]]) {
     const doc = fs.readFileSync(new URL(`../../docs/governance/${file}`, import.meta.url), 'utf8');
